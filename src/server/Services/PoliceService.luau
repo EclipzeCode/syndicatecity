@@ -26,7 +26,7 @@ local Suspicion = require(script.Parent.Parent.Police.Suspicion)
 local CombatService = require(script.Parent.CombatService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local EconomyService = require(script.Parent.EconomyService)
 local VehicleService = require(script.Parent.VehicleService)
 local WorldService = require(script.Parent.WorldService)
 
@@ -321,10 +321,8 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	HeatService.clear(player)
 	JobService.bust(player)
 	VehicleService.impound(player)
-	local fine = math.floor(PlayerDataService.getDirtyCash(player) * POLICE.BustFinePercent)
-	if fine > 0 then
-		PlayerDataService.addDirtyCash(player, -fine)
-	end
+	-- only carried (dirty) cash is at risk; the bank is safe
+	local fine = EconomyService.take(player, "dirty", math.floor(EconomyService.balance(player, "dirty") * POLICE.BustFinePercent), "bustFine")
 	notice:FireClient(player, "busted", `BUSTED! Fined ${fine}. Your car was impounded.`)
 
 	if knockedOut then

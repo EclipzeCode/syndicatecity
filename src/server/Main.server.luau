@@ -4,6 +4,7 @@
 local Services = script.Parent.Services
 
 local PlayerDataService = require(Services.PlayerDataService)
+local EconomyService = require(Services.EconomyService)
 local HeatService = require(Services.HeatService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
@@ -13,6 +14,7 @@ local TrafficService = require(Services.TrafficService)
 local WorldService = require(Services.WorldService)
 
 PlayerDataService.init()
+EconomyService.init()
 HeatService.init()
 VehicleService.init()
 JobService.init()
@@ -34,6 +36,7 @@ if game:GetService("RunService"):IsStudio() then
 				HeatService = HeatService,
 				JobService = JobService,
 				PlayerDataService = PlayerDataService,
+				EconomyService = EconomyService,
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,
 				VehicleService = VehicleService,
@@ -43,7 +46,7 @@ if game:GetService("RunService"):IsStudio() then
 			if command == "heat" then
 				HeatService.add(player, value or 60)
 			elseif command == "cash" then
-				PlayerDataService.addDirtyCash(player, value or 1000)
+				EconomyService.grant(player, "dirty", value or 1000, "debug")
 			end
 		end
 		return true

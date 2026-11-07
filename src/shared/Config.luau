@@ -278,6 +278,14 @@ local Config = {
 		},
 	},
 
+	-- player saves (server: Services/PlayerDataService)
+	Data = {
+		StoreName = "PlayerData",
+		-- Studio playtests keep saves in memory so testing never touches real players' saves;
+		-- turn on (with Studio API access enabled) to test real saving
+		StudioUsesRealSaves = false,
+	},
+
 	DayNight = {
 		CycleMinutes = 16,
 		StartClockTime = 14,

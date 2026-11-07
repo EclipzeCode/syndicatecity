@@ -21,7 +21,7 @@ local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
 local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
 local Handoff = require(script.Parent.Parent.Jobs.Handoff)
 local HeatService = require(script.Parent.HeatService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local EconomyService = require(script.Parent.EconomyService)
 local VehicleService = require(script.Parent.VehicleService)
 
 type Contract = Types.Contract
@@ -282,7 +282,7 @@ local function onDropoff(player: Player, part: BasePart)
 		cargoSound(player, "CargoUnload")
 	end)
 	-- TODO(v0.2): payment types (upfront, on delivery, undisclosed, items, scams) and skimming
-	PlayerDataService.addDirtyCash(player, job.contract.payout)
+	EconomyService.grant(player, "dirty", job.contract.payout, "payout")
 	notify(player, "delivered", job.contract)
 end
 

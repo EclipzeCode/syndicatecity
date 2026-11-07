@@ -186,7 +186,7 @@ local function handoffTests(services, player)
 	check("can't reopen after pickup", not Handoff.debugSessionOpen(player))
 
 	-- deliver: pays the contract once
-	local cash = services.PlayerDataService.getDirtyCash(player)
+	local cash = services.EconomyService.balance(player, "dirty")
 	for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
 		if part.Name == contract.dropoffName then
 			teleport(player, part.Position)
@@ -195,7 +195,7 @@ local function handoffTests(services, player)
 	task.wait(0.2)
 	Jobs.debugDropoff(player)
 	Jobs.debugDropoff(player)
-	check("delivery pays the payout once", services.PlayerDataService.getDirtyCash(player) == cash + contract.payout, services.PlayerDataService.getDirtyCash(player) - cash)
+	check("delivery pays the payout once", services.EconomyService.balance(player, "dirty") == cash + contract.payout, services.EconomyService.balance(player, "dirty") - cash)
 	check("job cleared after delivery", Jobs.debugActive(player) == nil)
 	check("cargo cleared after delivery", player:GetAttribute("HasCargo") == false)
 
@@ -538,10 +538,70 @@ local function sinkTests(services, player)
 	check("cars on the roads stay dry", flooded == 0, flooded)
 end
 
+-- Saves and money: every change goes through EconomyService, bad amounts are refused, and a
+-- rejoin (a fresh session on the same save) keeps everything.
+local function economyTests(services, player)
+	local Data, Economy = services.PlayerDataService, services.EconomyService
+	check("save is loaded", waitFor(10, function()
+		return Data.get(player) ~= nil
+	end))
+	check("studio uses the in-memory store", Data.isMock())
+	local data = Data.get(player)
+	local startDirty, startClean = data.dirtyCash, data.cleanCash
+
+	check("grant adds dirty cash", Economy.grant(player, "dirty", 250, "test") and Economy.balance(player, "dirty") == startDirty + 250)
+	check("the HUD attribute follows", player:GetAttribute("DirtyCash") == startDirty + 250, player:GetAttribute("DirtyCash"))
+	for _, bad in { 0, -50, 0 / 0, 1.5, math.huge } do
+		check(`grant refuses {bad}`, not Economy.grant(player, "dirty", bad, "test"))
+	end
+	check("bad amounts change nothing", Economy.balance(player, "dirty") == startDirty + 250)
+	check("can't spend more than you carry", not Economy.spend(player, "dirty", startDirty + 251, "test"))
+	check("spending exactly what you have works", Economy.spend(player, "dirty", startDirty + 250, "test") and Economy.balance(player, "dirty") == 0)
+	Economy.grant(player, "dirty", 400, "test")
+	check("take stops at what's there", Economy.take(player, "dirty", 1000, "test") == 400 and Economy.balance(player, "dirty") == 0)
+	Economy.grant(player, "dirty", 300, "test")
+	check("convert moves dirty to clean", Economy.convert(player, "dirty", "clean", 300, "test")
+		and Economy.balance(player, "dirty") == 0 and Economy.balance(player, "clean") == startClean + 300)
+	check("convert refuses what you don't have", not Economy.convert(player, "dirty", "clean", 1, "test"))
+	check("the clean attribute follows", player:GetAttribute("CleanCash") == startClean + 300, player:GetAttribute("CleanCash"))
+	local ledger = Economy.ledger(player)
+	local last = ledger[#ledger]
+	check("the ledger records each change with its reason", last and last.reason == "test" and last.currency == "clean" and last.amount == 300, last and last.reason)
+
+	-- rejoin: a new session on the same save keeps money and the rest of the profile
+	Economy.grant(player, "dirty", 1234, "test")
+	data = Data.get(player)
+	data.inventory.TestItem = 2
+	data.reputation.TestSyndicate = 15
+	local reloaded = Data.debugReload(player)
+	check("the save loads again after a rejoin", reloaded ~= nil and reloaded ~= data)
+	if reloaded then
+		check("dirty cash survives a rejoin", reloaded.dirtyCash == 1234, reloaded.dirtyCash)
+		check("clean money survives a rejoin", reloaded.cleanCash == startClean + 300, reloaded.cleanCash)
+		check("inventory and reputation survive a rejoin", reloaded.inventory.TestItem == 2 and reloaded.reputation.TestSyndicate == 15)
+		check("the HUD is told after a rejoin", player:GetAttribute("DirtyCash") == 1234, player:GetAttribute("DirtyCash"))
+		reloaded.inventory.TestItem = nil
+		reloaded.reputation.TestSyndicate = nil
+		reloaded.dirtyCash, reloaded.cleanCash = startDirty, startClean
+		player:SetAttribute("DirtyCash", startDirty)
+		player:SetAttribute("CleanCash", startClean)
+	end
+end
+
 -- An arrest freezes the player for the animation, then lets them go.
 local function arrestTests(services, player)
 	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	local Economy = services.EconomyService
+	local data = services.PlayerDataService.get(player)
+	local dirty, clean = data.dirtyCash, data.cleanCash
+	data.dirtyCash, data.cleanCash = 1000, 500
 	services.PoliceService.bust(player)
+	check("a bust fines a share of carried cash", Economy.balance(player, "dirty") == 1000 - math.floor(1000 * Config.Police.BustFinePercent), Economy.balance(player, "dirty"))
+	check("a bust leaves the bank alone", Economy.balance(player, "clean") == 500)
+	data = services.PlayerDataService.get(player)
+	data.dirtyCash, data.cleanCash = dirty, clean
+	player:SetAttribute("DirtyCash", dirty)
+	player:SetAttribute("CleanCash", clean)
 	check("an arrest holds the player still", humanoid.WalkSpeed == 0, humanoid.WalkSpeed)
 	check("and lets them go afterwards", waitFor(4, function()
 		return humanoid.WalkSpeed > 0
@@ -566,6 +626,8 @@ return function(services, mode: string?)
 		check("driving tests ran", ok, err)
 		ok, err = pcall(sinkTests, services, player)
 		check("sink tests ran", ok, err)
+		ok, err = pcall(economyTests, services, player)
+		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)
 		check("arrest tests ran", ok, err)
 		local root = rootOf(player)

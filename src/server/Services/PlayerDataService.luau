@@ -1,44 +1,154 @@
 --!strict
--- In-memory player data for v0.1. Values are mirrored to Player attributes so the client HUD
--- can read them without extra remotes.
--- TODO(v0.2): persist with ProfileStore and split cash into dirty/clean.
+-- Player saves, kept with ProfileStore (Packages/ProfileStore). Profiles are session-locked, so two
+-- servers can never hold the same save, and autosave every few minutes and when the player leaves.
+-- Money only changes through EconomyService; other services read and write the rest of the
+-- profile through get().
+--
+-- Studio playtests use ProfileStore's in-memory mock store (Config.Data.StudioUsesRealSaves), so
+-- testing never touches real saves and every playtest starts fresh.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
-type Data = {
+local Config = require(ReplicatedStorage.Shared.Config)
+local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
+
+-- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
+-- adding to TEMPLATE (Reconcile fills them in).
+local SCHEMA = 1
+
+export type Deposit = { at: number, amount: number, flagged: boolean }
+
+export type Data = {
+	schema: number,
+	-- carried on the player: contract payouts, fence sales; bust fines take a share of it
 	dirtyCash: number,
+	-- in the bank: safe from the police
+	cleanCash: number,
+	-- item id -> count (v0.2 black market and item payments)
+	inventory: { [string]: number },
+	-- syndicate id -> reputation score
+	reputation: { [string]: number },
+	-- syndicate id -> what the player owes them (abandoned paid-upfront jobs)
+	debts: { [string]: number },
+	-- recent bank deposits, oldest first; flagged ones become evidence in v0.3
+	deposits: { Deposit },
+}
+
+local TEMPLATE: Data = {
+	schema = SCHEMA,
+	dirtyCash = 0,
+	cleanCash = 0,
+	inventory = {},
+	reputation = {},
+	debts = {},
+	deposits = {},
+}
+
+type Profile = {
+	Data: Data,
+	OnSessionEnd: { Connect: (self: any, () -> ()) -> any },
+	Reconcile: (self: Profile) -> (),
+	EndSession: (self: Profile) -> (),
+	AddUserId: (self: Profile, userId: number) -> (),
+	IsActive: (self: Profile) -> boolean,
 }
 
 local PlayerDataService = {}
 
-local data: { [Player]: Data } = {}
+local profiles: { [Player]: Profile } = {}
+local loadedCallbacks: { (Player, Data) -> () } = {}
+
+local useMock = RunService:IsStudio() and not Config.Data.StudioUsesRealSaves
+local baseStore = (ProfileStore :: any).New(Config.Data.StoreName, TEMPLATE)
+local store = if useMock then baseStore.Mock else baseStore
+
+local function migrate(data: Data)
+	-- no older schemas yet
+	data.schema = SCHEMA
+end
 
 local function load(player: Player)
-	data[player] = { dirtyCash = 0 }
-	player:SetAttribute("DirtyCash", 0)
-end
-
-function PlayerDataService.getDirtyCash(player: Player): number
-	local d = data[player]
-	return if d then d.dirtyCash else 0
-end
-
-function PlayerDataService.addDirtyCash(player: Player, amount: number)
-	local d = data[player]
-	if not d then
+	local profile = store:StartSessionAsync(`Player_{player.UserId}`, {
+		Cancel = function()
+			return player.Parent ~= Players
+		end,
+	}) :: Profile?
+	if not profile then
+		-- another server held the save for too long, or the DataStore is down
+		if player.Parent == Players then
+			player:Kick("Your save couldn't be loaded. Please rejoin in a minute.")
+		end
 		return
 	end
-	d.dirtyCash += amount
-	player:SetAttribute("DirtyCash", d.dirtyCash)
+	profile:AddUserId(player.UserId)
+	profile:Reconcile()
+	migrate(profile.Data)
+	profile.OnSessionEnd:Connect(function()
+		-- sessions this server ends itself are let go of first; anything else was taken over
+		if profiles[player] ~= profile then
+			return
+		end
+		profiles[player] = nil
+		if player.Parent == Players then
+			player:Kick("Your save was opened on another server. Please rejoin.")
+		end
+	end)
+	if player.Parent ~= Players then
+		-- left while the save was loading
+		profile:EndSession()
+		return
+	end
+	profiles[player] = profile
+	for _, callback in loadedCallbacks do
+		task.spawn(callback, player, profile.Data)
+	end
+	player:SetAttribute("DataLoaded", true)
+end
+
+-- The player's save, or nil until it has loaded (and after they leave). Changes to the table
+-- are saved; don't hold on to it across yields without calling get() again.
+function PlayerDataService.get(player: Player): Data?
+	local profile = profiles[player]
+	return if profile and profile:IsActive() then profile.Data else nil
+end
+
+-- Runs `callback` for every player whose save loads, including ones already loaded.
+function PlayerDataService.onLoaded(callback: (Player, Data) -> ())
+	table.insert(loadedCallbacks, callback)
+	for player, profile in profiles do
+		task.spawn(callback, player, profile.Data)
+	end
+end
+
+-- Ends a player's session and starts it again, as if they had rejoined. Tests only.
+function PlayerDataService.debugReload(player: Player): Data?
+	local profile = profiles[player]
+	if profile then
+		profiles[player] = nil
+		profile:EndSession()
+	end
+	player:SetAttribute("DataLoaded", nil)
+	load(player)
+	return PlayerDataService.get(player)
+end
+
+function PlayerDataService.isMock(): boolean
+	return useMock
 end
 
 function PlayerDataService.init()
 	Players.PlayerAdded:Connect(load)
 	for _, player in Players:GetPlayers() do
-		load(player)
+		task.spawn(load, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		data[player] = nil
+		local profile = profiles[player]
+		profiles[player] = nil
+		if profile then
+			profile:EndSession()
+		end
 	end)
 end
 
