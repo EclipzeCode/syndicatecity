@@ -301,9 +301,11 @@ local Config = {
 	-- Payment terms and scams (server: Jobs/Payments). Scales multiply the job's base pay.
 	Payments = {
 		-- how often each kind of terms comes up
-		TermWeights = { disclosed = 5, undisclosed = 3, upfront = 2 },
+		TermWeights = { disclosed = 5, undisclosed = 3, upfront = 2, items = 2 },
 		-- upfront pays less, but can't be scammed
 		UpfrontScale = 0.75,
+		-- goods worth this much more than the job's base pay (before the fence's cut)
+		ItemsScale = 1.6,
 		-- undisclosed pay: usually UndisclosedPay, BigPayChance of the time BigPay
 		UndisclosedPay = { 0.7, 1.25 },
 		BigPayChance = 0.12,
@@ -325,6 +327,34 @@ local Config = {
 		RemoteDropoffs = { "Old Airstrip", "Farmstead Barn", "Back Alley" },
 		-- how often an honest job comes with an ordinary note (so a note alone isn't a giveaway)
 		HonestNoteChance = 0.4,
+	},
+
+	-- Stolen goods and the fence (server: Market/Goods, MarketService). Jobs on "items" terms pay
+	-- in goods the fence buys for dirty cash.
+	Fence = {
+		-- the most units one job pays
+		MaxUnits = 3,
+		-- the fence keeps this share of street value; hot goods fetch HotScale of what's left,
+		-- fakes FakeScale
+		Cut = 0.3,
+		HotScale = 0.55,
+		FakeScale = 0.1,
+		-- an honest job's goods are each hot with HotChance x the syndicate's police priority; a
+		-- scam's are fake ScamFakeChance of the time, hot otherwise
+		HotChance = 0.35,
+		ScamFakeChance = 0.6,
+		-- every unit sold lowers what the fence pays for that kind by DriftPerSale (up to
+		-- MaxDrift); it recovers, halving every DriftHalfLifeSeconds
+		DriftPerSale = 0.06,
+		MaxDrift = 0.4,
+		DriftHalfLifeSeconds = 300,
+		RoundTo = 10,
+		-- holding hot goods: heat can't drop below HotHeatPerUnit per unit (HotHeatMax at most)
+		-- and climbs to that floor at HotHeatRise per second
+		HotHeatPerUnit = 12,
+		HotHeatMax = 40,
+		HotHeatRise = 1,
+		SellCooldown = 0.75,
 	},
 
 	-- Reputation with each syndicate (server: Jobs/Reputation, Services/ReputationService). Mirrored

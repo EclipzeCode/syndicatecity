@@ -14,11 +14,13 @@ local PoliceService = require(Services.PoliceService)
 local TrafficService = require(Services.TrafficService)
 local WorldService = require(Services.WorldService)
 local MarketService = require(Services.MarketService)
+local GoodsService = require(Services.GoodsService)
 
 PlayerDataService.init()
 EconomyService.init()
 ReputationService.init()
 HeatService.init()
+GoodsService.init()
 VehicleService.init()
 JobService.init()
 CombatService.init()
@@ -46,6 +48,7 @@ if game:GetService("RunService"):IsStudio() then
 				TrafficService = TrafficService,
 				VehicleService = VehicleService,
 				MarketService = MarketService,
+				GoodsService = GoodsService,
 			}, command)
 		end
 		for _, player in game:GetService("Players"):GetPlayers() do
@@ -56,6 +59,10 @@ if game:GetService("RunService"):IsStudio() then
 				for _, syndicate in require(script.Parent.Jobs.Syndicates).List do
 					ReputationService.add(player, syndicate.id, value or 30)
 				end
+			elseif command == "goods" then
+				-- Invoke("goods"): a hot gold watch and two clean laptops, for the fence
+				GoodsService.add(player, "watch:hot", 1)
+				GoodsService.add(player, "laptops", 2)
 			elseif command == "cash" then
 				EconomyService.grant(player, "dirty", value or 1000, "debug")
 			end

@@ -87,10 +87,18 @@ local TERMS_TEXT: { [string]: string } = {
 	upfront = "Paid upfront at the pickup",
 	disclosed = "Paid on delivery",
 	undisclosed = "Undisclosed pay on delivery",
+	items = "Paid in goods on delivery",
 }
 
+local function goodsText(contract: Types.Contract): string
+	return `{contract.goodsCount or 1}× {contract.goodsName or "goods"}`
+end
+
 local function payText(contract: Types.Contract): string
-	return if contract.terms == "undisclosed" then "???" else Theme.money(contract.payout)
+	return if contract.terms == "undisclosed"
+		then "???"
+		elseif contract.terms == "items" then `~{Theme.money(contract.payout)}`
+		else Theme.money(contract.payout)
 end
 
 local function pointPosition(name: string, tag: string): Vector3?
@@ -207,8 +215,11 @@ local function contractCard(contract: Types.Contract, index: number)
 	end
 	-- the terms, and the syndicate's note in its own words
 	local note = if contract.note then `  <i>"{contract.note}"</i>` else ""
+	local terms = if contract.terms == "items"
+		then `Paid in goods: {goodsText(contract)} (street value)`
+		else TERMS_TEXT[contract.terms or "disclosed"] or TERMS_TEXT.disclosed
 	Theme.label({
-		Text = `{TERMS_TEXT[contract.terms or "disclosed"] or TERMS_TEXT.disclosed}{note}`,
+		Text = `{terms}{note}`,
 		RichText = true,
 		TextSize = 12,
 		TextColor3 = C.TextDim,
@@ -276,6 +287,7 @@ local function refreshActiveCard()
 		local pay = if contract.terms == "upfront"
 			then `{Theme.money(contract.payout)} at the pickup`
 			elseif contract.terms == "undisclosed" then "pay on delivery: undisclosed"
+			elseif contract.terms == "items" then `paid in goods: {goodsText(contract)}`
 			else `{Theme.money(contract.payout)} on delivery`
 		activeBody.Text = `{code}{distanceTo(pointPosition(contract.pickupName, Config.Tags.Pickup))} away · {pay}`
 		activeTitle.TextColor3 = C.Pickup
@@ -575,6 +587,11 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 				HudController.notify("danger", `Stiffed: {Theme.money(paid)}`, `{contract.syndicate} paid {Theme.money(paid)}{promised}{debtText}`, 7, true)
 			elseif contract.terms == "upfront" then
 				HudController.notify("dropoff", "Delivered", `Already paid upfront{debtText}{repText(change, contract.syndicate)}`, 5)
+			elseif contract.terms == "items" then
+				local count = (details and details.goods) or 0
+				local hot = (details and details.hot) or 0
+				local hotText = if hot > 0 then ` · {hot} {if hot == 1 then "is" else "are"} hot, keep your head down` else ""
+				HudController.notify("cash", `Paid in goods`, `{count}× {contract.goodsName or "goods"}{hotText}. Sell to the fence in Market.{repText(change, contract.syndicate)}`, 7, true)
 			else
 				HudController.notify("cash", `+{Theme.money(paid)}`, `Delivered · {contract.syndicate} paid up{debtText}{repText(change, contract.syndicate)}`, 5, true)
 			end

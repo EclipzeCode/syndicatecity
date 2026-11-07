@@ -20,6 +20,9 @@ local wanted: { [Player]: boolean } = {}
 local wantedListeners: { WantedListener } = {}
 -- faster heat decay for a while (the market's disguise): multiplier and when it ends (os.clock)
 local decayBoosts: { [Player]: { multiplier: number, untilTime: number } } = {}
+-- what keeps heat from dropping below some level (holding hot goods), and how fast heat climbs back
+-- to it
+local floors: { (Player) -> number } = {}
 
 local function setWanted(player: Player, value: boolean)
 	if HeatService.isWanted(player) == value then
@@ -78,6 +81,20 @@ function HeatService.getDecayMultiplier(player: Player): number
 	return 1
 end
 
+-- Adds something that keeps a player's heat at or above the level it returns. Below that, heat
+-- climbs back up at Config.Fence.HotHeatRise per second instead of decaying.
+function HeatService.addFloor(floor: (Player) -> number)
+	table.insert(floors, floor)
+end
+
+function HeatService.getFloor(player: Player): number
+	local level = 0
+	for _, floor in floors do
+		level = math.max(level, floor(player))
+	end
+	return level
+end
+
 function HeatService.onWantedChanged(listener: WantedListener)
 	table.insert(wantedListeners, listener)
 end
@@ -114,6 +131,14 @@ local function step(player: Player, dt: number)
 		speedingFor[player] = nil
 	end
 
+	local floor = HeatService.getFloor(player)
+	local before = HeatService.getHeat(player)
+	if before < floor then
+		delta = math.max(delta, Config.Fence.HotHeatRise * dt)
+		delta = math.min(delta, floor - before)
+	elseif before + delta < floor then
+		delta = floor - before
+	end
 	HeatService.add(player, delta)
 	local value = HeatService.getHeat(player)
 	player:SetAttribute("Heat", math.floor(value + 0.5))

@@ -17,6 +17,7 @@ local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
 local Syndicates = require(ServerScriptService.Server.Jobs.Syndicates)
 local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
 local Payments = require(ServerScriptService.Server.Jobs.Payments)
+local Goods = require(ServerScriptService.Server.Market.Goods)
 local Items = require(ServerScriptService.Server.Market.Items)
 local Pricing = require(ServerScriptService.Server.Market.Pricing)
 
@@ -868,6 +869,151 @@ local function marketRuleTests()
 end
 
 -- Buying and using items, live: validation, charging, the save, and what each item does.
+-- Stolen goods and the fence (pure).
+local function goodsRuleTests()
+	local rng = Random.new(7)
+	local watch = Goods.get("watch")
+	check("goods keys round-trip", select(2, Goods.parse(Goods.key("watch", "hot"))) == "hot" and Goods.parse(Goods.key("watch", "fake")) == watch and select(2, Goods.parse("watch")) == "clean")
+	check("unknown keys aren't goods", Goods.parse("scanner") == nil)
+	local good, count = Goods.pickPayment(2000)
+	check("a payment comes close to its promise", good.value * count >= 1000 and good.value * count <= 3000 and count <= Config.Fence.MaxUnits, `{count}x {good.name}`)
+	check("a small promise still pays one unit", select(2, Goods.pickPayment(100)) == 1)
+	check("the fence takes a cut", Goods.offer(watch, "clean", 0) < watch.value)
+	check("hot goods fetch less", Goods.offer(watch, "hot", 0) < Goods.offer(watch, "clean", 0))
+	check("fakes are worth next to nothing", Goods.offer(watch, "fake", 0) <= watch.value * 0.15)
+	check("selling a lot lowers the offer", Goods.offer(watch, "clean", 0.3) < Goods.offer(watch, "clean", 0))
+	local scamClean = false
+	for _ = 1, 200 do
+		for _, v in Goods.variants(rng, 3, true, 0.35) do
+			scamClean = scamClean or v == "clean"
+		end
+	end
+	check("a scam never pays clean goods", not scamClean)
+	local hot, fake = 0, 0
+	for _ = 1, 300 do
+		for _, v in Goods.variants(rng, 1, false, 0.35) do
+			hot += if v == "hot" then 1 else 0
+			fake += if v == "fake" then 1 else 0
+		end
+	end
+	check("honest goods are never fake", fake == 0, fake)
+	check("some honest goods are hot", hot > 40 and hot < 180, hot)
+	check("hot goods hold heat up", Goods.heatFloor(2) > 0 and Goods.heatFloor(100) == Config.Fence.HotHeatMax and Goods.heatFloor(0) == 0)
+	check("items jobs promise more than cash ones", Payments.promised(1000, "items", false, rng) > Payments.promised(1000, "disclosed", false, rng))
+	check("items jobs pay no cash", Payments.onDelivery(1000, 1600, "items", false, rng) == 0)
+end
+
+-- Item payments, hot goods and the fence, live.
+local function fenceTests(services, player)
+	local Jobs, Market, GoodsService, Heat, Economy = services.JobService, services.MarketService, services.GoodsService, services.HeatService, services.EconomyService
+	local data = services.PlayerDataService.get(player)
+	local saved = table.clone(data.goods)
+	table.clear(data.goods)
+	Market.debugReset(player, true)
+	Jobs.debugFail(player)
+	Heat.clear(player)
+
+	-- an honest items job pays its goods on delivery
+	local contract = Jobs.debugBoardWithTerms("items")
+	check("items jobs say what they pay", contract.goodsName ~= nil and (contract.goodsCount or 0) >= 1)
+	Jobs.debugSetDebt(player, contract.syndicateId, 0)
+	Jobs.debugAccept(player, contract.id)
+	Jobs.debugSetScam(player, false)
+	Jobs.debugLoad(player)
+	local cash = Economy.balance(player, "dirty")
+	for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+		if part.Name == contract.dropoffName then
+			teleport(player, part.Position)
+		end
+	end
+	task.wait(0.2)
+	Jobs.debugDropoff(player)
+	local units = 0
+	for _, n in data.goods do
+		units += n
+	end
+	check("an items job pays in goods", units == contract.goodsCount, units)
+	check("and no cash", Economy.balance(player, "dirty") == cash)
+	task.wait(3)
+
+	-- hot goods keep heat from dropping
+	table.clear(data.goods)
+	GoodsService.add(player, Goods.key("watch", "hot"), 2)
+	check("the HUD hears about hot goods", player:GetAttribute("HotGoods") == 2)
+	Heat.clear(player)
+	check("hot goods hold heat up", waitFor(Goods.heatFloor(2) / Config.Fence.HotHeatRise + 4, function()
+		return Heat.getHeat(player) >= Goods.heatFloor(2) - 0.5
+	end), Heat.getHeat(player))
+	task.wait(1.5)
+	check("and keep it there", Heat.getHeat(player) >= Goods.heatFloor(2) - 0.5, Heat.getHeat(player))
+
+	-- the fence: pays for them, then heat can drain again
+	local view = Market.view(player)
+	local row
+	for _, g in view.goods do
+		if g.id == "watch" and g.variant == "hot" then
+			row = g
+		end
+	end
+	check("the fence lists hot goods as hot", row ~= nil and row.count == 2)
+	cash = Economy.balance(player, "dirty")
+	local ok, result = Market.sell(player, "watch", "hot")
+	check("the fence buys them", ok and result.sold == 2 and Economy.balance(player, "dirty") == cash + result.paid, result)
+	check("each sale lowers the next offer", ok and result.paid < row.offer * 2, result.paid)
+	check("no hot goods left", GoodsService.hotCount(player) == 0 and player:GetAttribute("HotGoods") == 0)
+	check("heat drains again", waitFor(4, function()
+		return Heat.getHeat(player) < Goods.heatFloor(2) - 1
+	end))
+
+	-- fakes look clean until they're sold
+	Market.debugReset(player, true)
+	GoodsService.add(player, Goods.key("watch", "fake"), 1)
+	GoodsService.add(player, Goods.key("watch", "clean"), 1)
+	view = Market.view(player)
+	local looks
+	for _, g in view.goods do
+		if g.id == "watch" then
+			looks = g
+		end
+	end
+	check("fakes look like clean goods", looks ~= nil and looks.variant == "clean" and looks.count == 2 and #view.goods == 1)
+	ok, result = Market.sell(player, "watch", "clean")
+	check("the fence spots the fake", ok and result.fakes == 1 and result.sold == 2, result)
+	check("selling nothing is refused", not (Market.sell(player, "watch", "clean")))
+	Market.debugReset(player)
+	check("bad requests are refused", not Market.sell(player, "watch", "fake") and not Market.sell(player, "nope", "clean") and not Market.sell(player, "watch", "clean", -1))
+
+	-- a scam that pays in goods hands over fakes or hot ones
+	table.clear(data.goods)
+	contract = Jobs.debugBoardWithTerms("items")
+	Jobs.debugSetDebt(player, contract.syndicateId, 0)
+	Jobs.debugAccept(player, contract.id)
+	Jobs.debugSetScam(player, true)
+	Jobs.debugLoad(player)
+	for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+		if part.Name == contract.dropoffName then
+			teleport(player, part.Position)
+		end
+	end
+	task.wait(0.2)
+	Jobs.debugDropoff(player)
+	local cleanFromScam = 0
+	for key, n in data.goods do
+		local _, variant = Goods.parse(key)
+		cleanFromScam += if variant == "clean" then n else 0
+	end
+	check("a scam's goods are never clean", next(data.goods) ~= nil and cleanFromScam == 0)
+	task.wait(3)
+
+	table.clear(data.goods)
+	for key, n in saved do
+		data.goods[key] = n
+	end
+	player:SetAttribute("HotGoods", GoodsService.hotCount(player))
+	Heat.clear(player)
+	Market.debugReset(player, true)
+end
+
 local function marketTests(services, player)
 	local Market, Economy, Data, Heat, Jobs = services.MarketService, services.EconomyService, services.PlayerDataService, services.HeatService, services.JobService
 	local data = Data.get(player)
@@ -1042,6 +1188,7 @@ return function(services, mode: string?)
 	suspicionTests()
 	reputationRuleTests()
 	paymentRuleTests()
+	goodsRuleTests()
 	marketRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
@@ -1058,6 +1205,8 @@ return function(services, mode: string?)
 		check("syndicate tests ran", ok, err)
 		ok, err = pcall(paymentTests, services, player)
 		check("payment tests ran", ok, err)
+		ok, err = pcall(fenceTests, services, player)
+		check("fence tests ran", ok, err)
 		ok, err = pcall(economyTests, services, player)
 		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)

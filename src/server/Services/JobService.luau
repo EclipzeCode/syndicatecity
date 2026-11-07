@@ -13,7 +13,7 @@
 -- reputation with that syndicate allows (Jobs/Reputation); the rest show as locked.
 --
 -- Each contract also has payment terms (Jobs/Payments): upfront pay at the pickup, a stated
--- amount on delivery, or an undisclosed one. Whether a job is a scam is decided when it's
+-- amount on delivery, an undisclosed one, or stolen goods for the fence (Market/Goods). Whether a job is a scam is decided when it's
 -- generated and kept server-side (`secrets`), along with its warning signs.
 
 local CollectionService = game:GetService("CollectionService")
@@ -36,6 +36,8 @@ local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
 local Reputation = require(script.Parent.Parent.Jobs.Reputation)
 local Payments = require(script.Parent.Parent.Jobs.Payments)
 local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
+local Goods = require(script.Parent.Parent.Market.Goods)
+local GoodsService = require(script.Parent.GoodsService)
 local VehicleService = require(script.Parent.VehicleService)
 
 type Contract = Types.Contract
@@ -192,6 +194,12 @@ local function generateContract(): Contract?
 	local promised = if terms == "undisclosed"
 		then 0
 		else Payments.promised(base, terms, terms ~= "upfront" and table.find(tells, "generous") ~= nil, rng)
+	-- goods: the card promises so many units of one kind, at their street value
+	local good, goodsCount
+	if terms == "items" then
+		good, goodsCount = Goods.pickPayment(promised)
+		promised = good.value * goodsCount
+	end
 	local id = HttpService:GenerateGUID(false)
 	secrets[id] = { base = base, scam = scam, tells = tells }
 	return {
@@ -204,6 +212,8 @@ local function generateContract(): Contract?
 		payout = promised,
 		terms = terms,
 		note = note,
+		goodsName = good and good.name,
+		goodsCount = goodsCount,
 		tier = tier.Name,
 		cargo = tier.Cargo[rng:NextInteger(1, #tier.Cargo)],
 		risk = tier.Risk * syndicate.policePriority,
@@ -408,6 +418,16 @@ local function loadCargo(player: Player, contractId: string): boolean
 	return true
 end
 
+-- The kind of goods an "items" contract pays with.
+local function goodsFor(contract: Contract): Goods.Good?
+	for _, good in Goods.List do
+		if good.name == contract.goodsName then
+			return good
+		end
+	end
+	return nil
+end
+
 local function onDropoff(player: Player, part: BasePart)
 	local job = activeJobs[player]
 	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
@@ -434,12 +454,30 @@ local function onDropoff(player: Player, part: BasePart)
 	if kept > 0 then
 		EconomyService.grant(player, "dirty", kept, "payout")
 	end
+	-- goods: some may be hot (more often from syndicates the police watch), a scam's are fakes
+	local goodsGiven, hotGiven = 0, 0
+	if terms == "items" then
+		local good = goodsFor(contract)
+		local syndicate = Syndicates.get(contract.syndicateId or "")
+		if good then
+			local hotChance = Config.Fence.HotChance * (if syndicate then syndicate.policePriority else 1)
+			for _, variant in Goods.variants(rng, contract.goodsCount or 1, secret.scam, hotChance) do
+				if GoodsService.add(player, Goods.key(good.id, variant), 1) then
+					goodsGiven += 1
+					hotGiven += if variant == "hot" then 1 else 0
+				end
+			end
+		end
+	end
 	local change = ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
 	notify(player, "delivered", contract, {
 		reputation = change,
 		paid = kept,
 		repaid = if repaid > 0 then repaid else nil,
-		scammed = secret.scam or nil,
+		-- a goods scam only shows at the fence
+		scammed = (secret.scam and terms ~= "items") or nil,
+		goods = if goodsGiven > 0 then goodsGiven else nil,
+		hot = if hotGiven > 0 then hotGiven else nil,
 	})
 end
 
@@ -579,11 +617,29 @@ function JobService.debugBoardWithTerms(terms: string, syndicateId: string?): Co
 			pick = contract
 		end
 	end
+	-- none from that syndicate on the board: deal new ones until one is
+	if not pick and syndicateId then
+		for _ = 1, 60 do
+			local fresh = generateContract()
+			if fresh and fresh.syndicateId == syndicateId then
+				table.insert(board, fresh)
+				pick = fresh
+				break
+			elseif fresh then
+				secrets[fresh.id] = nil
+			end
+		end
+	end
 	if pick then
 		local secret = secrets[pick.id]
 		local base = if secret then secret.base else pick.payout
 		pick.terms = terms
 		pick.payout = if terms == "undisclosed" then 0 else Payments.promised(base, terms :: Payments.Terms, false, rng)
+		pick.goodsName, pick.goodsCount = nil, nil
+		if terms == "items" then
+			local good, count = Goods.pickPayment(pick.payout)
+			pick.goodsName, pick.goodsCount, pick.payout = good.name, count, good.value * count
+		end
 		if secret then
 			secret.scam = false
 		end

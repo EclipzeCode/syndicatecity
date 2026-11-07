@@ -14,6 +14,9 @@ export type Contract = {
 	terms: string?,
 	-- the syndicate's message on the card, if any
 	note: string?,
+	-- on "items" terms: what the job pays with (Market/Goods; payout is their street value)
+	goodsName: string?,
+	goodsCount: number?,
 	-- what kind of job it is (Config.Jobs.Tiers): "Routine", "Standard" or "High-value"
 	tier: string?,
 	-- what's in the crate; flavour text
@@ -42,6 +45,10 @@ export type ContractDetails = {
 	scammed: boolean?,
 	-- what the player now owes the syndicate (with "failed" and "busted" after upfront pay)
 	debt: number?,
+	-- on "items" terms, with "delivered": how many units of goodsName were handed over, and how
+	-- many of them are hot
+	goods: number?,
+	hot: number?,
 }
 
 -- "accepted" | "pickedUp" | "delivered" | "failed" | "busted"

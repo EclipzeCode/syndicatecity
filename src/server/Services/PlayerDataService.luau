@@ -26,8 +26,10 @@ export type Data = {
 	dirtyCash: number,
 	-- in the bank: safe from the police
 	cleanCash: number,
-	-- item id -> count (v0.2 black market and item payments)
+	-- item id -> count (black market gear)
 	inventory: { [string]: number },
+	-- stolen goods from item payments, for the fence: Market/Goods key -> count
+	goods: { [string]: number },
 	-- syndicate id -> reputation score
 	reputation: { [string]: number },
 	-- syndicate id -> what the player owes them (abandoned paid-upfront jobs)
@@ -41,6 +43,7 @@ local TEMPLATE: Data = {
 	dirtyCash = 0,
 	cleanCash = 0,
 	inventory = {},
+	goods = {},
 	reputation = {},
 	debts = {},
 	deposits = {},

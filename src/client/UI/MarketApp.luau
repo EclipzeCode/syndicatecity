@@ -1,6 +1,7 @@
 --!strict
 -- The phone's Market app: the black market's items with their current prices (they drift up as
--- people buy and with your heat), what you own, and Buy / Use buttons. The server decides
+-- people buy and with your heat), what you own, and Buy / Use buttons; under them, the fence,
+-- which buys the stolen goods some jobs pay with. The server decides
 -- everything (server: MarketService); this only shows what it says and asks it to act.
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while
 -- it's showing.
@@ -20,6 +21,7 @@ local P = Theme.Phone
 local getMarket = Remotes.func("GetMarket")
 local buyItem = Remotes.func("BuyItem")
 local useItem = Remotes.func("UseItem")
+local sellGoods = Remotes.func("SellGoods")
 
 local MarketApp = {}
 
@@ -40,6 +42,16 @@ type ItemView = {
 	maxOwned: number,
 }
 
+type GoodsView = {
+	id: string,
+	name: string,
+	icon: string,
+	color: Color3,
+	variant: string,
+	count: number,
+	offer: number,
+}
+
 type Card = {
 	frame: Frame,
 	price: TextLabel,
@@ -54,6 +66,11 @@ local list: ScrollingFrame
 local cashLabel: TextLabel
 local statusLabel: TextLabel
 local cards: { [string]: Card } = {}
+-- the fence section: its heading, the empty-state line and one row per kind of goods
+local fenceHeader: Frame
+local fenceEmpty: TextLabel
+local fenceRows: { [string]: Frame } = {}
+local selling = false
 local busy = false
 local sinceRefresh = 0
 local statusToken = 0
@@ -272,6 +289,88 @@ local function makeCard(item: ItemView, order: number): Card
 	return card
 end
 
+-- A fence row: the goods, how many, the offer, and Sell all.
+local function fenceRow(goods: GoodsView, order: number): Frame
+	local row = Theme.new("Frame", {
+		LayoutOrder = order,
+		BackgroundColor3 = P.Card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 58),
+		Parent = list,
+	}, { Theme.corner(14), Theme.padding(12, 10) })
+	local chip = Theme.new("Frame", {
+		BackgroundColor3 = goods.color,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(30, 30),
+		Position = UDim2.fromOffset(0, 4),
+		Parent = row,
+	}, { Theme.corner(8) })
+	Theme.label({ Text = goods.icon, Font = F.Heavy, TextSize = 17, TextColor3 = goods.color, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = chip })
+	local hot = goods.variant == "hot"
+	Theme.label({
+		Text = `{goods.count}× {goods.name}`,
+		Font = F.Bold,
+		TextSize = 14,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.new(1, -112, 0, 18),
+		Position = UDim2.fromOffset(38, 2),
+		Parent = row,
+	})
+	Theme.label({
+		Text = if hot
+			then `<font color="#{C.Danger:ToHex()}"><b>HOT</b></font>  {Theme.money(goods.offer)} each`
+			else `{Theme.money(goods.offer)} each`,
+		RichText = true,
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		Size = UDim2.new(1, -112, 0, 14),
+		Position = UDim2.fromOffset(38, 21),
+		Parent = row,
+	})
+	local sell = Theme.button({
+		Text = "Sell all",
+		TextSize = 13,
+		Size = UDim2.fromOffset(66, 26),
+		Position = UDim2.new(1, -66, 0, 6),
+		Parent = row,
+	})
+	sell.Activated:Connect(function()
+		if selling or busy then
+			return
+		end
+		selling = true
+		setStatus("Selling…")
+		local ok, result, info = pcall(function()
+			return sellGoods:InvokeServer(goods.id, goods.variant)
+		end)
+		selling = false
+		if ok and result and typeof(info) == "table" then
+			local fakes = info.fakes or 0
+			local fakeText = if fakes > 0 then ` · {fakes} {if fakes == 1 then "was a fake" else "were fakes"}` else ""
+			HudController.notify(if fakes > 0 then "danger" else "cash", `+{Theme.money(info.paid or 0)}`, `Fenced {info.sold}× {goods.name}{fakeText}`, 5, true)
+			setStatus("Sold", C.Cash)
+		else
+			setStatus(if ok then (if typeof(info) == "string" then info else "Didn't go through") else "No signal. Try again.", C.Danger)
+		end
+		refresh()
+	end)
+	return row
+end
+
+local function paintFence(goods: { GoodsView }, firstOrder: number)
+	for _, row in fenceRows do
+		row:Destroy()
+	end
+	table.clear(fenceRows)
+	fenceHeader.LayoutOrder = firstOrder
+	fenceEmpty.LayoutOrder = firstOrder + 1
+	fenceEmpty.Visible = #goods == 0
+	for i, g in goods do
+		fenceRows[`{g.id}:{g.variant}`] = fenceRow(g, firstOrder + 1 + i)
+	end
+end
+
 local refreshing = false
 
 refresh = function()
@@ -288,7 +387,8 @@ refresh = function()
 		setStatus("No signal. Try again.", C.Danger)
 		return
 	end
-	for order, item in (view :: any).items :: { ItemView } do
+	local items = (view :: any).items :: { ItemView }
+	for order, item in items do
 		local card = cards[item.id]
 		if card then
 			card.item = item
@@ -298,6 +398,7 @@ refresh = function()
 		end
 		paint(card)
 	end
+	paintFence(((view :: any).goods or {}) :: { GoodsView }, #items + 1)
 end
 
 function MarketApp.build(page: Frame)
@@ -336,6 +437,17 @@ function MarketApp.build(page: Frame)
 	})
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = list })
 	Theme.new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
+
+	fenceHeader = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Parent = list })
+	Theme.label({ Text = "Fence", Font = F.Bold, TextSize = 18, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 8), Parent = fenceHeader })
+	Theme.caption("Buys your goods. Hot ones fetch less.", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 28), Parent = fenceHeader })
+	fenceEmpty = Theme.label({
+		Text = "Nothing to sell. Some jobs pay in goods.",
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		Size = UDim2.new(1, 0, 0, 20),
+		Parent = list,
+	})
 end
 
 -- The app came on screen.

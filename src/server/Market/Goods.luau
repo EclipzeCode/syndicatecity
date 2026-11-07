@@ -1,0 +1,104 @@
+--!strict
+-- Stolen goods: what jobs on "items" terms pay with, and what the fence buys (pure, so ServerTests
+-- can check it; numbers in Config.Fence). Goods sit in the player's save under `goods`, one count
+-- per key:
+--   "<id>"       clean
+--   "<id>:hot"   the police are looking for it: while you hold any, your heat can't drop below a
+--                floor (HeatService)
+--   "<id>:fake"  a scam's payment. It looks clean until the fence appraises it, and is worth next
+--                to nothing
+-- The black market never sells goods, and the player never sees which units are fake.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local FENCE = Config.Fence
+
+export type Variant = "clean" | "hot" | "fake"
+
+export type Good = {
+	id: string,
+	name: string,
+	-- street value of one, before the fence's cut
+	value: number,
+	icon: string,
+	color: Color3,
+}
+
+local Goods = {}
+
+Goods.List = {
+	{ id = "watch", name = "Gold watch", value = 900, icon = "W", color = Color3.fromRGB(240, 196, 64) },
+	{ id = "laptops", name = "Laptops", value = 1600, icon = "L", color = Color3.fromRGB(150, 170, 200) },
+	{ id = "jewellery", name = "Jewellery", value = 2200, icon = "J", color = Color3.fromRGB(110, 210, 220) },
+	{ id = "painting", name = "Painting", value = 3500, icon = "P", color = Color3.fromRGB(220, 120, 90) },
+} :: { Good }
+
+local byId: { [string]: Good } = {}
+for _, good in Goods.List do
+	byId[good.id] = good
+end
+
+function Goods.get(id: unknown): Good?
+	return if typeof(id) == "string" then byId[id] else nil
+end
+
+function Goods.key(id: string, variant: Variant): string
+	return if variant == "clean" then id else `{id}:{variant}`
+end
+
+-- The good and variant a save key stands for, or nil for a key that isn't goods.
+function Goods.parse(key: string): (Good?, Variant)
+	local id, variant = string.match(key, "^([%w_]+):(%a+)$")
+	if id and (variant == "hot" or variant == "fake") then
+		return byId[id], variant :: Variant
+	end
+	return byId[key], "clean"
+end
+
+-- The goods a job pays with when it promises `value` worth: the most valuable kind that still
+-- comes to at least one unit, and as many of it as get closest to the promise (MaxUnits at most).
+function Goods.pickPayment(value: number): (Good, number)
+	local best = Goods.List[1]
+	for _, good in Goods.List do
+		if good.value <= value and good.value > best.value then
+			best = good
+		end
+	end
+	return best, math.clamp(math.round(value / best.value), 1, FENCE.MaxUnits)
+end
+
+-- How each of `count` units turns out: a scam's are fake (or, now and then, hot instead); an
+-- honest job's are clean, each hot with `hotChance`.
+function Goods.variants(rng: Random, count: number, scam: boolean, hotChance: number): { Variant }
+	local out = table.create(count)
+	for _ = 1, count do
+		if scam then
+			table.insert(out, if rng:NextNumber() < FENCE.ScamFakeChance then "fake" else "hot")
+		else
+			table.insert(out, if rng:NextNumber() < hotChance then "hot" else "clean")
+		end
+	end
+	return out
+end
+
+-- What the fence pays for one unit: street value less the fence's cut, less again for hot goods
+-- (riskier to move) and for what's been sold to it lately (`drift`, 0..MaxDrift); fakes are
+-- worth almost nothing.
+function Goods.offer(good: Good, variant: Variant, drift: number): number
+	local scale = (1 - FENCE.Cut) * (1 - math.clamp(drift, 0, FENCE.MaxDrift))
+	if variant == "hot" then
+		scale *= FENCE.HotScale
+	elseif variant == "fake" then
+		scale *= FENCE.FakeScale
+	end
+	return math.max(FENCE.RoundTo, math.floor(good.value * scale / FENCE.RoundTo + 0.5) * FENCE.RoundTo)
+end
+
+-- The heat floor from holding `hotCount` hot units.
+function Goods.heatFloor(hotCount: number): number
+	return math.min(FENCE.HotHeatMax, math.max(0, hotCount) * FENCE.HotHeatPerUnit)
+end
+
+return Goods

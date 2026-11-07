@@ -7,6 +7,8 @@
 --                losing the cargo leaves the player owing the syndicate what they were paid
 --   disclosed    a stated amount on delivery; a scam pays short
 --   undisclosed  a surprise amount on delivery, sometimes big; a scam pays next to nothing
+--   items        stolen goods on delivery (Market/Goods), worth more than cash but only to the
+--                fence, and some of them hot; a scam's are fakes
 --
 -- Whether a job is a scam is decided up front, so its warning signs can match: every scam shows at
 -- least one, and honest jobs now and then show one too, so it stays a read rather than a sure thing.
@@ -21,7 +23,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local PAY = Config.Payments
 
-export type Terms = "upfront" | "disclosed" | "undisclosed"
+export type Terms = "upfront" | "disclosed" | "undisclosed" | "items"
 export type Tell = "generous" | "remote" | "note" | "nervous"
 
 local TELLS: { Tell } = { "generous", "remote", "note", "nervous" }
@@ -33,12 +35,14 @@ Payments.Tells = TELLS
 -- Picks the terms a syndicate offers. Players in debt to it aren't offered upfront pay.
 function Payments.pickTerms(rng: Random, inDebt: boolean): Terms
 	local weights = PAY.TermWeights
-	local total = weights.disclosed + weights.undisclosed + (if inDebt then 0 else weights.upfront)
-	local roll = rng:NextNumber() * total
+	local upfront = if inDebt then 0 else weights.upfront
+	local roll = rng:NextNumber() * (weights.disclosed + weights.undisclosed + weights.items + upfront)
 	if roll < weights.disclosed then
 		return "disclosed"
 	elseif roll < weights.disclosed + weights.undisclosed then
 		return "undisclosed"
+	elseif roll < weights.disclosed + weights.undisclosed + weights.items then
+		return "items"
 	end
 	return "upfront"
 end
@@ -65,19 +69,19 @@ function Payments.pickTells(rng: Random, scam: boolean): { Tell }
 	return tells
 end
 
--- What the contract card promises, from the job's base pay: upfront pays less; a "generous" tell
--- inflates the promise.
+-- What the contract card promises, from the job's base pay: upfront pays less, goods are worth
+-- more (to the fence); a "generous" tell inflates the promise.
 function Payments.promised(base: number, terms: Terms, generous: boolean, rng: Random): number
-	local amount = base * (if terms == "upfront" then PAY.UpfrontScale else 1)
+	local amount = base * (if terms == "upfront" then PAY.UpfrontScale elseif terms == "items" then PAY.ItemsScale else 1)
 	if generous then
 		amount *= rng:NextNumber(PAY.GenerousScale[1], PAY.GenerousScale[2])
 	end
 	return Payments.round(amount)
 end
 
--- What's actually paid on delivery (upfront jobs pay nothing then: they already paid).
+-- What's actually paid in cash on delivery (upfront jobs already paid; items jobs pay in goods).
 function Payments.onDelivery(base: number, promised: number, terms: Terms, scam: boolean, rng: Random): number
-	if terms == "upfront" then
+	if terms == "upfront" or terms == "items" then
 		return 0
 	elseif terms == "disclosed" then
 		return if scam then Payments.round(promised * rng:NextNumber(PAY.ShortPay[1], PAY.ShortPay[2])) else promised

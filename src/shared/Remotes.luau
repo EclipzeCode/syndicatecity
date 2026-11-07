@@ -13,6 +13,7 @@ local FUNCTIONS = {
 	"GetMarket", -- () -> MarketView
 	"BuyItem", -- (itemId: string, quantity: number?, maxTotal: number?) -> (ok: boolean, err: string?)
 	"UseItem", -- (itemId: string) -> (ok: boolean, err: string?)
+	"SellGoods", -- (goodId: string, variant: "clean" | "hot", quantity: number?) -> (ok: boolean, result: SaleResult | string)
 }
 
 local EVENTS = {

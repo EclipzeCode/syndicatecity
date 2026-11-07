@@ -156,7 +156,8 @@ function HudController.init()
 	local bankLabel = Theme.label({ Font = F.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0.4, 0, 0, 24), Position = UDim2.new(0.6, 0, 0, 16), Parent = cashRow })
 
 	local heatRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 2, Parent = status })
-	Theme.caption("Heat", { Size = UDim2.new(0.5, 0, 0, 14), Parent = heatRow })
+	-- hot goods hold heat up; the caption says why it won't go down
+	local heatCaption = Theme.caption("Heat", { Size = UDim2.new(0.75, 0, 0, 14), Parent = heatRow })
 	local heatValue = Theme.caption("", { Size = UDim2.new(0.5, 0, 0, 14), Position = UDim2.fromScale(0.5, 0), TextXAlignment = Enum.TextXAlignment.Right, Parent = heatRow })
 	local _, heatFill = Theme.bar({ Size = UDim2.new(1, 0, 0, 8), Position = UDim2.fromOffset(0, 18), Parent = heatRow }, C.HeatLow)
 
@@ -223,6 +224,8 @@ function HudController.init()
 		local wanted = player:GetAttribute("Wanted") == true
 		local attention = (player:GetAttribute("PoliceAttention") :: string?) or ""
 		local heatFraction = math.clamp(heat / Config.Heat.Max, 0, 1)
+		local hotGoods = (player:GetAttribute("HotGoods") :: number?) or 0
+		heatCaption.Text = if hotGoods > 0 then `HEAT · {hotGoods} HOT` else "HEAT"
 		cashLabel.Text = Theme.money(cash)
 		bankLabel.Text = Theme.money(bank)
 		heatValue.Text = `{math.floor(heatFraction * 100)}%`
@@ -237,7 +240,7 @@ function HudController.init()
 		statusStroke.Color = if wanted then C.Wanted elseif attention ~= "" then C.Police else C.Outline
 		statusStroke.Transparency = if wanted then 0.3 elseif attention == "tailed" then 0.35 elseif attention == "watched" then 0.65 else 0.9
 	end
-	for _, attribute in { "DirtyCash", "CleanCash", "Heat", "Wanted", "BustProgress", "PoliceAttention" } do
+	for _, attribute in { "DirtyCash", "CleanCash", "HotGoods", "Heat", "Wanted", "BustProgress", "PoliceAttention" } do
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)
 	end
 	refresh()
