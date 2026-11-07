@@ -187,7 +187,7 @@ local function onFire(player: Player, target: unknown)
 	end
 
 	HeatService.add(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice else WEAPON.HeatPerShot)
-	shotFired:FireAllClients(origin, hitPosition, hitCharacter)
+	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character)
 
 	if state.ammo <= 0 then
 		reload(player)

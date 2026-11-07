@@ -84,6 +84,10 @@ local attention: { [Player]: string } = {}
 local rng = Random.new()
 
 local notice = Remotes.event("Notice")
+local actionEvent = Remotes.event("CharacterAction")
+
+-- how long the player is held for the arrest animation before being released
+local ARREST_SECONDS = 2.5
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
@@ -330,10 +334,12 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
+		humanoid:UnequipTools()
 		humanoid.Sit = false
 		humanoid.WalkSpeed = 0
+		actionEvent:FireAllClients(character, "Arrest", { duration = ARREST_SECONDS })
 	end
-	task.delay(2.5, function()
+	task.delay(ARREST_SECONDS, function()
 		local point = releasePoint()
 		if character and character.Parent and point then
 			character:PivotTo(point)

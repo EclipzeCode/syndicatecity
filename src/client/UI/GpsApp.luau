@@ -23,18 +23,18 @@ local ZOOM_DRIVING = 0.45
 local LIMIT_MPH = math.floor(Config.Heat.SpeedingThreshold * Config.Vehicles.MphPerStud + 0.5)
 local ROAD_WIDTH = { street = 36, wide = 48, highway = 56, dirt = 28 }
 local MAP_COLORS = {
-	water = Color3.fromRGB(22, 40, 62),
-	land = Color3.fromRGB(26, 30, 36),
-	block = Color3.fromRGB(42, 46, 56),
-	park = Color3.fromRGB(34, 62, 46),
-	field = Color3.fromRGB(44, 52, 38),
-	lot = Color3.fromRGB(36, 39, 48),
-	quay = Color3.fromRGB(48, 52, 62),
-	pier = Color3.fromRGB(70, 58, 46),
-	street = Color3.fromRGB(86, 92, 108),
-	wide = Color3.fromRGB(96, 100, 114),
-	highway = Color3.fromRGB(118, 124, 142),
-	dirt = Color3.fromRGB(104, 86, 66),
+	water = Color3.fromRGB(36, 96, 148),
+	land = Color3.fromRGB(50, 92, 72),
+	block = Color3.fromRGB(66, 78, 110),
+	park = Color3.fromRGB(62, 128, 84),
+	field = Color3.fromRGB(96, 116, 66),
+	lot = Color3.fromRGB(58, 68, 96),
+	quay = Color3.fromRGB(78, 88, 116),
+	pier = Color3.fromRGB(128, 96, 68),
+	street = Color3.fromRGB(138, 148, 176),
+	wide = Color3.fromRGB(152, 162, 188),
+	highway = Color3.fromRGB(176, 186, 208),
+	dirt = Color3.fromRGB(150, 118, 84),
 }
 -- map parts drawn under the roads, by name; only used when the map has no GpsAreas folder
 -- (MapBuilder writes one so the GPS works while the place streams parts in and out)
@@ -351,18 +351,18 @@ end
 function GpsApp.build(page: Frame)
 	-- next-turn card
 	local card = Theme.new("Frame", {
-		BackgroundColor3 = C.PanelRaised,
+		BackgroundColor3 = Theme.Phone.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 64),
 		Parent = page,
-	}, { Theme.corner(14), Theme.stroke(0.92) })
+	}, { Theme.corner(14) })
 	turnChip = Theme.new("Frame", {
 		BackgroundColor3 = routeColor,
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(44, 44),
 		Position = UDim2.fromOffset(10, 10),
 		Parent = card,
-	}, { Theme.corner(10) })
+	}, { Theme.corner(14) })
 	turnArrow = Theme.label({
 		Text = "▲",
 		Font = F.Heavy,
@@ -372,7 +372,7 @@ function GpsApp.build(page: Frame)
 		Size = UDim2.fromScale(1, 1),
 		Parent = turnChip,
 	})
-	turnTitle = Theme.label({ Font = F.Heavy, TextSize = 18, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -74, 0, 22), Position = UDim2.fromOffset(64, 12), Parent = card })
+	turnTitle = Theme.label({ Font = F.Bold, TextSize = 18, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -74, 0, 22), Position = UDim2.fromOffset(64, 12), Parent = card })
 	turnSub = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -74, 0, 16), Position = UDim2.fromOffset(64, 36), Parent = card })
 
 	-- the map
@@ -433,12 +433,12 @@ function GpsApp.build(page: Frame)
 
 	-- speed and trip info
 	local info = Theme.new("Frame", {
-		BackgroundColor3 = C.PanelRaised,
+		BackgroundColor3 = Theme.Phone.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 68),
 		Position = UDim2.new(0, 0, 1, -68),
 		Parent = page,
-	}, { Theme.corner(14), Theme.stroke(0.92) })
+	}, { Theme.corner(14) })
 	limitSign = Theme.new("Frame", {
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
@@ -469,7 +469,7 @@ function GpsApp.build(page: Frame)
 		Position = UDim2.fromOffset(0, 22),
 		Parent = limitSign,
 	})
-	speedValue = Theme.label({ Font = F.Heavy, TextSize = 28, Size = UDim2.fromOffset(56, 30), Position = UDim2.fromOffset(56, 10), Parent = info })
+	speedValue = Theme.label({ Font = F.Bold, TextSize = 28, Size = UDim2.fromOffset(56, 30), Position = UDim2.fromOffset(56, 10), Parent = info })
 	Theme.caption("mph", { Size = UDim2.fromOffset(56, 12), Position = UDim2.fromOffset(57, 42), Parent = info })
 	remainingLabel = Theme.label({ Font = F.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -124, 0, 20), Position = UDim2.fromOffset(112, 12), Parent = info })
 	destLabel = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -124, 0, 16), Position = UDim2.fromOffset(112, 36), Parent = info })

@@ -313,6 +313,7 @@ local function waitFor(timeout, done)
 	while not done() and os.clock() < deadline do
 		task.wait(0.05)
 	end
+	return done()
 end
 
 local function policeTests(services, player)
@@ -496,6 +497,57 @@ local function drivingTests(services, player)
 	services.PoliceService.debugReset(player)
 end
 
+-- A car driven out into deep water floods, sinks and is removed, and its cargo is lost.
+local function sinkTests(services, player)
+	local Jobs = services.JobService
+	local Vehicles = services.VehicleService
+	Jobs.debugFail(player)
+	Jobs.debugAccept(player)
+	Jobs.debugLoad(player)
+	check("sink test: carrying cargo", player:GetAttribute("HasCargo") == true)
+
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	local car = Vehicles.debugGive(player, "Sedan", CFrame.new(1200, -4, -1000))
+	local chassis = car.PrimaryPart
+	car.DriverSeat:Sit(humanoid)
+	waitFor(2, function()
+		return humanoid.SeatPart ~= nil
+	end)
+	check("car goes under in deep water", waitFor(3, function()
+		return car:GetAttribute("Sinking") == true
+	end))
+	check("cargo goes down with the car", waitFor(1, function()
+		return player:GetAttribute("HasCargo") == false
+	end))
+	check("the driver gets out", waitFor(Config.Vehicles.Water.ExitSeconds + 1, function()
+		return humanoid.SeatPart == nil
+	end))
+	local y = chassis.Position.Y
+	task.wait(1)
+	check("the car keeps sinking", chassis.Position.Y < y - 2, chassis.Position.Y - y)
+	check("the sunk car is removed", waitFor(Config.Vehicles.Water.SinkSeconds + 1, function()
+		return car.Parent == nil
+	end))
+	check("the owner has no car left", Vehicles.getPlayerCar(player) == nil)
+	local flooded = 0
+	for _, other in workspace.Vehicles:GetChildren() do
+		if other:GetAttribute("Sinking") then
+			flooded += 1
+		end
+	end
+	check("cars on the roads stay dry", flooded == 0, flooded)
+end
+
+-- An arrest freezes the player for the animation, then lets them go.
+local function arrestTests(services, player)
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	services.PoliceService.bust(player)
+	check("an arrest holds the player still", humanoid.WalkSpeed == 0, humanoid.WalkSpeed)
+	check("and lets them go afterwards", waitFor(4, function()
+		return humanoid.WalkSpeed > 0
+	end))
+end
+
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -512,6 +564,10 @@ return function(services, mode: string?)
 		check("police tests ran", ok, err)
 		ok, err = pcall(drivingTests, services, player)
 		check("driving tests ran", ok, err)
+		ok, err = pcall(sinkTests, services, player)
+		check("sink tests ran", ok, err)
+		ok, err = pcall(arrestTests, services, player)
+		check("arrest tests ran", ok, err)
 		local root = rootOf(player)
 		if root then
 			root.Anchored = false

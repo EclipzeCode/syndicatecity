@@ -193,7 +193,8 @@ function VehicleController.init()
 	RunService.PreSimulation:Connect(function(dt)
 		local car, chassis = VehicleController.getDrivenCar()
 		local seat = currentSeat
-		if not car or not chassis or not seat then
+		-- a flooded car belongs to the server until it's gone
+		if not car or not chassis or not seat or car:GetAttribute("Sinking") then
 			return
 		end
 		local tuning = Config.Vehicles.Types[car:GetAttribute("VehicleType") :: string]

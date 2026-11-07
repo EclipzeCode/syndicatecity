@@ -17,12 +17,28 @@ local CarFactory = require(script.Parent.Parent.Vehicles.CarFactory)
 local VehicleService = {}
 
 local VEHICLE_TAG = "Vehicle"
+local WATER = Config.Vehicles.Water
 
 local carsFolder: Folder
 local playerCars: { [Player]: Model } = {}
 local lastSpawn: { [Player]: number } = {}
 local aiInputs: { [Model]: VehiclePhysics.Input } = {}
 local upsideDownSince: { [Model]: number } = {}
+-- flooded cars on their way down: when each went under, how it's still drifting and where it stops
+type Sinking = { since: number, drift: Vector3, floorY: number }
+local sinking: { [Model]: Sinking } = {}
+local sankListeners: { (owner: Player) -> () } = {}
+
+local notice = Remotes.event("Notice")
+
+local waterParams = RaycastParams.new()
+waterParams.FilterType = Enum.RaycastFilterType.Include
+waterParams.FilterDescendantsInstances = { workspace.Terrain }
+waterParams.IgnoreWater = false
+local bedParams = RaycastParams.new()
+bedParams.FilterType = Enum.RaycastFilterType.Include
+bedParams.FilterDescendantsInstances = { workspace.Terrain }
+bedParams.IgnoreWater = true
 
 local function setupCollisionGroups()
 	for _, group in { "Vehicles", "Characters", "WheelRay" } do
@@ -96,7 +112,8 @@ local function updateCargoVisual(player: Player)
 	local car = playerCars[player]
 	local crate = car and car:FindFirstChild("CargoCrate") :: BasePart?
 	if crate then
-		crate.Transparency = if player:GetAttribute("HasCargo") == true then 0 else 1
+		-- JobService sets CargoInBoot once the crate has actually been put in
+		crate.Transparency = if player:GetAttribute("CargoInBoot") == true then 0 else 1
 	end
 end
 
@@ -133,7 +150,8 @@ local function setupPlayerCar(player: Player, car: Model)
 	driverSeat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local driver = VehicleService.getDriver(car)
 		drive.Enabled = driver == nil
-		if chassis:IsDescendantOf(workspace) then
+		-- a flooded car is anchored, and stays the server's
+		if chassis:IsDescendantOf(workspace) and not chassis.Anchored then
 			-- the driver simulates their own car so steering feels instant
 			chassis:SetNetworkOwner(driver)
 		end
@@ -166,15 +184,119 @@ local function onSpawnPad(pad: BasePart)
 	end)
 end
 
--- Flips cars that have been upside down for a few seconds and removes ones that sank.
-local function checkCarHealth(car: Model, chassis: BasePart, now: number)
-	if chassis.Position.Y < -10 then
-		for player, owned in playerCars do
-			if owned == car then
-				playerCars[player] = nil
+local function removeCar(car: Model)
+	for player, owned in playerCars do
+		if owned == car then
+			playerCars[player] = nil
+		end
+	end
+	car:Destroy()
+end
+
+-- Whether the chassis floor is under the water: shallows at the beach are fine to drive through.
+local function isFlooded(chassis: BasePart): boolean
+	local floor = chassis.Position.Y - chassis.Size.Y / 2
+	if floor > WATER.SurfaceY - 0.2 then
+		return false
+	end
+	-- low down is not enough (a dip in the land): there has to be water here
+	local above = Vector3.new(chassis.Position.X, WATER.SurfaceY + 2, chassis.Position.Z)
+	local hit = workspace:Raycast(above, Vector3.new(0, -6, 0), waterParams)
+	return hit ~= nil and hit.Material == Enum.Material.Water
+end
+
+-- Puts everyone in the car out on the water beside it, where they can swim.
+local function bailOut(car: Model, chassis: BasePart)
+	for _, seat in car:GetChildren() do
+		if not seat:IsA("Seat") and not seat:IsA("VehicleSeat") then
+			continue
+		end
+		local humanoid = seat.Occupant
+		local seatWeld = seat:FindFirstChild("SeatWeld")
+		if seatWeld then
+			seatWeld:Destroy()
+		end
+		local character = humanoid and humanoid.Parent
+		if humanoid and character and character:IsA("Model") then
+			humanoid.Sit = false
+			local side = if chassis.CFrame:PointToObjectSpace(seat.Position).X < 0 then -1 else 1
+			local beside = chassis.CFrame:PointToWorldSpace(Vector3.new(side * (chassis.Size.X / 2 + 3), 0, 0))
+			character:PivotTo(CFrame.new(beside.X, WATER.SurfaceY + 1, beside.Z))
+		end
+	end
+end
+
+-- The car has gone under: from here the server moves it (see updateSinking), with nobody at the
+-- wheel. The owner loses the car, and any cargo on board goes down with it.
+local function startSinking(car: Model, chassis: BasePart)
+	local velocity = chassis.AssemblyLinearVelocity
+	local bed = workspace:Raycast(chassis.Position, Vector3.new(0, -300, 0), bedParams)
+	sinking[car] = {
+		since = os.clock(),
+		drift = Vector3.new(velocity.X, 0, velocity.Z),
+		floorY = (if bed then bed.Position.Y else chassis.Position.Y - 40) + chassis.Size.Y,
+	}
+	car:SetAttribute("Sinking", true)
+	CarFactory.setHeadlights(car, false)
+	local prompt = chassis:FindFirstChildOfClass("ProximityPrompt")
+	if prompt then
+		prompt:Destroy()
+	end
+	chassis:SetNetworkOwner(nil)
+	chassis.Anchored = true
+
+	local bubbles = Instance.new("ParticleEmitter")
+	bubbles.Name = "Bubbles"
+	bubbles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	bubbles.Color = ColorSequence.new(Color3.fromRGB(226, 244, 250))
+	bubbles.Size = NumberSequence.new(0.5, 0.15)
+	bubbles.Lifetime = NumberRange.new(0.8, 1.6)
+	bubbles.Rate = 45
+	bubbles.Speed = NumberRange.new(6, 12)
+	bubbles.SpreadAngle = Vector2.new(20, 20)
+	bubbles.EmissionDirection = Enum.NormalId.Top
+	bubbles.Parent = chassis
+
+	task.delay(WATER.ExitSeconds, function()
+		if car.Parent then
+			bailOut(car, chassis)
+		end
+	end)
+	for player, owned in playerCars do
+		if owned == car then
+			notice:FireClient(player, "carSank", "Get another at the motel.")
+			for _, listener in sankListeners do
+				task.spawn(listener, player)
 			end
 		end
-		car:Destroy()
+	end
+end
+
+-- Water slows the car, the heavy engine pulls the nose down and it settles at a steady rate until
+-- it reaches the bed. Moved by hand: real water drag and buoyancy all but stop it.
+local function updateSinking(car: Model, chassis: BasePart, state: Sinking, now: number, dt: number)
+	local age = now - state.since
+	if age > WATER.SinkSeconds then
+		removeCar(car)
+		return
+	end
+	state.drift *= 1 - math.min(1, 1.6 * dt)
+	local position = chassis.Position + state.drift * dt
+	local y = math.max(position.Y - WATER.SinkSpeed * dt, state.floorY)
+	local _, yaw, _ = chassis.CFrame:ToEulerAnglesYXZ()
+	local pitch = math.rad(-22) * math.min(1, age / 2.5)
+	car:PivotTo(CFrame.new(position.X, y, position.Z) * CFrame.fromEulerAnglesYXZ(pitch, yaw, 0))
+end
+
+-- Flips cars that have been upside down for a few seconds, sinks ones that went in the water and
+-- removes ones that fell out of the world.
+local function checkCarHealth(car: Model, chassis: BasePart, now: number)
+	if isFlooded(chassis) then
+		startSinking(car, chassis)
+		return
+	end
+	if chassis.Position.Y < -10 then
+		removeCar(car)
 		return
 	end
 	if chassis.CFrame.UpVector.Y < 0.3 and chassis.AssemblyLinearVelocity.Magnitude < 8 then
@@ -210,6 +332,11 @@ local function simulate(dt: number)
 		end
 		local tuning = Config.Vehicles.Types[car:GetAttribute("VehicleType") :: string]
 		if not tuning then
+			continue
+		end
+		local flooded = sinking[car]
+		if flooded then
+			updateSinking(car, chassis, flooded, now, dt)
 			continue
 		end
 		-- player-driven cars are simulated by their driver's client
@@ -253,6 +380,7 @@ function VehicleService.init()
 	CollectionService:GetInstanceRemovedSignal(VEHICLE_TAG):Connect(function(instance)
 		aiInputs[instance :: Model] = nil
 		upsideDownSince[instance :: Model] = nil
+		sinking[instance :: Model] = nil
 	end)
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
@@ -266,7 +394,7 @@ function VehicleService.init()
 		if player.Character then
 			setCharacterGroup(player.Character)
 		end
-		player:GetAttributeChangedSignal("HasCargo"):Connect(function()
+		player:GetAttributeChangedSignal("CargoInBoot"):Connect(function()
 			updateCargoVisual(player)
 		end)
 	end
@@ -280,6 +408,21 @@ function VehicleService.init()
 	end)
 
 	RunService.PreSimulation:Connect(simulate)
+end
+
+-- Studio test hook: gives the player a car of their own at `cframe`.
+function VehicleService.debugGive(player: Player, vehicleType: string, cframe: CFrame): Model
+	despawnPlayerCar(player)
+	local color = Palette.CarColors[(player.UserId % #Palette.CarColors) + 1]
+	local car = VehicleService.spawn(vehicleType, color, cframe)
+	playerCars[player] = car
+	setupPlayerCar(player, car)
+	return car
+end
+
+-- Calls `listener` with the owner whenever a player's car goes under.
+function VehicleService.onCarSank(listener: (owner: Player) -> ())
+	table.insert(sankListeners, listener)
 end
 
 -- Removes a player's car (impounded on arrest).

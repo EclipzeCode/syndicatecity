@@ -58,6 +58,18 @@ local Config = {
 				Cargo = { "Forged paintings", "Uncut gems", "Rare whiskey", "Prototype chips" },
 			},
 		},
+		-- carrying the crate between the car and the contact or dropoff (server: Jobs/CargoMoves,
+		-- client: ActionController). Seconds, except CarReach (studs: how close the car must be to
+		-- walk to it) and CrateSize.
+		CargoMoves = {
+			LiftSeconds = 0.8,
+			PlaceSeconds = 0.8,
+			TossSeconds = 0.9,
+			MaxWalkSeconds = 2.4,
+			RestSeconds = 1.6,
+			CarReach = 36,
+			CrateSize = Vector3.new(2.7, 1.8, 2.2),
+		},
 		-- the pickup contact (server: Jobs/Handoff, lines in Jobs/ContactLines)
 		Contact = {
 			InteractDistance = 12,
@@ -72,6 +84,15 @@ local Config = {
 	Vehicles = {
 		MphPerStud = 0.63,
 		SpawnCooldown = 5,
+		-- Terrain water (MapBuilder's WATER_TOP is the same height). A car whose chassis floor goes
+		-- below the surface floods: the engine dies, everyone is put out on the surface after
+		-- ExitSeconds, and it sinks at SinkSpeed studs/s until it's removed after SinkSeconds.
+		Water = {
+			SurfaceY = -8,
+			ExitSeconds = 1.2,
+			SinkSpeed = 5,
+			SinkSeconds = 7,
+		},
 		-- on grass, sand or in water: top speed and acceleration are multiplied by these (scaled by
 		-- how many wheels are off the road), and a faster car slows at up to Drag studs/s²
 		Offroad = {

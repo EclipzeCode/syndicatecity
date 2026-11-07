@@ -46,6 +46,7 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	tailed = { kind = "police", title = "You're being followed" },
 	clear = { kind = "info", title = "Tail's gone" },
+	carSank = { kind = "danger", title = "Your car sank" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).

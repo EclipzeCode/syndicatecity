@@ -1,6 +1,6 @@
 --!strict
--- One look for every screen: dark glass panels with a thin outline, Gotham text, monospace numbers
--- on the phone, and a few accent colors that mean the same thing everywhere (green = money,
+-- One look for every screen: dark glass panels with a thin outline, Builder Sans text, and a few
+-- accent colors that mean the same thing everywhere (green = money,
 -- orange-to-red = heat, blue = police, amber/cyan = pickup/dropoff from the map Palette).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,10 +37,22 @@ Theme.Notices = {
 } :: { [string]: { color: Color3, icon: string } }
 
 Theme.Fonts = {
-	Body = Enum.Font.GothamMedium,
-	Bold = Enum.Font.GothamBold,
-	Heavy = Enum.Font.GothamBlack,
+	Body = Enum.Font.BuilderSansMedium,
+	Bold = Enum.Font.BuilderSansBold,
+	Heavy = Enum.Font.BuilderSansExtraBold,
 	Mono = Enum.Font.RobotoMono,
+}
+
+-- The phone's own colors: a handset in road-line yellow with a deep blue screen. Yellow is also
+-- its one accent, so the rest of the screen can keep to the colors that mean something.
+Theme.Phone = {
+	Body = Color3.fromRGB(244, 196, 58),
+	Edge = Color3.fromRGB(206, 154, 38),
+	Screen = Color3.fromRGB(22, 30, 54),
+	ScreenTop = Color3.fromRGB(34, 46, 80),
+	Card = Color3.fromRGB(42, 54, 90),
+	Hairline = Color3.fromRGB(62, 76, 116),
+	Accent = Color3.fromRGB(244, 196, 58),
 }
 
 Theme.PanelTransparency = 0.15

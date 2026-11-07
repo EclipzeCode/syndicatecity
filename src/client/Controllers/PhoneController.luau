@@ -26,6 +26,7 @@ local Theme = require(script.Parent.Parent.UI.Theme)
 local player = Players.LocalPlayer
 local C = Theme.Colors
 local F = Theme.Fonts
+local P = Theme.Phone
 
 local getContracts = Remotes.func("GetContracts")
 local acceptContract = Remotes.func("AcceptContract")
@@ -33,7 +34,7 @@ local contractUpdated = Remotes.event("ContractUpdated")
 
 local PhoneController = {}
 
-local PHONE_SIZE = Vector2.new(300, 560)
+local PHONE_SIZE = Vector2.new(270, 504)
 local OPEN_POSITION = UDim2.new(1, -16, 1, -80)
 local CLOSED_POSITION = UDim2.new(1, -16, 1, PHONE_SIZE.Y + 40)
 -- when the phone peeks up with notifications: the space above the first card (bezel, status
@@ -118,7 +119,6 @@ local function routeRow(parent: Instance, order: number, color: Color3, verb: st
 	})
 	Theme.label({
 		Text = distance,
-		Font = F.Mono,
 		TextSize = 12,
 		TextColor3 = C.TextDim,
 		TextXAlignment = Enum.TextXAlignment.Right,
@@ -133,20 +133,20 @@ local function contractCard(contract: Types.Contract, index: number)
 	local dropoff = pointPosition(contract.dropoffName, Config.Tags.Dropoff)
 	local card = Theme.new("Frame", {
 		LayoutOrder = index,
-		BackgroundColor3 = C.PanelRaised,
+		BackgroundColor3 = P.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Parent = list,
-	}, { Theme.corner(12), Theme.stroke(0.92), Theme.padding(12, 10) })
+	}, { Theme.corner(14), Theme.padding(12, 10) })
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = card })
 
 	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 1, Parent = card })
 	Theme.caption(contract.syndicate, { Size = UDim2.new(1, -90, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = head })
 	Theme.label({
 		Text = Theme.money(contract.payout),
-		Font = F.Heavy,
-		TextSize = 20,
+		Font = F.Bold,
+		TextSize = 19,
 		TextColor3 = C.Cash,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Size = UDim2.new(0, 90, 1, 0),
@@ -175,9 +175,9 @@ local function contractCard(contract: Types.Contract, index: number)
 	local accept = Theme.button({
 		Text = if busy then "Finish your current job first" else "Accept",
 		LayoutOrder = 5,
-		Size = UDim2.new(1, 0, 0, 34),
-		BackgroundColor3 = if busy then C.Track else C.Cash,
-		TextColor3 = if busy then C.TextDim else Color3.fromRGB(14, 30, 18),
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = if busy then P.Hairline else P.Accent,
+		TextColor3 = if busy then C.TextDim else P.Screen,
 		AutoButtonColor = not busy,
 		Active = not busy,
 		Parent = card,
@@ -255,7 +255,8 @@ end
 ---------------------------------------------------------------------------------------------------
 
 local pages: { [string]: Frame } = {}
-local tabs: { [string]: TextButton } = {}
+-- each tab's label and the shapes of its icon, recolored when it's the open app
+local tabs: { [string]: { label: TextLabel, icon: { GuiObject } } } = {}
 local currentApp = "contracts"
 -- set when getting into a car opened the GPS, so getting out can put the phone away again
 local autoOpened = false
@@ -266,9 +267,15 @@ function PhoneController.showApp(name: string)
 		page.Visible = appName == name
 	end
 	for appName, tab in tabs do
-		local active = appName == name
-		tab.BackgroundColor3 = if active then C.PanelRaised else C.Panel
-		tab.TextColor3 = if active then C.Text else C.TextDim
+		local color = if appName == name then P.Accent else C.TextDim
+		tab.label.TextColor3 = color
+		for _, shape in tab.icon do
+			shape.BackgroundColor3 = color
+			local ring = shape:FindFirstChildOfClass("UIStroke")
+			if ring then
+				ring.Color = color
+			end
+		end
 	end
 	if name == "contracts" and isOpen then
 		task.spawn(reload)
@@ -364,11 +371,11 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 	local card = Theme.new("Frame", {
 		Name = "Notice",
 		LayoutOrder = -noticeOrder,
-		BackgroundColor3 = C.PanelRaised,
+		BackgroundColor3 = P.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, height),
 		Parent = notices,
-	}, { Theme.corner(14), Theme.stroke(0.5, style.color) })
+	}, { Theme.corner(12), Theme.stroke(0.9) })
 	local chip = Theme.new("Frame", {
 		BackgroundColor3 = style.color,
 		BackgroundTransparency = 0.8,
@@ -376,10 +383,10 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 		Size = UDim2.fromOffset(28, 28),
 		Position = UDim2.fromOffset(10, 10),
 		Parent = card,
-	}, { Theme.corner(14) })
+	}, { Theme.corner(7) })
 	Theme.label({
 		Text = style.icon,
-		Font = F.Heavy,
+		Font = F.Bold,
 		TextSize = 15,
 		TextColor3 = style.color,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -388,12 +395,12 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 	})
 	Theme.label({
 		Text = title,
-		Font = if big then F.Heavy else F.Bold,
-		TextSize = if big then 26 else 14,
-		TextColor3 = if big then style.color else C.Text,
+		Font = F.Bold,
+		TextSize = if big then 20 else 14,
+		TextColor3 = C.Text,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.new(1, -56, 0, if big then 32 else 18),
-		Position = UDim2.fromOffset(46, if big then 8 else 15),
+		Size = UDim2.new(1, -56, 0, if big then 26 else 18),
+		Position = UDim2.fromOffset(46, if big then 11 else 15),
 		Parent = card,
 	})
 	if hasBody then
@@ -404,7 +411,7 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 			TextWrapped = true,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Size = UDim2.new(1, -56, 0, 30),
-			Position = UDim2.fromOffset(46, if big then 42 else 36),
+			Position = UDim2.fromOffset(46, if big then 40 else 36),
 			Parent = card,
 		})
 	end
@@ -514,21 +521,52 @@ end
 local function buildStatusBar(screen: Frame)
 	local bar = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), Parent = screen })
 	Theme.padding(14, 0).Parent = bar
-	clockLabel = Theme.label({ Font = F.Mono, TextSize = 13, Size = UDim2.new(0.4, 0, 1, 0), Parent = bar })
+	clockLabel = Theme.label({ Font = F.Bold, TextSize = 13, Size = UDim2.new(0.4, 0, 1, 0), Parent = bar })
+
 	-- short enough to stay clear of the notch; a burner gets 3G at best
-	Theme.label({
-		Text = "3G · 87%",
-		Font = F.Mono,
-		TextSize = 12,
-		TextColor3 = C.TextDim,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(0.6, 0, 1, 0),
-		Position = UDim2.fromScale(0.4, 0),
+	local icons = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(66, 12),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
 		Parent = bar,
 	})
+	Theme.label({ Text = "3G", Font = F.Bold, TextSize = 11, Size = UDim2.fromOffset(16, 12), Parent = icons })
+	for i = 1, 4 do
+		local height = 3 + i * 2
+		Theme.new("Frame", {
+			BackgroundColor3 = if i < 4 then C.Text else C.TextDim,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(3, height),
+			Position = UDim2.fromOffset(16 + (i - 1) * 4, 12 - height),
+			Parent = icons,
+		}, { Theme.corner(1) })
+	end
+	local battery = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(21, 11),
+		Position = UDim2.fromOffset(41, 1),
+		Parent = icons,
+	}, { Theme.corner(3), Theme.stroke(0.45, C.Text) })
+	Theme.new("Frame", {
+		BackgroundColor3 = C.Text,
+		BorderSizePixel = 0,
+		Size = UDim2.new(0.87, -3, 1, -4),
+		Position = UDim2.fromOffset(2, 2),
+		Parent = battery,
+	}, { Theme.corner(1) })
+	Theme.new("Frame", {
+		BackgroundColor3 = C.TextDim,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(2, 5),
+		Position = UDim2.fromOffset(22, 3),
+		Parent = battery,
+	}, { Theme.corner(1) })
+
 	-- the notch
 	Theme.new("Frame", {
-		BackgroundColor3 = Color3.fromRGB(8, 8, 10),
+		BackgroundColor3 = P.Body,
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(84, 20),
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -537,15 +575,46 @@ local function buildStatusBar(screen: Frame)
 	}, { Theme.corner(10) })
 end
 
+-- The tab icons, drawn from plain shapes inside `holder` (20 x 18): a list and a map marker.
+local function drawTabIcon(holder: Frame, app: string): { GuiObject }
+	local shapes: { GuiObject } = {}
+	local function shape(size: UDim2, position: UDim2, radius: number): Frame
+		local frame = Theme.new("Frame", {
+			BorderSizePixel = 0,
+			Size = size,
+			Position = position,
+			Parent = holder,
+		}, { Theme.corner(radius) })
+		table.insert(shapes, frame)
+		return frame
+	end
+	if app == "contracts" then
+		for row = 0, 2 do
+			shape(UDim2.fromOffset(3, 3), UDim2.fromOffset(1, 2 + row * 6), 2)
+			shape(UDim2.fromOffset(13, 3), UDim2.fromOffset(6, 2 + row * 6), 1)
+		end
+	else
+		local ring = shape(UDim2.fromOffset(12, 12), UDim2.fromOffset(4, 1), 6)
+		ring.BackgroundTransparency = 1
+		Theme.new("UIStroke", { Thickness = 2, Parent = ring })
+		shape(UDim2.fromOffset(4, 4), UDim2.fromOffset(8, 5), 2)
+		local tip = shape(UDim2.fromOffset(5, 5), UDim2.fromOffset(7.5, 11), 1)
+		tip.Rotation = 45
+	end
+	return shapes
+end
+
 -- The Contracts app: header, the job in progress, and the list of offers.
 local function buildContracts(page: Frame)
 	local header = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 48), Position = UDim2.fromOffset(14, 4), Parent = page })
-	Theme.label({ Text = "Contracts", Font = F.Heavy, TextSize = 24, Size = UDim2.new(1, -80, 0, 28), Parent = header })
-	statusLabel = Theme.caption("", { Size = UDim2.new(1, -80, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
-	-- Gotham has no refresh arrow glyph, so the button says what it does
+	Theme.label({ Text = "Contracts", Font = F.Bold, TextSize = 24, Size = UDim2.new(1, -80, 0, 28), Parent = header })
+	statusLabel = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, -80, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
 	local refresh = Theme.button({
 		Text = "Refresh",
-		TextSize = 12,
+		TextSize = 13,
+		TextColor3 = P.Accent,
+		BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Right,
 		Size = UDim2.fromOffset(68, 28),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 0),
@@ -558,12 +627,12 @@ local function buildContracts(page: Frame)
 	activeCard = Theme.new("Frame", {
 		Name = "ActiveJob",
 		Visible = false,
-		BackgroundColor3 = C.PanelRaised,
+		BackgroundColor3 = P.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, -28, 0, 62),
 		Position = UDim2.fromOffset(14, 60),
 		Parent = page,
-	}, { Theme.corner(12), Theme.stroke(0.6, C.Pickup), Theme.padding(12, 10) })
+	}, { Theme.corner(14), Theme.padding(12, 10) })
 	Theme.caption("Current job", { Size = UDim2.new(1, 0, 0, 12), Parent = activeCard })
 	activeTitle = Theme.label({ Font = F.Bold, TextSize = 15, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 14), Parent = activeCard })
 	activeBody = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 32), Parent = activeCard })
@@ -624,17 +693,27 @@ function PhoneController.init()
 	Theme.label({ Text = "P", Font = F.Mono, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = key })
 	button.Activated:Connect(PhoneController.toggle)
 
-	-- the device: a dark body with a bezel around the screen
+	-- the device: a yellow body with a slim bezel around the screen
 	phone = Theme.new("Frame", {
 		Name = "Device",
 		Visible = false,
-		BackgroundColor3 = Color3.fromRGB(10, 10, 12),
+		BackgroundColor3 = P.Body,
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(PHONE_SIZE.X, PHONE_SIZE.Y),
 		AnchorPoint = Vector2.new(1, 1),
 		Position = CLOSED_POSITION,
 		Parent = gui,
-	}, { Theme.corner(32), Theme.stroke(0, Color3.fromRGB(58, 60, 68)), Theme.padding(8) })
+	}, { Theme.corner(32), Theme.new("UIStroke", { Color = P.Edge, Thickness = 2 }), Theme.padding(6) })
+	-- volume rocker and power key on the frame's edges
+	for _, key in { { -10, 98, 40 }, { -10, 146, 40 }, { PHONE_SIZE.X - 4, 116, 56 } } do
+		Theme.new("Frame", {
+			BackgroundColor3 = P.Edge,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(2, key[3]),
+			Position = UDim2.fromOffset(key[1], key[2]),
+			Parent = phone,
+		}, { Theme.corner(1) })
+	end
 	-- shrink to fit short screens (the phone button and a margin stay visible)
 	fit = Theme.new("UIScale", { Parent = phone })
 	local function rescale()
@@ -648,26 +727,29 @@ function PhoneController.init()
 	end
 	local screen = Theme.new("Frame", {
 		Name = "Screen",
-		BackgroundColor3 = Color3.fromRGB(16, 18, 24),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
 		ClipsDescendants = true,
 		Parent = phone,
-	}, { Theme.corner(26) })
+	}, {
+		Theme.corner(27),
+		Theme.new("UIGradient", { Color = ColorSequence.new(P.ScreenTop, P.Screen), Rotation = 90 }),
+	})
 	buildStatusBar(screen)
 
 	-- app pages fill the space between the status bar and the tab bar
 	pages.contracts = Theme.new("Frame", {
 		Name = "Contracts",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, -92),
+		Size = UDim2.new(1, 0, 1, -88),
 		Position = UDim2.fromOffset(0, 30),
 		Parent = screen,
 	})
 	pages.gps = Theme.new("Frame", {
 		Name = "Gps",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -20, 1, -96),
+		Size = UDim2.new(1, -20, 1, -94),
 		Position = UDim2.fromOffset(10, 32),
 		Visible = false,
 		Parent = screen,
@@ -675,47 +757,63 @@ function PhoneController.init()
 	buildContracts(pages.contracts)
 	GpsApp.build(pages.gps)
 
-	-- tab bar
+	-- tab bar: a hairline, then an icon and a name for each app, above the home bar
 	local tabBar = Theme.new("Frame", {
-		BackgroundColor3 = C.Panel,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, -20, 0, 38),
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -22),
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 56),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
 		Parent = screen,
-	}, { Theme.corner(12), Theme.padding(4) })
-	Theme.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+	Theme.new("Frame", {
+		BackgroundColor3 = P.Hairline,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 1),
 		Parent = tabBar,
 	})
 	for i, app in { { "contracts", "Contracts" }, { "gps", "GPS" } } do
-		local tab = Theme.button({
-			Text = app[2],
-			TextSize = 13,
-			LayoutOrder = i,
-			Size = UDim2.new(0.5, -2, 1, 0),
+		local tab = Theme.new("TextButton", {
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(0.5, 0, 0, 42),
+			Position = UDim2.new((i - 1) * 0.5, 0, 0, 1),
 			Parent = tabBar,
+		})
+		local holder = Theme.new("Frame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(20, 18),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 5),
+			Parent = tab,
+		})
+		local label = Theme.label({
+			Text = app[2],
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.new(1, 0, 0, 13),
+			Position = UDim2.fromOffset(0, 26),
+			Parent = tab,
 		})
 		tab.Activated:Connect(function()
 			PhoneController.showApp(app[1])
 		end)
-		tabs[app[1]] = tab
+		tabs[app[1]] = { label = label, icon = drawTabIcon(holder, app[1]) }
 	end
 	PhoneController.showApp("contracts")
 
 	-- the home bar closes the phone
 	local home = Theme.new("TextButton", {
 		Text = "",
-		BackgroundColor3 = C.TextDim,
+		BackgroundColor3 = C.Text,
+		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
 		AutoButtonColor = true,
-		Size = UDim2.fromOffset(110, 5),
+		Size = UDim2.fromOffset(104, 4),
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -8),
+		Position = UDim2.new(0.5, 0, 1, -6),
 		Parent = screen,
-	}, { Theme.corner(3) })
+	}, { Theme.corner(2) })
 	home.Activated:Connect(PhoneController.close)
 
 	-- notifications drop in over whatever app is showing, below the status bar

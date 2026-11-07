@@ -36,6 +36,7 @@ if game:GetService("RunService"):IsStudio() then
 				PlayerDataService = PlayerDataService,
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,
+				VehicleService = VehicleService,
 			}, command)
 		end
 		for _, player in game:GetService("Players"):GetPlayers() do

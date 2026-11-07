@@ -18,9 +18,11 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
+local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
 local Handoff = require(script.Parent.Parent.Jobs.Handoff)
 local HeatService = require(script.Parent.HeatService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local VehicleService = require(script.Parent.VehicleService)
 
 type Contract = Types.Contract
 type ActiveJob = {
@@ -160,6 +162,18 @@ end
 
 local function setCargo(player: Player, value: boolean)
 	player:SetAttribute("HasCargo", value)
+	if not value then
+		player:SetAttribute("CargoInBoot", false)
+	end
+end
+
+local function pointNamed(points: { BasePart }, name: string): Vector3?
+	for _, part in points do
+		if part.Name == name then
+			return part.Position
+		end
+	end
+	return nil
 end
 
 -- Plays a cargo sound where the crate goes: the player's car boot when it's parked close by,
@@ -241,9 +255,16 @@ local function loadCargo(player: Player, contractId: string): boolean
 	local job = activeJobs[player] :: ActiveJob
 	job.hasCargo = true
 	setCargo(player, true)
-	cargoSound(player, "CargoLoad")
 	Handoff.release(player, Config.Jobs.Contact.LingerSeconds)
 	notify(player, "pickedUp", job.contract)
+	local root = player.Character and player.Character:GetPivot().Position or Vector3.zero
+	CargoMoves.load(player, pointNamed(pickups, job.contract.pickupName) or root, function()
+		-- the job may have ended while the crate was on its way
+		if activeJobs[player] == job then
+			player:SetAttribute("CargoInBoot", true)
+			cargoSound(player, "CargoLoad")
+		end
+	end)
 	return true
 end
 
@@ -253,8 +274,13 @@ local function onDropoff(player: Player, part: BasePart)
 		return
 	end
 	activeJobs[player] = nil
-	setCargo(player, false)
-	cargoSound(player, "CargoUnload")
+	-- the crate stays in the boot until the player has walked round to take it out
+	player:SetAttribute("HasCargo", false)
+	CargoMoves.unload(player, part.Position, function()
+		player:SetAttribute("CargoInBoot", false)
+	end, function()
+		cargoSound(player, "CargoUnload")
+	end)
 	-- TODO(v0.2): payment types (upfront, on delivery, undisclosed, items, scams) and skimming
 	PlayerDataService.addDirtyCash(player, job.contract.payout)
 	notify(player, "delivered", job.contract)
@@ -305,6 +331,13 @@ function JobService.init()
 	sortRoutes()
 
 	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo })
+	-- cargo in a car that goes in the water is gone
+	VehicleService.onCarSank(function(owner)
+		local job = activeJobs[owner]
+		if job and job.hasCargo then
+			failJob(owner, "failed")
+		end
+	end)
 	for _, part in dropoffs do
 		addPrompt(part, "Deliver cargo", onDropoff)
 	end
@@ -347,6 +380,7 @@ function JobService.debugActive(player: Player): (Contract?, boolean)
 end
 
 function JobService.debugBoard(): { Contract }
+	refillBoard()
 	return board
 end
 
@@ -359,6 +393,13 @@ function JobService.debugDropoff(player: Player)
 		if part.Name == job.contract.dropoffName then
 			onDropoff(player, part)
 		end
+	end
+end
+
+function JobService.debugLoad(player: Player)
+	local job = activeJobs[player]
+	if job then
+		loadCargo(player, job.contract.id)
 	end
 end
 

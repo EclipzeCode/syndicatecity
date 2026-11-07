@@ -16,7 +16,8 @@ local EVENTS = {
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)
 	"ReloadWeapon", -- client -> server: ()
-	"ShotFired", -- server -> all clients: (origin: Vector3, hit: Vector3, hitCharacter: boolean)
+	"ShotFired", -- server -> all clients: (origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?)
+	"CharacterAction", -- server -> all clients: (character: Model, action: string, info: table) see ActionController
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)
 	"CloseContact", -- client -> server: () the player closed the contact dialogue

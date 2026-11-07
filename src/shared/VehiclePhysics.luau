@@ -44,7 +44,9 @@ local function raycastParams(car: Model): RaycastParams
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { car }
 		params.CollisionGroup = "WheelRay"
-		params.IgnoreWater = false
+		-- water holds nothing up: the wheels reach through it to the bed below, and a car that goes
+		-- in too deep sinks (VehicleService)
+		params.IgnoreWater = true
 		-- drive over pads and other non-solid markers instead of bumping up onto them
 		params.RespectCanCollide = true
 		paramsByCar[car] = params
@@ -53,7 +55,8 @@ local function raycastParams(car: Model): RaycastParams
 end
 
 -- What a ray hit, as a surface name: "asphalt", "concrete" or "paved" (roads, lots, anything
--- unlabelled), "dirt" (dirt roads and yards), "grass", "sand" or "water". MapBuilder labels map
+-- unlabelled), "dirt" (dirt roads and yards), "grass", "sand" or "water" (only for rays that
+-- don't ignore it, like the tyre sounds). MapBuilder labels map
 -- parts with a Surface attribute; terrain goes by its material.
 function VehiclePhysics.surfaceOf(result: RaycastResult): string
 	local instance = result.Instance
