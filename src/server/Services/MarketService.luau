@@ -1,0 +1,309 @@
+--!strict
+-- The black market on the phone: buy and use items for dirty cash (catalog in Market/Items,
+-- prices in Market/Pricing, tunables in Config.Market). Items live in the player's save, under
+-- inventory (item id -> count). Nothing from the client is trusted: every request is checked
+-- here (types, item, quantity, balance, cooldowns, ownership) and charged through EconomyService.
+--
+-- What the items do:
+--   scanner      owners get every patrol car's position and PoliceState on the GPS
+--                ("ScannerUpdate", only ever sent to players who own one)
+--   plates       HeatService.clear, refused while a patrol watches, tails or chases the player
+--   compartment  JobService.getCargoRisk is 0 while the player drives their own car
+--   disguise     HeatService.boostDecay for a few minutes; DisguiseUntil (server time) on the
+--                player for the phone's countdown
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Items = require(script.Parent.Parent.Market.Items)
+local Pricing = require(script.Parent.Parent.Market.Pricing)
+local EconomyService = require(script.Parent.EconomyService)
+local HeatService = require(script.Parent.HeatService)
+local JobService = require(script.Parent.JobService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+local VehicleService = require(script.Parent.VehicleService)
+
+local MARKET = Config.Market
+
+export type ItemView = {
+	id: string,
+	name: string,
+	blurb: string,
+	kind: Items.Kind,
+	icon: string,
+	color: Color3,
+	-- one unit for this player right now
+	price: number,
+	-- the price with no drift and no heat
+	basePrice: number,
+	owned: number,
+	maxOwned: number,
+}
+
+export type MarketView = {
+	items: { ItemView },
+	cash: number,
+	-- server time the disguise wears off (0 when not wearing one)
+	disguiseUntil: number,
+}
+
+export type PatrolBlip = { position: Vector3, state: string }
+
+local MarketService = {}
+
+-- server-wide price drift per item, as of `at` (os.clock)
+local drift: { [string]: { value: number, at: number } } = {}
+local lastBuy: { [Player]: number } = {}
+local lastUse: { [Player]: number } = {}
+
+local scannerUpdate = Remotes.event("ScannerUpdate")
+
+local function driftOf(id: string): number
+	local entry = drift[id]
+	if not entry then
+		return 0
+	end
+	local now = os.clock()
+	entry.value = Pricing.decay(entry.value, now - entry.at, MARKET)
+	entry.at = now
+	return entry.value
+end
+
+local function heatFraction(player: Player): number
+	return HeatService.getHeat(player) / Config.Heat.Max
+end
+
+local function owned(player: Player, id: string): number
+	local data = PlayerDataService.get(player)
+	return if data then data.inventory[id] or 0 else 0
+end
+
+local function isWholeNumber(value: unknown, min: number, max: number): boolean
+	return typeof(value) == "number" and value == value and value % 1 == 0 and value >= min and value <= max
+end
+
+-- One unit of `id` for this player right now (nil for an unknown item).
+function MarketService.priceFor(player: Player, id: string, quantity: number?): number?
+	local item = Items.get(id)
+	if not item then
+		return nil
+	end
+	return Pricing.total(item.price, driftOf(id), heatFraction(player), quantity or 1, MARKET)
+end
+
+function MarketService.view(player: Player): MarketView
+	local items = {}
+	for _, item in Items.List do
+		table.insert(items, {
+			id = item.id,
+			name = item.name,
+			blurb = item.blurb,
+			kind = item.kind,
+			icon = item.icon,
+			color = item.color,
+			price = MarketService.priceFor(player, item.id) :: number,
+			basePrice = item.price,
+			owned = owned(player, item.id),
+			maxOwned = item.maxOwned,
+		})
+	end
+	return {
+		items = items,
+		cash = EconomyService.balance(player, "dirty"),
+		disguiseUntil = (player:GetAttribute("DisguiseUntil") :: number?) or 0,
+	}
+end
+
+-- Buys `quantity` of `id`. `maxTotal`, if given, is the most the player agreed to pay (the price
+-- they saw); a price that has drifted past it is refused rather than charged.
+function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTotal: unknown): (boolean, string?)
+	local item = Items.get(id)
+	if not item then
+		return false, "Unknown item"
+	end
+	local count = if quantity == nil then 1 else quantity
+	if not isWholeNumber(count, 1, MARKET.MaxQuantity) then
+		return false, "Bad quantity"
+	end
+	if maxTotal ~= nil and not (typeof(maxTotal) == "number" and maxTotal == maxTotal) then
+		return false, "Bad request"
+	end
+	local data = PlayerDataService.get(player)
+	if not data then
+		return false, "Still loading your save"
+	end
+	local now = os.clock()
+	if now - (lastBuy[player] or -math.huge) < MARKET.BuyCooldown then
+		return false, "Slow down"
+	end
+	local n = count :: number
+	local have = data.inventory[item.id] or 0
+	if have + n > item.maxOwned then
+		return false, if item.maxOwned == 1 then "You already have one" else `You can carry {item.maxOwned} at most`
+	end
+	local total = Pricing.total(item.price, driftOf(item.id), heatFraction(player), n, MARKET)
+	if maxTotal ~= nil and total > (maxTotal :: number) then
+		return false, "The price went up. Check it again."
+	end
+	if not EconomyService.spend(player, "dirty", total, "market") then
+		return false, "Not enough dirty cash"
+	end
+	lastBuy[player] = now
+	data.inventory[item.id] = have + n
+	drift[item.id] = { value = Pricing.bump(driftOf(item.id), n, MARKET), at = os.clock() }
+	return true, nil
+end
+
+-- Whether a patrol is watching, tailing or chasing the player (PoliceService keeps
+-- PoliceAttention current; a wanted player has pursuers on them).
+local function policeOnPlayer(player: Player): boolean
+	local attention = player:GetAttribute("PoliceAttention")
+	return HeatService.isWanted(player) or (typeof(attention) == "string" and attention ~= "")
+end
+
+local function disguiseActive(player: Player): boolean
+	return HeatService.getDecayMultiplier(player) > 1
+end
+
+-- Spends one of `id`. Only "use" items can be used.
+function MarketService.use(player: Player, id: unknown): (boolean, string?)
+	local item = Items.get(id)
+	if not item then
+		return false, "Unknown item"
+	end
+	if not Items.isUsable(item) then
+		return false, if item.kind == "upgrade" then "It's already fitted to your car" else "It's always on"
+	end
+	local data = PlayerDataService.get(player)
+	if not data then
+		return false, "Still loading your save"
+	end
+	if (data.inventory[item.id] or 0) < 1 then
+		return false, "You don't have any"
+	end
+	local now = os.clock()
+	if now - (lastUse[player] or -math.huge) < MARKET.UseCooldown then
+		return false, "Slow down"
+	end
+
+	if item.id == "plates" then
+		if policeOnPlayer(player) then
+			return false, "Not with the police on you"
+		end
+		if HeatService.getHeat(player) < 1 then
+			return false, "You have no heat to clear"
+		end
+		HeatService.clear(player)
+	elseif item.id == "disguise" then
+		if disguiseActive(player) then
+			return false, "You're already in disguise"
+		end
+		local cfg = MARKET.Items.disguise
+		HeatService.boostDecay(player, cfg.DecayMultiplier, cfg.Seconds)
+		player:SetAttribute("DisguiseUntil", workspace:GetServerTimeNow() + cfg.Seconds)
+		task.delay(cfg.Seconds, function()
+			if player.Parent and not disguiseActive(player) then
+				player:SetAttribute("DisguiseUntil", nil)
+			end
+		end)
+	else
+		return false, "Can't use that"
+	end
+
+	lastUse[player] = now
+	local count = data.inventory[item.id] - 1
+	data.inventory[item.id] = if count > 0 then count else nil
+	return true, nil
+end
+
+-- The hidden compartment covers cargo while the player drives the car it's fitted to.
+local function compartmentCovers(player: Player): boolean
+	if owned(player, "compartment") < 1 then
+		return false
+	end
+	local car = VehicleService.getPlayerCar(player)
+	return car ~= nil and VehicleService.getOccupiedCar(player) == car
+end
+
+-- What a scanner shows: every patrol car's position and state.
+local function patrolBlips(): { PatrolBlip }
+	local blips = {}
+	for _, chassis in CollectionService:GetTagged(Config.Tags.Patrol) do
+		local car = chassis.Parent
+		if chassis:IsA("BasePart") and car and car:IsA("Model") then
+			table.insert(blips, {
+				position = chassis.Position,
+				state = (car:GetAttribute("PoliceState") :: string?) or "Patrolling",
+			})
+		end
+	end
+	return blips
+end
+
+function MarketService.init()
+	JobService.addCargoCover(compartmentCovers)
+
+	Remotes.func("GetMarket").OnServerInvoke = function(player: Player)
+		return MarketService.view(player)
+	end
+	Remotes.func("BuyItem").OnServerInvoke = function(player: Player, id: unknown, quantity: unknown, maxTotal: unknown)
+		return MarketService.buy(player, id, quantity, maxTotal)
+	end
+	Remotes.func("UseItem").OnServerInvoke = function(player: Player, id: unknown)
+		return MarketService.use(player, id)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		lastBuy[player] = nil
+		lastUse[player] = nil
+	end)
+
+	-- the scanner feed, and the compartment marked on the cars it's fitted to
+	task.spawn(function()
+		while true do
+			task.wait(MARKET.ScannerInterval)
+			local blips: { PatrolBlip }? = nil
+			for _, player in Players:GetPlayers() do
+				if owned(player, "scanner") > 0 then
+					blips = blips or patrolBlips()
+					scannerUpdate:FireClient(player, blips)
+				end
+				local car = VehicleService.getPlayerCar(player)
+				if car then
+					local fitted = owned(player, "compartment") > 0
+					if car:GetAttribute("HiddenCompartment") ~= fitted then
+						car:SetAttribute("HiddenCompartment", fitted)
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- Studio test hooks (see Tools.ServerTests). debugReset forgets the player's cooldowns, and
+-- with `prices` every item's drift too.
+function MarketService.debugReset(player: Player, prices: boolean?)
+	lastBuy[player] = nil
+	lastUse[player] = nil
+	if prices then
+		table.clear(drift)
+	end
+end
+
+function MarketService.debugDrift(id: string): number
+	return driftOf(id)
+end
+
+-- What the scanner would send this player (nil if they don't own one).
+function MarketService.debugScanner(player: Player): { PatrolBlip }?
+	return if owned(player, "scanner") > 0 then patrolBlips() else nil
+end
+
+function MarketService.debugCovered(player: Player): boolean
+	return compartmentCovers(player)
+end
+
+return MarketService

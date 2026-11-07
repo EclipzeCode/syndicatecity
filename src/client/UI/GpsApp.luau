@@ -3,11 +3,14 @@
 -- lots, the quay and the RoadGraph roads), the player arrow, a route to the current destination
 -- along the road graph, turn-by-turn directions, and a speed limit sign beside the current speed.
 -- PhoneController builds it into a page and sets the destination from the active contract.
+-- With a police scanner from the black market, the server also sends every patrol car's position
+-- and state ("ScannerUpdate"), drawn as coloured dots.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Theme = require(script.Parent.Theme)
 
 local player = Players.LocalPlayer
@@ -52,6 +55,17 @@ local AREAS: { [string]: string } = {
 	Pier = "pier",
 }
 
+-- scanner dots by PoliceState; Pursuing also flashes
+local PATROL_COLORS: { [string]: Color3 } = {
+	Patrolling = C.Police,
+	Observing = Color3.fromRGB(255, 214, 90),
+	Investigating = C.HeatLow,
+	Pursuing = C.Wanted,
+	Returning = Color3.fromRGB(120, 150, 200),
+}
+-- the scanner goes quiet (dots cleared) when no update has come for this long
+local SCANNER_STALE_SECONDS = 2
+
 type Area = { name: string, kind: string, position: Vector3, size: Vector2, yaw: number }
 type GraphNode = { id: string, position: Vector3, links: { string }, kinds: { string } }
 
@@ -72,6 +86,11 @@ local zoom: UIScale
 local world: Frame
 local roadLayer: Frame
 local routeLayer: Frame
+local patrolLayer: Frame
+local patrolDots: { Frame } = {}
+local patrols: { { position: Vector3, state: string } } = {}
+local lastScan = -math.huge
+local scannerChip: TextLabel
 local pin: Frame
 local compass: TextLabel
 local turnChip: Frame
@@ -348,6 +367,30 @@ function GpsApp.setDestination(position: Vector3?, name: string?, color: Color3?
 	end
 end
 
+-- Patrol cars from the police scanner (server: MarketService); an empty list clears them.
+function GpsApp.setPatrols(list: { { position: Vector3, state: string } })
+	patrols = list
+	lastScan = os.clock()
+	if not patrolLayer then
+		return
+	end
+	for i, patrol in list do
+		local d = patrolDots[i]
+		if not d then
+			d = dot(patrolLayer, patrol.position, 30, C.Police)
+			d.ZIndex = 4
+			Theme.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Parent = d })
+			patrolDots[i] = d
+		end
+		d.Visible = true
+		d.Position = toMap(patrol.position)
+		d.BackgroundColor3 = PATROL_COLORS[patrol.state] or C.Police
+	end
+	for i = #list + 1, #patrolDots do
+		patrolDots[i].Visible = false
+	end
+end
+
 function GpsApp.build(page: Frame)
 	-- next-turn card
 	local card = Theme.new("Frame", {
@@ -394,6 +437,7 @@ function GpsApp.build(page: Frame)
 	world = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = pivot })
 	roadLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	patrolLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	pin = Theme.new("Frame", {
 		Visible = false,
 		BackgroundColor3 = routeColor,
@@ -430,6 +474,26 @@ function GpsApp.build(page: Frame)
 		Parent = mapView,
 	})
 	Theme.corner(11).Parent = compass
+	-- shows while the scanner is feeding the map
+	scannerChip = Theme.label({
+		Visible = false,
+		Font = F.Bold,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundColor3 = C.Panel,
+		BackgroundTransparency = 0.2,
+		Size = UDim2.fromOffset(124, 20),
+		-- bottom left, clear of the N badge that rides the edge
+		Position = UDim2.new(0, 8, 1, -28),
+		ZIndex = 5,
+		Parent = mapView,
+	})
+	Theme.corner(10).Parent = scannerChip
+	Remotes.event("ScannerUpdate").OnClientEvent:Connect(function(list: unknown)
+		if typeof(list) == "table" then
+			GpsApp.setPatrols(list :: any)
+		end
+	end)
 
 	-- speed and trip info
 	local info = Theme.new("Frame", {
@@ -511,6 +575,28 @@ function GpsApp.update(dt: number)
 	local size = mapView.AbsoluteSize
 	local r = math.min(size.X, size.Y) / 2 - 16
 	compass.Position = UDim2.new(0.5, r * math.sin(north), 0.5, -r * math.cos(north))
+
+	-- the scanner: chase cars flash, everything clears if the feed stops
+	local scanning = os.clock() - lastScan < SCANNER_STALE_SECONDS
+	if not scanning and #patrols > 0 then
+		patrols = {}
+		for _, d in patrolDots do
+			d.Visible = false
+		end
+	end
+	scannerChip.Visible = scanning
+	if scanning then
+		local chasing = 0
+		local flash = os.clock() % 0.6 < 0.3
+		for i, patrol in patrols do
+			if patrol.state == "Pursuing" then
+				chasing += 1
+				patrolDots[i].BackgroundColor3 = if flash then C.Wanted else C.Police
+			end
+		end
+		scannerChip.Text = if chasing > 0 then `SCANNER · {chasing} chasing` else `SCANNER · {#patrols} patrols`
+		scannerChip.TextColor3 = if chasing > 0 then C.Wanted else C.Police
+	end
 
 	-- speed against the limit
 	local mph = math.floor(speed * Config.Vehicles.MphPerStud + 0.5)

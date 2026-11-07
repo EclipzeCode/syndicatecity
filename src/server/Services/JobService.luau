@@ -65,6 +65,8 @@ local pickups: { BasePart } = {}
 local dropoffs: { BasePart } = {}
 local routesByTier: { [string]: { Route } } = {}
 local rng = Random.new()
+-- see addCargoCover
+local cargoCovers: { (Player) -> boolean } = {}
 
 local contractUpdated = Remotes.event("ContractUpdated")
 
@@ -327,7 +329,18 @@ function JobService.getCargoRisk(player: Player): number
 	if not job or not job.hasCargo then
 		return 0
 	end
+	for _, cover in cargoCovers do
+		if cover(player) then
+			return 0
+		end
+	end
 	return job.contract.risk or 1
+end
+
+-- Lets another service hide a player's cargo from the police: while `cover(player)` is true,
+-- getCargoRisk is 0 (the market's hidden compartment).
+function JobService.addCargoCover(cover: (Player) -> boolean)
+	table.insert(cargoCovers, cover)
 end
 
 local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)

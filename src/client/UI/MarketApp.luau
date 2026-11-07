@@ -1,0 +1,375 @@
+--!strict
+-- The phone's Market app: the black market's items with their current prices (they drift up as
+-- people buy and with your heat), what you own, and Buy / Use buttons. The server decides
+-- everything (server: MarketService); this only shows what it says and asks it to act.
+-- PhoneController builds it into a page, calls shown() when the app opens and update() while
+-- it's showing.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local HudController = require(script.Parent.Parent.Controllers.HudController)
+local Theme = require(script.Parent.Theme)
+
+local player = Players.LocalPlayer
+local C = Theme.Colors
+local F = Theme.Fonts
+local P = Theme.Phone
+
+local getMarket = Remotes.func("GetMarket")
+local buyItem = Remotes.func("BuyItem")
+local useItem = Remotes.func("UseItem")
+
+local MarketApp = {}
+
+-- how often an open Market re-reads prices (they move with heat and other players' buying)
+local REFRESH_SECONDS = 3
+local KIND_TEXT = { keep = "KEEP", use = "SINGLE USE", upgrade = "CAR UPGRADE" }
+
+type ItemView = {
+	id: string,
+	name: string,
+	blurb: string,
+	kind: string,
+	icon: string,
+	color: Color3,
+	price: number,
+	basePrice: number,
+	owned: number,
+	maxOwned: number,
+}
+
+type Card = {
+	frame: Frame,
+	price: TextLabel,
+	markup: TextLabel,
+	owned: TextLabel,
+	buy: TextButton,
+	use: TextButton,
+	item: ItemView,
+}
+
+local list: ScrollingFrame
+local cashLabel: TextLabel
+local statusLabel: TextLabel
+local cards: { [string]: Card } = {}
+local busy = false
+local sinceRefresh = 0
+local statusToken = 0
+
+local function setStatus(text: string, color: Color3?)
+	statusToken += 1
+	local token = statusToken
+	statusLabel.Text = text
+	statusLabel.TextColor3 = color or C.TextDim
+	if color then
+		task.delay(3, function()
+			if statusToken == token then
+				statusLabel.Text = "Prices rise with your heat"
+				statusLabel.TextColor3 = C.TextDim
+			end
+		end)
+	end
+end
+
+local function disguiseLeft(): number
+	local untilTime = player:GetAttribute("DisguiseUntil")
+	if typeof(untilTime) ~= "number" then
+		return 0
+	end
+	return math.max(0, untilTime - workspace:GetServerTimeNow())
+end
+
+local function cash(): number
+	return (player:GetAttribute("DirtyCash") :: number?) or 0
+end
+
+-- Buttons and labels from the card's last known item state.
+local function paint(card: Card)
+	local item = card.item
+	card.price.Text = Theme.money(item.price)
+	local markup = math.floor((item.price / item.basePrice - 1) * 100 + 0.5)
+	card.markup.Text = if markup > 0 then `+{markup}%` else ""
+
+	local maxed = item.owned >= item.maxOwned
+	local affordable = cash() >= item.price
+	if item.kind == "use" then
+		local left = if item.id == "disguise" then disguiseLeft() else 0
+		if left > 0 then
+			card.owned.Text = string.format("Active · %d:%02d", left // 60, left % 60)
+			card.owned.TextColor3 = item.color
+		else
+			card.owned.Text = `Owned {item.owned}/{item.maxOwned}`
+			card.owned.TextColor3 = if item.owned > 0 then C.Text else C.TextDim
+		end
+	elseif item.owned > 0 then
+		card.owned.Text = if item.kind == "upgrade" then "Fitted to your car" else "Owned · always on"
+		card.owned.TextColor3 = C.Cash
+	else
+		card.owned.Text = "Not owned"
+		card.owned.TextColor3 = C.TextDim
+	end
+
+	local canBuy = not maxed and affordable and not busy
+	card.buy.Text = if maxed then (if item.maxOwned == 1 then "Owned" else "Full") elseif not affordable then "Can't afford" else "Buy"
+	card.buy.BackgroundColor3 = if canBuy then P.Accent else P.Hairline
+	card.buy.TextColor3 = if canBuy then P.Screen else C.TextDim
+	card.buy.AutoButtonColor = canBuy
+	card.buy.Active = canBuy
+
+	card.use.Visible = item.kind == "use"
+	-- without a Use button the owned line can run up to Buy
+	card.owned.Size = UDim2.new(1, if card.use.Visible then -128 else -68, 0, 26)
+	local canUse = item.owned > 0 and not busy
+	card.use.BackgroundColor3 = if canUse then P.ScreenTop else P.Card
+	card.use.TextColor3 = if canUse then C.Text else C.TextDim
+	card.use.AutoButtonColor = canUse
+	card.use.Active = canUse
+end
+
+local refresh: () -> ()
+
+local function act(card: Card, action: "buy" | "use")
+	if busy then
+		return
+	end
+	local item = card.item
+	if action == "buy" and (item.owned >= item.maxOwned or cash() < item.price) then
+		return
+	end
+	if action == "use" and item.owned < 1 then
+		return
+	end
+	busy = true
+	for _, other in cards do
+		paint(other)
+	end
+	setStatus(if action == "buy" then "Buying…" else "Using…")
+	local ok, result, err = pcall(function()
+		if action == "buy" then
+			return buyItem:InvokeServer(item.id, 1, item.price)
+		end
+		return useItem:InvokeServer(item.id)
+	end)
+	busy = false
+	if ok and result then
+		if action == "buy" then
+			HudController.notify("cash", `Bought {item.name}`, `-{Theme.money(item.price)} dirty cash`, 4)
+		elseif item.id == "plates" then
+			HudController.notify("police", "Plates swapped", "Your heat is gone. Drive clean.", 4)
+		elseif item.id == "disguise" then
+			HudController.notify("info", "Disguise on", item.blurb, 4)
+		end
+		setStatus("Done", C.Cash)
+	else
+		setStatus(if ok then (err or "Didn't go through") else "No signal. Try again.", C.Danger)
+	end
+	refresh()
+end
+
+local function makeCard(item: ItemView, order: number): Card
+	local frame = Theme.new("Frame", {
+		Name = item.id,
+		LayoutOrder = order,
+		BackgroundColor3 = P.Card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 112),
+		Parent = list,
+	}, { Theme.corner(14), Theme.padding(12, 10) })
+
+	local chip = Theme.new("Frame", {
+		BackgroundColor3 = item.color,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(30, 30),
+		Parent = frame,
+	}, { Theme.corner(8) })
+	Theme.label({
+		Text = item.icon,
+		Font = F.Heavy,
+		TextSize = 17,
+		TextColor3 = item.color,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		Parent = chip,
+	})
+	local nameLabel = Theme.label({
+		Text = item.name,
+		Font = F.Bold,
+		-- long names shrink to fit beside the price
+		TextScaled = true,
+		Size = UDim2.new(1, -108, 0, 17),
+		Position = UDim2.fromOffset(38, 0),
+		Parent = frame,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 15, Parent = nameLabel })
+	Theme.caption(KIND_TEXT[item.kind] or "", {
+		TextSize = 10,
+		Size = UDim2.new(1, -118, 0, 12),
+		Position = UDim2.fromOffset(38, 18),
+		Parent = frame,
+	})
+	local price = Theme.label({
+		Font = F.Bold,
+		TextSize = 17,
+		TextColor3 = C.Cash,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.new(0, 76, 0, 18),
+		Position = UDim2.new(1, -76, 0, 0),
+		Parent = frame,
+	})
+	local markup = Theme.label({
+		TextSize = 11,
+		Font = F.Bold,
+		TextColor3 = C.HeatLow,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.new(0, 76, 0, 12),
+		Position = UDim2.new(1, -76, 0, 18),
+		Parent = frame,
+	})
+	Theme.label({
+		Text = item.blurb,
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 36),
+		Parent = frame,
+	})
+	local owned = Theme.label({
+		TextSize = 12,
+		Font = F.Bold,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.new(1, -128, 0, 26),
+		Position = UDim2.fromOffset(0, 66),
+		Parent = frame,
+	})
+	local buy = Theme.button({
+		Text = "Buy",
+		TextSize = 13,
+		Size = UDim2.fromOffset(62, 26),
+		Position = UDim2.new(1, -62, 0, 66),
+		Parent = frame,
+	})
+	local use = Theme.button({
+		Text = "Use",
+		TextSize = 13,
+		Size = UDim2.fromOffset(56, 26),
+		Position = UDim2.new(1, -124, 0, 66),
+		Parent = frame,
+	})
+	Theme.stroke(0.8).Parent = use
+
+	local card: Card = { frame = frame, price = price, markup = markup, owned = owned, buy = buy, use = use, item = item }
+	buy.Activated:Connect(function()
+		act(card, "buy")
+	end)
+	use.Activated:Connect(function()
+		act(card, "use")
+	end)
+	return card
+end
+
+local refreshing = false
+
+refresh = function()
+	if refreshing then
+		return
+	end
+	refreshing = true
+	sinceRefresh = 0
+	local ok, view = pcall(function()
+		return getMarket:InvokeServer()
+	end)
+	refreshing = false
+	if not ok or typeof(view) ~= "table" then
+		setStatus("No signal. Try again.", C.Danger)
+		return
+	end
+	for order, item in (view :: any).items :: { ItemView } do
+		local card = cards[item.id]
+		if card then
+			card.item = item
+		else
+			card = makeCard(item, order)
+			cards[item.id] = card
+		end
+		paint(card)
+	end
+end
+
+function MarketApp.build(page: Frame)
+	local header = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 48), Position = UDim2.fromOffset(14, 4), Parent = page })
+	Theme.label({ Text = "Market", Font = F.Bold, TextSize = 24, Size = UDim2.new(1, -100, 0, 28), Parent = header })
+	statusLabel = Theme.label({ Text = "Prices rise with your heat", TextSize = 13, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
+	Theme.caption("Dirty cash", {
+		TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.fromOffset(96, 12),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 2),
+		Parent = header,
+	})
+	cashLabel = Theme.label({
+		Font = F.Bold,
+		TextSize = 15,
+		TextColor3 = C.Cash,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.fromOffset(96, 16),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 14),
+		Parent = header,
+	})
+
+	list = Theme.new("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -20, 1, -62),
+		Position = UDim2.fromOffset(14, 62),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = C.TextDim,
+		Parent = page,
+	})
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = list })
+	Theme.new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
+end
+
+-- The app came on screen.
+function MarketApp.shown()
+	task.spawn(refresh)
+end
+
+-- Every half second or so while the app is showing: live cash and countdowns, fresh prices
+-- now and then.
+function MarketApp.update(dt: number)
+	cashLabel.Text = Theme.money(cash())
+	for _, card in cards do
+		paint(card)
+	end
+	sinceRefresh += dt
+	if sinceRefresh >= REFRESH_SECONDS then
+		task.spawn(refresh)
+	end
+end
+
+-- The tab icon, drawn from plain shapes inside `holder` (20 x 18): a briefcase. Returns the
+-- shapes PhoneController recolours.
+function MarketApp.drawIcon(holder: Frame): { GuiObject }
+	local shapes: { GuiObject } = {}
+	local function shape(size: UDim2, position: UDim2, radius: number): Frame
+		local frame = Theme.new("Frame", { BorderSizePixel = 0, Size = size, Position = position, Parent = holder }, { Theme.corner(radius) })
+		table.insert(shapes, frame)
+		return frame
+	end
+	local handle = shape(UDim2.fromOffset(8, 5), UDim2.fromOffset(6, 1), 2)
+	handle.BackgroundTransparency = 1
+	Theme.new("UIStroke", { Thickness = 2, Parent = handle })
+	shape(UDim2.fromOffset(18, 11), UDim2.fromOffset(1, 6), 3)
+	return shapes
+end
+
+return MarketApp

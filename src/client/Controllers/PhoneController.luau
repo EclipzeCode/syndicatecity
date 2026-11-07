@@ -1,7 +1,8 @@
 --!strict
--- The burner phone, with two apps: Contracts (jobs from the server, accept one, the job in
--- progress) and GPS (UI.GpsApp: map, route and directions to the job's pickup or dropoff, speed
--- limit). Open with the Phone button or P; getting into a car opens the GPS. Every game
+-- The burner phone, with three apps: Contracts (jobs from the server, accept one, the job in
+-- progress), Market (UI.MarketApp: the black market) and GPS (UI.GpsApp: map, route and
+-- directions to the job's pickup or dropoff, speed limit). Open with the Phone button or P;
+-- getting into a car opens the GPS. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
 -- while it's open, or with the phone peeking up from the bottom of the screen while it's away.
 -- The phone is the only navigation: nothing marks destinations in the world.
@@ -21,6 +22,7 @@ local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Types = require(ReplicatedStorage.Shared.Types)
 local HudController = require(script.Parent.HudController)
 local GpsApp = require(script.Parent.Parent.UI.GpsApp)
+local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -352,6 +354,8 @@ function PhoneController.showApp(name: string)
 	end
 	if name == "contracts" and isOpen then
 		task.spawn(reload)
+	elseif name == "market" and isOpen then
+		MarketApp.shown()
 	end
 end
 
@@ -369,6 +373,8 @@ function PhoneController.open(app: string?)
 	TweenService:Create(phone, TweenInfo.new(0.35, Enum.EasingStyle.Quint), { Position = OPEN_POSITION }):Play()
 	if currentApp == "contracts" then
 		task.spawn(reload)
+	elseif currentApp == "market" then
+		MarketApp.shown()
 	end
 end
 
@@ -670,6 +676,9 @@ end
 
 -- The tab icons, drawn from plain shapes inside `holder` (20 x 18): a list and a map marker.
 local function drawTabIcon(holder: Frame, app: string): { GuiObject }
+	if app == "market" then
+		return MarketApp.drawIcon(holder)
+	end
 	local shapes: { GuiObject } = {}
 	local function shape(size: UDim2, position: UDim2, radius: number): Frame
 		local frame = Theme.new("Frame", {
@@ -847,7 +856,16 @@ function PhoneController.init()
 		Visible = false,
 		Parent = screen,
 	})
+	pages.market = Theme.new("Frame", {
+		Name = "Market",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, -88),
+		Position = UDim2.fromOffset(0, 30),
+		Visible = false,
+		Parent = screen,
+	})
 	buildContracts(pages.contracts)
+	MarketApp.build(pages.market)
 	GpsApp.build(pages.gps)
 
 	-- tab bar: a hairline, then an icon and a name for each app, above the home bar
@@ -864,13 +882,14 @@ function PhoneController.init()
 		Size = UDim2.new(1, 0, 0, 1),
 		Parent = tabBar,
 	})
-	for i, app in { { "contracts", "Contracts" }, { "gps", "GPS" } } do
+	local apps = { { "contracts", "Contracts" }, { "market", "Market" }, { "gps", "GPS" } }
+	for i, app in apps do
 		local tab = Theme.new("TextButton", {
 			Text = "",
 			AutoButtonColor = false,
 			BackgroundTransparency = 1,
-			Size = UDim2.new(0.5, 0, 0, 42),
-			Position = UDim2.new((i - 1) * 0.5, 0, 0, 1),
+			Size = UDim2.new(1 / #apps, 0, 0, 42),
+			Position = UDim2.new((i - 1) / #apps, 0, 0, 1),
 			Parent = tabBar,
 		})
 		local holder = Theme.new("Frame", {
@@ -945,6 +964,8 @@ function PhoneController.init()
 			if os.clock() - lastReload > 20 then
 				task.spawn(reload)
 			end
+		elseif currentApp == "market" then
+			MarketApp.update(0.5)
 		end
 	end)
 

@@ -17,6 +17,8 @@ local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
 local Syndicates = require(ServerScriptService.Server.Jobs.Syndicates)
 local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
 local Payments = require(ServerScriptService.Server.Jobs.Payments)
+local Items = require(ServerScriptService.Server.Market.Items)
+local Pricing = require(ServerScriptService.Server.Market.Pricing)
 
 local results = {}
 local failures = 0
@@ -835,6 +837,198 @@ local function arrestTests(services, player)
 	end))
 end
 
+-- The black market's catalog and prices (pure).
+local function marketRuleTests()
+	local M = Config.Market
+	check("the market sells 4 items", #Items.List == 4, #Items.List)
+	for _, id in { "scanner", "plates", "compartment", "disguise" } do
+		local item = Items.get(id)
+		check(`{id} is in the catalog with a price`, item ~= nil and item.price > 0 and item.maxOwned >= 1 and M.Items[id] ~= nil)
+	end
+	check("unknown ids aren't items", Items.get("rocket") == nil and Items.get(5) == nil and Items.get(nil) == nil)
+	check("only plates and disguises are used up", Items.isUsable(Items.get("plates")) and Items.isUsable(Items.get("disguise"))
+		and not Items.isUsable(Items.get("scanner")) and not Items.isUsable(Items.get("compartment")))
+	check("the market never sells hot goods", not Items.get("scanner").canBeHot and not Items.get("plates").canBeHot)
+
+	local base = 1000
+	check("no drift, no heat: the base price", Pricing.unit(base, 0, 0, M) == base)
+	check("buying pushes the price up", Pricing.unit(base, Pricing.bump(0, 1, M), 0, M) > base)
+	check("drift is capped", Pricing.bump(0, 1000, M) == M.MaxDrift and Pricing.unit(base, 5, 0, M) == math.round(base * (1 + M.MaxDrift)))
+	local d = Pricing.bump(0, 4, M)
+	check("drift halves over its half-life", math.abs(Pricing.decay(d, M.DriftHalfLifeSeconds, M) - d / 2) < 1e-6)
+	check("prices settle back to base", Pricing.unit(base, Pricing.decay(d, M.DriftHalfLifeSeconds * 20, M), 0, M) == base)
+	check("heat makes it dearer", Pricing.unit(base, 0, 0.5, M) > base and Pricing.unit(base, 0, 1, M) == math.round(base * (1 + M.HeatPremium)))
+	check("prices round to the step", Pricing.unit(777, 0.013, 0.3, M) % M.RoundTo == 0)
+	check("each unit in a bulk buy costs more", Pricing.total(base, 0, 0, 3, M) > 3 * base)
+	check("a bulk buy of one is the unit price", Pricing.total(base, 0.1, 0.2, 1, M) == Pricing.unit(base, 0.1, 0.2, M))
+end
+
+-- Buying and using items, live: validation, charging, the save, and what each item does.
+local function marketTests(services, player)
+	local Market, Economy, Data, Heat, Jobs = services.MarketService, services.EconomyService, services.PlayerDataService, services.HeatService, services.JobService
+	local data = Data.get(player)
+	local savedInventory = table.clone(data.inventory)
+	local savedDirty = data.dirtyCash
+	-- tests go faster than the cooldowns allow; each step starts fresh
+	local function reset()
+		Market.debugReset(player)
+	end
+	for id in Config.Market.Items do
+		data.inventory[id] = nil
+	end
+	data.dirtyCash = 0
+	Market.debugReset(player, true)
+	Heat.clear(player)
+	services.PoliceService.debugReset(player)
+
+	local view = Market.view(player)
+	check("the phone gets every item with a price", #view.items == 4 and view.items[1].price > 0, #view.items)
+
+	-- bad requests
+	for _, bad in { 5, "rocket", false } do
+		check(`buy refuses item {tostring(bad)}`, not Market.buy(player, bad, 1))
+	end
+	for _, bad in { 0, -1, 1.5, 0 / 0, math.huge, Config.Market.MaxQuantity + 1, "2", {} } do
+		reset()
+		check(`buy refuses quantity {tostring(bad)}`, not Market.buy(player, "disguise", bad))
+	end
+	reset()
+	check("buy refuses a bad price limit", not Market.buy(player, "plates", 1, "lots"))
+	reset()
+	local ok, err = Market.buy(player, "plates", 1)
+	check("can't buy without the cash", not ok and err == "Not enough dirty cash", err)
+	check("nothing was charged or given", Economy.balance(player, "dirty") == 0 and data.inventory.plates == nil)
+
+	-- a real purchase
+	Economy.grant(player, "dirty", 20000, "test")
+	reset()
+	local price = Market.priceFor(player, "plates")
+	ok, err = Market.buy(player, "plates", 1, price)
+	check("buying plates works", ok, err)
+	check("it costs the shown price, in dirty cash", Economy.balance(player, "dirty") == 20000 - price, Economy.balance(player, "dirty"))
+	local ledger = Economy.ledger(player)
+	check("the charge is logged as market", ledger[#ledger].reason == "market" and ledger[#ledger].amount == -price)
+	check("the plates are in the save", Data.get(player).inventory.plates == 1)
+	check("buying too fast is refused", not Market.buy(player, "plates", 1))
+	local after = Market.priceFor(player, "plates")
+	check("buying pushed the price up", after > price, `{price} -> {after}`)
+	reset()
+	check("a price limit below the price is refused", not Market.buy(player, "plates", 1, after - 1))
+	check("the price drift is server-wide", Market.debugDrift("plates") > 0)
+	reset()
+	check("can't hold more than the max", not Market.buy(player, "plates", Config.Market.Items.plates.MaxOwned))
+	Heat.add(player, 80)
+	check("heat makes the market dearer", Market.priceFor(player, "plates") > after)
+	Heat.clear(player)
+
+	-- the scanner
+	reset()
+	check("no scanner, no patrols", Market.debugScanner(player) == nil)
+	check("buying a scanner works", Market.buy(player, "scanner", 1))
+	reset()
+	check("only one scanner", not Market.buy(player, "scanner", 1))
+	local blips = Market.debugScanner(player)
+	local cops = #services.PoliceService.debugSnapshot()
+	check("the scanner shows every patrol", blips and #blips == cops and cops > 0, `{blips and #blips} of {cops}`)
+	local states = { Patrolling = true, Observing = true, Investigating = true, Pursuing = true, Returning = true }
+	local allKnown = true
+	for _, blip in blips or {} do
+		allKnown = allKnown and states[blip.state] == true and typeof(blip.position) == "Vector3"
+	end
+	check("with each car's state", allKnown)
+	reset()
+	check("a scanner can't be used up", not Market.use(player, "scanner"))
+
+	-- fake plates
+	reset()
+	check("using needs a known item", not Market.use(player, "rocket") and not Market.use(player, 3))
+	check("can't use what you don't have", not Market.use(player, "disguise"))
+	check("plates need heat to clear", not Market.use(player, "plates"))
+	Heat.add(player, 30)
+	player:SetAttribute("PoliceAttention", "tailed")
+	reset()
+	ok, err = Market.use(player, "plates")
+	check("no plate swap with a patrol tailing you", not ok and Heat.getHeat(player) >= 29, err)
+	player:SetAttribute("PoliceAttention", "")
+	reset()
+	ok, err = Market.use(player, "plates")
+	check("fake plates clear your heat", ok and Heat.getHeat(player) == 0, err)
+	check("and are used up", Data.get(player).inventory.plates == nil, Data.get(player).inventory.plates)
+	reset()
+	check("can't use plates you no longer have", not Market.use(player, "plates"))
+
+	-- disguise
+	reset()
+	check("buying a disguise works", Market.buy(player, "disguise", 1))
+	-- under the wanted threshold, so no pursuit adds or drains heat meanwhile
+	Heat.add(player, Config.Heat.WantedThreshold - 10)
+	local before = Heat.getHeat(player)
+	task.wait(1.5)
+	local plainDrop = before - Heat.getHeat(player)
+	reset()
+	ok, err = Market.use(player, "disguise")
+	check("putting on a disguise works", ok, err)
+	check("the phone gets the countdown", (player:GetAttribute("DisguiseUntil") or 0) > workspace:GetServerTimeNow() + Config.Market.Items.disguise.Seconds - 5)
+	before = Heat.getHeat(player)
+	task.wait(1.5)
+	local disguisedDrop = before - Heat.getHeat(player)
+	check("heat drains faster in disguise", disguisedDrop > plainDrop * 2, `{plainDrop} vs {disguisedDrop}`)
+	reset()
+	Data.get(player).inventory.disguise = 1
+	check("only one disguise at a time", not Market.use(player, "disguise"))
+	Heat.boostDecay(player, 1, 0)
+	player:SetAttribute("DisguiseUntil", nil)
+	Heat.clear(player)
+
+	-- hidden compartment
+	-- paid on delivery, so dropping it leaves no debt behind
+	Jobs.debugFail(player)
+	local savedDebts = table.clone(Data.get(player).debts)
+	local contract = Jobs.debugBoardWithTerms("disclosed")
+	Jobs.debugAccept(player, contract and contract.id)
+	Jobs.debugLoad(player)
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	local root = rootOf(player)
+	local car = services.VehicleService.debugGive(player, "Sedan", root.CFrame * CFrame.new(14, 2, 0))
+	car.DriverSeat:Sit(humanoid)
+	waitFor(2, function()
+		return humanoid.SeatPart ~= nil
+	end)
+	check("compartment test: driving with cargo", humanoid.SeatPart ~= nil and player:GetAttribute("HasCargo") == true)
+	check("cargo without a compartment is noticed", Jobs.getCargoRisk(player) > 0, Jobs.getCargoRisk(player))
+	reset()
+	check("buying a compartment works", Market.buy(player, "compartment", 1))
+	check("cargo in the compartment draws nothing", Jobs.getCargoRisk(player) == 0, Jobs.getCargoRisk(player))
+	check("the car shows it's fitted", waitFor(2, function()
+		return car:GetAttribute("HiddenCompartment") == true
+	end))
+	reset()
+	check("a compartment can't be used up", not Market.use(player, "compartment"))
+	local weld = car.DriverSeat:FindFirstChild("SeatWeld")
+	if weld then
+		weld:Destroy()
+	end
+	waitFor(2, function()
+		return humanoid.SeatPart == nil
+	end)
+	check("out of the car, the cargo shows again", Jobs.getCargoRisk(player) > 0, Jobs.getCargoRisk(player))
+	Jobs.debugFail(player)
+	services.VehicleService.impound(player)
+
+	-- everything bought survives a rejoin
+	local reloaded = Data.debugReload(player)
+	check("market items survive a rejoin", reloaded and reloaded.inventory.scanner == 1 and reloaded.inventory.compartment == 1)
+
+	-- put the save back as it was
+	data = Data.get(player)
+	data.inventory = savedInventory
+	data.debts = savedDebts
+	data.dirtyCash = savedDirty
+	player:SetAttribute("DirtyCash", savedDirty)
+	Market.debugReset(player, true)
+	Heat.clear(player)
+end
+
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -844,6 +1038,7 @@ return function(services, mode: string?)
 	suspicionTests()
 	reputationRuleTests()
 	paymentRuleTests()
+	marketRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -863,6 +1058,8 @@ return function(services, mode: string?)
 		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)
 		check("arrest tests ran", ok, err)
+		ok, err = pcall(marketTests, services, player)
+		check("market tests ran", ok, err)
 		local root = rootOf(player)
 		if root then
 			root.Anchored = false

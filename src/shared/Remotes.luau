@@ -9,6 +9,10 @@ local FUNCTIONS = {
 	"GetContracts", -- () -> { Contract }
 	"AcceptContract", -- (contractId: string) -> (ok: boolean, err: string?)
 	"AnswerContact", -- (choice: number) -> { ok: boolean, line: string, done: boolean }?  pickup contact dialogue
+	-- the black market (server: MarketService)
+	"GetMarket", -- () -> MarketView
+	"BuyItem", -- (itemId: string, quantity: number?, maxTotal: number?) -> (ok: boolean, err: string?)
+	"UseItem", -- (itemId: string) -> (ok: boolean, err: string?)
 }
 
 local EVENTS = {
@@ -21,6 +25,7 @@ local EVENTS = {
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)
 	"CloseContact", -- client -> server: () the player closed the contact dialogue
+	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS
 }
 
 local folder: Instance
