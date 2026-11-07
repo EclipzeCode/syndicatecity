@@ -11,6 +11,10 @@
 -- Every contract belongs to the syndicate that runs its pickup (Jobs/Syndicates), which scales its
 -- payout and cargo risk. The board is shared, but each player only gets to take the jobs their
 -- reputation with that syndicate allows (Jobs/Reputation); the rest show as locked.
+--
+-- Each contract also has payment terms (Jobs/Payments): upfront pay at the pickup, a stated
+-- amount on delivery, or an undisclosed one. Whether a job is a scam is decided when it's
+-- generated and kept server-side (`secrets`), along with its warning signs.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -30,12 +34,23 @@ local PlayerDataService = require(script.Parent.PlayerDataService)
 local ReputationService = require(script.Parent.ReputationService)
 local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
 local Reputation = require(script.Parent.Parent.Jobs.Reputation)
+local Payments = require(script.Parent.Parent.Jobs.Payments)
+local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
 local VehicleService = require(script.Parent.VehicleService)
 
 type Contract = Types.Contract
+-- what the player never sees: the job's real worth, whether it's a scam and its warning signs
+type Secret = {
+	base: number,
+	scam: boolean,
+	tells: { Payments.Tell },
+}
 type ActiveJob = {
 	contract: Contract,
+	secret: Secret,
 	hasCargo: boolean,
+	-- what the contact paid at the pickup on upfront terms
+	paidUpfront: number,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -44,6 +59,7 @@ type Route = { pickup: BasePart, dropoff: BasePart, seconds: number }
 local JobService = {}
 
 local board: { Contract } = {}
+local secrets: { [string]: Secret } = {}
 local activeJobs: { [Player]: ActiveJob } = {}
 local pickups: { BasePart } = {}
 local dropoffs: { BasePart } = {}
@@ -147,15 +163,47 @@ local function generateContract(): Contract?
 	local route = routes[rng:NextInteger(1, #routes)]
 	-- the pickup's owner; points nobody claims go to anyone
 	local syndicate = Syndicates.forPickup(route.pickup.Name) or Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
-	local payout = rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity
+	local base = Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity)
+
+	local terms = Payments.pickTerms(rng, false)
+	local scam = rng:NextNumber() < Payments.scamChance(syndicate.honesty, 0, terms)
+	local tells = Payments.pickTells(rng, scam)
+	-- a "remote" sign moves the dropoff somewhere out of the way, if this syndicate has such a run
+	-- in the tier; otherwise it becomes a shady note instead
+	local remoteAt = table.find(tells, "remote")
+	if remoteAt then
+		local remote = {}
+		for _, r in routes do
+			if r.pickup == route.pickup and table.find(Config.Payments.RemoteDropoffs, r.dropoff.Name) then
+				table.insert(remote, r)
+			end
+		end
+		if #remote > 0 then
+			route = remote[rng:NextInteger(1, #remote)]
+		else
+			tells[remoteAt] = if table.find(tells, "note") then "nervous" else "note"
+		end
+	end
+	local note = if table.find(tells, "note")
+		then ContactLines.Notes.shady[rng:NextInteger(1, #ContactLines.Notes.shady)]
+		elseif rng:NextNumber() < Config.Payments.HonestNoteChance then ContactLines.Notes.honest[rng:NextInteger(1, #ContactLines.Notes.honest)]
+		else nil
+	-- upfront jobs never scam, so their promise is never "generous" either
+	local promised = if terms == "undisclosed"
+		then 0
+		else Payments.promised(base, terms, terms ~= "upfront" and table.find(tells, "generous") ~= nil, rng)
+	local id = HttpService:GenerateGUID(false)
+	secrets[id] = { base = base, scam = scam, tells = tells }
 	return {
-		id = HttpService:GenerateGUID(false),
+		id = id,
 		syndicate = syndicate.name,
 		syndicateId = syndicate.id,
 		syndicateColor = syndicate.color,
 		pickupName = route.pickup.Name,
 		dropoffName = route.dropoff.Name,
-		payout = math.max(10, math.round(payout / 10) * 10),
+		payout = promised,
+		terms = terms,
+		note = note,
 		tier = tier.Name,
 		cargo = tier.Cargo[rng:NextInteger(1, #tier.Cargo)],
 		risk = tier.Risk * syndicate.policePriority,
@@ -219,6 +267,18 @@ local function cargoSound(player: Player, name: string)
 	Sounds.play(name, source)
 end
 
+local function debtTo(player: Player, syndicateId: string?): number
+	local data = PlayerDataService.get(player)
+	return if data then data.debts[syndicateId or ""] or 0 else 0
+end
+
+local function setDebt(player: Player, syndicateId: string, amount: number)
+	local data = PlayerDataService.get(player)
+	if data then
+		data.debts[syndicateId] = if amount > 0 then amount else nil
+	end
+end
+
 local function canTake(player: Player, contract: Contract): boolean
 	return Reputation.canTake(ReputationService.get(player, contract.syndicateId or ""), contract.tier)
 end
@@ -233,6 +293,18 @@ local function repLoss(player: Player, job: ActiveJob, reason: Reputation.Loss):
 	return ReputationService.add(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason))
 end
 
+-- Paid upfront and lost the cargo: the player now owes the syndicate that money. Returns the
+-- player's total debt to it.
+local function owe(player: Player, job: ActiveJob): number
+	local id = job.contract.syndicateId
+	if not id or not job.hasCargo or job.paidUpfront <= 0 then
+		return 0
+	end
+	local total = debtTo(player, id) + job.paidUpfront
+	setDebt(player, id, total)
+	return total
+end
+
 local function failJob(player: Player, status: Types.JobStatus)
 	local job = activeJobs[player]
 	if not job then
@@ -241,8 +313,9 @@ local function failJob(player: Player, status: Types.JobStatus)
 	activeJobs[player] = nil
 	Handoff.release(player)
 	local change = repLoss(player, job, if status == "busted" then "busted" else "failed")
+	local debt = owe(player, job)
 	setCargo(player, false)
-	notify(player, status, job.contract, { reputation = change })
+	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil })
 end
 
 -- Arrest: the police confiscate the cargo and the contract is over.
@@ -285,9 +358,18 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 			if not (bypassReputation or canTake(player, contract)) then
 				return false, `{contract.syndicate} doesn't trust you with that yet`
 			end
+			if contract.terms == "upfront" and debtTo(player, contract.syndicateId) > 0 then
+				return false, `{contract.syndicate} won't pay you upfront until you've cleared your debt`
+			end
 			table.remove(board, index)
-			activeJobs[player] = { contract = contract, hasCargo = false }
-			local passcode = Handoff.prepare(player, contract)
+			local secret = secrets[contract.id] or { base = contract.payout, scam = false, tells = {} }
+			secrets[contract.id] = nil
+			local syndicate = Syndicates.get(contract.syndicateId or "")
+			if secret.scam and syndicate then
+				secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
+			end
+			activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0 }
+			local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil)
 			notify(player, "accepted", contract, { passcode = passcode })
 			return true, nil
 		end
@@ -310,7 +392,11 @@ local function loadCargo(player: Player, contractId: string): boolean
 	job.hasCargo = true
 	setCargo(player, true)
 	Handoff.release(player, Config.Jobs.Contact.LingerSeconds)
-	notify(player, "pickedUp", job.contract)
+	if job.contract.terms == "upfront" and job.contract.payout > 0 then
+		job.paidUpfront = job.contract.payout
+		EconomyService.grant(player, "dirty", job.paidUpfront, "upfront")
+	end
+	notify(player, "pickedUp", job.contract, { paid = if job.paidUpfront > 0 then job.paidUpfront else nil })
 	local root = player.Character and player.Character:GetPivot().Position or Vector3.zero
 	CargoMoves.load(player, pointNamed(pickups, job.contract.pickupName) or root, function()
 		-- the job may have ended while the crate was on its way
@@ -335,10 +421,26 @@ local function onDropoff(player: Player, part: BasePart)
 	end, function()
 		cargoSound(player, "CargoUnload")
 	end)
-	-- TODO(v0.2 M2): payment types (upfront, on delivery, undisclosed, items) and scams
-	EconomyService.grant(player, "dirty", job.contract.payout, "payout")
-	local change = ReputationService.add(player, job.contract.syndicateId or "", Reputation.gainFor(job.contract.tier))
-	notify(player, "delivered", job.contract, { reputation = change })
+	-- TODO(v0.2 M4): item payments
+	local contract, secret = job.contract, job.secret
+	local terms = (contract.terms or "disclosed") :: Payments.Terms
+	local amount = Payments.onDelivery(secret.base, contract.payout, terms, secret.scam, rng)
+	-- what the player owes this syndicate comes out of its payouts first
+	local debt = debtTo(player, contract.syndicateId)
+	local kept, repaid = Payments.settle(amount, debt)
+	if repaid > 0 then
+		setDebt(player, contract.syndicateId or "", debt - repaid)
+	end
+	if kept > 0 then
+		EconomyService.grant(player, "dirty", kept, "payout")
+	end
+	local change = ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
+	notify(player, "delivered", contract, {
+		reputation = change,
+		paid = kept,
+		repaid = if repaid > 0 then repaid else nil,
+		scammed = secret.scam or nil,
+	})
 end
 
 local function addPrompt(part: BasePart, actionText: string, handler: (Player, BasePart) -> ())
@@ -417,11 +519,12 @@ function JobService.init()
 	for _, player in Players:GetPlayers() do
 		watchCharacter(player)
 	end
-	-- leaving with the cargo is walking off with the syndicate's goods
+	-- leaving with the cargo is walking off with the syndicate's goods (and any upfront pay)
 	PlayerDataService.onLeaving(function(player)
 		local job = activeJobs[player]
 		if job then
 			repLoss(player, job, "abandoned")
+			owe(player, job)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
@@ -433,7 +536,8 @@ function JobService.init()
 		while true do
 			task.wait(Config.Jobs.RefreshSeconds)
 			if #board > 0 then
-				table.remove(board, 1)
+				local stale = table.remove(board, 1) :: Contract
+				secrets[stale.id] = nil
 			end
 			refillBoard()
 		end
@@ -444,6 +548,47 @@ end
 -- `respectReputation` is set.
 function JobService.debugAccept(player: Player, contractId: string?, respectReputation: boolean?): (boolean, string?)
 	return onAccept(player, contractId or (board[1] and board[1].id), not respectReputation)
+end
+
+-- Forces the player's current job to be (or not be) a scam.
+function JobService.debugSetScam(player: Player, scam: boolean)
+	local job = activeJobs[player]
+	if job then
+		job.secret.scam = scam
+	end
+end
+
+function JobService.debugDebt(player: Player, syndicateId: string): number
+	return debtTo(player, syndicateId)
+end
+
+function JobService.debugSetDebt(player: Player, syndicateId: string, amount: number)
+	setDebt(player, syndicateId, amount)
+end
+
+-- A contract on the board with the given terms; if there's none, the last one is switched to
+-- them (tests). `syndicateId` narrows it to one syndicate.
+function JobService.debugBoardWithTerms(terms: string, syndicateId: string?): Contract?
+	refillBoard()
+	local pick
+	for _, contract in board do
+		if not syndicateId or contract.syndicateId == syndicateId then
+			if contract.terms == terms then
+				return contract
+			end
+			pick = contract
+		end
+	end
+	if pick then
+		local secret = secrets[pick.id]
+		local base = if secret then secret.base else pick.payout
+		pick.terms = terms
+		pick.payout = if terms == "undisclosed" then 0 else Payments.promised(base, terms :: Payments.Terms, false, rng)
+		if secret then
+			secret.scam = false
+		end
+	end
+	return pick
 end
 
 function JobService.debugCanTake(player: Player, contract: Contract): boolean

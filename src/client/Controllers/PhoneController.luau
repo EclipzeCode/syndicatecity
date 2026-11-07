@@ -81,6 +81,17 @@ local function repText(change: number?, syndicate: string): string
 	return if change > 0 then ` · +{change} rep` else ` · {change} rep with {syndicate}`
 end
 
+-- how a contract pays, for the card and the current-job panel
+local TERMS_TEXT: { [string]: string } = {
+	upfront = "Paid upfront at the pickup",
+	disclosed = "Paid on delivery",
+	undisclosed = "Undisclosed pay on delivery",
+}
+
+local function payText(contract: Types.Contract): string
+	return if contract.terms == "undisclosed" then "???" else Theme.money(contract.payout)
+end
+
 local function pointPosition(name: string, tag: string): Vector3?
 	for _, part in CollectionService:GetTagged(tag) do
 		if part.Name == name and part:IsA("BasePart") then
@@ -170,7 +181,7 @@ local function contractCard(contract: Types.Contract, index: number)
 		Parent = head,
 	})
 	Theme.label({
-		Text = Theme.money(contract.payout),
+		Text = payText(contract),
 		Font = F.Bold,
 		TextSize = 19,
 		TextColor3 = C.Cash,
@@ -193,18 +204,31 @@ local function contractCard(contract: Types.Contract, index: number)
 			Parent = card,
 		})
 	end
-	routeRow(card, 3, C.Pickup, "Pick up", contract.pickupName, distanceTo(pickup))
+	-- the terms, and the syndicate's note in its own words
+	local note = if contract.note then `  <i>"{contract.note}"</i>` else ""
+	Theme.label({
+		Text = `{TERMS_TEXT[contract.terms or "disclosed"] or TERMS_TEXT.disclosed}{note}`,
+		RichText = true,
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 14),
+		LayoutOrder = 3,
+		Parent = card,
+	})
+	routeRow(card, 4, C.Pickup, "Pick up", contract.pickupName, distanceTo(pickup))
 	local route = if pickup and dropoff then Theme.distance((dropoff - pickup).Magnitude) else ""
-	routeRow(card, 4, C.Dropoff, "Deliver", contract.dropoffName, route)
+	routeRow(card, 5, C.Dropoff, "Deliver", contract.dropoffName, route)
 
 	local locked = contract.locked == true
 	local busy = activeContract ~= nil or locked
 	local accept = Theme.button({
+		LayoutOrder = 6,
 		Text = if locked
 			then `Needs {contract.minReputation or 0} rep · you have {reputationWith(contract.syndicateId)}`
 			elseif busy then "Finish your current job first"
 			else "Accept",
-		LayoutOrder = 5,
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = if busy then P.Hairline else P.Accent,
 		TextColor3 = if busy then C.TextDim else P.Screen,
@@ -248,7 +272,11 @@ local function refreshActiveCard()
 	else
 		activeTitle.Text = `Meet the contact at {contract.pickupName}`
 		local code = if activePasscode then `Code: {activePasscode} · ` else ""
-		activeBody.Text = `{code}{distanceTo(pointPosition(contract.pickupName, Config.Tags.Pickup))} away · {Theme.money(contract.payout)} on delivery`
+		local pay = if contract.terms == "upfront"
+			then `{Theme.money(contract.payout)} at the pickup`
+			elseif contract.terms == "undisclosed" then "pay on delivery: undisclosed"
+			else `{Theme.money(contract.payout)} on delivery`
+		activeBody.Text = `{code}{distanceTo(pointPosition(contract.pickupName, Config.Tags.Pickup))} away · {pay}`
 		activeTitle.TextColor3 = C.Pickup
 	end
 end
@@ -526,18 +554,37 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		activeStage = "pickedUp"
 		HudController.setObjective(`Deliver to {contract.dropoffName}. Keep a low profile.`, "dropoff")
 		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
-		HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName} · route on your GPS`)
+		local paid = details and details.paid
+		if paid and paid > 0 then
+			HudController.notify("cash", `+{Theme.money(paid)} upfront`, `Cargo loaded · deliver to {contract.dropoffName}. Lose it and you owe them.`, 6, true)
+		else
+			HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName} · route on your GPS`)
+		end
 	else
 		activeContract, activeStage, activePasscode = nil, nil, nil
 		HudController.setObjective("")
 		GpsApp.setDestination(nil)
 		if status == "delivered" then
 			local change = details and details.reputation
-			HudController.notify("cash", `+{Theme.money(contract.payout)}`, `Delivered · {contract.syndicate} paid up{repText(change, contract.syndicate)}`, 5, true)
-		elseif status == "failed" then
-			HudController.notify("danger", "Job failed", `The cargo is gone.{repText(details and details.reputation, contract.syndicate)}`, 5)
-		elseif status == "busted" then
-			HudController.notify("police", "Cargo confiscated", `The police took the shipment.{repText(details and details.reputation, contract.syndicate)}`, 5)
+			local paid = (details and details.paid) or 0
+			local repaid = details and details.repaid
+			local debtText = if repaid then ` · {Theme.money(repaid)} went to your debt` else ""
+			if details and details.scammed then
+				local promised = if contract.terms == "undisclosed" then "" else ` of the {Theme.money(contract.payout)} promised`
+				HudController.notify("danger", `Stiffed: {Theme.money(paid)}`, `{contract.syndicate} paid {Theme.money(paid)}{promised}{debtText}`, 7, true)
+			elseif contract.terms == "upfront" then
+				HudController.notify("dropoff", "Delivered", `Already paid upfront{debtText}{repText(change, contract.syndicate)}`, 5)
+			else
+				HudController.notify("cash", `+{Theme.money(paid)}`, `Delivered · {contract.syndicate} paid up{debtText}{repText(change, contract.syndicate)}`, 5, true)
+			end
+		elseif status == "failed" or status == "busted" then
+			local debt = details and details.debt
+			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
+			if status == "failed" then
+				HudController.notify("danger", "Job failed", `The cargo is gone.{owes}{repText(details and details.reputation, contract.syndicate)}`, 6)
+			else
+				HudController.notify("police", "Cargo confiscated", `The police took the shipment.{owes}{repText(details and details.reputation, contract.syndicate)}`, 6)
+			end
 		end
 	end
 	if isOpen and currentApp == "contracts" then

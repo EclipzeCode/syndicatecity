@@ -298,6 +298,35 @@ local Config = {
 		StartClockTime = 14,
 	},
 
+	-- Payment terms and scams (server: Jobs/Payments). Scales multiply the job's base pay.
+	Payments = {
+		-- how often each kind of terms comes up
+		TermWeights = { disclosed = 5, undisclosed = 3, upfront = 2 },
+		-- upfront pays less, but can't be scammed
+		UpfrontScale = 0.75,
+		-- undisclosed pay: usually UndisclosedPay, BigPayChance of the time BigPay
+		UndisclosedPay = { 0.7, 1.25 },
+		BigPayChance = 0.12,
+		BigPay = { 1.8, 2.6 },
+		-- scam odds: (1 - honesty) x ScamScale at no reputation, falling to MinTrustFactor of that
+		-- at TrustedReputation
+		ScamScale = 0.9,
+		TrustedReputation = 60,
+		MinTrustFactor = 0.3,
+		-- a scam on disclosed terms pays this share of the promise; on undisclosed, this share of base
+		ShortPay = { 0.2, 0.5 },
+		Pittance = { 0, 0.15 },
+		-- warning signs: a scam shows one, or two this often; an honest job shows one this often
+		SecondTellChance = 0.35,
+		FalseTellChance = 0.15,
+		-- a "generous" promise is this much over the job's worth
+		GenerousScale = { 1.35, 1.7 },
+		-- out-of-the-way dropoffs, for the "remote" warning sign
+		RemoteDropoffs = { "Old Airstrip", "Farmstead Barn", "Back Alley" },
+		-- how often an honest job comes with an ordinary note (so a note alone isn't a giveaway)
+		HonestNoteChance = 0.4,
+	},
+
 	-- Reputation with each syndicate (server: Jobs/Reputation, Services/ReputationService). Mirrored
 	-- to the player attributes Rep_<syndicate id> for the phone.
 	Reputation = {

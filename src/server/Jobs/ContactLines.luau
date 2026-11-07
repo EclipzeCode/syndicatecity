@@ -67,6 +67,37 @@ return {
 		},
 	} :: { Question },
 
+	-- the contact's opening line when they're jumpy (the "nervous" warning sign), by question
+	Nervous = {
+		passcode = {
+			"Hey, hey. Quick, before anyone sees. Code?",
+			"You weren't followed, right? Right. What's the word?",
+			"Ok ok ok. Code. Then we never met.",
+		},
+		syndicate = {
+			"Who sent you? And don't lie, I'm not in the mood.",
+			"Wait. Who are you working for? Say it quiet.",
+		},
+	},
+
+	-- notes on the contract card. Honest jobs sometimes carry an ordinary one; the "note" warning
+	-- sign is a shady one
+	Notes = {
+		honest = {
+			"Usual drop. Usual rate.",
+			"Handle with care.",
+			"No detours.",
+			"Be on time and we'll be good.",
+		},
+		shady = {
+			"Money's good, trust us. Don't ask where it comes from.",
+			"Payment at the drop. Probably.",
+			"Don't count it in front of anyone.",
+			"Bonus if you don't ask questions.",
+			"Come alone. Leave the phone in the car.",
+		},
+	},
+
 	Correct = {
 		"That's the one. Crate's in your trunk. Don't scratch it.",
 		"Good. Load up and get moving.",
