@@ -733,9 +733,12 @@ local function syndicateTests(services, player)
 	check("routine jobs are open at 0 rep", open == nil or Jobs.debugCanTake(player, open))
 	check("the phone hears the reputation", player:GetAttribute(`Rep_{Syndicates.List[1].id}`) == 0)
 
-	-- a delivery earns reputation with that syndicate
-	local contract = Jobs.debugBoard()[1]
-	Jobs.debugAccept(player, contract.id)
+	-- a delivery earns reputation with that syndicate (an honest job on stated terms, owing
+	-- nothing, so the accept can't be refused)
+	local contract = Jobs.debugBoardWithTerms("disclosed")
+	Jobs.debugSetDebt(player, contract.syndicateId, 0)
+	check("took the job to deliver", Jobs.debugAccept(player, contract.id))
+	Jobs.debugSetScam(player, false)
 	Jobs.debugLoad(player)
 	for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
 		if part.Name == contract.dropoffName then
@@ -748,7 +751,8 @@ local function syndicateTests(services, player)
 	task.wait(3)
 
 	-- losing the cargo costs reputation, scaled by how vengeful they are
-	contract = Jobs.debugBoard()[1]
+	contract = Jobs.debugBoardWithTerms("disclosed")
+	Jobs.debugSetDebt(player, contract.syndicateId, 0)
 	local before = Rep.get(player, contract.syndicateId)
 	Jobs.debugAccept(player, contract.id)
 	Jobs.debugLoad(player)
