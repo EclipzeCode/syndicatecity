@@ -8,7 +8,12 @@ export type Contract = {
 	syndicateColor: Color3?,
 	pickupName: string,
 	dropoffName: string,
+	-- what the card promises (0 for undisclosed terms)
 	payout: number,
+	-- "upfront" | "disclosed" | "undisclosed" (server: Jobs/Payments)
+	terms: string?,
+	-- the syndicate's message on the card, if any
+	note: string?,
 	-- what kind of job it is (Config.Jobs.Tiers): "Routine", "Standard" or "High-value"
 	tier: string?,
 	-- what's in the crate; flavour text
@@ -29,6 +34,14 @@ export type ContractDetails = {
 	passcode: string?,
 	-- how the player's reputation with the syndicate changed (with "delivered", "failed", "busted")
 	reputation: number?,
+	-- money paid to the player now: upfront with "pickedUp", on delivery with "delivered"
+	paid: number?,
+	-- what went to paying off a debt to the syndicate instead (with "delivered")
+	repaid: number?,
+	-- set with "delivered" when the syndicate paid less than it promised
+	scammed: boolean?,
+	-- what the player now owes the syndicate (with "failed" and "busted" after upfront pay)
+	debt: number?,
 }
 
 -- "accepted" | "pickedUp" | "delivered" | "failed" | "busted"

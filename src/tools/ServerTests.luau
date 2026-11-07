@@ -16,6 +16,7 @@ local Suspicion = require(ServerScriptService.Server.Police.Suspicion)
 local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
 local Syndicates = require(ServerScriptService.Server.Jobs.Syndicates)
 local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
+local Payments = require(ServerScriptService.Server.Jobs.Payments)
 
 local results = {}
 local failures = 0
@@ -119,8 +120,11 @@ local function handoffTests(services, player)
 	check("board mixes tiers", tiers.Routine and tiers.Standard and tiers["High-value"], next(tiers))
 	check("board contracts carry no passcode", board[1] and board[1].passcode == nil)
 
-	local contract = board[1]
+	-- an honest job on stated terms, so the payout check below knows what to expect
+	local contract = Jobs.debugBoardWithTerms("disclosed") or board[1]
+	Jobs.debugSetDebt(player, contract.syndicateId, 0)
 	local ok = Jobs.debugAccept(player, contract.id)
+	Jobs.debugSetScam(player, false)
 	check("accept contract", ok)
 	local ok2 = Jobs.debugAccept(player, board[1] and board[1].id)
 	check("can't accept a second contract", not ok2)
@@ -197,7 +201,8 @@ local function handoffTests(services, player)
 	task.wait(0.2)
 	Jobs.debugDropoff(player)
 	Jobs.debugDropoff(player)
-	check("delivery pays the payout once", services.EconomyService.balance(player, "dirty") == cash + contract.payout, services.EconomyService.balance(player, "dirty") - cash)
+	local expected = if contract.terms == "disclosed" then contract.payout else services.EconomyService.balance(player, "dirty") - cash
+	check("delivery pays the payout once", services.EconomyService.balance(player, "dirty") == cash + expected, services.EconomyService.balance(player, "dirty") - cash)
 	check("job cleared after delivery", Jobs.debugActive(player) == nil)
 	check("cargo cleared after delivery", player:GetAttribute("HasCargo") == false)
 
@@ -553,6 +558,127 @@ local function reputationRuleTests()
 	check("reputation stays in range", Reputation.clamp(1000) == Config.Reputation.Max and Reputation.clamp(-1000) == Config.Reputation.Min)
 end
 
+-- Payment terms and scams (pure).
+local function paymentRuleTests()
+	local rng = Random.new(42)
+	local honest, crooked = 0.95, 0.65
+	check("upfront jobs are never scams", Payments.scamChance(crooked, 0, "upfront") == 0)
+	check("dishonest syndicates scam more", Payments.scamChance(crooked, 0, "disclosed") > Payments.scamChance(honest, 0, "disclosed"))
+	check("trust lowers the odds", Payments.scamChance(crooked, 60, "disclosed") < Payments.scamChance(crooked, 0, "disclosed"))
+	check("but never to zero", Payments.scamChance(crooked, 100, "disclosed") > 0)
+
+	local everyScamTold, honestClean, honestTold = true, 0, 0
+	for _ = 1, 400 do
+		everyScamTold = everyScamTold and #Payments.pickTells(rng, true) >= 1
+		local tells = Payments.pickTells(rng, false)
+		if #tells == 0 then
+			honestClean += 1
+		else
+			honestTold += 1
+		end
+	end
+	check("every scam shows a warning sign", everyScamTold)
+	check("most honest jobs show none", honestClean > honestTold * 3, `{honestClean} clean, {honestTold} with a sign`)
+	check("some honest jobs show one anyway", honestTold > 0)
+
+	check("upfront pays less than on delivery", Payments.promised(1000, "upfront", false, rng) < Payments.promised(1000, "disclosed", false, rng))
+	check("a generous promise is over the odds", Payments.promised(1000, "disclosed", true, rng) > 1000)
+	check("upfront pays nothing on delivery", Payments.onDelivery(1000, 750, "upfront", false, rng) == 0)
+	check("an honest disclosed job pays the promise", Payments.onDelivery(1000, 1200, "disclosed", false, rng) == 1200)
+	local short, pittance, total, big = true, true, 0, false
+	for _ = 1, 300 do
+		short = short and Payments.onDelivery(1000, 1500, "disclosed", true, rng) < 1500
+		pittance = pittance and Payments.onDelivery(1000, 0, "undisclosed", true, rng) <= 150
+		local pay = Payments.onDelivery(1000, 0, "undisclosed", false, rng)
+		total += pay
+		big = big or pay >= 1800
+	end
+	check("a disclosed scam pays short", short)
+	check("an undisclosed scam pays next to nothing", pittance)
+	check("honest undisclosed pay averages about the job's worth", total / 300 > 850 and total / 300 < 1400, total / 300)
+	check("undisclosed jobs sometimes pay big", big)
+
+	local kept, repaid = Payments.settle(500, 800)
+	check("a debt takes the whole payout first", kept == 0 and repaid == 500)
+	kept, repaid = Payments.settle(500, 200)
+	check("and the rest is kept", kept == 300 and repaid == 200)
+	check("no debt, all kept", (Payments.settle(500, 0)) == 500)
+
+	local spared = 0
+	for _ = 1, 400 do
+		if not Payments.keepScam(rng, crooked, 60) then
+			spared += 1
+		end
+	end
+	check("trusted players are often spared a scam", spared > 100 and spared < 400, spared)
+	check("strangers never are", Payments.keepScam(rng, crooked, 0))
+end
+
+-- Upfront pay, debts and scams, live.
+local function paymentTests(services, player)
+	local Jobs, Economy = services.JobService, services.EconomyService
+	Jobs.debugFail(player)
+	local function deliver(contract)
+		for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+			if part.Name == contract.dropoffName then
+				teleport(player, part.Position)
+			end
+		end
+		task.wait(0.2)
+		Jobs.debugDropoff(player)
+	end
+
+	local client = services.JobService.debugBoard()
+	local leaked = false
+	for _, c in client do
+		leaked = leaked or c.scam ~= nil or c.tells ~= nil or c.base ~= nil
+	end
+	check("the board never shows whether a job is a scam", not leaked)
+
+	local upfront = Jobs.debugBoardWithTerms("upfront")
+	if upfront then
+		local id = upfront.syndicateId
+		Jobs.debugSetDebt(player, id, 0)
+		Jobs.debugAccept(player, upfront.id)
+		local before = Economy.balance(player, "dirty")
+		Jobs.debugLoad(player)
+		check("upfront pay comes at the pickup", Economy.balance(player, "dirty") == before + upfront.payout, Economy.balance(player, "dirty") - before)
+		Jobs.debugFail(player)
+		check("losing upfront cargo leaves a debt", Jobs.debugDebt(player, id) == upfront.payout, Jobs.debugDebt(player, id))
+		task.wait(3)
+		local again = Jobs.debugBoardWithTerms("upfront", id)
+		check("no upfront pay while in debt", again ~= nil and not Jobs.debugAccept(player, again.id))
+		-- the next payout from that syndicate goes to the debt first
+		local disclosed = Jobs.debugBoardWithTerms("disclosed", id)
+		check("found a job to repay with", disclosed ~= nil)
+		if disclosed then
+			Jobs.debugSetDebt(player, id, 100)
+			Jobs.debugAccept(player, disclosed.id)
+			Jobs.debugSetScam(player, false)
+			Jobs.debugLoad(player)
+			before = Economy.balance(player, "dirty")
+			deliver(disclosed)
+			check("a payout clears the debt first", Jobs.debugDebt(player, id) == 0 and Economy.balance(player, "dirty") == before + disclosed.payout - 100, Economy.balance(player, "dirty") - before)
+			task.wait(3)
+		end
+		Jobs.debugSetDebt(player, id, 0)
+	end
+
+	local job = Jobs.debugBoardWithTerms("disclosed")
+	if job then
+		Jobs.debugSetDebt(player, job.syndicateId, 0)
+		Jobs.debugAccept(player, job.id)
+		Jobs.debugSetScam(player, true)
+		Jobs.debugLoad(player)
+		local before = Economy.balance(player, "dirty")
+		deliver(job)
+		local paid = Economy.balance(player, "dirty") - before
+		check("a scam pays less than promised", paid < job.payout, paid)
+		check("but the job still counts as delivered", Jobs.debugActive(player) == nil)
+		task.wait(3)
+	end
+end
+
 -- Syndicates own the board's jobs, and reputation with them opens bigger ones.
 local function syndicateTests(services, player)
 	local Jobs, Rep = services.JobService, services.ReputationService
@@ -717,6 +843,7 @@ return function(services, mode: string?)
 	failures = 0
 	suspicionTests()
 	reputationRuleTests()
+	paymentRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -730,6 +857,8 @@ return function(services, mode: string?)
 		check("sink tests ran", ok, err)
 		ok, err = pcall(syndicateTests, services, player)
 		check("syndicate tests ran", ok, err)
+		ok, err = pcall(paymentTests, services, player)
+		check("payment tests ran", ok, err)
 		ok, err = pcall(economyTests, services, player)
 		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)

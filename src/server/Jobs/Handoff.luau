@@ -308,8 +308,9 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- Called when `player` accepts `contract`: chooses the question and passcode, and sends a
--- contact to the pickup. Returns the passcode for the player's phone.
-function Handoff.prepare(player: Player, contract: Types.Contract): string
+-- contact to the pickup. A `nervous` contact (a scam's warning sign) opens jumpy. Returns the
+-- passcode for the player's phone.
+function Handoff.prepare(player: Player, contract: Types.Contract, nervous: boolean?): string
 	Handoff.release(player, 0)
 	local passcode = pickLine(ContactLines.Codes)
 	local question = pickQuestion()
@@ -343,7 +344,7 @@ function Handoff.prepare(player: Player, contract: Types.Contract): string
 		contractId = contract.id,
 		pickupName = contract.pickupName,
 		syndicateId = contract.syndicateId,
-		line = pickLine(question.lines),
+		line = pickLine(if nervous then ContactLines.Nervous[question.answer] or question.lines else question.lines),
 		options = options,
 		correct = table.find(options, answer) :: number,
 	}
