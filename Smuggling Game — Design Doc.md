@@ -327,7 +327,7 @@ The contract board, pickup and delivery loop runs end to end, built out further 
 - Pickup is an NPC contact and a passcode challenge instead of a glowing pad; the correct code is checked server-side
 - Delivery pays a flat payout on drop-off
 
-The richer payment types this doc describes (upfront, disclosed, undisclosed, items, scams) aren't built yet — every contract pays the same way for now, planned for v0.2.
+The richer payment types this doc describes (upfront, disclosed, undisclosed, items, scams) came in v0.2; see below.
 
 ### Police
 
@@ -360,26 +360,93 @@ The burner phone is the one source for contracts, GPS navigation and now notific
 
 A Studio test suite (`Debug:Invoke("test")`) covers the suspicion rules, the pickup handoff's exploit paths and police-encounter transitions: over 100 checks, run twice in a row for stability before each change ships.
 
-### Not yet built from this doc
+## v0.2 — what's built
 
-- Payment types beyond a flat payout (upfront, disclosed, undisclosed, items, scams)
-- Evidence, investigation files, arrest and interrogation
-- Dirty/clean money, laundering, the black market
-- Solo progression: reputation, smuggler rank, perks
-- Everything under Player syndicates and Hideouts
-- Persistent player saves (ProfileStore) — player state currently resets each session
+v0.2, the Economy update, is built and playable. Money and reputation now persist between sessions, every job belongs to a syndicate with its own habits, and dirty cash has somewhere to go: the black market, the fence and the bank.
+
+### Saves and money
+
+- Player saves persist with ProfileStore (session-locked, so two servers can never hold the same save). Studio playtests use an in-memory store, so testing never touches real saves.
+- Every money change goes through one service, with a reason, and is logged to Roblox's economy analytics for balancing.
+- Dirty cash is carried and a bust fines 25% of it; clean money sits in the bank and the police can't touch it. The HUD shows both.
+
+### NPC syndicates and reputation
+
+Three syndicates, each running jobs out of its own pickups:
+
+| Syndicate | Turf | Character |
+| --- | --- | --- |
+| Saltline Crew | Docks | Honest, modest pay, forgiving, low-heat cargo. Where new players start |
+| Marlow Family | Downtown | Mostly honest, generous, very vengeful |
+| Ridgeback Outfit | Outskirts | Big money, hot cargo, often doesn't pay what it promised |
+
+Their traits (honesty, generosity, vengefulness, police priority) stay on the server: players learn them by working for them. Contacts dress in their syndicate's colours and talk in its voice.
+
+Reputation with each syndicate is saved. Deliveries raise it; losing the cargo, a bust, or leaving the game with the cargo lowers it, more with vengeful syndicates. Standard jobs need 8 reputation with that syndicate and High-value jobs 25; the board always keeps at least three jobs anyone can take.
+
+### Payment terms and scams
+
+| Terms | Pays | Risk |
+| --- | --- | --- |
+| Upfront | 75% of the job's worth, at the pickup | Never a scam; lose the cargo and you owe that syndicate the money, taken out of its next payouts |
+| On delivery, disclosed | The stated amount | A scam pays 20–50% of it |
+| On delivery, undisclosed | Usually around the job's worth, sometimes over double | A scam pays next to nothing |
+| Items | Stolen goods worth more than cash, but only to the fence | Some are hot; a scam's are fakes or hot |
+
+Scams are decided when a job is generated, more often for dishonest syndicates and less for players they trust. Every scam shows at least one warning sign, and honest jobs sometimes show one too, so reading a job is a skill rather than a coin flip:
+
+- pay that's too good for the job
+- an out-of-the-way dropoff
+- a shady note on the contract
+- a nervous contact at the pickup
+
+### Black market and fence
+
+The phone's Market app sells four items for dirty cash. Prices drift up as people on the server buy, ease back over time, and cost more the higher your heat.
+
+| Item | Effect |
+| --- | --- |
+| Police scanner | Patrol cars and what they're doing show on the GPS |
+| Fake plates | One use: clears your heat, but not with a patrol on you |
+| Hidden compartment | Car upgrade: cargo in it draws no police suspicion |
+| Disguise | One use: heat drains three times as fast for three minutes |
+
+The fence, in the same app, buys the goods item payments hand out: a gold watch, laptops, jewellery, a painting. It keeps a 30% cut, pays about half for hot goods and less for kinds it's been sold a lot of lately, spots fakes only when they're sold, and won't deal with the police on you. While you hold hot goods your heat can't drop below a floor (12 per item, up to 40).
+
+### Bank, clean money and the dealership
+
+Island Savings Bank stands across the street from the police station. Deposits are made in person at its teller, through the phone's Bank app, and turn dirty cash into clean money. The bank watches a rolling 30-minute window: going over $5,000, a fifth deposit, or a single deposit of $3,000 or more is flagged. A flagged deposit adds heat now and stays on record in the save, ready for v0.3's evidence system. The app shows the account's activity and marks the deposit buttons that would be flagged.
+
+Clean money buys at the dealership, in the same app: the Van ($8,000; the Sedan stays free) and paint for your cars ($1,500).
+
+### Balance
+
+A balance test simulates what each kind of terms pays for every syndicate, counting scams and hot goods: upfront is always the safe, smaller pay, and undisclosed pay and goods both average within about 10% of disclosed pay. A clean load of goods pays 20–45% more, which is the reward for the risk. The numbers are starting points, to be tuned from the economy analytics once real players are in.
+
+### Testing
+
+The test suite grew to about 340 checks, covering saves and rejoins, reputation, payments and scams, the market, the fence, the bank, the dealership and the balance simulation. It still runs twice in a row before each change ships.
+
+## Not yet built from this doc
+
+- Skimming at the handoff, and syndicate retaliation beyond reputation
+- Evidence, investigation files, arrest and interrogation (flagged deposits are already recorded for it)
+- Laundering through front businesses, stashes and hideouts
+- Solo progression beyond per-syndicate reputation: Street Rep, smuggler rank, crash pads, perks
+- Stings and police-player contracts
+- Everything under Player syndicates
 
 ## Roadmap
 
 &#91;embedded content: roadmap · 3 phases, 9 releases\]
 
-v0.1 is built and playable — see "v0.1 — what's built" above. v0.2's economy and payment types are next; fix the core loop further before adding any later system.
+v0.1 and v0.2 are built and playable — see "v0.1 — what's built" and "v0.2 — what's built" above. v0.3 (evidence, arrest and interrogation) is next.
 
 ## Open questions
 
 - [ ] Hideout lot counts per type for the first district
 - [ ] Inactivity window that triggers succession (14 days proposed)
 - [ ] Cash threshold for two-key approval
-- [ ] Bank deposit suspicion threshold and decay rate
+- [x] Bank deposit suspicion threshold and decay rate — $5,000 or 4 deposits per rolling 30 minutes, and any single deposit of $3,000 or more (v0.2; to tune from analytics)
 - [ ] Jail sentence lengths in real time
 - [ ] Do NPC syndicates compete with player syndicates for the same contracts in v1?

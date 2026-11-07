@@ -57,16 +57,19 @@ function Goods.parse(key: string): (Good?, Variant)
 	return byId[key], "clean"
 end
 
--- The goods a job pays with when it promises `value` worth: the most valuable kind that still
--- comes to at least one unit, and as many of it as get closest to the promise (MaxUnits at most).
+-- The goods a job pays with when it promises `value` worth: the kind and count (MaxUnits at most)
+-- that come closest to the promise, fewer units on a tie.
 function Goods.pickPayment(value: number): (Good, number)
-	local best = Goods.List[1]
-	for _, good in Goods.List do
-		if good.value <= value and good.value > best.value then
-			best = good
+	local best, bestCount, bestMiss = Goods.List[1], 1, math.huge
+	for count = 1, FENCE.MaxUnits do
+		for _, good in Goods.List do
+			local miss = math.abs(good.value * count - value)
+			if miss < bestMiss then
+				best, bestCount, bestMiss = good, count, miss
+			end
 		end
 	end
-	return best, math.clamp(math.round(value / best.value), 1, FENCE.MaxUnits)
+	return best, bestCount
 end
 
 -- How each of `count` units turns out: a scam's are fake (or, now and then, hot instead); an

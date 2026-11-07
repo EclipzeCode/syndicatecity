@@ -1015,6 +1015,47 @@ local function fenceTests(services, player)
 	Market.debugReset(player, true)
 end
 
+-- The economy's balance (pure, simulated): what each kind of terms pays on average, per
+-- syndicate, for a Standard job, counting scams and hot goods at no reputation. Keeps tuning in
+-- Config from quietly making one choice always right.
+local function balanceTests()
+	local rng = Random.new(2026)
+	local N = 1500
+	local tier = Config.Jobs.Tiers[2]
+	for _, syn in Syndicates.List do
+		local ev = { upfront = 0, disclosed = 0, undisclosed = 0, items = 0 }
+		for terms in ev do
+			for _ = 1, N do
+				local base = Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syn.generosity)
+				local scam = rng:NextNumber() < Payments.scamChance(syn.honesty, 0, terms)
+				local tells = Payments.pickTells(rng, scam)
+				local promised = if terms == "undisclosed" then 0 else Payments.promised(base, terms, terms ~= "upfront" and table.find(tells, "generous") ~= nil, rng)
+				if terms == "items" then
+					local good, count = Goods.pickPayment(promised)
+					for _, v in Goods.variants(rng, count, scam, Config.Fence.HotChance * syn.policePriority) do
+						ev.items += Goods.offer(good, v, 0) / N
+					end
+				elseif terms == "upfront" then
+					ev.upfront += promised / N
+				else
+					ev[terms] += Payments.onDelivery(base, promised, terms, scam, rng) / N
+				end
+			end
+		end
+		local text = string.format("up %d, dis %d, und %d, itm %d", ev.upfront, ev.disclosed, ev.undisclosed, ev.items)
+		check(`{syn.name}: upfront is the safe, smaller pay`, ev.upfront < ev.disclosed, text)
+		check(`{syn.name}: undisclosed is a fair gamble`, ev.undisclosed > ev.disclosed * 0.85 and ev.undisclosed < ev.disclosed * 1.3, text)
+		check(`{syn.name}: goods pay about what cash does`, ev.items > ev.disclosed * 0.8 and ev.items < ev.disclosed * 1.3, text)
+	end
+	-- the outskirts outfit pays best, and scams by far the most
+	local saltline, ridgeback = Syndicates.get("saltline"), Syndicates.get("ridgeback")
+	check("the dishonest syndicate pays more but scams more", ridgeback.generosity > saltline.generosity and Payments.scamChance(ridgeback.honesty, 0, "disclosed") > Payments.scamChance(saltline.honesty, 0, "disclosed") * 3)
+	-- the bank lets a careful player launder a steady half hour of routine work
+	local routine = Config.Jobs.Tiers[1]
+	check("the bank's limit fits a few jobs' pay", Config.Bank.Threshold >= routine.Payout[2] * 4 and Config.Bank.LargeDeposit > Config.Bank.Amounts[#Config.Bank.Amounts])
+	check("the van costs more than a window of deposits", Config.Dealership.Cars[2].Price > Config.Bank.Threshold)
+end
+
 -- Bank suspicion (pure).
 local function bankRuleTests()
 	local B = Config.Bank
@@ -1288,6 +1329,7 @@ return function(services, mode: string?)
 	paymentRuleTests()
 	goodsRuleTests()
 	bankRuleTests()
+	balanceTests()
 	marketRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then

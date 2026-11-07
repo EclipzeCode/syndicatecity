@@ -304,8 +304,9 @@ local Config = {
 		TermWeights = { disclosed = 5, undisclosed = 3, upfront = 2, items = 2 },
 		-- upfront pays less, but can't be scammed
 		UpfrontScale = 0.75,
-		-- goods worth this much more than the job's base pay (before the fence's cut)
-		ItemsScale = 1.6,
+		-- goods worth this much more than the job's base pay before the fence's cut, so a clean
+		-- load fenced comes to a bit more than cash would (for the extra trip and the hot risk)
+		ItemsScale = 1.85,
 		-- undisclosed pay: usually UndisclosedPay, BigPayChance of the time BigPay
 		UndisclosedPay = { 0.7, 1.25 },
 		BigPayChance = 0.12,
