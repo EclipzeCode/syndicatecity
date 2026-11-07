@@ -18,6 +18,7 @@ local Syndicates = require(ServerScriptService.Server.Jobs.Syndicates)
 local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
 local Payments = require(ServerScriptService.Server.Jobs.Payments)
 local Goods = require(ServerScriptService.Server.Market.Goods)
+local BankRules = require(ReplicatedStorage.Shared.BankRules)
 local Items = require(ServerScriptService.Server.Market.Items)
 local Pricing = require(ServerScriptService.Server.Market.Pricing)
 
@@ -1014,6 +1015,103 @@ local function fenceTests(services, player)
 	Market.debugReset(player, true)
 end
 
+-- Bank suspicion (pure).
+local function bankRuleTests()
+	local B = Config.Bank
+	local t = 100000
+	check("a small deposit is fine", not BankRules.assess({}, t, 500).flagged)
+	check("a large deposit is flagged", BankRules.assess({}, t, B.LargeDeposit).flagged)
+	local steady = {}
+	for i = 1, 3 do
+		table.insert(steady, { at = t - i * 60, amount = (B.Threshold - 200) / 3, flagged = false })
+	end
+	check("going over the limit is flagged", BankRules.assess(steady, t, 500).flagged)
+	local many = {}
+	for i = 1, B.MaxDeposits do
+		table.insert(many, { at = t - i * 30, amount = 100, flagged = false })
+	end
+	check("one deposit too many is flagged", BankRules.assess(many, t, 100).flagged)
+	check("flag heat is capped", BankRules.assess({}, t, 1e6).heat == B.MaxFlagHeat)
+	local old = { { at = t - B.WindowSeconds - 1, amount = B.Threshold, flagged = false } }
+	check("old deposits don't count", not BankRules.assess(old, t, 500).flagged and BankRules.current(old, t) == 0)
+	check("suspicion grows with what's gone through", BankRules.current(steady, t) > BankRules.current({ steady[1] }, t))
+	local kept = BankRules.prune({
+		{ at = t - B.WindowSeconds - 50, amount = 100, flagged = false },
+		{ at = t - B.WindowSeconds - 40, amount = 4000, flagged = true },
+		{ at = t - 10, amount = 200, flagged = false },
+	}, t)
+	check("flagged deposits stay on record", #kept == 2 and kept[1].flagged and kept[2].amount == 200)
+end
+
+-- The bank and the dealership, live.
+local function bankTests(services, player)
+	local Bank, Dealer, Economy, Heat = services.BankService, services.DealershipService, services.EconomyService, services.HeatService
+	local data = services.PlayerDataService.get(player)
+	local saved = { dirty = data.dirtyCash, clean = data.cleanCash, deposits = data.deposits, cars = data.cars, paint = data.paint }
+	data.dirtyCash, data.cleanCash, data.deposits, data.cars, data.paint = 10000, 0, {}, {}, 0
+	Heat.clear(player)
+	Bank.debugReset(player)
+
+	local teller
+	for _, p in game:GetService("CollectionService"):GetTagged(Config.Tags.Bank) do
+		teller = p
+	end
+	check("the map has a bank teller", teller ~= nil)
+	if teller then
+		teleport(player, teller.Position + Vector3.new(200, 0, 0))
+		task.wait(0.2)
+		check("deposits are made at the bank", not (Bank.deposit(player, 500)))
+		teleport(player, teller.Position)
+		task.wait(0.2)
+		check("the phone knows you're at the bank", Bank.view(player).nearBank)
+		for _, bad in { 0, 50, -500, 1.5, 0 / 0, "500" } do
+			check(`a deposit of {tostring(bad)} is refused`, not (Bank.deposit(player, bad)))
+		end
+		check("can't deposit more than you carry", not (Bank.deposit(player, 20000)))
+		local ok, result = Bank.deposit(player, 500)
+		check("a deposit turns dirty cash clean", ok and Economy.balance(player, "clean") == 500 and Economy.balance(player, "dirty") == 9500, result)
+		check("a small deposit isn't flagged", ok and not result.flagged and Heat.getHeat(player) == 0)
+		check("deposits have a cooldown", not (Bank.deposit(player, 500)))
+		Bank.debugReset(player)
+		ok, result = Bank.deposit(player, Config.Bank.LargeDeposit)
+		check("a large deposit is flagged", ok and result.flagged, result)
+		check("and draws heat", Heat.getHeat(player) > 0, Heat.getHeat(player))
+		check("it stays on record", #data.deposits == 2 and data.deposits[2].flagged)
+		check("the account shows the activity", Bank.view(player).suspicion > 0.5)
+		Bank.debugAdvance(Config.Bank.WindowSeconds + 1)
+		check("activity eases off with time", Bank.view(player).suspicion == 0 and Bank.view(player).flaggedOnRecord == 1)
+		Bank.debugReset(player)
+		Heat.raiseTo(player, Config.Heat.WantedThreshold)
+		check("no deposits while wanted", not (Bank.deposit(player, 500)))
+		Heat.clear(player)
+	end
+
+	-- the dealership
+	Dealer.debugReset(player)
+	check("everyone has a sedan", Dealer.owns(player, "Sedan"))
+	check("a van has to be bought", not Dealer.owns(player, "Van"))
+	check("police cars aren't for sale", not Dealer.owns(player, "Police") and not (Dealer.buyCar(player, "Police")))
+	data.cleanCash = 100
+	Dealer.debugReset(player)
+	check("cars cost clean money", not (Dealer.buyCar(player, "Van")))
+	data.cleanCash = 20000
+	Dealer.debugReset(player)
+	check("buying a van", (Dealer.buyCar(player, "Van")) and Dealer.owns(player, "Van") and Economy.balance(player, "clean") == 20000 - 8000)
+	Dealer.debugReset(player)
+	check("only one of each", not (Dealer.buyCar(player, "Van")))
+	Dealer.debugReset(player)
+	check("dirty cash doesn't buy cars", data.dirtyCash > 0 and Economy.balance(player, "clean") >= 0)
+	check("new paint", (Dealer.buyPaint(player, 2)) and data.paint == 2 and Dealer.colorFor(player) == require(ReplicatedStorage.Shared.Palette).CarColors[2])
+	Dealer.debugReset(player)
+	check("bad paint is refused", not (Dealer.buyPaint(player, 99)) and not (Dealer.buyPaint(player, "red")))
+
+	data.dirtyCash, data.cleanCash, data.deposits, data.cars, data.paint = saved.dirty, saved.clean, saved.deposits, saved.cars, saved.paint
+	player:SetAttribute("DirtyCash", saved.dirty)
+	player:SetAttribute("CleanCash", saved.clean)
+	Bank.debugReset(player)
+	Heat.clear(player)
+end
+
 local function marketTests(services, player)
 	local Market, Economy, Data, Heat, Jobs = services.MarketService, services.EconomyService, services.PlayerDataService, services.HeatService, services.JobService
 	local data = Data.get(player)
@@ -1189,6 +1287,7 @@ return function(services, mode: string?)
 	reputationRuleTests()
 	paymentRuleTests()
 	goodsRuleTests()
+	bankRuleTests()
 	marketRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
@@ -1207,6 +1306,8 @@ return function(services, mode: string?)
 		check("payment tests ran", ok, err)
 		ok, err = pcall(fenceTests, services, player)
 		check("fence tests ran", ok, err)
+		ok, err = pcall(bankTests, services, player)
+		check("bank tests ran", ok, err)
 		ok, err = pcall(economyTests, services, player)
 		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)

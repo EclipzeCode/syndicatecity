@@ -36,6 +36,10 @@ export type Data = {
 	debts: { [string]: number },
 	-- recent bank deposits, oldest first; flagged ones become evidence in v0.3
 	deposits: { Deposit },
+	-- cars bought at the dealership (type -> true; free ones aren't listed), and the paint the
+	-- player picked (an index into Palette.CarColors; 0 for the default)
+	cars: { [string]: boolean },
+	paint: number,
 }
 
 local TEMPLATE: Data = {
@@ -47,6 +51,8 @@ local TEMPLATE: Data = {
 	reputation = {},
 	debts = {},
 	deposits = {},
+	cars = {},
+	paint = 0,
 }
 
 type Profile = {

@@ -14,6 +14,12 @@ local FUNCTIONS = {
 	"BuyItem", -- (itemId: string, quantity: number?, maxTotal: number?) -> (ok: boolean, err: string?)
 	"UseItem", -- (itemId: string) -> (ok: boolean, err: string?)
 	"SellGoods", -- (goodId: string, variant: "clean" | "hot", quantity: number?) -> (ok: boolean, result: SaleResult | string)
+	-- the bank and the dealership (server: BankService, DealershipService)
+	"GetBank", -- () -> BankView
+	"Deposit", -- (amount: number) -> (ok: boolean, result: DepositResult | string)
+	"GetDealer", -- () -> DealerView
+	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
+	"BuyPaint", -- (index: number) -> (ok: boolean, err: string?)
 }
 
 local EVENTS = {

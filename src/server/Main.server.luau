@@ -15,12 +15,16 @@ local TrafficService = require(Services.TrafficService)
 local WorldService = require(Services.WorldService)
 local MarketService = require(Services.MarketService)
 local GoodsService = require(Services.GoodsService)
+local BankService = require(Services.BankService)
+local DealershipService = require(Services.DealershipService)
 
 PlayerDataService.init()
 EconomyService.init()
 ReputationService.init()
 HeatService.init()
 GoodsService.init()
+BankService.init()
+DealershipService.init()
 VehicleService.init()
 JobService.init()
 CombatService.init()
@@ -49,6 +53,8 @@ if game:GetService("RunService"):IsStudio() then
 				VehicleService = VehicleService,
 				MarketService = MarketService,
 				GoodsService = GoodsService,
+				BankService = BankService,
+				DealershipService = DealershipService,
 			}, command)
 		end
 		for _, player in game:GetService("Players"):GetPlayers() do

@@ -1,8 +1,9 @@
 --!strict
--- The burner phone, with three apps: Contracts (jobs from the server, accept one, the job in
--- progress), Market (UI.MarketApp: the black market) and GPS (UI.GpsApp: map, route and
--- directions to the job's pickup or dropoff, speed limit). Open with the Phone button or P;
--- getting into a car opens the GPS. Every game
+-- The burner phone, with four apps: Contracts (jobs from the server, accept one, the job in
+-- progress), Market (UI.MarketApp: the black market and the fence), Bank (UI.BankApp: deposits
+-- and the dealership) and GPS (UI.GpsApp: map, route and directions to the job's pickup or
+-- dropoff, speed limit). Open with the Phone button or P; getting into a car opens the GPS, and
+-- the bank teller's prompt opens Bank. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
 -- while it's open, or with the phone peeking up from the bottom of the screen while it's away.
 -- The phone is the only navigation: nothing marks destinations in the world.
@@ -23,6 +24,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local HudController = require(script.Parent.HudController)
 local GpsApp = require(script.Parent.Parent.UI.GpsApp)
 local MarketApp = require(script.Parent.Parent.UI.MarketApp)
+local BankApp = require(script.Parent.Parent.UI.BankApp)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -368,6 +370,8 @@ function PhoneController.showApp(name: string)
 		task.spawn(reload)
 	elseif name == "market" and isOpen then
 		MarketApp.shown()
+	elseif name == "bank" and isOpen then
+		BankApp.shown()
 	end
 end
 
@@ -387,6 +391,8 @@ function PhoneController.open(app: string?)
 		task.spawn(reload)
 	elseif currentApp == "market" then
 		MarketApp.shown()
+	elseif currentApp == "bank" then
+		BankApp.shown()
 	end
 end
 
@@ -695,6 +701,8 @@ end
 local function drawTabIcon(holder: Frame, app: string): { GuiObject }
 	if app == "market" then
 		return MarketApp.drawIcon(holder)
+	elseif app == "bank" then
+		return BankApp.drawIcon(holder)
 	end
 	local shapes: { GuiObject } = {}
 	local function shape(size: UDim2, position: UDim2, radius: number): Frame
@@ -881,8 +889,17 @@ function PhoneController.init()
 		Visible = false,
 		Parent = screen,
 	})
+	pages.bank = Theme.new("Frame", {
+		Name = "Bank",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, -88),
+		Position = UDim2.fromOffset(0, 30),
+		Visible = false,
+		Parent = screen,
+	})
 	buildContracts(pages.contracts)
 	MarketApp.build(pages.market)
+	BankApp.build(pages.bank)
 	GpsApp.build(pages.gps)
 
 	-- tab bar: a hairline, then an icon and a name for each app, above the home bar
@@ -899,7 +916,7 @@ function PhoneController.init()
 		Size = UDim2.new(1, 0, 0, 1),
 		Parent = tabBar,
 	})
-	local apps = { { "contracts", "Contracts" }, { "market", "Market" }, { "gps", "GPS" } }
+	local apps = { { "contracts", "Contracts" }, { "market", "Market" }, { "bank", "Bank" }, { "gps", "GPS" } }
 	for i, app in apps do
 		local tab = Theme.new("TextButton", {
 			Text = "",
@@ -983,6 +1000,16 @@ function PhoneController.init()
 			end
 		elseif currentApp == "market" then
 			MarketApp.update(0.5)
+		elseif currentApp == "bank" then
+			BankApp.update(0.5)
+		end
+	end)
+
+	-- the teller's prompt at the bank opens the Bank app
+	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+		local parent = prompt.Parent
+		if parent and CollectionService:HasTag(parent, Config.Tags.Bank) then
+			PhoneController.open("bank")
 		end
 	end)
 

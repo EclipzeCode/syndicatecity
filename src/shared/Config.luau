@@ -357,6 +357,42 @@ local Config = {
 		SellCooldown = 0.75,
 	},
 
+	-- The bank downtown, where dirty cash becomes clean money (server: BankService, rules in
+	-- Shared/BankRules). Deposits are judged over a rolling window (real seconds).
+	Bank = {
+		WindowSeconds = 1800,
+		-- more than this through the account within the window, or more than MaxDeposits deposits,
+		-- or one deposit of LargeDeposit or more, and the deposit is flagged
+		Threshold = 5000,
+		MaxDeposits = 4,
+		LargeDeposit = 3000,
+		-- a flagged deposit adds FlagHeat, plus FlagHeatPerThousand per $1,000 over the limit, up to
+		-- MaxFlagHeat
+		FlagHeat = 15,
+		FlagHeatPerThousand = 5,
+		MaxFlagHeat = 45,
+		-- flagged deposits kept on record once they've left the window
+		KeepFlagged = 50,
+		MinDeposit = 100,
+		-- how close to the teller (studs) and the seconds between deposits
+		Reach = 20,
+		Cooldown = 2,
+		-- the phone's deposit buttons (and "all")
+		Amounts = { 500, 1000, 2500 },
+	},
+
+	-- The dealership (server: DealershipService): legal cars and paint, bought with clean money
+	-- from the phone's Bank app. Price 0 means everyone has it.
+	Dealership = {
+		Cars = {
+			{ Type = "Sedan", Price = 0 },
+			{ Type = "Van", Price = 8000 },
+		},
+		-- picking a colour from Palette.CarColors for your cars
+		PaintPrice = 1500,
+		Cooldown = 1,
+	},
+
 	-- Reputation with each syndicate (server: Jobs/Reputation, Services/ReputationService). Mirrored
 	-- to the player attributes Rep_<syndicate id> for the phone.
 	Reputation = {
@@ -409,6 +445,7 @@ local Config = {
 		Patrol = "PolicePatrol",
 		CarSpawn = "CarSpawn",
 		PoliceRelease = "PoliceRelease",
+		Bank = "BankPoint",
 	},
 
 	Debug = {

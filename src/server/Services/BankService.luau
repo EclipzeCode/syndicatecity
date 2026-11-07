@@ -1,0 +1,159 @@
+--!strict
+-- The bank downtown: the only way to turn dirty cash into clean money for now. Deposits are made
+-- in person, at the teller (a part tagged Config.Tags.Bank, built by MapBuilder across the street
+-- from the police station), through the phone's Bank app. The bank watches the account
+-- (Shared/BankRules): a deposit that's too big, or one too many lately, is flagged, adds heat, and
+-- stays on record in the player's save (deposits) for the v0.3 evidence system.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BankRules = require(ReplicatedStorage.Shared.BankRules)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local EconomyService = require(script.Parent.EconomyService)
+local HeatService = require(script.Parent.HeatService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+
+local BANK = Config.Bank
+
+export type BankView = {
+	dirty: number,
+	clean: number,
+	-- the account's suspicion now, and what's gone through it in the window
+	suspicion: number,
+	windowTotal: number,
+	windowCount: number,
+	-- seconds until the oldest deposit in the window drops out (0 if none)
+	clearsIn: number,
+	nearBank: boolean,
+	flaggedOnRecord: number,
+}
+
+export type DepositResult = { amount: number, flagged: boolean, heat: number, reason: string?, suspicion: number }
+
+local BankService = {}
+
+local lastDeposit: { [Player]: number } = {}
+-- seconds added to os.time() (tests move the clock forward instead of waiting half an hour)
+local clockOffset = 0
+
+local function now(): number
+	return os.time() + clockOffset
+end
+
+local function tellers(): { BasePart }
+	local parts = {}
+	for _, p in CollectionService:GetTagged(Config.Tags.Bank) do
+		if p:IsA("BasePart") then
+			table.insert(parts, p)
+		end
+	end
+	return parts
+end
+
+function BankService.isNearBank(player: Player): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	for _, teller in tellers() do
+		if (teller.Position - root.Position).Magnitude <= BANK.Reach then
+			return true
+		end
+	end
+	return false
+end
+
+function BankService.view(player: Player): BankView
+	local data = PlayerDataService.get(player)
+	local deposits = if data then data.deposits else {}
+	local t = now()
+	local total, count = BankRules.window(deposits, t)
+	local clearsIn, flagged = 0, 0
+	for _, d in deposits do
+		if t - d.at < BANK.WindowSeconds and clearsIn == 0 then
+			clearsIn = BANK.WindowSeconds - (t - d.at)
+		end
+		flagged += if d.flagged then 1 else 0
+	end
+	return {
+		dirty = EconomyService.balance(player, "dirty"),
+		clean = EconomyService.balance(player, "clean"),
+		suspicion = BankRules.suspicion(total, count),
+		windowTotal = total,
+		windowCount = count,
+		clearsIn = clearsIn,
+		nearBank = BankService.isNearBank(player),
+		flaggedOnRecord = flagged,
+	}
+end
+
+-- Deposits `amount` of dirty cash as clean money.
+function BankService.deposit(player: Player, amount: unknown): (boolean, DepositResult | string)
+	if typeof(amount) ~= "number" or amount ~= amount or amount % 1 ~= 0 or amount < BANK.MinDeposit or amount > 1e9 then
+		return false, `Deposits start at {BANK.MinDeposit}`
+	end
+	local data = PlayerDataService.get(player)
+	if not data then
+		return false, "Still loading your save"
+	end
+	if not BankService.isNearBank(player) then
+		return false, "Deposits are made at the bank, downtown"
+	end
+	if HeatService.isWanted(player) then
+		return false, "The teller won't serve you with the police after you"
+	end
+	local clock = os.clock()
+	if clock - (lastDeposit[player] or -math.huge) < BANK.Cooldown then
+		return false, "Slow down"
+	end
+	local value = amount :: number
+	if EconomyService.balance(player, "dirty") < value then
+		return false, "You don't have that much dirty cash"
+	end
+	local t = now()
+	local assessment = BankRules.assess(data.deposits, t, value)
+	if not EconomyService.convert(player, "dirty", "clean", value, "deposit") then
+		return false, "You don't have that much dirty cash"
+	end
+	lastDeposit[player] = clock
+	table.insert(data.deposits, { at = t, amount = value, flagged = assessment.flagged })
+	data.deposits = BankRules.prune(data.deposits, t)
+	if assessment.flagged then
+		HeatService.add(player, assessment.heat)
+	end
+	return true, {
+		amount = value,
+		flagged = assessment.flagged,
+		heat = assessment.heat,
+		reason = assessment.reason,
+		suspicion = assessment.suspicion,
+	}
+end
+
+function BankService.init()
+	Remotes.func("GetBank").OnServerInvoke = function(player: Player)
+		return BankService.view(player)
+	end
+	Remotes.func("Deposit").OnServerInvoke = function(player: Player, amount: unknown)
+		return BankService.deposit(player, amount)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		lastDeposit[player] = nil
+	end)
+end
+
+-- Studio test hooks (see Tools.ServerTests).
+function BankService.debugReset(player: Player)
+	lastDeposit[player] = nil
+end
+
+-- Moves the bank's clock forward, as if `seconds` had passed.
+function BankService.debugAdvance(seconds: number)
+	clockOffset += seconds
+end
+
+return BankService

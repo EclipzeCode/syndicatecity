@@ -1100,6 +1100,136 @@ local function policeStationBlock(parent: Instance, x0: number, z0: number, x1: 
 	CollectionService:AddTag(release, Config.Tags.PoliceRelease)
 end
 
+-- The bank: a stone building with columns facing the police station across the street (-X), and
+-- the teller out front, a part tagged Config.Tags.Bank (server: BankService). The ordinary block
+-- it replaced is built into a scrap folder first, so the random draws (and the layout of
+-- everything after it) stay what they were before the bank was added.
+local function bankBlock(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+	local scrap = Instance.new("Folder")
+	downtownBlock(scrap, x0, z0, x1, z1)
+	scrap:Destroy()
+	local sx, sz = blockBase(parent, x0, z0, x1, z1)
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local stone = Color3.fromRGB(226, 220, 204)
+	local trim = Color3.fromRGB(190, 182, 164)
+	local model = Instance.new("Model")
+	model.Name = "Bank"
+	local depth, width, height = 56, 76, 30
+	local front = x0 + STREET_WIDTH / 2 + 34
+	local bx = front + depth / 2
+	part(model, {
+		Name = "Body",
+		Size = Vector3.new(depth, height, width),
+		Position = Vector3.new(bx, SIDEWALK_TOP + height / 2, cz),
+		Color = stone,
+	})
+	part(model, {
+		Name = "Roof",
+		Size = Vector3.new(depth + 4, 3, width + 4),
+		Position = Vector3.new(bx, SIDEWALK_TOP + height + 1.5, cz),
+		Color = trim,
+	})
+	-- a porch of columns under a pediment, up three steps
+	for i = 0, 2 do
+		part(model, {
+			Name = "Step",
+			Size = Vector3.new(14 - i * 4, 1, width * 0.6),
+			Position = Vector3.new(front - 7 + i * 2, SIDEWALK_TOP + 0.5 + i, cz),
+			Color = trim,
+		})
+	end
+	for i = 0, 4 do
+		local z = cz - width * 0.24 + i * width * 0.12
+		part(model, {
+			Name = "Column",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(height - 4, 3, 3),
+			CFrame = CFrame.new(front - 4, SIDEWALK_TOP + 3 + (height - 4) / 2, z) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = stone,
+		})
+	end
+	part(model, {
+		Name = "Porch",
+		Size = Vector3.new(8, 2, width * 0.62),
+		Position = Vector3.new(front - 4, SIDEWALK_TOP + height - 0.2, cz),
+		Color = trim,
+	})
+	part(model, {
+		Name = "Door",
+		Size = Vector3.new(0.4, 10, 10),
+		Position = Vector3.new(front - 0.1, SIDEWALK_TOP + 8, cz),
+		Color = Palette.Glass,
+		Reflectance = 0.1,
+	})
+	local sign = part(model, {
+		Name = "Sign",
+		Size = Vector3.new(0.6, 5, 30),
+		Position = Vector3.new(front - 8.4, SIDEWALK_TOP + height - 3.5, cz),
+		Color = Palette.PoliceNavy:Lerp(Color3.fromRGB(30, 80, 60), 0.6),
+	})
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Left
+	gui.CanvasSize = Vector2.new(600, 100)
+	gui.Parent = sign
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = "ISLAND SAVINGS BANK"
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(240, 226, 180)
+	label.Parent = gui
+	model.Parent = parent
+
+	-- the teller: persistent, so the phone can always find it, with a prompt that opens the
+	-- phone's Bank app
+	local holder = Instance.new("Model")
+	holder.Name = "Bank teller"
+	holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	local teller = part(holder, {
+		Name = "Island Savings Bank",
+		Size = Vector3.new(10, 0.3, 14),
+		Position = Vector3.new(front - 13, SIDEWALK_TOP + 0.15, cz),
+		Color = Color3.fromRGB(120, 210, 150),
+		Material = Enum.Material.Neon,
+		Transparency = 0.6,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	CollectionService:AddTag(teller, Config.Tags.Bank)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Bank"
+	prompt.ObjectText = "Island Savings Bank"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.3
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = teller
+	holder.Parent = parent
+
+	-- the back half of the block: a small plaza with planters
+	for i = 0, 2 do
+		local pz = cz - sz * 0.3 + i * sz * 0.3
+		local px = bx + depth / 2 + 14
+		if px < cx + sx / 2 - 6 then
+			part(parent, {
+				Name = "Planter",
+				Size = Vector3.new(8, 2.5, 8),
+				Position = Vector3.new(px, SIDEWALK_TOP + 1.25, pz),
+				Color = trim,
+			})
+			part(parent, {
+				Name = "Shrub",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(7, 7, 7),
+				Position = Vector3.new(px, SIDEWALK_TOP + 5, pz),
+				Color = Palette.Leaves[1],
+			})
+		end
+	end
+end
+
 ---------------------------------------------------------------------------------------------------
 -- Districts
 ---------------------------------------------------------------------------------------------------
@@ -1586,6 +1716,8 @@ end
 -- Parks, plazas and lots break up the skyline so the grid reads as streets, not a maze.
 local DOWNTOWN_SPECIAL: { [string]: string } = {
 	["1_3"] = "police",
+	-- the bank, across the street from the police station: depositing is never quite relaxed
+	["2_3"] = "bank",
 	["2_2"] = "park",
 	["4_1"] = "parking", -- Parking Lot B
 	["3_4"] = "parking",
@@ -1608,6 +1740,8 @@ local function buildDowntown(map: Instance)
 				parkingBlock(downtown, x0, z0, x1, z1)
 			elseif special == "police" then
 				policeStationBlock(downtown, x0, z0, x1, z1)
+			elseif special == "bank" then
+				bankBlock(downtown, x0, z0, x1, z1)
 			elseif zi == 4 or xi == 6 then
 				lowBlock(downtown, x0, z0, x1, z1)
 			elseif xi == 5 then

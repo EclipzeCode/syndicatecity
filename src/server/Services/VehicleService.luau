@@ -13,6 +13,7 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 local CarFactory = require(script.Parent.Parent.Vehicles.CarFactory)
+local DealershipService = require(script.Parent.DealershipService)
 
 local VehicleService = {}
 
@@ -173,9 +174,14 @@ local function onSpawnPad(pad: BasePart)
 		if lastSpawn[player] and now - lastSpawn[player] < Config.Vehicles.SpawnCooldown then
 			return
 		end
+		-- cars that cost money have to be bought at the dealership first
+		if not DealershipService.owns(player, vehicleType) then
+			Remotes.event("Notice"):FireClient(player, "info", `You don't own a {vehicleType}. Buy one at the dealership in your phone's Bank app.`)
+			return
+		end
 		lastSpawn[player] = now
 		despawnPlayerCar(player)
-		local color = Palette.CarColors[(player.UserId % #Palette.CarColors) + 1]
+		local color = DealershipService.colorFor(player)
 		local cframe = pad.CFrame * CFrame.new(0, 5, 0)
 		local car = VehicleService.spawn(vehicleType, color, cframe)
 		car.Name = vehicleType
