@@ -312,6 +312,37 @@ local Config = {
 		ReasonScale = { failed = 1, busted = 0.6, abandoned = 1.5 },
 	},
 
+	-- The black market on the phone (server: Services/MarketService, catalog in Market/Items,
+	-- prices in Market/Pricing). Everything is bought with dirty cash.
+	Market = {
+		-- per item: base price, the most a player can hold, and the item's own numbers
+		Items = {
+			-- keep once bought: patrol cars and what they're doing show on the GPS
+			scanner = { Price = 2500, MaxOwned = 1 },
+			-- one use: wipes your heat, but not while a patrol is watching, tailing or chasing you
+			plates = { Price = 700, MaxOwned = 3 },
+			-- car upgrade: cargo in your own car draws no police suspicion while you drive it
+			compartment = { Price = 4000, MaxOwned = 1 },
+			-- one use: heat drains DecayMultiplier times as fast for Seconds
+			disguise = { Price = 450, MaxOwned = 3, Seconds = 180, DecayMultiplier = 3 },
+		},
+		-- each unit bought on the server raises that item's price by DriftPerPurchase (a fraction
+		-- of the base price), up to MaxDrift; the rise halves every DriftHalfLifeSeconds
+		DriftPerPurchase = 0.05,
+		MaxDrift = 0.6,
+		DriftHalfLifeSeconds = 240,
+		-- at max heat everything costs this much more (a fraction of the price); prices round to
+		-- RoundTo
+		HeatPremium = 0.3,
+		RoundTo = 10,
+		-- the most units in one purchase, and the seconds between purchases / uses
+		MaxQuantity = 3,
+		BuyCooldown = 0.75,
+		UseCooldown = 1,
+		-- how often scanner owners get the patrol positions
+		ScannerInterval = 0.5,
+	},
+
 	-- CollectionService tags placed on parts in the map
 	Tags = {
 		Pickup = "PickupPoint",

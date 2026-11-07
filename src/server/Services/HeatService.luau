@@ -18,6 +18,8 @@ local heat: { [Player]: number } = {}
 local speedingFor: { [Player]: number } = {}
 local wanted: { [Player]: boolean } = {}
 local wantedListeners: { WantedListener } = {}
+-- faster heat decay for a while (the market's disguise): multiplier and when it ends (os.clock)
+local decayBoosts: { [Player]: { multiplier: number, untilTime: number } } = {}
 
 local function setWanted(player: Player, value: boolean)
 	if HeatService.isWanted(player) == value then
@@ -61,6 +63,21 @@ function HeatService.clear(player: Player)
 	setWanted(player, false)
 end
 
+-- Heat drains `multiplier` times as fast for the next `seconds` (replaces any boost already on).
+function HeatService.boostDecay(player: Player, multiplier: number, seconds: number)
+	decayBoosts[player] = { multiplier = multiplier, untilTime = os.clock() + seconds }
+end
+
+-- The decay multiplier on the player right now (1 without a boost).
+function HeatService.getDecayMultiplier(player: Player): number
+	local boost = decayBoosts[player]
+	if boost and boost.untilTime > os.clock() then
+		return boost.multiplier
+	end
+	decayBoosts[player] = nil
+	return 1
+end
+
 function HeatService.onWantedChanged(listener: WantedListener)
 	table.insert(wantedListeners, listener)
 end
@@ -83,7 +100,7 @@ function HeatService.getSpeedOver(player: Player): number
 end
 
 local function step(player: Player, dt: number)
-	local delta = -HEAT.DecayPerSecond * dt
+	local delta = -HEAT.DecayPerSecond * HeatService.getDecayMultiplier(player) * dt
 
 	-- unseen speeding builds a little heat over time, more the further over the limit; brief
 	-- bursts (overtaking, a downhill) are forgiven
@@ -113,6 +130,7 @@ function HeatService.init()
 		heat[player] = nil
 		speedingFor[player] = nil
 		wanted[player] = nil
+		decayBoosts[player] = nil
 	end)
 
 	task.spawn(function()

@@ -13,6 +13,7 @@ local CombatService = require(Services.CombatService)
 local PoliceService = require(Services.PoliceService)
 local TrafficService = require(Services.TrafficService)
 local WorldService = require(Services.WorldService)
+local MarketService = require(Services.MarketService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -24,6 +25,7 @@ CombatService.init()
 PoliceService.init()
 TrafficService.init()
 WorldService.init()
+MarketService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
@@ -43,6 +45,7 @@ if game:GetService("RunService"):IsStudio() then
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,
 				VehicleService = VehicleService,
+				MarketService = MarketService,
 			}, command)
 		end
 		for _, player in game:GetService("Players"):GetPlayers() do
