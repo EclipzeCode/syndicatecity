@@ -1,7 +1,8 @@
 --!strict
 -- The burner phone, with three apps: Contracts (jobs from the server, accept one, the job in
 -- progress), Market (UI.MarketApp: the black market) and GPS (UI.GpsApp: map, route and
--- directions to the job's pickup or dropoff, speed limit). Open with the Phone button or P; getting into a car opens the GPS. Every game
+-- directions to the job's pickup or dropoff, speed limit). Open with the Phone button or P;
+-- getting into a car opens the GPS. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
 -- while it's open, or with the phone peeking up from the bottom of the screen while it's away.
 -- The phone is the only navigation: nothing marks destinations in the world.

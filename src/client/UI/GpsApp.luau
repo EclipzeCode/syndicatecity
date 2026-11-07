@@ -482,8 +482,9 @@ function GpsApp.build(page: Frame)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		BackgroundColor3 = C.Panel,
 		BackgroundTransparency = 0.2,
-		Size = UDim2.fromOffset(112, 20),
-		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.fromOffset(124, 20),
+		-- bottom left, clear of the N badge that rides the edge
+		Position = UDim2.new(0, 8, 1, -28),
 		ZIndex = 5,
 		Parent = mapView,
 	})

@@ -119,6 +119,8 @@ local function paint(card: Card)
 	card.buy.Active = canBuy
 
 	card.use.Visible = item.kind == "use"
+	-- without a Use button the owned line can run up to Buy
+	card.owned.Size = UDim2.new(1, if card.use.Visible then -128 else -68, 0, 26)
 	local canUse = item.owned > 0 and not busy
 	card.use.BackgroundColor3 = if canUse then P.ScreenTop else P.Card
 	card.use.TextColor3 = if canUse then C.Text else C.TextDim
@@ -192,15 +194,16 @@ local function makeCard(item: ItemView, order: number): Card
 		Size = UDim2.fromScale(1, 1),
 		Parent = chip,
 	})
-	Theme.label({
+	local nameLabel = Theme.label({
 		Text = item.name,
 		Font = F.Bold,
-		TextSize = 15,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.new(1, -118, 0, 17),
+		-- long names shrink to fit beside the price
+		TextScaled = true,
+		Size = UDim2.new(1, -108, 0, 17),
 		Position = UDim2.fromOffset(38, 0),
 		Parent = frame,
 	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 15, Parent = nameLabel })
 	Theme.caption(KIND_TEXT[item.kind] or "", {
 		TextSize = 10,
 		Size = UDim2.new(1, -118, 0, 12),
