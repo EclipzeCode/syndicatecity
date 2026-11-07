@@ -59,6 +59,7 @@ local PlayerDataService = {}
 
 local profiles: { [Player]: Profile } = {}
 local loadedCallbacks: { (Player, Data) -> () } = {}
+local leavingCallbacks: { (Player, Data) -> () } = {}
 
 local useMock = RunService:IsStudio() and not Config.Data.StudioUsesRealSaves
 local baseStore = (ProfileStore :: any).New(Config.Data.StoreName, TEMPLATE)
@@ -122,6 +123,12 @@ function PlayerDataService.onLoaded(callback: (Player, Data) -> ())
 	end
 end
 
+-- Runs `callback` when a player leaves, before their save is written for the last time, so
+-- what it changes in the save (an abandoned job's reputation loss) still counts.
+function PlayerDataService.onLeaving(callback: (Player, Data) -> ())
+	table.insert(leavingCallbacks, callback)
+end
+
 -- Ends a player's session and starts it again, as if they had rejoined. Tests only.
 function PlayerDataService.debugReload(player: Player): Data?
 	local profile = profiles[player]
@@ -145,8 +152,14 @@ function PlayerDataService.init()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		local profile = profiles[player]
-		profiles[player] = nil
 		if profile then
+			for _, callback in leavingCallbacks do
+				local ok, err = pcall(callback, player, profile.Data)
+				if not ok then
+					warn("[PlayerDataService] leaving callback failed:", err)
+				end
+			end
+			profiles[player] = nil
 			profile:EndSession()
 		end
 	end)

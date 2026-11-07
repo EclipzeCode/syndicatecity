@@ -5,6 +5,7 @@ local Services = script.Parent.Services
 
 local PlayerDataService = require(Services.PlayerDataService)
 local EconomyService = require(Services.EconomyService)
+local ReputationService = require(Services.ReputationService)
 local HeatService = require(Services.HeatService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
@@ -15,6 +16,7 @@ local WorldService = require(Services.WorldService)
 
 PlayerDataService.init()
 EconomyService.init()
+ReputationService.init()
 HeatService.init()
 VehicleService.init()
 JobService.init()
@@ -37,6 +39,7 @@ if game:GetService("RunService"):IsStudio() then
 				JobService = JobService,
 				PlayerDataService = PlayerDataService,
 				EconomyService = EconomyService,
+				ReputationService = ReputationService,
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,
 				VehicleService = VehicleService,
@@ -45,6 +48,11 @@ if game:GetService("RunService"):IsStudio() then
 		for _, player in game:GetService("Players"):GetPlayers() do
 			if command == "heat" then
 				HeatService.add(player, value or 60)
+			elseif command == "rep" then
+				-- Invoke("rep", 30): that much reputation with every syndicate
+				for _, syndicate in require(script.Parent.Jobs.Syndicates).List do
+					ReputationService.add(player, syndicate.id, value or 30)
+				end
 			elseif command == "cash" then
 				EconomyService.grant(player, "dirty", value or 1000, "debug")
 			end

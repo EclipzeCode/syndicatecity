@@ -68,6 +68,18 @@ local TIER_COLORS: { [string]: Color3 } = {
 	["High-value"] = C.Danger,
 }
 
+-- the player's reputation with a syndicate (the server mirrors it to Rep_<id> attributes)
+local function reputationWith(syndicateId: string?): number
+	return (player:GetAttribute(`Rep_{syndicateId or ""}`) :: number?) or 0
+end
+
+local function repText(change: number?, syndicate: string): string
+	if not change or change == 0 then
+		return ""
+	end
+	return if change > 0 then ` · +{change} rep` else ` · {change} rep with {syndicate}`
+end
+
 local function pointPosition(name: string, tag: string): Vector3?
 	for _, part in CollectionService:GetTagged(tag) do
 		if part.Name == name and part:IsA("BasePart") then
@@ -142,7 +154,20 @@ local function contractCard(contract: Types.Contract, index: number)
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = card })
 
 	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 1, Parent = card })
-	Theme.caption(contract.syndicate, { Size = UDim2.new(1, -90, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = head })
+	-- who it's for, in their colour
+	Theme.new("Frame", {
+		BackgroundColor3 = contract.syndicateColor or C.TextDim,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(8, 8),
+		Position = UDim2.fromOffset(0, 8),
+		Parent = head,
+	}, { Theme.corner(4) })
+	Theme.caption(contract.syndicate, {
+		Size = UDim2.new(1, -106, 1, 0),
+		Position = UDim2.fromOffset(14, 0),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = head,
+	})
 	Theme.label({
 		Text = Theme.money(contract.payout),
 		Font = F.Bold,
@@ -171,9 +196,13 @@ local function contractCard(contract: Types.Contract, index: number)
 	local route = if pickup and dropoff then Theme.distance((dropoff - pickup).Magnitude) else ""
 	routeRow(card, 4, C.Dropoff, "Deliver", contract.dropoffName, route)
 
-	local busy = activeContract ~= nil
+	local locked = contract.locked == true
+	local busy = activeContract ~= nil or locked
 	local accept = Theme.button({
-		Text = if busy then "Finish your current job first" else "Accept",
+		Text = if locked
+			then `Needs {contract.minReputation or 0} rep · you have {reputationWith(contract.syndicateId)}`
+			elseif busy then "Finish your current job first"
+			else "Accept",
 		LayoutOrder = 5,
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = if busy then P.Hairline else P.Accent,
@@ -183,7 +212,7 @@ local function contractCard(contract: Types.Contract, index: number)
 		Parent = card,
 	})
 	accept.Activated:Connect(function()
-		if activeContract then
+		if activeContract or locked then
 			return
 		end
 		accept.Text = "Accepting…"
@@ -227,7 +256,23 @@ local function render(contracts: { Types.Contract })
 	clearList()
 	refreshActiveCard()
 	statusLabel.TextColor3 = C.TextDim
-	statusLabel.Text = if #contracts == 0 then "No contracts right now. Check back soon." else `{#contracts} jobs on offer`
+	-- the jobs you can take first, the ones you're still working towards after
+	local open, lockedCount = {}, 0
+	for _, contract in contracts do
+		if contract.locked then
+			lockedCount += 1
+		else
+			table.insert(open, contract)
+		end
+	end
+	for _, contract in contracts do
+		if contract.locked then
+			table.insert(open, contract)
+		end
+	end
+	contracts = open
+	local lockedText = if lockedCount > 0 then ` · {lockedCount} need more rep` else ""
+	statusLabel.Text = if #contracts == 0 then "No contracts right now. Check back soon." else `{#contracts - lockedCount} {if #contracts - lockedCount == 1 then "job" else "jobs"} on offer{lockedText}`
 	for index, contract in contracts do
 		contractCard(contract, index)
 	end
@@ -482,11 +527,12 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		HudController.setObjective("")
 		GpsApp.setDestination(nil)
 		if status == "delivered" then
-			HudController.notify("cash", `+{Theme.money(contract.payout)}`, `Delivered · {contract.syndicate} paid up`, 5, true)
+			local change = details and details.reputation
+			HudController.notify("cash", `+{Theme.money(contract.payout)}`, `Delivered · {contract.syndicate} paid up{repText(change, contract.syndicate)}`, 5, true)
 		elseif status == "failed" then
-			HudController.notify("danger", "Job failed", "The cargo is gone.", 5)
+			HudController.notify("danger", "Job failed", `The cargo is gone.{repText(details and details.reputation, contract.syndicate)}`, 5)
 		elseif status == "busted" then
-			HudController.notify("police", "Cargo confiscated", "The police took the shipment.", 5)
+			HudController.notify("police", "Cargo confiscated", `The police took the shipment.{repText(details and details.reputation, contract.syndicate)}`, 5)
 		end
 	end
 	if isOpen and currentApp == "contracts" then

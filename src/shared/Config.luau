@@ -22,7 +22,9 @@ local Config = {
 	},
 
 	Jobs = {
-		BoardSize = 6,
+		BoardSize = 8,
+		-- jobs anyone can take (MinReputation 0) the board always keeps, so newcomers have work
+		MinStarterJobs = 3,
 		RefreshSeconds = 60,
 		-- dropoff reach; pickups are handed over by a contact (see Contact)
 		InteractDistance = 20,
@@ -31,10 +33,13 @@ local Config = {
 		-- Contracts are sorted into tiers by estimated drive time (the first tier whose
 		-- MaxSeconds fits). Payout is rolled in the tier's range and paid on delivery as before;
 		-- Risk scales how much police notice the cargo; Weight is how often the board offers it.
-		-- The board keeps at least one of each tier when it can.
+		-- The board keeps at least one of each tier when it can. The syndicate behind a job scales
+		-- its payout and risk (server: Jobs/Syndicates), and only hands it to players with at least
+		-- MinReputation with them.
 		Tiers = {
 			{
 				Name = "Routine",
+				MinReputation = 0,
 				MaxSeconds = 40,
 				Payout = { 400, 750 },
 				Risk = 0.8,
@@ -43,6 +48,7 @@ local Config = {
 			},
 			{
 				Name = "Standard",
+				MinReputation = 8,
 				MaxSeconds = 90,
 				Payout = { 750, 1350 },
 				Risk = 1,
@@ -51,6 +57,7 @@ local Config = {
 			},
 			{
 				Name = "High-value",
+				MinReputation = 25,
 				MaxSeconds = math.huge,
 				Payout = { 1400, 2300 },
 				Risk = 1.5,
@@ -291,8 +298,18 @@ local Config = {
 		StartClockTime = 14,
 	},
 
-	Syndicates = {
-		"The Harbor Crew",
+	-- Reputation with each syndicate (server: Jobs/Reputation, Services/ReputationService). Mirrored
+	-- to the player attributes Rep_<syndicate id> for the phone.
+	Reputation = {
+		Min = -50,
+		Max = 100,
+		-- at or below this, a syndicate offers you nothing at all
+		Shunned = -15,
+		-- per clean delivery, by tier
+		Gain = { Routine = 3, Standard = 5, ["High-value"] = 8 },
+		-- a job gone wrong costs FailLoss x ReasonScale x (0.5 + the syndicate's vengefulness)
+		FailLoss = 6,
+		ReasonScale = { failed = 1, busted = 0.6, abandoned = 1.5 },
 	},
 
 	-- CollectionService tags placed on parts in the map

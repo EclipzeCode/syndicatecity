@@ -22,6 +22,7 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ContactLines = require(script.Parent.ContactLines)
+local Syndicates = require(script.Parent.Syndicates)
 
 local CONTACT = Config.Jobs.Contact
 
@@ -36,6 +37,7 @@ export type Api = {
 type Pending = {
 	contractId: string,
 	pickupName: string,
+	syndicateId: string?,
 	line: string,
 	options: { string },
 	correct: number,
@@ -80,6 +82,12 @@ local function pickLine(lines: { string }): string
 	return lines[rng:NextInteger(1, #lines)]
 end
 
+-- How the contact talks: their syndicate's voice, or the generic lines.
+local function voiceOf(job: Pending): Syndicates.Voice
+	local syndicate = Syndicates.get(job.syndicateId or "")
+	return if syndicate then syndicate.voice else { correct = ContactLines.Correct, wrong = ContactLines.Wrong }
+end
+
 local function pickQuestion(): ContactLines.Question
 	local total = 0
 	for _, q in ContactLines.Questions do
@@ -100,7 +108,7 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- A blocky stand-in character, anchored in place, with a "Contact" tag over its head.
-local function buildContact(pickup: BasePart, name: string): Contact
+local function buildContact(pickup: BasePart, name: string, jacketColor: Color3?): Contact
 	local model = Instance.new("Model")
 	model.Name = `Contact ({pickup.Name})`
 	local ground = pickup.Position.Y - pickup.Size.Y / 2
@@ -123,7 +131,7 @@ local function buildContact(pickup: BasePart, name: string): Contact
 	end
 	local base = CFrame.lookAt(position, position + facing)
 
-	local jacket = Color3.fromRGB(46, 50, 60)
+	local jacket = jacketColor or Color3.fromRGB(46, 50, 60)
 	local function add(partName: string, size: Vector3, offset: Vector3, color: Color3): Part
 		local p = Instance.new("Part")
 		p.Name = partName
@@ -229,7 +237,9 @@ local function addUser(pickupName: string, player: Player)
 		if not pickup then
 			return
 		end
-		contact = buildContact(pickup, pickLine(ContactLines.Names))
+		-- the pickup's syndicate sends one of its own people, dressed in its colours
+		local syndicate = Syndicates.forPickup(pickupName)
+		contact = buildContact(pickup, pickLine(if syndicate then syndicate.contactNames else ContactLines.Names), syndicate and syndicate.jacket)
 		contacts[pickupName] = contact
 		local prompt = contact.root:FindFirstChild("ContactPrompt") :: ProximityPrompt
 		prompt.Triggered:Connect(function(who)
@@ -281,7 +291,7 @@ local function onAnswer(player: Player, choice: unknown): Reply?
 		return { ok = false, line = "", done = true }
 	end
 	if choice ~= job.correct then
-		return { ok = false, line = pickLine(ContactLines.Wrong), done = false }
+		return { ok = false, line = pickLine(voiceOf(job).wrong), done = false }
 	end
 	-- end the session first: loading the cargo makes JobService call release(), and this reply,
 	-- not a "close" event, should be what ends the dialogue on the client
@@ -290,7 +300,7 @@ local function onAnswer(player: Player, choice: unknown): Reply?
 	if not api.loadCargo(player, job.contractId) then
 		return { ok = false, line = "", done = true }
 	end
-	return { ok = true, line = pickLine(ContactLines.Correct), done = true }
+	return { ok = true, line = pickLine(voiceOf(job).correct), done = true }
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -305,9 +315,19 @@ function Handoff.prepare(player: Player, contract: Types.Contract): string
 	local question = pickQuestion()
 	local answer = if question.answer == "syndicate" then contract.syndicate else passcode
 
-	-- the right answer plus two different decoys, shuffled
+	-- the right answer plus two different decoys, shuffled; when the question is who sent you,
+	-- the other real syndicates are the likeliest decoys
 	local options = { answer }
 	local decoys = table.clone(question.decoys)
+	if question.answer == "syndicate" then
+		for _, other in Syndicates.List do
+			if other.name ~= answer then
+				for _ = 1, 3 do
+					table.insert(decoys, other.name)
+				end
+			end
+		end
+	end
 	while #options < 3 and #decoys > 0 do
 		local candidate = table.remove(decoys, rng:NextInteger(1, #decoys)) :: string
 		if not table.find(options, candidate) then
@@ -322,6 +342,7 @@ function Handoff.prepare(player: Player, contract: Types.Contract): string
 	pending[player] = {
 		contractId = contract.id,
 		pickupName = contract.pickupName,
+		syndicateId = contract.syndicateId,
 		line = pickLine(question.lines),
 		options = options,
 		correct = table.find(options, answer) :: number,

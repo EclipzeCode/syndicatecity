@@ -7,6 +7,10 @@
 -- and dropoff along the road graph, so the board mixes short runs with long hauls. At the pickup,
 -- a contact (Jobs/Handoff) checks the player's code before loading the cargo; at the dropoff the
 -- player hands it over with a prompt as before.
+--
+-- Every contract belongs to the syndicate that runs its pickup (Jobs/Syndicates), which scales its
+-- payout and cargo risk. The board is shared, but each player only gets to take the jobs their
+-- reputation with that syndicate allows (Jobs/Reputation); the rest show as locked.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -22,6 +26,10 @@ local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
 local Handoff = require(script.Parent.Parent.Jobs.Handoff)
 local HeatService = require(script.Parent.HeatService)
 local EconomyService = require(script.Parent.EconomyService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+local ReputationService = require(script.Parent.ReputationService)
+local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
+local Reputation = require(script.Parent.Parent.Jobs.Reputation)
 local VehicleService = require(script.Parent.VehicleService)
 
 type Contract = Types.Contract
@@ -95,17 +103,23 @@ local function sortRoutes()
 end
 
 local function pickTier(): Tier?
-	-- a tier missing from the board goes first, so there's always a short and a long option
+	-- a tier missing from the board goes first, so there's always a short and a long option;
+	-- then starter jobs, until there are enough for players with no reputation yet
 	local onBoard: { [string]: boolean } = {}
+	local starters = 0
 	for _, contract in board do
 		if contract.tier then
 			onBoard[contract.tier] = true
 		end
+		if (contract.minReputation or 0) <= 0 then
+			starters += 1
+		end
 	end
+	local needStarter = starters < Config.Jobs.MinStarterJobs
 	local available, total = {}, 0
 	for _, tier in Config.Jobs.Tiers do
 		if routesByTier[tier.Name] and #routesByTier[tier.Name] > 0 then
-			if not onBoard[tier.Name] then
+			if not onBoard[tier.Name] or (needStarter and tier.MinReputation <= 0) then
 				return tier
 			end
 			table.insert(available, tier)
@@ -129,16 +143,22 @@ local function generateContract(): Contract?
 	end
 	local routes = routesByTier[tier.Name]
 	local route = routes[rng:NextInteger(1, #routes)]
+	-- the pickup's owner; points nobody claims go to anyone
+	local syndicate = Syndicates.forPickup(route.pickup.Name) or Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
+	local payout = rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity
 	return {
 		id = HttpService:GenerateGUID(false),
-		syndicate = Config.Syndicates[rng:NextInteger(1, #Config.Syndicates)],
+		syndicate = syndicate.name,
+		syndicateId = syndicate.id,
+		syndicateColor = syndicate.color,
 		pickupName = route.pickup.Name,
 		dropoffName = route.dropoff.Name,
-		payout = rng:NextInteger(tier.Payout[1], tier.Payout[2]),
+		payout = math.max(10, math.round(payout / 10) * 10),
 		tier = tier.Name,
 		cargo = tier.Cargo[rng:NextInteger(1, #tier.Cargo)],
-		risk = tier.Risk,
+		risk = tier.Risk * syndicate.policePriority,
 		routeSeconds = math.floor(route.seconds + 0.5),
+		minReputation = tier.MinReputation,
 	}
 end
 
@@ -197,6 +217,20 @@ local function cargoSound(player: Player, name: string)
 	Sounds.play(name, source)
 end
 
+local function canTake(player: Player, contract: Contract): boolean
+	return Reputation.canTake(ReputationService.get(player, contract.syndicateId or ""), contract.tier)
+end
+
+-- Reputation lost when a job goes wrong after the cargo was loaded (the syndicate's goods are
+-- gone); a job dropped before the pickup costs nothing.
+local function repLoss(player: Player, job: ActiveJob, reason: Reputation.Loss): number
+	local syndicate = Syndicates.get(job.contract.syndicateId or "")
+	if not syndicate or not job.hasCargo then
+		return 0
+	end
+	return ReputationService.add(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason))
+end
+
 local function failJob(player: Player, status: Types.JobStatus)
 	local job = activeJobs[player]
 	if not job then
@@ -204,8 +238,9 @@ local function failJob(player: Player, status: Types.JobStatus)
 	end
 	activeJobs[player] = nil
 	Handoff.release(player)
+	local change = repLoss(player, job, if status == "busted" then "busted" else "failed")
 	setCargo(player, false)
-	notify(player, status, job.contract)
+	notify(player, status, job.contract, { reputation = change })
 end
 
 -- Arrest: the police confiscate the cargo and the contract is over.
@@ -222,15 +257,21 @@ function JobService.getCargoRisk(player: Player): number
 	return job.contract.risk or 1
 end
 
-local function onAccept(player: Player, contractId: unknown): (boolean, string?)
+local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)
 	if typeof(contractId) ~= "string" then
 		return false, "Bad request"
 	end
 	if activeJobs[player] then
 		return false, "You already have a job"
 	end
+	if not PlayerDataService.get(player) then
+		return false, "Still loading your save"
+	end
 	for index, contract in board do
 		if contract.id == contractId then
+			if not (bypassReputation or canTake(player, contract)) then
+				return false, `{contract.syndicate} doesn't trust you with that yet`
+			end
 			table.remove(board, index)
 			activeJobs[player] = { contract = contract, hasCargo = false }
 			local passcode = Handoff.prepare(player, contract)
@@ -281,9 +322,10 @@ local function onDropoff(player: Player, part: BasePart)
 	end, function()
 		cargoSound(player, "CargoUnload")
 	end)
-	-- TODO(v0.2): payment types (upfront, on delivery, undisclosed, items, scams) and skimming
+	-- TODO(v0.2 M2): payment types (upfront, on delivery, undisclosed, items) and scams
 	EconomyService.grant(player, "dirty", job.contract.payout, "payout")
-	notify(player, "delivered", job.contract)
+	local change = ReputationService.add(player, job.contract.syndicateId or "", Reputation.gainFor(job.contract.tier))
+	notify(player, "delivered", job.contract, { reputation = change })
 end
 
 local function addPrompt(part: BasePart, actionText: string, handler: (Player, BasePart) -> ())
@@ -344,15 +386,31 @@ function JobService.init()
 
 	refillBoard()
 
-	Remotes.func("GetContracts").OnServerInvoke = function(_player: Player)
-		return board
+	-- each player gets their own copy of the board, marked with what they can't take yet
+	Remotes.func("GetContracts").OnServerInvoke = function(player: Player)
+		local view = table.create(#board)
+		for _, contract in board do
+			local copy = table.clone(contract)
+			copy.locked = not canTake(player, contract)
+			table.insert(view, copy)
+		end
+		return view
 	end
-	Remotes.func("AcceptContract").OnServerInvoke = onAccept
+	Remotes.func("AcceptContract").OnServerInvoke = function(player: Player, contractId: unknown)
+		return onAccept(player, contractId)
+	end
 
 	Players.PlayerAdded:Connect(watchCharacter)
 	for _, player in Players:GetPlayers() do
 		watchCharacter(player)
 	end
+	-- leaving with the cargo is walking off with the syndicate's goods
+	PlayerDataService.onLeaving(function(player)
+		local job = activeJobs[player]
+		if job then
+			repLoss(player, job, "abandoned")
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		activeJobs[player] = nil
 	end)
@@ -369,9 +427,14 @@ function JobService.init()
 	end)
 end
 
--- Studio test hooks (see Tools.ServerTests).
-function JobService.debugAccept(player: Player, contractId: string?): (boolean, string?)
-	return onAccept(player, contractId or (board[1] and board[1].id))
+-- Studio test hooks (see Tools.ServerTests). debugAccept skips the reputation check unless
+-- `respectReputation` is set.
+function JobService.debugAccept(player: Player, contractId: string?, respectReputation: boolean?): (boolean, string?)
+	return onAccept(player, contractId or (board[1] and board[1].id), not respectReputation)
+end
+
+function JobService.debugCanTake(player: Player, contract: Contract): boolean
+	return canTake(player, contract)
 end
 
 function JobService.debugActive(player: Player): (Contract?, boolean)

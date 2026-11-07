@@ -1,5 +1,5 @@
 --!nocheck
--- Server tests for v0.1: the police suspicion rules (pure), the pickup contact handoff and the
+-- Server tests: the police suspicion and reputation rules (pure), the pickup contact handoff and the
 -- police encounter state machine (live, with the first player in the server).
 --
 -- Run during a Studio playtest (one player is enough), from the Server command bar:
@@ -14,6 +14,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Suspicion = require(ServerScriptService.Server.Police.Suspicion)
 local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
+local Syndicates = require(ServerScriptService.Server.Jobs.Syndicates)
+local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
 
 local results = {}
 local failures = 0
@@ -538,6 +540,105 @@ local function sinkTests(services, player)
 	check("cars on the roads stay dry", flooded == 0, flooded)
 end
 
+-- Reputation rules (pure).
+local function reputationRuleTests()
+	check("routine jobs are open to newcomers", Reputation.canTake(0, "Routine"))
+	check("standard jobs need some trust", not Reputation.canTake(0, "Standard") and Reputation.canTake(Reputation.needed("Standard"), "Standard"))
+	check("high-value jobs need more trust than standard", Reputation.needed("High-value") > Reputation.needed("Standard"))
+	check("shunned players get nothing", not Reputation.canTake(Config.Reputation.Shunned, "Routine"))
+	check("bigger jobs earn more", Reputation.gainFor("High-value") > Reputation.gainFor("Standard") and Reputation.gainFor("Standard") > Reputation.gainFor("Routine"))
+	check("vengeful syndicates take a failure harder", Reputation.lossFor(0.9, "failed") < Reputation.lossFor(0.2, "failed"))
+	check("losses are always losses", Reputation.lossFor(0, "busted") < 0)
+	check("abandoning costs more than failing, failing more than a bust", Reputation.lossFor(0.5, "abandoned") < Reputation.lossFor(0.5, "failed") and Reputation.lossFor(0.5, "failed") < Reputation.lossFor(0.5, "busted"))
+	check("reputation stays in range", Reputation.clamp(1000) == Config.Reputation.Max and Reputation.clamp(-1000) == Config.Reputation.Min)
+end
+
+-- Syndicates own the board's jobs, and reputation with them opens bigger ones.
+local function syndicateTests(services, player)
+	local Jobs, Rep = services.JobService, services.ReputationService
+	Jobs.debugFail(player)
+	local board = Jobs.debugBoard()
+	local owned, scaled = true, true
+	for _, c in board do
+		local owner = Syndicates.forPickup(c.pickupName)
+		owned = owned and owner ~= nil and owner.id == c.syndicateId and owner.name == c.syndicate
+		local tier
+		for _, t in Config.Jobs.Tiers do
+			if t.Name == c.tier then
+				tier = t
+			end
+		end
+		scaled = scaled and owner ~= nil and tier ~= nil and math.abs(c.risk - tier.Risk * owner.policePriority) < 1e-6
+	end
+	local starters = 0
+	for _, c in board do
+		if (c.minReputation or 0) <= 0 then
+			starters += 1
+		end
+	end
+	check("the board keeps work for newcomers", starters >= Config.Jobs.MinStarterJobs, starters)
+	check("every job belongs to its pickup's syndicate", owned)
+	check("cargo risk follows the syndicate", scaled)
+
+	-- start every syndicate at 0
+	local saved = {}
+	for _, syndicate in Syndicates.List do
+		saved[syndicate.id] = Rep.get(player, syndicate.id)
+		Rep.add(player, syndicate.id, -saved[syndicate.id])
+	end
+	local locked, open
+	for _, c in board do
+		if c.tier ~= "Routine" and not locked then
+			locked = c
+		elseif c.tier == "Routine" and not open then
+			open = c
+		end
+	end
+	if locked then
+		local ok, err = Jobs.debugAccept(player, locked.id, true)
+		check("a newcomer can't take a bigger job", not ok, err)
+		check("the refusal names the syndicate", err and string.find(err, locked.syndicate, 1, true) ~= nil, err)
+		Rep.add(player, locked.syndicateId, locked.minReputation)
+		check("enough reputation opens it", Jobs.debugCanTake(player, locked))
+		Rep.add(player, locked.syndicateId, -locked.minReputation)
+	end
+	check("routine jobs are open at 0 rep", open == nil or Jobs.debugCanTake(player, open))
+	check("the phone hears the reputation", player:GetAttribute(`Rep_{Syndicates.List[1].id}`) == 0)
+
+	-- a delivery earns reputation with that syndicate
+	local contract = Jobs.debugBoard()[1]
+	Jobs.debugAccept(player, contract.id)
+	Jobs.debugLoad(player)
+	for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+		if part.Name == contract.dropoffName then
+			teleport(player, part.Position)
+		end
+	end
+	task.wait(0.2)
+	Jobs.debugDropoff(player)
+	check("a delivery earns reputation", Rep.get(player, contract.syndicateId) == Reputation.gainFor(contract.tier), Rep.get(player, contract.syndicateId))
+	task.wait(3)
+
+	-- losing the cargo costs reputation, scaled by how vengeful they are
+	contract = Jobs.debugBoard()[1]
+	local before = Rep.get(player, contract.syndicateId)
+	Jobs.debugAccept(player, contract.id)
+	Jobs.debugLoad(player)
+	Jobs.debugFail(player)
+	local syndicate = Syndicates.get(contract.syndicateId)
+	check("losing the cargo costs reputation", Rep.get(player, contract.syndicateId) == Reputation.clamp(before + Reputation.lossFor(syndicate.vengefulness, "failed")), Rep.get(player, contract.syndicateId) - before)
+	contract = Jobs.debugBoard()[1]
+	before = Rep.get(player, contract.syndicateId)
+	Jobs.debugAccept(player, contract.id)
+	Jobs.debugFail(player)
+	check("dropping a job before the pickup costs nothing", Rep.get(player, contract.syndicateId) == before)
+	task.wait(3)
+
+	for id, value in saved do
+		Rep.add(player, id, value - Rep.get(player, id))
+	end
+end
+
 -- Saves and money: every change goes through EconomyService, bad amounts are refused, and a
 -- rejoin (a fresh session on the same save) keeps everything.
 local function economyTests(services, player)
@@ -615,6 +716,7 @@ return function(services, mode: string?)
 	table.clear(results)
 	failures = 0
 	suspicionTests()
+	reputationRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -626,6 +728,8 @@ return function(services, mode: string?)
 		check("driving tests ran", ok, err)
 		ok, err = pcall(sinkTests, services, player)
 		check("sink tests ran", ok, err)
+		ok, err = pcall(syndicateTests, services, player)
+		check("syndicate tests ran", ok, err)
 		ok, err = pcall(economyTests, services, player)
 		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)
