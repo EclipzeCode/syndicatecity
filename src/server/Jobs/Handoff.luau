@@ -21,6 +21,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Avatars = require(script.Parent.Avatars)
 local ContactLines = require(script.Parent.ContactLines)
 local Syndicates = require(script.Parent.Syndicates)
 
@@ -107,13 +108,9 @@ end
 -- Contact NPCs
 ---------------------------------------------------------------------------------------------------
 
--- A blocky stand-in character, anchored in place, with a "Contact" tag over its head.
-local function buildContact(pickup: BasePart, name: string, jacketColor: Color3?): Contact
-	local model = Instance.new("Model")
-	model.Name = `Contact ({pickup.Name})`
-	local ground = pickup.Position.Y - pickup.Size.Y / 2
-	-- face the nearest road, so the contact looks out at whoever pulls up
-	local position = Vector3.new(pickup.Position.X, ground, pickup.Position.Z)
+-- Which way to face at a job point: towards the nearest road, so whoever stands there looks out
+-- at whoever pulls up. Shared with Jobs/Collectors.
+function Handoff.facingRoad(position: Vector3): Vector3
 	local facing = Vector3.new(0, 0, -1)
 	local map = workspace:FindFirstChild("Map")
 	local graph = map and map:FindFirstChild("RoadGraph")
@@ -129,39 +126,24 @@ local function buildContact(pickup: BasePart, name: string, jacketColor: Color3?
 			end
 		end
 	end
-	local base = CFrame.lookAt(position, position + facing)
+	return facing
+end
 
-	local jacket = jacketColor or Color3.fromRGB(46, 50, 60)
-	local function add(partName: string, size: Vector3, offset: Vector3, color: Color3): Part
-		local p = Instance.new("Part")
-		p.Name = partName
-		p.Size = size
-		p.CFrame = base * CFrame.new(offset)
-		p.Color = color
-		p.Anchored = true
-		p.CanCollide = partName == "HumanoidRootPart"
-		p.Material = Enum.Material.SmoothPlastic
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Parent = model
-		return p
-	end
-	local skin = Palette.Buildings[1]
-	local root = add("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), jacket)
-	root.Transparency = 1
-	add("Torso", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), jacket)
-	local head = add("Head", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 4.6, 0), skin)
-	add("Cap", Vector3.new(1.3, 0.4, 1.3), Vector3.new(0, 5.25, 0), Palette.Pickup)
-	add("Left Arm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 3, 0), jacket)
-	add("Right Arm", Vector3.new(1, 2, 1), Vector3.new(1.5, 3, 0), jacket)
-	add("Left Leg", Vector3.new(1, 2, 1), Vector3.new(-0.5, 1, 0), Color3.fromRGB(30, 32, 38))
-	add("Right Leg", Vector3.new(1, 2, 1), Vector3.new(0.5, 1, 0), Color3.fromRGB(30, 32, 38))
-	model.PrimaryPart = root
+-- One of the syndicate's people (Jobs/Avatars), standing at the pickup with their name over
+-- their head.
+local function buildContact(pickup: BasePart, name: string, syndicateId: string?, jacketColor: Color3?): Contact
+	local ground = pickup.Position.Y - pickup.Size.Y / 2
+	local position = Vector3.new(pickup.Position.X, ground, pickup.Position.Z)
+	local base = CFrame.lookAt(position, position + Handoff.facingRoad(position))
+	local model = Avatars.make(syndicateId or "collector", base, contactsFolder, jacketColor)
+	model.Name = `Contact ({pickup.Name})`
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	local head = model:FindFirstChild("Head") :: BasePart
 
 	local tag = Instance.new("BillboardGui")
 	tag.Name = "ContactTag"
 	tag.Size = UDim2.fromOffset(120, 34)
-	tag.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+	tag.StudsOffsetWorldSpace = Vector3.new(0, 2.4, 0)
 	tag.MaxDistance = 160
 	tag.LightInfluence = 0
 	tag.Parent = head
@@ -188,7 +170,6 @@ local function buildContact(pickup: BasePart, name: string, jacketColor: Color3?
 	prompt.Parent = root
 	CollectionService:AddTag(prompt, "ContactPrompt")
 
-	model.Parent = contactsFolder
 	return { model = model, root = root, users = {}, name = name }
 end
 
@@ -239,7 +220,12 @@ local function addUser(pickupName: string, player: Player)
 		end
 		-- the pickup's syndicate sends one of its own people, dressed in its colours
 		local syndicate = Syndicates.forPickup(pickupName)
-		contact = buildContact(pickup, pickLine(if syndicate then syndicate.contactNames else ContactLines.Names), syndicate and syndicate.jacket)
+		contact = buildContact(
+			pickup,
+			pickLine(if syndicate then syndicate.contactNames else ContactLines.Names),
+			syndicate and syndicate.id,
+			syndicate and syndicate.jacket
+		)
 		contacts[pickupName] = contact
 		local prompt = contact.root:FindFirstChild("ContactPrompt") :: ProximityPrompt
 		prompt.Triggered:Connect(function(who)

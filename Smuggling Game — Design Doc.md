@@ -325,6 +325,7 @@ The contract board, pickup and delivery loop runs end to end, built out further 
 
 - Contracts come in three tiers (Routine, Standard, High-value), rolled by the estimated drive time between pickup and dropoff
 - Pickup is an NPC contact and a passcode challenge instead of a glowing pad; the correct code is checked server-side
+- The contact and the dropoff's collector are real Roblox avatars in free catalog clothing; the collector turns up at the dropoff once the cargo is loaded and takes the delivery (later they'll ask for a word too, and the player decides whether to trust them)
 - Delivery pays a flat payout on drop-off
 
 The richer payment types this doc describes (upfront, disclosed, undisclosed, items, scams) came in v0.2; see below.
@@ -380,7 +381,7 @@ Three syndicates, each running jobs out of its own pickups:
 | Marlow Family | Downtown | Mostly honest, generous, very vengeful |
 | Ridgeback Outfit | Outskirts | Big money, hot cargo, often doesn't pay what it promised |
 
-Their traits (honesty, generosity, vengefulness, police priority) stay on the server: players learn them by working for them. Contacts dress in their syndicate's colours and talk in its voice.
+Their traits (honesty, generosity, vengefulness, police priority) stay on the server: players learn them by working for them. Contacts dress in their syndicate's colours (Saltline in blues, Marlow in dark jackets, Ridgeback in denim and green) and talk in its voice.
 
 Reputation with each syndicate is saved. Deliveries raise it; losing the cargo, a bust, or leaving the game with the cargo lowers it, more with vengeful syndicates. Standard jobs need 8 reputation with that syndicate and High-value jobs 25; the board always keeps at least three jobs anyone can take.
 

@@ -1,6 +1,7 @@
 --!strict
 -- The pickup contact: shows a contact's Talk prompt only to the player whose contract uses that
--- pickup, and runs the short dialogue the server opens (a line from the contact and three
+-- pickup (and the dropoff collector's Deliver prompt only to the player whose cargo goes there),
+-- and runs the short dialogue the server opens (a line from the contact and three
 -- answers). The server decides everything; this only renders and forwards the choice.
 -- Answer with a click, a tap or a gamepad; Leave (Escape, gamepad B) closes it.
 
@@ -25,8 +26,10 @@ local closeContact = Remotes.event("CloseContact")
 
 local ContactController = {}
 
--- the pickup the player's contract is waiting on ("" when none)
+-- the pickup the player's contract is waiting on, and the dropoff their cargo is headed to
+-- ("" when none)
 local activePickup = ""
+local activeDropoff = ""
 
 local panel: Frame
 local nameLabel: TextLabel
@@ -46,9 +49,18 @@ local function updatePrompt(prompt: Instance)
 	end
 end
 
+local function updateCollectorPrompt(prompt: Instance)
+	if prompt:IsA("ProximityPrompt") then
+		prompt.Enabled = activeDropoff ~= "" and prompt:GetAttribute("DropoffName") == activeDropoff
+	end
+end
+
 local function updatePrompts()
 	for _, prompt in CollectionService:GetTagged("ContactPrompt") do
 		updatePrompt(prompt)
+	end
+	for _, prompt in CollectionService:GetTagged("CollectorPrompt") do
+		updateCollectorPrompt(prompt)
 	end
 end
 
@@ -263,6 +275,7 @@ function ContactController.init()
 	-- only the contact for this player's own pickup offers to talk
 	Remotes.event("ContractUpdated").OnClientEvent:Connect(function(status: Types.JobStatus, contract: Types.Contract?)
 		activePickup = if status == "accepted" and contract then contract.pickupName else ""
+		activeDropoff = if status == "pickedUp" and contract then contract.dropoffName else ""
 		-- a pickup is closed by the answer reply, after the contact's last line; anything else
 		-- (failed, busted) ends the conversation at once
 		if status ~= "accepted" and status ~= "pickedUp" then
@@ -271,6 +284,7 @@ function ContactController.init()
 		updatePrompts()
 	end)
 	CollectionService:GetInstanceAddedSignal("ContactPrompt"):Connect(updatePrompt)
+	CollectionService:GetInstanceAddedSignal("CollectorPrompt"):Connect(updateCollectorPrompt)
 	updatePrompts()
 
 	UserInputService.InputBegan:Connect(function(input, _gameProcessed)

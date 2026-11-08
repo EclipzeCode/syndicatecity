@@ -171,7 +171,10 @@ local function onFire(player: Player, target: unknown)
 	if result then
 		local model = result.Instance:FindFirstAncestorOfClass("Model")
 		local victimHumanoid = model and model:FindFirstChildOfClass("Humanoid")
-		if model and victimHumanoid and victimHumanoid.Health > 0 then
+		if model and model:GetAttribute("Npc") then
+			-- contacts and collectors (Jobs/Avatars) can't be hurt
+			hitCharacter = false
+		elseif model and victimHumanoid and victimHumanoid.Health > 0 then
 			victimHumanoid:TakeDamage(WEAPON.Damage)
 			hitCharacter = true
 		elseif model then

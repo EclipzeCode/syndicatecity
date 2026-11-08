@@ -2596,14 +2596,14 @@ local function buildJobPoints(map: Instance)
 		local holder = Instance.new("Model")
 		holder.Name = def.name
 		holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
-		-- pickups are an invisible marker where the contact stands; dropoffs keep the glowing pad
+		-- an invisible marker: the contact (pickups) or collector (dropoffs) stands here
 		local pad = part(holder, {
 			Name = def.name,
 			Size = Vector3.new(16, 0.3, 16),
 			Position = def.position + Vector3.new(0, 0.15, 0),
 			Color = if isPickup then Palette.Pickup else Palette.Dropoff,
-			Material = if isPickup then Enum.Material.SmoothPlastic else Enum.Material.Neon,
-			Transparency = if isPickup then 1 else 0.35,
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 1,
 			CanCollide = false,
 			CanQuery = false,
 			CastShadow = false,

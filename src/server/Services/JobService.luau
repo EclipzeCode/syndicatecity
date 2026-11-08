@@ -5,8 +5,8 @@
 --
 -- Contracts are sorted into tiers (Config.Jobs.Tiers) by the estimated drive between their pickup
 -- and dropoff along the road graph, so the board mixes short runs with long hauls. At the pickup,
--- a contact (Jobs/Handoff) checks the player's code before loading the cargo; at the dropoff the
--- player hands it over with a prompt as before.
+-- a contact (Jobs/Handoff) checks the player's code before loading the cargo; at the dropoff a
+-- collector (Jobs/Collectors) takes it off their hands.
 --
 -- Every contract belongs to the syndicate that runs its pickup (Jobs/Syndicates), which scales its
 -- payout and cargo risk. The board is shared, but each player only gets to take the jobs their
@@ -26,7 +26,9 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
+local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
+local Collectors = require(script.Parent.Parent.Jobs.Collectors)
 local Handoff = require(script.Parent.Parent.Jobs.Handoff)
 local HeatService = require(script.Parent.HeatService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -322,6 +324,7 @@ local function failJob(player: Player, status: Types.JobStatus)
 	end
 	activeJobs[player] = nil
 	Handoff.release(player)
+	Collectors.release(player)
 	local change = repLoss(player, job, if status == "busted" then "busted" else "failed")
 	local debt = owe(player, job)
 	setCargo(player, false)
@@ -402,6 +405,7 @@ local function loadCargo(player: Player, contractId: string): boolean
 	job.hasCargo = true
 	setCargo(player, true)
 	Handoff.release(player, Config.Jobs.Contact.LingerSeconds)
+	Collectors.expect(player, job.contract.dropoffName)
 	if job.contract.terms == "upfront" and job.contract.payout > 0 then
 		job.paidUpfront = job.contract.payout
 		EconomyService.grant(player, "dirty", job.paidUpfront, "upfront")
@@ -434,6 +438,7 @@ local function onDropoff(player: Player, part: BasePart)
 		return
 	end
 	activeJobs[player] = nil
+	Collectors.release(player, Config.Jobs.Contact.LingerSeconds)
 	-- the crate stays in the boot until the player has walked round to take it out
 	player:SetAttribute("HasCargo", false)
 	CargoMoves.unload(player, part.Position, function()
@@ -481,19 +486,6 @@ local function onDropoff(player: Player, part: BasePart)
 	})
 end
 
-local function addPrompt(part: BasePart, actionText: string, handler: (Player, BasePart) -> ())
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = actionText
-	prompt.ObjectText = part.Name
-	prompt.HoldDuration = 1
-	prompt.MaxActivationDistance = Config.Jobs.InteractDistance
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = part
-	prompt.Triggered:Connect(function(player)
-		handler(player, part)
-	end)
-end
-
 local function watchCharacter(player: Player)
 	local function onCharacter(character: Model)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -525,7 +517,13 @@ function JobService.init()
 	end
 	sortRoutes()
 
+	local syndicateIds = {}
+	for _, syndicate in Syndicates.List do
+		table.insert(syndicateIds, syndicate.id)
+	end
+	Avatars.init(syndicateIds)
 	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo })
+	Collectors.init(dropoffs, onDropoff)
 	-- cargo in a car that goes in the water is gone
 	VehicleService.onCarSank(function(owner)
 		local job = activeJobs[owner]
@@ -533,10 +531,6 @@ function JobService.init()
 			failJob(owner, "failed")
 		end
 	end)
-	for _, part in dropoffs do
-		addPrompt(part, "Deliver cargo", onDropoff)
-	end
-
 	refillBoard()
 
 	-- each player gets their own copy of the board, marked with what they can't take yet
