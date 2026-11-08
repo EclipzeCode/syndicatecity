@@ -7,6 +7,7 @@ local PlayerDataService = require(Services.PlayerDataService)
 local EconomyService = require(Services.EconomyService)
 local ReputationService = require(Services.ReputationService)
 local HeatService = require(Services.HeatService)
+local EvidenceService = require(Services.EvidenceService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
 local CombatService = require(Services.CombatService)
@@ -22,6 +23,7 @@ PlayerDataService.init()
 EconomyService.init()
 ReputationService.init()
 HeatService.init()
+EvidenceService.init()
 GoodsService.init()
 BankService.init()
 DealershipService.init()
@@ -35,7 +37,7 @@ MarketService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
--- contract and opens its pickup contact's dialogue.
+-- contract and opens its pickup contact's dialogue; Invoke("evidence", 60) adds evidence.
 if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
@@ -44,6 +46,7 @@ if game:GetService("RunService"):IsStudio() then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
+				EvidenceService = EvidenceService,
 				JobService = JobService,
 				PlayerDataService = PlayerDataService,
 				EconomyService = EconomyService,
@@ -69,6 +72,13 @@ if game:GetService("RunService"):IsStudio() then
 				-- Invoke("goods"): a hot gold watch and two clean laptops, for the fence
 				GoodsService.add(player, "watch:hot", 1)
 				GoodsService.add(player, "laptops", 2)
+			elseif command == "evidence" then
+				-- Invoke("evidence", 60): a piece of evidence that strong (0 empties the file)
+				if value == 0 then
+					EvidenceService.debugClear(player)
+				else
+					EvidenceService.add(player, { kind = "debug", strength = value or 30 })
+				end
 			elseif command == "cash" then
 				EconomyService.grant(player, "dirty", value or 1000, "debug")
 			end

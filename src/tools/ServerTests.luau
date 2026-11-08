@@ -23,6 +23,7 @@ local Goods = require(ServerScriptService.Server.Market.Goods)
 local BankRules = require(ReplicatedStorage.Shared.BankRules)
 local Items = require(ServerScriptService.Server.Market.Items)
 local Pricing = require(ServerScriptService.Server.Market.Pricing)
+local Evidence = require(ServerScriptService.Server.Police.Evidence)
 
 local results = {}
 local failures = 0
@@ -863,6 +864,97 @@ local function arrestTests(services, player)
 	end))
 end
 
+-- The investigation file's rules (pure): fading, bands, the cap on pieces, removal.
+local function evidenceRuleTests()
+	local E = Config.Evidence
+	local function near(a, b)
+		return math.abs(a - b) < 1e-6
+	end
+	check("evidence halves every half-life", near(Evidence.fade(40, E.OnlineHalfLife, E.OnlineHalfLife), 20))
+	check("evidence doesn't fade in no time", Evidence.fade(40, 0, E.OnlineHalfLife) == 40)
+	check("evidence fades more slowly offline", E.OfflineHalfLife > E.OnlineHalfLife
+		and Evidence.fade(40, 3600, E.OfflineHalfLife) > Evidence.fade(40, 3600, E.OnlineHalfLife))
+	local pieces = {
+		{ kind = "a", strength = 10, createdAt = 1 },
+		{ kind = "b", strength = 0.8, createdAt = 2 },
+	}
+	Evidence.fadeAll(pieces, E.OnlineHalfLife, E.OnlineHalfLife, E.DropBelow)
+	check("fading forgets pieces that get too weak", #pieces == 1 and pieces[1].kind == "a" and near(pieces[1].strength, 5), #pieces)
+
+	local B = E.Bands
+	check("an empty file is quiet", Evidence.band(0, B) == "Quiet")
+	check("bands climb with the file's strength", Evidence.band(B[2].Min, B) == "Noticed"
+		and Evidence.band(B[3].Min + 1, B) == "Open case" and Evidence.band(B[4].Min, B) == "Warrant")
+	check("just under a line stays below it", Evidence.band(B[4].Min - 0.01, B) == "Open case")
+	local _, index = Evidence.band(500, B)
+	check("the band comes with its index", index == #B)
+
+	local file = {}
+	for i = 1, E.MaxPieces do
+		Evidence.insert(file, { kind = "x", strength = i, createdAt = i }, E.MaxPieces)
+	end
+	check("the file holds up to the cap", #file == E.MaxPieces)
+	check("a strong piece pushes out the weakest", Evidence.insert(file, { kind = "big", strength = 99, createdAt = 100 }, E.MaxPieces)
+		and #file == E.MaxPieces and Evidence.total(file) == (E.MaxPieces * (E.MaxPieces + 1)) / 2 - 1 + 99)
+	check("a piece weaker than all of them doesn't make the cut", not Evidence.insert(file, { kind = "tiny", strength = 0.6, createdAt = 101 }, E.MaxPieces)
+		and #file == E.MaxPieces)
+	local removed = Evidence.remove(file, function(piece)
+		return piece.kind == "big"
+	end)
+	check("removing pieces returns their strength", removed == 99 and #file == E.MaxPieces - 1, removed)
+	check("cars are keyed by model and paint", Evidence.carKey("Sedan", 2) == "Sedan:2" and Evidence.carKey("Sedan", 2) ~= Evidence.carKey("Sedan", 3))
+end
+
+-- The file on a live player: the band attribute, notifications, listeners, and fading across a
+-- rejoin at the offline rate.
+local function evidenceTests(services, player)
+	local Ev, Data = services.EvidenceService, services.PlayerDataService
+	check("the evidence file is ready", waitFor(10, function()
+		return Data.get(player) ~= nil and player:GetAttribute("CaseBand") ~= nil
+	end))
+	Ev.debugClear(player)
+	check("a clean file shows as quiet", player:GetAttribute("CaseBand") == "Quiet" and Ev.total(player) == 0, player:GetAttribute("CaseBand"))
+	check("worthless evidence isn't added", not Ev.add(player, { kind = "test", strength = 0 }) and not Ev.add(player, { kind = "test", strength = 0 / 0 }))
+
+	local changes = {}
+	Ev.onBandChanged(function(p, band, index, previous)
+		if p == player then
+			table.insert(changes, { band, index, previous })
+		end
+	end)
+	local bands = Config.Evidence.Bands
+	check("evidence is added", Ev.add(player, { kind = "test", strength = bands[3].Min + 5, place = "Test spot" }))
+	check("the phone shows an open case", player:GetAttribute("CaseBand") == "Open case", player:GetAttribute("CaseBand"))
+	task.wait()
+	check("listeners hear the band change", #changes >= 1 and changes[#changes][1] == "Open case" and changes[#changes][3] == 1, #changes)
+	Ev.add(player, { kind = "test", strength = bands[4].Min - bands[3].Min + 10 })
+	check("more evidence makes a warrant", Ev.band(player) == "Warrant" and player:GetAttribute("CaseBand") == "Warrant", Ev.total(player))
+	local pieces = Ev.pieces(player)
+	check("the file keeps what each piece points at", #pieces == 2 and pieces[1].createdAt > 0
+		and (pieces[1].place == "Test spot" or pieces[2].place == "Test spot"))
+	pieces[1].strength = 9999
+	check("pieces() hands out a copy", Ev.total(player) < 9999)
+
+	local before = Ev.total(player)
+	Ev.debugFade(player, Config.Evidence.OnlineHalfLife)
+	check("an online half-life halves the file", math.abs(Ev.total(player) - before / 2) < 0.01, Ev.total(player))
+	check("and the band follows it down", Ev.band(player) == "Open case", Ev.band(player))
+
+	-- an hour away: the save fades at the offline rate when it loads again
+	local data = Data.get(player)
+	local held = Ev.total(player)
+	data.evidenceAt = os.time() - 3600
+	local reloaded = Data.debugReload(player)
+	check("the file survives a rejoin", reloaded ~= nil and #reloaded.evidence == 2, reloaded and #reloaded.evidence)
+	local expected = Evidence.fade(held, 3600, Config.Evidence.OfflineHalfLife)
+	check("time away fades it at the offline rate", math.abs(Ev.total(player) - expected) < held * 0.01, `{Ev.total(player)} vs {expected}`)
+	check("the band is shown again after a rejoin", player:GetAttribute("CaseBand") == Ev.band(player))
+
+	Ev.debugFade(player, Config.Evidence.OnlineHalfLife * 20)
+	check("enough time forgets everything", Ev.total(player) == 0 and player:GetAttribute("CaseBand") == "Quiet", Ev.total(player))
+	Ev.debugClear(player)
+end
+
 -- The black market's catalog and prices (pure).
 local function marketRuleTests()
 	local M = Config.Market
@@ -1351,6 +1443,7 @@ return function(services, mode: string?)
 	bankRuleTests()
 	balanceTests()
 	marketRuleTests()
+	evidenceRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -1376,6 +1469,8 @@ return function(services, mode: string?)
 		check("arrest tests ran", ok, err)
 		ok, err = pcall(marketTests, services, player)
 		check("market tests ran", ok, err)
+		ok, err = pcall(evidenceTests, services, player)
+		check("evidence tests ran", ok, err)
 		local root = rootOf(player)
 		if root then
 			root.Anchored = false

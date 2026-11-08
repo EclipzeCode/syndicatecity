@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
+local Evidence = require(script.Parent.Parent.Police.Evidence)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
 -- adding to TEMPLATE (Reconcile fills them in).
@@ -40,6 +41,10 @@ export type Data = {
 	-- player picked (an index into Palette.CarColors; 0 for the default)
 	cars: { [string]: boolean },
 	paint: number,
+	-- the investigation file (EvidenceService): its pieces, and os.time() when it was last faded
+	-- (what it fades by while the player is away is worked out from that when they come back)
+	evidence: { Evidence.Piece },
+	evidenceAt: number,
 }
 
 local TEMPLATE: Data = {
@@ -53,6 +58,8 @@ local TEMPLATE: Data = {
 	deposits = {},
 	cars = {},
 	paint = 0,
+	evidence = {},
+	evidenceAt = 0,
 }
 
 type Profile = {

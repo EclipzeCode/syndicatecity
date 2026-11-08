@@ -72,6 +72,14 @@ local TIER_COLORS: { [string]: Color3 } = {
 	["High-value"] = C.Danger,
 }
 
+-- the case-file chip's colour for each band (Config.Evidence.Bands)
+local CASE_COLORS: { [string]: Color3 } = {
+	Quiet = C.TextDim,
+	Noticed = C.HeatLow,
+	["Open case"] = C.Danger,
+	Warrant = C.Wanted,
+}
+
 -- the player's reputation with a syndicate (the server mirrors it to Rep_<id> attributes)
 local function reputationWith(syndicateId: string?): number
 	return (player:GetAttribute(`Rep_{syndicateId or ""}`) :: number?) or 0
@@ -750,6 +758,30 @@ local function buildContracts(page: Frame)
 	refresh.Activated:Connect(function()
 		task.spawn(reload)
 	end)
+
+	-- the investigation file's band (EvidenceService's CaseBand attribute): a small chip under
+	-- Refresh. Only the band, never the evidence itself.
+	local caseChip = Theme.label({
+		Name = "CaseBand",
+		Font = F.Bold,
+		TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundTransparency = 0.82,
+		Size = UDim2.fromOffset(72, 16),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 30),
+		Parent = header,
+	})
+	Theme.corner(8).Parent = caseChip
+	local function showCase()
+		local band = (player:GetAttribute("CaseBand") :: string?) or "Quiet"
+		local color = CASE_COLORS[band] or C.TextDim
+		caseChip.Text = string.upper(band)
+		caseChip.TextColor3 = color
+		caseChip.BackgroundColor3 = color
+	end
+	player:GetAttributeChangedSignal("CaseBand"):Connect(showCase)
+	showCase()
 
 	activeCard = Theme.new("Frame", {
 		Name = "ActiveJob",

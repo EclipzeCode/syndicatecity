@@ -1,0 +1,106 @@
+--!strict
+-- The rules for a player's investigation file, as pure functions (EvidenceService keeps the file
+-- itself in the save and runs these on it). A file is a list of pieces of evidence; each one is a
+-- trace that points at the player, with a strength that fades over time. The file's strength is
+-- the sum of its pieces, and that total decides the band the phone shows (Config.Evidence.Bands).
+
+local Evidence = {}
+
+-- One piece of evidence. `kind` says what it is ("camera", "witness", "car", ...), `strength` is
+-- what it's worth now (it fades), `createdAt` is os.time() when it was found. The rest says what
+-- it points at, so later evidence can be matched with it and some of it destroyed: the job it came
+-- from, the car (Evidence.carKey), a place (a pickup, dropoff or landmark name) and a route
+-- ("pickup>dropoff").
+export type Piece = {
+	kind: string,
+	strength: number,
+	createdAt: number,
+	job: string?,
+	car: string?,
+	place: string?,
+	route: string?,
+}
+
+export type Band = { Name: string, Min: number }
+
+-- What `strength` is worth after `seconds` with the given half-life.
+function Evidence.fade(strength: number, seconds: number, halfLife: number): number
+	if seconds <= 0 then
+		return strength
+	end
+	return strength * 0.5 ^ (seconds / halfLife)
+end
+
+-- Fades every piece by `seconds` and forgets the ones that drop below `dropBelow`. Changes the
+-- list in place and returns it.
+function Evidence.fadeAll(pieces: { Piece }, seconds: number, halfLife: number, dropBelow: number): { Piece }
+	for i = #pieces, 1, -1 do
+		local piece = pieces[i]
+		piece.strength = Evidence.fade(piece.strength, seconds, halfLife)
+		if piece.strength < dropBelow then
+			table.remove(pieces, i)
+		end
+	end
+	return pieces
+end
+
+function Evidence.total(pieces: { Piece }): number
+	local sum = 0
+	for _, piece in pieces do
+		sum += piece.strength
+	end
+	return sum
+end
+
+-- The band a file of this strength falls in, and its position in `bands` (1 is the weakest).
+function Evidence.band(total: number, bands: { Band }): (string, number)
+	for i = #bands, 1, -1 do
+		if total >= bands[i].Min then
+			return bands[i].Name, i
+		end
+	end
+	return bands[1].Name, 1
+end
+
+-- Adds a piece to the file, then drops the weakest pieces past `maxPieces`. Returns false when the
+-- new piece was itself the weakest and didn't make the cut.
+function Evidence.insert(pieces: { Piece }, piece: Piece, maxPieces: number): boolean
+	table.insert(pieces, piece)
+	if #pieces <= maxPieces then
+		return true
+	end
+	-- strongest first; equal strengths keep the newer piece
+	table.sort(pieces, function(a, b)
+		if a.strength ~= b.strength then
+			return a.strength > b.strength
+		end
+		return a.createdAt > b.createdAt
+	end)
+	local kept = true
+	while #pieces > maxPieces do
+		if table.remove(pieces) == piece then
+			kept = false
+		end
+	end
+	return kept
+end
+
+-- Removes every piece `matches` picks; returns how much strength went with them.
+function Evidence.remove(pieces: { Piece }, matches: (Piece) -> boolean): number
+	local removed = 0
+	for i = #pieces, 1, -1 do
+		if matches(pieces[i]) then
+			removed += pieces[i].strength
+			table.remove(pieces, i)
+		end
+	end
+	return removed
+end
+
+-- How a car is told apart in the file: its model and paint. Fake plates don't change it (they
+-- only weaken what's recorded); repainting does.
+function Evidence.carKey(vehicleType: string, paint: number): string
+	return `{vehicleType}:{paint}`
+end
+
+return Evidence

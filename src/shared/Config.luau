@@ -446,6 +446,27 @@ local Config = {
 		ScannerInterval = 0.5,
 	},
 
+	-- Evidence is the long-term layer under heat (server: EvidenceService, rules in
+	-- Police/Evidence). Every piece fades on its own: its strength halves every OnlineHalfLife
+	-- seconds while the player is in the game, and every OfflineHalfLife seconds while they're
+	-- away. A piece weaker than DropBelow is forgotten, and the file keeps only its MaxPieces
+	-- strongest pieces. The file's strength is the sum of its pieces; the phone shows only the band
+	-- it falls in (the first, from the top, whose Min it reaches).
+	Evidence = {
+		OnlineHalfLife = 20 * 60,
+		OfflineHalfLife = 4 * 60 * 60,
+		DropBelow = 0.5,
+		MaxPieces = 40,
+		-- how often the file fades and the band attribute is refreshed (seconds)
+		TickSeconds = 5,
+		Bands = {
+			{ Name = "Quiet", Min = 0 },
+			{ Name = "Noticed", Min = 20 },
+			{ Name = "Open case", Min = 50 },
+			{ Name = "Warrant", Min = 100 },
+		},
+	},
+
 	-- CollectionService tags placed on parts in the map
 	Tags = {
 		Pickup = "PickupPoint",
