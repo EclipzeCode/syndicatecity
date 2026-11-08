@@ -289,17 +289,22 @@ local function bridge(parent: Instance, a: Vector3, b: Vector3, width: number)
 	local length = (p1 - p0).Magnitude
 	local mid = (p0 + p1) / 2
 	local cf = CFrame.lookAt(Vector3.new(mid.X, ROAD_TOP, mid.Z), Vector3.new(p1.X, ROAD_TOP, p1.Z))
+	-- the deck's top sits a hair under the road (whose tiles cover it), and the rails stand right
+	-- on it at its edges, so there's no gap anywhere to see the river through
+	local deckTop = -0.1
+	local deckWidth = width + 4
 	part(parent, {
 		Name = "BridgeDeck",
-		Size = Vector3.new(width + 4, 3, length),
-		CFrame = cf * CFrame.new(0, -2.5, 0),
+		Size = Vector3.new(deckWidth, 3, length),
+		CFrame = cf * CFrame.new(0, deckTop - 1.5, 0),
 		Color = Palette.Curb,
 	})
+	local railHeight = 3.6
 	for _, side in { -1, 1 } do
 		part(parent, {
 			Name = "BridgeRail",
-			Size = Vector3.new(1.2, 3.5, length),
-			CFrame = cf * CFrame.new(side * (width / 2 + 1.4), 1.75, 0),
+			Size = Vector3.new(1.2, railHeight, length),
+			CFrame = cf * CFrame.new(side * (deckWidth / 2 - 0.6), deckTop + railHeight / 2, 0),
 			Color = Palette.Sidewalk,
 		})
 	end

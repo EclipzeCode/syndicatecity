@@ -58,6 +58,8 @@ type CarSound = {
 	screechLevel: number,
 	lastCrash: number,
 	active: boolean,
+	hiss: Sound?,
+	brokenDown: boolean,
 }
 
 local cars: { [Model]: CarSound } = {}
@@ -71,6 +73,9 @@ overlapParams.RespectCanCollide = true
 local player = game:GetService("Players").LocalPlayer
 
 local function engineRunning(car: Model): boolean
+	if car:GetAttribute("BrokenDown") == true then
+		return false
+	end
 	if car:GetAttribute("Traffic") == true or car:GetAttribute("VehicleType") == "Police" then
 		return true
 	end
@@ -92,7 +97,7 @@ local function ownThrottle(car: Model): number?
 end
 
 local function stopAll(fx: CarSound)
-	for _, sound in { fx.engine, fx.screech, fx.siren } do
+	for _, sound in { fx.engine, fx.screech, fx.siren, fx.hiss } do
 		if sound and sound.Playing then
 			sound:Stop()
 		end
@@ -268,7 +273,31 @@ local function newCarSound(car: Model, chassis: BasePart): CarSound
 		screechLevel = 0,
 		lastCrash = 0,
 		active = false,
+		hiss = nil,
+		-- a car already broken down when it comes into range doesn't replay the engine dying
+		brokenDown = car:GetAttribute("BrokenDown") == true,
 	}
+end
+
+-- A car that's broken down (a police car shot out of action): the engine dies once, then steam
+-- hisses from under the bonnet until it's running again.
+local function updateBreakdown(fx: CarSound)
+	local broken = fx.car:GetAttribute("BrokenDown") == true
+	if broken and not fx.brokenDown then
+		Sounds.play("EngineDie", fx.chassis, nil, 0.95 + math.random() * 0.1)
+	end
+	fx.brokenDown = broken
+	if broken and not fx.hiss then
+		fx.hiss = Sounds.make("SteamHiss", fx.chassis)
+	end
+	local hiss = fx.hiss
+	if hiss then
+		if broken and not hiss.Playing then
+			hiss:Play()
+		elseif not broken and hiss.Playing then
+			hiss:Stop()
+		end
+	end
 end
 
 local function track(car: Instance)
@@ -340,6 +369,7 @@ local function updateCar(fx: CarSound, dt: number, now: number, eye: Vector3)
 		return
 	end
 	fx.active = true
+	updateBreakdown(fx)
 
 	-- engine
 	if engineRunning(fx.car) then

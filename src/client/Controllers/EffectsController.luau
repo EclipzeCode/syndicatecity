@@ -1,6 +1,6 @@
 --!strict
--- Cosmetic effects: shot tracers, muzzle flashes and impact sparks (no blood), plus flashing police
--- sirens. Everything here is local-only.
+-- Cosmetic effects: shot tracers, muzzle flashes and impact sparks (no blood), gunshot and
+-- bullet-on-metal sounds, plus flashing police sirens. Everything here is local-only.
 
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local EffectsController = {}
 
@@ -30,7 +31,27 @@ local function flash(position: Vector3, color: Color3, size: number, duration: n
 	Debris:AddItem(p, duration)
 end
 
-local function onShot(origin: Vector3, hit: Vector3, hitCharacter: boolean)
+-- A one-shot sound from a point in the world (an invisible anchored part that cleans itself up).
+local function soundAt(name: string, position: Vector3, pitch: number?)
+	local emitter = Instance.new("Part")
+	emitter.Name = name
+	emitter.Anchored = true
+	emitter.CanCollide = false
+	emitter.CanQuery = false
+	emitter.CanTouch = false
+	emitter.Transparency = 1
+	emitter.Size = Vector3.new(0.2, 0.2, 0.2)
+	emitter.Position = position
+	emitter.Parent = effectsFolder
+	Sounds.play(name, emitter, nil, pitch)
+	Debris:AddItem(emitter, 4)
+end
+
+local function onShot(origin: Vector3, hit: Vector3, hitCharacter: boolean, _shooter: Model?, hitKind: string?)
+	soundAt("Gunshot", origin, 0.95 + math.random() * 0.1)
+	if hitKind == "car" then
+		soundAt("BulletHitMetal", hit, 0.9 + math.random() * 0.25)
+	end
 	local length = (hit - origin).Magnitude
 	if length > 0.5 then
 		local tracer = Instance.new("Part")

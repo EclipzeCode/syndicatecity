@@ -126,6 +126,18 @@ local function isNearPolice(position: Vector3): boolean
 	return false
 end
 
+-- The car a part belongs to, if any (cars carry a VehicleType attribute on their model).
+local function vehicleOf(instance: Instance): Model?
+	local model = instance:FindFirstAncestorOfClass("Model")
+	while model do
+		if model:GetAttribute("VehicleType") then
+			return model
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	return nil
+end
+
 local function onFire(player: Player, target: unknown)
 	if typeof(target) ~= "Vector3" or target ~= target then
 		return
@@ -167,6 +179,7 @@ local function onFire(player: Player, target: unknown)
 	local result = workspace:Raycast(origin, direction, params)
 	local hitPosition = if result then result.Position else origin + direction
 	local hitCharacter = false
+	local hitKind = if result and vehicleOf(result.Instance) then "car" else nil
 
 	if result then
 		local model = result.Instance:FindFirstAncestorOfClass("Model")
@@ -190,7 +203,7 @@ local function onFire(player: Player, target: unknown)
 	end
 
 	HeatService.add(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice else WEAPON.HeatPerShot)
-	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character)
+	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character, hitKind)
 
 	if state.ammo <= 0 then
 		reload(player)
@@ -225,7 +238,8 @@ function CombatService.policeShoot(origin: Vector3, player: Player)
 		humanoid:TakeDamage(Config.Police.ShootDamage)
 		hitCharacter = true
 	end
-	shotFired:FireAllClients(origin, hitPosition, hitCharacter)
+	local hitKind = if result and not hitCharacter and vehicleOf(result.Instance) then "car" else nil
+	shotFired:FireAllClients(origin, hitPosition, hitCharacter, nil, hitKind)
 end
 
 function CombatService.onCopHit(listener: (car: Model, shooter: Player) -> ())

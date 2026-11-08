@@ -45,6 +45,13 @@ local DEFS: { [string]: Def } = {
 	CargoUnload = { id = "rbxassetid://9117939398", volume = 0.9, near = 10, far = 90 },
 	-- surf on the beach
 	Waves = { id = "rbxassetid://9119677305", volume = 0.7, near = 40, far = 300, looped = true },
+	-- the pistol, and a bullet striking a car's bodywork
+	Gunshot = { id = "rbxassetid://127604219525464", volume = 0.8, near = 15, far = 400, length = 1.2 },
+	BulletHitMetal = { id = "rbxassetid://7046481261", volume = 0.8, near = 8, far = 160 },
+	-- a car breaking down (a police car shot out of action): the engine dying, then a hiss from
+	-- under the bonnet for as long as it's out
+	EngineDie = { id = "rbxassetid://4690541787", volume = 0.8, near = 12, far = 220 },
+	SteamHiss = { id = "rbxassetid://4772620521", volume = 0.35, near = 8, far = 120, looped = true },
 	-- phone notification ringer (flat, not 3D)
 	PhoneRing = { id = "rbxassetid://127205266270030", volume = 0.5 },
 }
