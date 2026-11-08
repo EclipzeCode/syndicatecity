@@ -325,6 +325,8 @@ function MeshImporter.adoptOne(baseUrl: string, imported: Instance, name: string
 			end
 		end
 		mp.Size = expected:Max(Vector3.one * 0.05)
+		-- File > Import 3D leaves meshes on Automatic, which coarsens them with distance
+		mp.RenderFidelity = Enum.RenderFidelity.Precise
 		styleTemplatePart(mp, part, category)
 		mp.Parent = model
 	end

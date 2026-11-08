@@ -47,6 +47,9 @@ local GROUND_MATERIAL = Enum.Material.LeafyGrass
 -- smooth terrain draws its surface this far above where a fill ends (a full 4-stud voxel under
 -- an empty one shows its surface 2 studs into the empty one), so fills stop this much short
 local TERRAIN_LIFT = 2
+-- how deep the ground terrain under the grass rectangle goes (a multiple of 32, so the coarse
+-- terrain the client draws far away lines up with it)
+local TERRAIN_DEPTH = 32
 -- Parts can't be longer than 2048 studs, so long pieces are split
 local MAX_PART_LENGTH = 1800
 
@@ -330,6 +333,7 @@ local TILE_LIFT = 0.02
 -- other at a distance
 local JOINT_DROP = 0.08
 local PAD_DROP = 0.16
+local PAINT_LIFT = 0.06
 -- RoadCurve's centreline radius, round its origin
 local CURVE_RADIUS = 36
 
@@ -348,9 +352,19 @@ local function placeTile(parent: Instance, template: Model, cf: CFrame, sx: numb
 			p.CanQuery = false
 			p.CanTouch = false
 			p.CastShadow = false
+			-- painted lines and ruts poke only 0.04 above the asphalt in the mesh, which flickers
+			-- into it at a distance; lift them clear
+			if p.Name == "LineWhite" or p.Name == "LineYellow" or p.Name == "Ruts" then
+				p.CFrame += Vector3.new(0, PAINT_LIFT, 0)
+			end
 		end
 	end
 	model.WorldPivot = cf
+	-- road tiles are always loaded, however far away, so roads never pop in or vanish at a
+	-- distance (they're a few thousand cheap parts; the rest of the map streams)
+	if parent.Name == "Roads" then
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	end
 	model.Parent = parent
 	return model
 end
@@ -1396,7 +1410,10 @@ local function buildCoast(terrain: Terrain)
 							fill = if fill >= 0.5 then 1 else 0
 						end
 						if fill > 0 then
-							materials[i][j][k] = if h - bottom > 4 then Enum.Material.Sand else surface
+							-- one material all the way down: far away the client merges voxels and
+							-- draws whichever material is most common, so sand under the grass
+							-- shows as sand
+							materials[i][j][k] = surface
 							occupancies[i][j][k] = fill
 						elseif bottom + 4 <= WATER_TOP and not underTiles then
 							materials[i][j][k] = Enum.Material.Water
@@ -1446,8 +1463,16 @@ local function buildGround(map: Instance)
 					CanTouch = false,
 					CastShadow = false,
 				})
-				-- a terrain surface sits 2 studs above where its fill ends (see TERRAIN_LIFT)
-				terrain:FillBlock(tile.CFrame * CFrame.new(0, -TERRAIN_LIFT / 2, 0), tile.Size - Vector3.new(0, TERRAIN_LIFT, 0), GROUND_MATERIAL)
+				-- a terrain surface sits 2 studs above where its fill ends (see TERRAIN_LIFT). The
+				-- fill goes deep: the client gets far-off terrain at coarser detail (averaged over
+				-- 8, 16, 32-stud blocks), and a thin slab averages out to a lumpy surface that
+				-- pokes up through the roads, or to nothing at all
+				local top, bottom = GROUND_Y - TERRAIN_LIFT, GROUND_Y - TERRAIN_DEPTH
+				terrain:FillBlock(
+					CFrame.new(tile.Position.X, (top + bottom) / 2, tile.Position.Z),
+					Vector3.new(tile.Size.X, top - bottom, tile.Size.Z),
+					GROUND_MATERIAL
+				)
 			end
 		end
 	end
@@ -2700,6 +2725,40 @@ function MapBuilder.applyLighting()
 	end
 end
 
+-- How far the map draws. The island is about 7,300 by 4,700 studs; the client streams in what's
+-- within StreamingTargetRadius (memory allowing) and keeps it until memory runs low, so from
+-- anywhere most of the island is loaded and the Atmosphere haze hides the rest. Road tiles are
+-- Persistent (placeTile), so they're always there. Terrain (the grass, beaches and sea floor)
+-- only streams by radius, which is why the radius has to be this big.
+local STREAMING_TARGET = 3072
+local STREAMING_MIN = 256
+
+function MapBuilder.applyStreaming()
+	workspace.StreamingEnabled = true
+	workspace.StreamingTargetRadius = STREAMING_TARGET
+	workspace.StreamingMinRadius = STREAMING_MIN
+	workspace.StreamingIntegrityMode = Enum.StreamingIntegrityMode.PauseOutsideLoadedArea
+
+	-- Automatic render fidelity swaps meshes for cruder versions with distance, which on these
+	-- already low-poly pieces makes roads, grass tufts and beach pieces break up or vanish.
+	-- Draw them as modelled at every distance (cars clone from Assets, so set the templates too).
+	local roots: { Instance } = { workspace }
+	local assets = ServerStorage:FindFirstChild("Assets")
+	if assets then
+		table.insert(roots, assets)
+	end
+	local changed = 0
+	for _, root in roots do
+		for _, d in root:GetDescendants() do
+			if d:IsA("MeshPart") and d.RenderFidelity ~= Enum.RenderFidelity.Precise then
+				d.RenderFidelity = Enum.RenderFidelity.Precise
+				changed += 1
+			end
+		end
+	end
+	return changed
+end
+
 ---------------------------------------------------------------------------------------------------
 
 function MapBuilder.build()
@@ -2729,6 +2788,7 @@ function MapBuilder.build()
 	buildJobPoints(map)
 	buildGpsAreas(map)
 	MapBuilder.applyLighting()
+	MapBuilder.applyStreaming()
 
 	local count = 0
 	for _, d in map:GetDescendants() do
