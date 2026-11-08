@@ -328,11 +328,9 @@ local TILE_TOP = 1
 -- tiles sit this hair above the (invisible) road Parts cars drive on, so they never z-fight the
 -- plain asphalt left showing round the junctions
 local TILE_LIFT = 0.02
--- the visible junction disc and the corner pads round a disc junction sit this far under the
--- road surface (and so under the tiles), far enough apart that they don't flicker into each
--- other at a distance
+-- the patch filling a junction (jointPatch) sits this far under the road surface, and so under
+-- the tiles, so the two don't flicker into each other at a distance
 local JOINT_DROP = 0.08
-local PAD_DROP = 0.16
 local PAINT_LIFT = 0.06
 -- RoadCurve's centreline radius, round its origin
 local CURVE_RADIUS = 36
@@ -374,17 +372,32 @@ local TILE_FOR_KIND: { [string]: string } = { street = "RoadStreet", wide = "Roa
 local TILE_WIDTH: { [string]: number } = { street = 36, wide = 36, highway = 56, dirt = 28 }
 
 -- How a node's joint is drawn with tiles: a crossroads tile where four streets meet square on, a
--- curve tile where a street turns a right angle, otherwise the round Junction part ("disc").
--- `trim` is how far from the node the edges' straight tiles stop.
-type Joint = { style: string, trim: number, dirs: { Vector3 } }
+-- curve tile where a street turns a right angle, a flat patch fitted round the tile ends
+-- everywhere else ("patch", see jointPatch), or nothing at a dead end ("end").
+-- `trim` is how far from the node the edges' straight tiles stop; a patch joint has its own for
+-- each edge (`trims`), just far enough back that no tile runs into another road.
+type Joint = { style: string, trim: number, dirs: { Vector3 }, trims: { [Edge]: number }? }
+
+-- How far back from a node a road of width `w` must stop so its square end stays clear of a road
+-- of width `wOther` leaving the node `angle` radians away: where their inner edges cross.
+local function clearance(w: number, wOther: number, angle: number): number
+	local sin = math.sin(angle)
+	if sin < 0.05 then
+		-- (nearly) straight on or doubling back: no corner to clear
+		return 0
+	end
+	return (wOther / 2 + (w / 2) * math.cos(angle)) / sin
+end
 
 local function jointOf(n: Node): Joint
 	local width, dirs, allStreet = 0, {}, true
+	local touching: { Edge } = {}
 	for _, edge in edges do
 		if edge.a == n.id or edge.b == n.id then
 			local other = nodes[if edge.a == n.id then edge.b else edge.a].position
 			local d = other - n.position
 			table.insert(dirs, Vector3.new(d.X, 0, d.Z).Unit)
+			table.insert(touching, edge)
 			width = math.max(width, edgeWidth(edge.kind))
 			allStreet = allStreet and edge.kind == "street"
 		end
@@ -400,19 +413,43 @@ local function jointOf(n: Node): Joint
 	elseif allStreet and #dirs == 2 and math.abs(dirs[1]:Dot(dirs[2])) < 1e-3 and envTemplate("RoadCurve") then
 		return { style = "curve", trim = CURVE_RADIUS, dirs = dirs }
 	end
-	return { style = "disc", trim = width / 2, dirs = dirs }
+	if #dirs < 2 then
+		return { style = "end", trim = 0, dirs = dirs }
+	end
+	local trims: { [Edge]: number } = {}
+	for i, edge in touching do
+		local w = edgeWidth(edge.kind)
+		local trim = 0
+		for j, other in touching do
+			if j ~= i then
+				local angle = math.acos(math.clamp(dirs[i]:Dot(dirs[j]), -1, 1))
+				trim = math.max(trim, clearance(w, edgeWidth(other.kind), angle))
+			end
+		end
+		-- a sliver of patch at least, and never more than a few widths on a very sharp fork
+		trims[edge] = math.clamp(trim, 2, w * 3)
+	end
+	return { style = "patch", trim = width / 2, dirs = dirs, trims = trims }
+end
+
+local function trimAt(joint: Joint, edge: Edge): number
+	return if joint.trims and joint.trims[edge] then joint.trims[edge] else joint.trim
 end
 
 -- Lays one edge's straight tiles between its two joints, stretched a little so a whole number of
--- them fits. Where an end meets a round junction, a flat pad fills the corners between the
--- square tile end and the disc (what the old road Part's overrun past the node used to cover).
+-- them fits.
 local function tileEdge(parent: Instance, edge: Edge, joints: { [string]: Joint }, template: Model)
 	local a, b = nodes[edge.a].position, nodes[edge.b].position
 	local width = edgeWidth(edge.kind)
 	local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
 	local total = flat.Magnitude
 	local dir = flat / total
-	local trimA, trimB = joints[edge.a].trim, joints[edge.b].trim
+	local trimA, trimB = trimAt(joints[edge.a], edge), trimAt(joints[edge.b], edge)
+	-- two sharp forks on one short edge: share it out rather than overlap
+	if trimA + trimB > total then
+		local scale = total / (trimA + trimB)
+		trimA, trimB = trimA * scale, trimB * scale
+	end
 	local length = total - trimA - trimB
 	local top = ROAD_TOP + KIND_LIFT[edge.kind]
 	local y = top - TILE_TOP + TILE_LIFT
@@ -425,26 +462,102 @@ local function tileEdge(parent: Instance, edge: Edge, joints: { [string]: Joint 
 			placeTile(parent, template, CFrame.lookAt(at, at + dir), width / TILE_WIDTH[edge.kind], step / TILE)
 		end
 	end
-	for _, e in { { a, dir, trimA, joints[edge.a].style }, { b, -dir, trimB, joints[edge.b].style } } do
-		local origin: Vector3, d: Vector3, trim: number, style: string = e[1], e[2], e[3], e[4]
-		if style ~= "disc" then
-			continue
+end
+
+-- A flat, 1-stud-thick triangle a, b, c (all at the height of its top face), out of two wedges
+-- split along the triangle's height onto its longest side.
+local function flatTriangle(parent: Instance, a: Vector3, b: Vector3, c: Vector3, props: Props)
+	-- make bc the longest side
+	local ab, ac, bc = (b - a).Magnitude, (c - a).Magnitude, (c - b).Magnitude
+	if ab >= ac and ab >= bc then
+		a, c = c, a
+	elseif ac >= ab and ac >= bc then
+		a, b = b, a
+	end
+	local along = (c - b).Unit
+	local foot = b + along * (a - b):Dot(along)
+	local height = (a - foot).Magnitude
+	if height < 0.05 then
+		return
+	end
+	local up = (a - foot).Unit
+	for _, corner in { b, c } do
+		local length = (corner - foot).Magnitude
+		if length > 0.05 then
+			-- a wedge's sloped face runs from its top-back edge (+Y, +Z) down to its bottom-front
+			-- edge (-Y, -Z): here "up" is towards a and "back" is towards the foot
+			local back = (foot - corner).Unit
+			local right = up:Cross(back)
+			local mid = (foot + corner) / 2 + up * height / 2 + Vector3.new(0, -0.5, 0)
+			local w = Instance.new("WedgePart")
+			w.Size = Vector3.new(1, height, length)
+			w.CFrame = CFrame.fromMatrix(mid, right, up, back)
+			w.Anchored = true
+			w.TopSurface = Enum.SurfaceType.Smooth
+			w.BottomSurface = Enum.SurfaceType.Smooth
+			for key, value in props :: any do
+				(w :: any)[key] = value
+			end
+			w.Parent = parent
 		end
-		-- from a quarter width behind the node to just under the first tile
-		local from, to = -width / 4, math.min(trim + 0.5, total / 2)
-		local mid = origin + d * ((from + to) / 2)
-		-- below both the tiles and the junction disc (see JOINT_DROP), so nothing is coplanar
-		local at = Vector3.new(mid.X, top - PAD_DROP - 0.5, mid.Z)
-		part(parent, {
-			Name = "RoadPad",
-			Size = Vector3.new(width, 1, to - from),
-			CFrame = CFrame.lookAt(at, at + d),
-			Color = if edge.kind == "dirt" then Palette.Dirt else Palette.Asphalt,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = false,
-			CastShadow = false,
-		})
+	end
+end
+
+-- The flat asphalt (or dirt) patch filling a "patch" joint: the outline round all its tiles'
+-- square ends, so it meets each road exactly and never pokes out past their edges.
+local function jointPatch(parent: Instance, n: Node, joint: Joint, top: number, color: Color3)
+	local points: { Vector2 } = {}
+	for edge, trim in joint.trims :: { [Edge]: number } do
+		local other = nodes[if edge.a == n.id then edge.b else edge.a].position
+		local d = Vector3.new(other.X - n.position.X, 0, other.Z - n.position.Z).Unit
+		local side = Vector3.new(-d.Z, 0, d.X) * edgeWidth(edge.kind) / 2
+		for _, corner in { n.position + d * trim + side, n.position + d * trim - side } do
+			table.insert(points, Vector2.new(corner.X, corner.Z))
+		end
+	end
+	-- convex hull (monotone chain), counter-clockwise
+	table.sort(points, function(p, q)
+		return p.X < q.X or (p.X == q.X and p.Y < q.Y)
+	end)
+	local function turn(o: Vector2, p: Vector2, q: Vector2): number
+		return (p.X - o.X) * (q.Y - o.Y) - (p.Y - o.Y) * (q.X - o.X)
+	end
+	local hull: { Vector2 } = {}
+	for pass = 1, 2 do
+		local start = #hull
+		local from, to, step = 1, #points, 1
+		if pass == 2 then
+			from, to, step = #points, 1, -1
+		end
+		for i = from, to, step do
+			local p = points[i]
+			while #hull >= start + 2 and turn(hull[#hull - 1], hull[#hull], p) <= 0 do
+				table.remove(hull)
+			end
+			table.insert(hull, p)
+		end
+		table.remove(hull)
+	end
+	if #hull < 3 then
+		return
+	end
+	local props = {
+		Name = "JunctionTop",
+		Color = color,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	}
+	local centre = Vector3.zero
+	for _, p in hull do
+		centre += Vector3.new(p.X, top, p.Y)
+	end
+	centre /= #hull
+	for i = 1, #hull do
+		local p, q = hull[i], hull[i % #hull + 1]
+		flatTriangle(parent, centre, Vector3.new(p.X, top, p.Y), Vector3.new(q.X, top, q.Y), props :: any)
 	end
 end
 
@@ -578,25 +691,15 @@ local function buildRoads(map: Instance)
 		})
 		junction:SetAttribute("Surface", if kind == "dirt" then "dirt" else "asphalt")
 		local joint = joints[n.id]
-		if joint and joint.style ~= "disc" then
+		if joint then
+			-- the driving disc stays, invisible; the tiles (and a patch) draw the joint
 			junction.Transparency = 1
-			tileJoint(roads, n, joint)
-		elseif joint then
-			-- with tiles, the disc that shows is a separate, lower copy: the driving disc's top
-			-- is within a hair of the tiles and the corner pads, and coplanar faces flicker
-			junction.Transparency = 1
-			local top = ROAD_TOP + KIND_LIFT[kind] - JOINT_DROP
-			part(roads, {
-				Name = "JunctionTop",
-				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(1, width, width),
-				CFrame = CFrame.new(n.position.X, top - 0.5, n.position.Z) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = junction.Color,
-				CanCollide = false,
-				CanQuery = false,
-				CanTouch = false,
-				CastShadow = false,
-			})
+			if joint.style == "patch" then
+				-- a little under the tiles, so the two are never coplanar and don't flicker
+				jointPatch(roads, n, joint, ROAD_TOP + KIND_LIFT[kind] - JOINT_DROP, junction.Color)
+			elseif joint.style ~= "end" then
+				tileJoint(roads, n, joint)
+			end
 		end
 	end
 	flush(roads, map)
@@ -2165,16 +2268,17 @@ local function buildSouthStrip(map: Instance)
 			end
 		end
 	end
+	-- the post stands behind the board (the lettered face looks -Z), not through it
 	local signPost = part(motel, {
 		Name = "SignPost",
 		Size = Vector3.new(1.4, 30, 1.4),
-		Position = Vector3.new(-30, 15, 250),
+		Position = Vector3.new(-30, 15, 251.3),
 		Color = Palette.Roof,
 	})
 	local sign = part(motel, {
 		Name = "Sign",
 		Size = Vector3.new(26, 9, 1),
-		Position = signPost.Position + Vector3.new(0, 14, 0),
+		Position = Vector3.new(-30, 29, 250),
 		Color = Palette.Containers[5],
 	})
 	local gui = Instance.new("SurfaceGui")
@@ -2192,13 +2296,14 @@ local function buildSouthStrip(map: Instance)
 	label.Parent = gui
 	motel.Parent = south
 
-	part(south, {
+	local motelLot = part(south, {
 		Name = "MotelLot",
 		Size = Vector3.new(150, 0.4, 90),
 		Position = Vector3.new(40, ROAD_TOP - 0.2, 240),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
+	motelLot:SetAttribute("NeedsDriveway", true)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "MotelSpawn"
 	spawn.Anchored = true
@@ -2216,18 +2321,73 @@ local function buildSouthStrip(map: Instance)
 	end
 	spawn.Parent = south
 
+	-- the parking bays players take their cars from: painted lines and a little sign at the head
+	-- of each bay saying what's parked there. The tagged pad itself is invisible (VehicleService
+	-- sets the car down on it, facing -Z, out towards the road).
 	for i, vehicleType in { "Sedan", "Sedan", "Van" } do
+		local x, z = -10 + (i - 1) * 22, 232
 		local pad = part(south, {
 			Name = `{vehicleType}Spawn`,
 			Size = Vector3.new(12, 0.2, 20),
-			Position = Vector3.new(-10 + (i - 1) * 22, ROAD_TOP + 0.1, 232),
+			Position = Vector3.new(x, ROAD_TOP + 0.1, z),
 			Color = Palette.CarSpawn,
-			Transparency = 0.5,
+			Transparency = 1,
 			CanCollide = false,
+			CanQuery = false,
 			CastShadow = false,
 		})
 		pad:SetAttribute("VehicleType", vehicleType)
 		CollectionService:AddTag(pad, Config.Tags.CarSpawn)
+		local paint = { Color = Palette.LineWhite, CanCollide = false, CanQuery = false, CastShadow = false }
+		for _, side in { -1, 1 } do
+			local line = table.clone(paint)
+			line.Name = "BayLine"
+			line.Size = Vector3.new(0.5, 0.06, 21)
+			line.Position = Vector3.new(x + side * 7, ROAD_TOP + 0.03, z + 0.5)
+			part(south, line)
+		end
+		local back = table.clone(paint)
+		back.Name = "BayLine"
+		back.Size = Vector3.new(14.5, 0.06, 0.5)
+		back.Position = Vector3.new(x, ROAD_TOP + 0.03, z + 11)
+		part(south, back)
+		-- a concrete wheel stop just inside the head of the bay
+		part(south, {
+			Name = "WheelStop",
+			Size = Vector3.new(7, 0.5, 0.9),
+			Position = Vector3.new(x, ROAD_TOP + 0.25, z + 12.4),
+			Color = Palette.Curb,
+			CanCollide = false,
+		})
+		local post = part(south, {
+			Name = "BaySignPost",
+			Size = Vector3.new(0.35, 5.5, 0.35),
+			Position = Vector3.new(x, ROAD_TOP + 2.75, z + 14.2),
+			Color = Palette.Roof,
+		})
+		local board = part(south, {
+			Name = "BaySign",
+			Size = Vector3.new(4.6, 1.8, 0.2),
+			Position = post.Position + Vector3.new(0, 2.2, -0.3),
+			Color = Color3.fromRGB(32, 60, 112),
+		})
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(230, 90)
+		gui.LightInfluence = 0
+		gui.Parent = board
+		local text = Instance.new("TextLabel")
+		text.Size = UDim2.fromScale(1, 1)
+		text.BackgroundTransparency = 1
+		text.Text = string.upper(vehicleType)
+		text.Font = Enum.Font.GothamBlack
+		text.TextScaled = true
+		text.TextColor3 = Color3.fromRGB(240, 244, 250)
+		local pad2 = Instance.new("UIPadding")
+		pad2.PaddingTop = UDim.new(0.18, 0)
+		pad2.PaddingBottom = UDim.new(0.18, 0)
+		pad2.Parent = text
+		text.Parent = gui
 	end
 
 	-- gas station: canopy over the pumps, shop 50 studs behind it
@@ -2278,22 +2438,24 @@ local function buildSouthStrip(map: Instance)
 		})
 	end
 	gas.Parent = south
-	part(south, {
+	local gasLot = part(south, {
 		Name = "GasLot",
 		Size = Vector3.new(100, 0.4, 100),
 		Position = Vector3.new(-330, ROAD_TOP - 0.2, 250),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
+	gasLot:SetAttribute("NeedsDriveway", true)
 
 	-- highway rest stop, out west where the woods start
-	part(south, {
+	local restLot = part(south, {
 		Name = "RestStopLot",
 		Size = Vector3.new(120, 0.4, 50),
 		Position = Vector3.new(-1950, ROAD_TOP - 0.2, 590),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
+	restLot:SetAttribute("NeedsDriveway", true)
 	building(south, Vector3.new(-1950, ROAD_TOP, 630), Vector3.new(40, 14, 20), Palette.Buildings[5], Vector3.new(0, 0, -1))
 	flush(south, map)
 end
@@ -2318,7 +2480,8 @@ end
 local function cabin(parent: Instance, position: Vector3, facing: Vector3)
 	local template = buildingTemplate("Cabin")
 	if template then
-		placeTemplate(parent, template, position, facing, nil, "Cabin")
+		local placed = placeTemplate(parent, template, position, facing, nil, "Cabin")
+		placed:SetAttribute("NeedsDriveway", true)
 		return
 	end
 	local model = Instance.new("Model")
@@ -2328,6 +2491,7 @@ local function cabin(parent: Instance, position: Vector3, facing: Vector3)
 	part(model, { Name = "Roof", Size = Vector3.new(21, 1.6, 17), CFrame = cf * CFrame.new(0, 11.8, 0), Color = Palette.Roof })
 	part(model, { Name = "Door", Size = Vector3.new(4, 7, 0.4), CFrame = cf * CFrame.new(0, 3.5, -7.1), Color = Palette.Trunk })
 	part(model, { Name = "Chimney", Size = Vector3.new(2.5, 6, 2.5), CFrame = cf * CFrame.new(6, 14, 3), Color = Palette.Rock })
+	model:SetAttribute("NeedsDriveway", true)
 	model.Parent = parent
 end
 
@@ -2490,6 +2654,7 @@ local function buildOutskirts(map: Instance)
 			Color = Palette.Trunk,
 		})
 	end
+	mill:SetAttribute("NeedsDriveway", true)
 	mill.Parent = outskirts
 
 	-- Pine Ridge Cabins, off Old Mill Road
@@ -2506,6 +2671,7 @@ local function buildOutskirts(map: Instance)
 		CastShadow = false,
 	})
 	yard:SetAttribute("Surface", "dirt")
+	yard:SetAttribute("NeedsDriveway", true)
 	for _ = 1, 10 do
 		rock(outskirts, Vector3.new(-750 + rng:NextNumber(-170, 170), GROUND_Y, -2340 + rng:NextNumber(-60, 40)), rng:NextNumber(1.5, 3.5))
 	end
@@ -2520,16 +2686,18 @@ local function buildOutskirts(map: Instance)
 		CastShadow = false,
 	})
 	farmYard:SetAttribute("Surface", "dirt")
+	farmYard:SetAttribute("NeedsDriveway", true)
 	barn(outskirts, Vector3.new(-900, GROUND_Y, 1930))
 
 	-- Old Airstrip: a runway and a hangar facing it
-	part(outskirts, {
+	local runway = part(outskirts, {
 		Name = "Runway",
 		Size = Vector3.new(900, 0.4, 70),
 		Position = Vector3.new(1900, ROAD_TOP - 0.1, 1450),
 		Color = Palette.Asphalt,
 		CastShadow = false,
 	})
+	runway:SetAttribute("NeedsDriveway", true)
 	for i = 0, 14 do
 		part(outskirts, {
 			Name = "RunwayDash",
@@ -2541,8 +2709,8 @@ local function buildOutskirts(map: Instance)
 	end
 	part(outskirts, {
 		Name = "Lot",
-		Size = Vector3.new(220, 0.4, 120),
-		Position = Vector3.new(1900, ROAD_TOP - 0.1, 1560),
+		Size = Vector3.new(220, 0.4, 135),
+		Position = Vector3.new(1900, ROAD_TOP - 0.1, 1552.5),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
@@ -2618,6 +2786,148 @@ local function buildJobPoints(map: Instance)
 	flush(points, map)
 end
 
+-- Driveways: a short road from each lot or out-of-the-way building marked NeedsDriveway to the
+-- nearest road, straight in at right angles, following the ground. Asphalt from paved lots,
+-- dirt from yards and buildings in the woods. Trees and rocks in the way are cleared.
+local DRIVEWAY_WIDTH = { asphalt = 16, dirt = 12 }
+
+local NATURE_NAMES: { [string]: boolean } = {
+	TreeRound = true,
+	TreePine = true,
+	TreeTall = true,
+	Bush = true,
+	RockA = true,
+	RockB = true,
+	RockC = true,
+	GrassTuft = true,
+	Trunk = true,
+	Canopy = true,
+	Rock = true,
+}
+
+local function buildDriveways(map: Instance)
+	local roads: { BasePart } = {}
+	for _, p in (map:FindFirstChild("Roads") :: Folder):GetChildren() do
+		if p:IsA("BasePart") and p.Name == "Road" then
+			table.insert(roads, p)
+		end
+	end
+	local terrainOnly = RaycastParams.new()
+	terrainOnly.FilterType = Enum.RaycastFilterType.Include
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	local function groundAt(x: number, z: number): number
+		local hit = workspace:Raycast(Vector3.new(x, 200, z), Vector3.new(0, -400, 0), terrainOnly)
+		return if hit then hit.Position.Y else GROUND_Y
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Driveways"
+
+	for _, target in map:GetDescendants() do
+		if target:GetAttribute("NeedsDriveway") ~= true then
+			continue
+		end
+		local cf: CFrame, size: Vector3, top: number, dirt: boolean
+		if target:IsA("BasePart") then
+			cf, size = target.CFrame, target.Size
+			top = target.Position.Y + target.Size.Y / 2
+			dirt = target:GetAttribute("Surface") == "dirt"
+		elseif target:IsA("Model") then
+			cf, size = target:GetBoundingBox()
+			top = groundAt(cf.Position.X, cf.Position.Z) + 0.3
+			dirt = true
+		else
+			continue
+		end
+		cf = CFrame.new(cf.Position) * CFrame.fromEulerAnglesYXZ(0, select(2, cf:ToEulerAnglesYXZ()), 0)
+		local function nearestOnRect(point: Vector3): Vector3
+			local l = cf:PointToObjectSpace(point)
+			return cf:PointToWorldSpace(Vector3.new(math.clamp(l.X, -size.X / 2, size.X / 2), 0, math.clamp(l.Z, -size.Z / 2, size.Z / 2)))
+		end
+		-- the nearest road (a little in favour of points level with the middle of the lot)
+		local best, bestRoad, bestFoot = math.huge, nil :: BasePart?, Vector3.zero
+		local nearest = math.huge
+		for _, road in roads do
+			-- (a road part runs a quarter of its width past each junction; only go for the part
+			-- that shows)
+			local half = road.Size.Z / 2 - road.Size.X / 4
+			for t = -half, half, 6 do
+				local p = road.CFrame:PointToWorldSpace(Vector3.new(0, 0, t))
+				local q = nearestOnRect(p)
+				local gap = Vector3.new(p.X - q.X, 0, p.Z - q.Z).Magnitude - road.Size.X / 2
+				local score = gap + 0.05 * Vector3.new(p.X - cf.Position.X, 0, p.Z - cf.Position.Z).Magnitude
+				nearest = math.min(nearest, gap)
+				if score < best and gap > -1 then
+					best, bestRoad, bestFoot = score, road, p
+				end
+			end
+		end
+		-- already on a road
+		if not bestRoad or nearest < 2 then
+			continue
+		end
+		local road = bestRoad :: BasePart
+		-- straight in: from the lot's nearest point to the foot of the perpendicular on the road
+		local q = nearestOnRect(bestFoot)
+		local local_ = road.CFrame:PointToObjectSpace(q)
+		local shown = road.Size.Z / 2 - road.Size.X / 4
+		local foot = road.CFrame:PointToWorldSpace(Vector3.new(0, 0, math.clamp(local_.Z, -shown, shown)))
+		q = nearestOnRect(foot)
+		local flat = Vector3.new(foot.X - q.X, 0, foot.Z - q.Z)
+		local reach = flat.Magnitude - road.Size.X / 2
+		if reach < 2 then
+			continue
+		end
+		local dir = flat.Unit
+		local kind = if dirt or road:GetAttribute("Surface") == "dirt" then "dirt" else "asphalt"
+		local width = DRIVEWAY_WIDTH[kind]
+		local roadTop = road.Position.Y + road.Size.Y / 2
+		-- from just inside the lot to just under the road's edge, a little under both so their
+		-- surfaces show where they overlap
+		local startDist, endDist = -1.5, reach + 3
+		local points: { Vector3 } = {}
+		local steps = math.max(1, math.ceil((endDist - startDist) / 10))
+		for i = 0, steps do
+			local d = startDist + (endDist - startDist) * i / steps
+			local at = q + dir * d
+			local y
+			if i == 0 then
+				y = top - 0.04
+			elseif i == steps then
+				y = roadTop - 0.06
+			else
+				y = math.max(groundAt(at.X, at.Z) + 0.25, math.min(top, roadTop) - 0.06)
+			end
+			table.insert(points, Vector3.new(at.X, y, at.Z))
+		end
+		for i = 1, #points - 1 do
+			local a, b = points[i], points[i + 1]
+			local length = (b - a).Magnitude
+			local piece = part(folder, {
+				Name = "Driveway",
+				Size = Vector3.new(width, 1, length + 0.4),
+				CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, -0.5, 0),
+				Color = if kind == "dirt" then Palette.Dirt else Palette.Asphalt,
+				CastShadow = false,
+			})
+			piece:SetAttribute("Surface", kind)
+		end
+		-- clear trees, bushes and rocks off it
+		local corridor = CFrame.lookAt(q + dir * (endDist / 2), q + dir * endDist)
+		local overlap = OverlapParams.new()
+		overlap.FilterType = Enum.RaycastFilterType.Include
+		overlap.FilterDescendantsInstances = { map }
+		for _, hit in workspace:GetPartBoundsInBox(corridor + Vector3.new(0, 10, 0), Vector3.new(width + 4, 24, endDist + 2), overlap) do
+			local model = hit:FindFirstAncestorOfClass("Model")
+			if model and NATURE_NAMES[model.Name] then
+				model:Destroy()
+			elseif NATURE_NAMES[hit.Name] and hit.Parent then
+				hit:Destroy()
+			end
+		end
+	end
+	folder.Parent = map
+end
+
 -- The GPS draws the map from these: the place streams parts in and out, but plain values always
 -- replicate. One Vector3Value per area part (Value = position) with Kind, Size and Yaw attributes.
 local GPS_AREAS: { [string]: string } = {
@@ -2626,6 +2936,7 @@ local GPS_AREAS: { [string]: string } = {
 	Lawn = "park",
 	Lot = "lot",
 	MotelLot = "lot",
+	Driveway = "lot",
 	GasLot = "lot",
 	RestStopLot = "lot",
 	Runway = "lot",
@@ -2785,6 +3096,7 @@ function MapBuilder.build()
 	buildIndustrial(map)
 	buildSouthStrip(map)
 	buildOutskirts(map)
+	buildDriveways(map)
 	buildJobPoints(map)
 	buildGpsAreas(map)
 	MapBuilder.applyLighting()

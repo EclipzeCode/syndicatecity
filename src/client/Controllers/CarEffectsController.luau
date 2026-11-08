@@ -4,6 +4,8 @@
 --     wheels on Motor6Ds named WheelMotor; this sets their Transform)
 --   * a trail behind the rear wheels that depends on the ground: dust and tire tracks on dirt,
 --     grass and sand, nothing on pavement
+--   * a car just taken from a parking bay (VehicleService marks it SpawnedAt) fades in over a
+--     puff of dust
 -- Nothing here replicates or affects physics.
 
 local CollectionService = game:GetService("CollectionService")
@@ -228,9 +230,72 @@ local function update(dt: number)
 	end
 end
 
+-- how long a freshly spawned car takes to fade in
+local SPAWN_FADE = 0.55
+
+-- Fades a car in that was spawned a moment ago, with a ring of dust kicked up round it.
+local function spawnIn(car: Instance)
+	local spawnedAt = car:GetAttribute("SpawnedAt")
+	if not car:IsA("Model") or typeof(spawnedAt) ~= "number" or workspace:GetServerTimeNow() - spawnedAt > 1.5 then
+		return
+	end
+	-- the car's parts may still be streaming in
+	task.wait()
+	local parts: { BasePart } = {}
+	for _, d in car:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = 1
+			table.insert(parts, d)
+		end
+	end
+	local box, size = car:GetBoundingBox()
+	local puff = Instance.new("Part")
+	puff.Name = "SpawnPuff"
+	puff.Anchored = true
+	puff.CanCollide = false
+	puff.CanQuery = false
+	puff.CanTouch = false
+	puff.Transparency = 1
+	puff.Size = Vector3.new(size.X + 2, 0.2, size.Z + 2)
+	puff.CFrame = box * CFrame.new(0, -size.Y / 2 + 0.3, 0)
+	local dust = Instance.new("ParticleEmitter")
+	dust.Color = ColorSequence.new(Color3.fromRGB(214, 210, 200))
+	dust.LightEmission = 0.1
+	dust.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	dust.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.2),
+		NumberSequenceKeypoint.new(1, 4),
+	})
+	dust.Lifetime = NumberRange.new(0.6, 1)
+	dust.Speed = NumberRange.new(3, 7)
+	dust.SpreadAngle = Vector2.new(80, 80)
+	dust.Drag = 3
+	dust.Rate = 0
+	dust.Parent = puff
+	puff.Parent = workspace
+	dust:Emit(28)
+	game:GetService("Debris"):AddItem(puff, 1.5)
+	local started = os.clock()
+	while true do
+		local alpha = math.clamp((os.clock() - started) / SPAWN_FADE, 0, 1)
+		local eased = 1 - (1 - alpha) * (1 - alpha)
+		for _, part in parts do
+			part.LocalTransparencyModifier = 1 - eased
+		end
+		if alpha >= 1 then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+end
+
 function CarEffectsController.init()
 	CollectionService:GetInstanceAddedSignal("Vehicle"):Connect(function(car)
 		task.spawn(track, car)
+		task.spawn(spawnIn, car)
 	end)
 	CollectionService:GetInstanceRemovedSignal("Vehicle"):Connect(untrack)
 	for _, car in CollectionService:GetTagged("Vehicle") do

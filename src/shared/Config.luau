@@ -72,6 +72,13 @@ local Config = {
 			LiftSeconds = 0.8,
 			PlaceSeconds = 0.8,
 			TossSeconds = 0.9,
+			-- with an NPC: the contact lifting the crate and handing it over, the contact lifting it
+			-- before swinging it into a waiting car, the player handing it to the collector, and
+			-- the collector setting it down
+			HandSeconds = 1.5,
+			NpcLiftSeconds = 0.8,
+			HandOverSeconds = 0.7,
+			NpcPutDownSeconds = 1.1,
 			MaxWalkSeconds = 2.4,
 			RestSeconds = 1.6,
 			CarReach = 36,

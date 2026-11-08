@@ -182,6 +182,8 @@ function CarHudController.init()
 		Parent = gui,
 	})
 	Theme.padding(12).Parent = panel
+	-- drawn at three quarters size, shrinking towards its bottom-left corner
+	Theme.new("UIScale", { Scale = 0.75, Parent = panel })
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = panel })
 
 	-- top: dial and indicator column

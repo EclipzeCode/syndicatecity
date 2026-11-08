@@ -404,6 +404,8 @@ local function loadCargo(player: Player, contractId: string): boolean
 	local job = activeJobs[player] :: ActiveJob
 	job.hasCargo = true
 	setCargo(player, true)
+	-- the contact hands the crate over, so look them up before they're let go
+	local contact = Handoff.contactAt(job.contract.pickupName)
 	Handoff.release(player, Config.Jobs.Contact.LingerSeconds)
 	Collectors.expect(player, job.contract.dropoffName)
 	if job.contract.terms == "upfront" and job.contract.payout > 0 then
@@ -418,7 +420,7 @@ local function loadCargo(player: Player, contractId: string): boolean
 			player:SetAttribute("CargoInBoot", true)
 			cargoSound(player, "CargoLoad")
 		end
-	end)
+	end, contact)
 	return true
 end
 
@@ -438,14 +440,16 @@ local function onDropoff(player: Player, part: BasePart)
 		return
 	end
 	activeJobs[player] = nil
-	Collectors.release(player, Config.Jobs.Contact.LingerSeconds)
+	-- the collector stays to take the crate and set it down, then a moment more
+	local collector = Collectors.modelAt(part.Name)
+	Collectors.release(player, Config.Jobs.Contact.LingerSeconds + 8)
 	-- the crate stays in the boot until the player has walked round to take it out
 	player:SetAttribute("HasCargo", false)
 	CargoMoves.unload(player, part.Position, function()
 		player:SetAttribute("CargoInBoot", false)
 	end, function()
 		cargoSound(player, "CargoUnload")
-	end)
+	end, collector)
 	-- TODO(v0.2 M4): item payments
 	local contract, secret = job.contract, job.secret
 	local terms = (contract.terms or "disclosed") :: Payments.Terms

@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ActionController = require(script.Parent.ActionController)
 local HudController = require(script.Parent.HudController)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
@@ -258,8 +259,44 @@ local function build()
 	end
 end
 
+-- The contact or collector this player is on their way to meet, if it's streamed in.
+local function npcAhead(): Model?
+	if activePickup ~= "" then
+		local folder = workspace:FindFirstChild("Contacts")
+		return folder and folder:FindFirstChild(`Contact ({activePickup})`) :: Model?
+	elseif activeDropoff ~= "" then
+		local folder = workspace:FindFirstChild("Collectors")
+		return folder and folder:FindFirstChild(`Collector ({activeDropoff})`) :: Model?
+	end
+	return nil
+end
+
+-- They turn and wave once as the player comes within this many studs.
+local GREET_DISTANCE = 32
+local greeted: { [Model]: boolean } = {}
+
+local function watchForGreeting()
+	while true do
+		task.wait(0.3)
+		local npc = npcAhead()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if npc and root and not greeted[npc] then
+			local distance = (npc:GetPivot().Position - root.Position).Magnitude
+			if distance <= GREET_DISTANCE then
+				greeted[npc] = true
+				npc.Destroying:Once(function()
+					greeted[npc] = nil
+				end)
+				ActionController.greet(npc, root.Position)
+			end
+		end
+	end
+end
+
 function ContactController.init()
 	build()
+	task.spawn(watchForGreeting)
 
 	Remotes.event("ContactDialogue").OnClientEvent:Connect(function(action: string, payload: any)
 		if action == "open" and typeof(payload) == "table" and typeof(payload.options) == "table" then

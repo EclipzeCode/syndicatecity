@@ -38,7 +38,7 @@ local contractUpdated = Remotes.event("ContractUpdated")
 
 local PhoneController = {}
 
-local PHONE_SIZE = Vector2.new(270, 504)
+local PHONE_SIZE = Vector2.new(262, 504)
 local OPEN_POSITION = UDim2.new(1, -16, 1, -80)
 local CLOSED_POSITION = UDim2.new(1, -16, 1, PHONE_SIZE.Y + 40)
 -- when the phone peeks up with notifications: the space above the first card (bezel, status
@@ -645,7 +645,7 @@ local function buildStatusBar(screen: Frame)
 	Theme.padding(14, 0).Parent = bar
 	clockLabel = Theme.label({ Font = F.Bold, TextSize = 13, Size = UDim2.new(0.4, 0, 1, 0), Parent = bar })
 
-	-- short enough to stay clear of the notch; a burner gets 3G at best
+	-- short enough to stay clear of the notch
 	local icons = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.fromOffset(66, 12),
@@ -653,7 +653,7 @@ local function buildStatusBar(screen: Frame)
 		Position = UDim2.new(1, 0, 0.5, 0),
 		Parent = bar,
 	})
-	Theme.label({ Text = "3G", Font = F.Bold, TextSize = 11, Size = UDim2.fromOffset(16, 12), Parent = icons })
+	Theme.label({ Text = "5G", Font = F.Bold, TextSize = 11, Size = UDim2.fromOffset(16, 12), Parent = icons })
 	for i = 1, 4 do
 		local height = 3 + i * 2
 		Theme.new("Frame", {
@@ -686,15 +686,15 @@ local function buildStatusBar(screen: Frame)
 		Parent = battery,
 	}, { Theme.corner(1) })
 
-	-- the notch
+	-- the notch: a black pill just below the top of the screen
 	Theme.new("Frame", {
-		BackgroundColor3 = P.Body,
+		BackgroundColor3 = Color3.fromRGB(10, 10, 12),
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(84, 20),
+		Size = UDim2.fromOffset(78, 18),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 0),
+		Position = UDim2.new(0.5, 0, 0, 5),
 		Parent = screen,
-	}, { Theme.corner(10) })
+	}, { Theme.corner(9) })
 end
 
 -- The tab icons, drawn from plain shapes inside `holder` (20 x 18): a list and a map marker.

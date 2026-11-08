@@ -1,6 +1,7 @@
 --!strict
--- Character animations played from code: loading and unloading cargo, being arrested and firing
--- the pistol. They pose the R15 joints directly (their Transform) instead of using uploaded
+-- Character animations played from code: loading and unloading cargo (handed over by the contact
+-- and taken by the collector, who animate too), NPCs waving hello, being arrested and firing the
+-- pistol. They pose the R15 joints directly (their Transform) instead of using uploaded
 -- Animation assets, so they need nothing from the Roblox asset pipeline. The joints may be Motor6Ds
 -- or AnimationConstraints depending on the avatar; both have a Transform.
 --
@@ -100,6 +101,26 @@ local POSES: { [string]: Pose } = {
 		LeftElbow = rot(8),
 		RightElbow = rot(8),
 	},
+	-- arms out in front, holding something out to someone (or ready to take it)
+	Offer = {
+		Waist = rot(-8),
+		Neck = rot(-6),
+		LeftShoulder = rot(78, -8),
+		RightShoulder = rot(78, 8),
+		LeftElbow = rot(14),
+		RightElbow = rot(14),
+	},
+	-- the right hand up, forearm swung one way and then the other
+	WaveA = {
+		RightShoulder = rot(155, 0, 8),
+		RightElbow = rot(28),
+		Neck = rot(4),
+	},
+	WaveB = {
+		RightShoulder = rot(150, 0, 36),
+		RightElbow = rot(22),
+		Neck = rot(4),
+	},
 	HandsUp = {
 		LeftShoulder = rot(168, 0, -12),
 		RightShoulder = rot(168, 0, 12),
@@ -127,6 +148,9 @@ local AIM_SECONDS = 0.75
 local BLEND_OUT = 0.18
 
 local clips: { [Model]: Clip } = {}
+-- NPCs turning to face someone: their root (anchored) eases round to `to` over `seconds`
+type Turn = { root: BasePart, from: CFrame, to: CFrame, started: number, seconds: number }
+local turns: { [Model]: Turn } = {}
 local aims: { [Model]: Aim } = {}
 local folder: Folder
 
@@ -420,13 +444,140 @@ export type CargoInfo = {
 	ground: CFrame, -- where the crate sits on the ground: by the contact, or at the dropoff
 	boot: CFrame?, -- the crate's place in the player's car, when it's close enough
 	bootStand: Vector3?, -- where to stand to reach the boot
-	groundStand: Vector3?, -- where to stand to set the crate down
+	groundStand: Vector3?, -- where to stand to set the crate down (or hand it to the collector)
 	walk: number, -- seconds between the ground spot and the boot
 	approach: number?, -- unloading: seconds to walk to the boot first
+	npc: Model?, -- the contact handing it over, or the collector taking it (nil if not streamed in)
 }
+
+-- Where a character holds a crate out to someone.
+local function offerSpot(character: Model): CFrame
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	if torso and torso:IsA("BasePart") then
+		return torso.CFrame * CFrame.new(0, -0.3, -2.6)
+	end
+	return character:GetPivot()
+end
+
+-- Eases an NPC round to face `target` (only on this client; the server turns them for real when
+-- it matters).
+local function turnNpc(npc: Model, target: Vector3, seconds: number)
+	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local from = root.CFrame
+	local look = Vector3.new(target.X, from.Position.Y, target.Z)
+	if (look - from.Position).Magnitude < 0.5 then
+		return
+	end
+	turns[npc] = { root = root, from = from, to = CFrame.lookAt(from.Position, look), started = os.clock(), seconds = seconds }
+end
+
+local function updateTurns()
+	local now = os.clock()
+	for npc, turn in turns do
+		local alpha = math.clamp((now - turn.started) / turn.seconds, 0, 1)
+		if not npc.Parent then
+			turns[npc] = nil
+			continue
+		end
+		-- (an NPC's other parts hang off the root by their joints, so moving it moves them all)
+		turn.root.CFrame = turn.from:Lerp(turn.to, smooth(alpha))
+		if alpha >= 1 then
+			turns[npc] = nil
+		end
+	end
+end
+
+-- The contact lifts the crate from beside them and holds it out; the player takes it, carries it
+-- to the car and puts it in the boot. Sitting in the car, the contact swings it into the back.
+local function loadWithContact(character: Model, npc: Model, info: CargoInfo)
+	local boot = info.boot
+	local ground = info.ground
+	local function npcHands()
+		return heldSpot(npc)
+	end
+	local function npcOffer()
+		return offerSpot(npc)
+	end
+	if info.seated then
+		local lifted = MOVES.NpcLiftSeconds
+		local done = info.duration
+		startClip(npc, {
+			{ time = 0 },
+			{ time = lifted * 0.45, pose = POSES.Crouch },
+			{ time = lifted, pose = POSES.Carry },
+			{ time = lifted + (done - lifted) * 0.35, pose = POSES.Offer },
+			{ time = done + 0.3 },
+		}, done + 0.3)
+		if boot then
+			local clip = startClip(character, { { time = 0 }, { time = done } }, done)
+			addCrate(clip, {
+				{ from = 0, to = lifted * 0.45, a = fixed(ground), b = fixed(ground), arc = 0 },
+				{ from = lifted * 0.45, to = lifted, a = fixed(ground), b = npcHands, arc = 0 },
+				{ from = lifted, to = done, a = npcHands, b = fixed(boot), arc = 3 },
+			}, 0)
+		end
+		return
+	end
+	-- the contact: crouch, lift, hold it out, let go
+	local hand = MOVES.HandSeconds
+	local lifted = hand * 0.5
+	local offered = hand * 0.8
+	startClip(npc, {
+		{ time = 0 },
+		{ time = lifted * 0.5, pose = POSES.Crouch },
+		{ time = lifted, pose = POSES.Carry },
+		{ time = offered, pose = POSES.Offer },
+		{ time = hand, pose = POSES.Offer },
+		{ time = hand + 0.45 },
+	}, hand + 0.45)
+	-- the player: reach out, take it, carry it to the boot, put it in
+	local arrived = hand + info.walk
+	local done = info.duration
+	local function hands()
+		return heldSpot(character)
+	end
+	local clip = startClip(character, {
+		{ time = 0 },
+		{ time = offered * 0.8 },
+		{ time = offered, pose = POSES.Offer },
+		{ time = hand, pose = POSES.Carry },
+		{ time = arrived, pose = POSES.Carry },
+		{ time = arrived + (done - arrived) * 0.5, pose = if boot then POSES.Stow else POSES.Carry },
+		{ time = done },
+	}, done)
+	addCrate(clip, {
+		{ from = 0, to = lifted * 0.5, a = fixed(ground), b = fixed(ground), arc = 0 },
+		{ from = lifted * 0.5, to = lifted, a = fixed(ground), b = npcHands, arc = 0 },
+		{ from = lifted, to = offered, a = npcHands, b = npcOffer, arc = 0 },
+		{ from = offered, to = hand, a = npcOffer, b = hands, arc = 0 },
+		{ from = hand, to = arrived, a = hands, b = hands, arc = 0 },
+		{ from = arrived, to = done, a = hands, b = if boot then fixed(boot) else hands, arc = 0.6 },
+	}, 0)
+	if isMine(character) then
+		lockControls(done)
+		faceTarget = npc:GetPivot().Position
+		local stand = info.bootStand
+		if stand and boot then
+			event(clip, hand, function()
+				walkTo(character, stand)
+			end)
+			event(clip, arrived, function()
+				faceTarget = boot.Position
+			end)
+		end
+	end
+end
 
 -- Lifted off the ground by the contact, carried to the car and put in the boot.
 local function loadCargo(character: Model, info: CargoInfo)
+	local npc = info.npc
+	if npc and npc.Parent then
+		loadWithContact(character, npc, info)
+		return
+	end
 	local boot = info.boot
 	if info.seated then
 		-- the contact swings it into the back of the car while the driver waits
@@ -471,8 +622,108 @@ local function loadCargo(character: Model, info: CargoInfo)
 	end
 end
 
+-- The collector's part of a delivery from `start` (seconds into the clip): arms out to take the
+-- crate, hold it, then crouch and set it down beside them. Returns when it's down.
+local function collectorTakes(npc: Model, start: number): number
+	local took = start + MOVES.HandOverSeconds
+	local down = took + MOVES.NpcPutDownSeconds * 0.7
+	startClip(npc, {
+		{ time = 0 },
+		{ time = math.max(0, start - 0.35) },
+		{ time = start + MOVES.HandOverSeconds * 0.6, pose = POSES.Offer },
+		{ time = took, pose = POSES.Carry },
+		{ time = down, pose = POSES.Crouch },
+		{ time = took + MOVES.NpcPutDownSeconds },
+	}, took + MOVES.NpcPutDownSeconds)
+	return down
+end
+
+-- Out of the boot, carried over to the collector and handed over; they set it down beside them,
+-- where it stays a moment. Sitting in the car, it goes straight from the back to the collector.
+local function unloadWithCollector(character: Model, npc: Model, info: CargoInfo)
+	local boot = info.boot
+	local rest = MOVES.RestSeconds
+	local ground = info.ground
+	local function npcHands()
+		return heldSpot(npc)
+	end
+	if info.seated or not boot or not info.bootStand then
+		-- tossed from the car (or handed from where the player stands) into the collector's arms
+		local toss = MOVES.TossSeconds
+		local down = collectorTakes(npc, toss - MOVES.HandOverSeconds)
+		local done = info.duration
+		local start = if boot then boot else heldSpot(character)
+		local clip = startClip(character, { { time = 0 }, { time = done } }, done)
+		addCrate(clip, {
+			{ from = 0, to = toss, a = fixed(start), b = npcHands, arc = if boot then 3 else 0.5 },
+			{ from = toss, to = down, a = npcHands, b = fixed(ground), arc = 0 },
+			{ from = down, to = done, a = fixed(ground), b = fixed(ground), arc = 0 },
+		}, rest)
+		return
+	end
+	local approach = info.approach or 0
+	local lifted = approach + MOVES.LiftSeconds
+	local arrived = lifted + info.walk
+	local handed = arrived + MOVES.HandOverSeconds
+	local down = collectorTakes(npc, arrived)
+	local done = info.duration
+	local function hands()
+		return heldSpot(character)
+	end
+	local function offer()
+		return offerSpot(character)
+	end
+	local clip = startClip(character, {
+		{ time = 0 },
+		{ time = approach },
+		{ time = approach + MOVES.LiftSeconds * 0.5, pose = POSES.Stow },
+		{ time = lifted, pose = POSES.Carry },
+		{ time = arrived, pose = POSES.Carry },
+		{ time = arrived + MOVES.HandOverSeconds * 0.6, pose = POSES.Offer },
+		{ time = handed + 0.35 },
+	}, done)
+	event(clip, approach, function()
+		addCrate(clip, {
+			{ from = approach, to = lifted, a = fixed(boot), b = hands, arc = 0.6 },
+			{ from = lifted, to = arrived, a = hands, b = hands, arc = 0 },
+			{ from = arrived, to = arrived + MOVES.HandOverSeconds * 0.6, a = hands, b = offer, arc = 0 },
+			{ from = arrived + MOVES.HandOverSeconds * 0.6, to = handed, a = offer, b = npcHands, arc = 0 },
+			{ from = handed, to = down, a = npcHands, b = fixed(ground), arc = 0 },
+			{ from = down, to = done, a = fixed(ground), b = fixed(ground), arc = 0 },
+		}, rest)
+	end)
+	-- the collector watches the player come over
+	event(clip, lifted, function()
+		turnNpc(npc, info.groundStand or character:GetPivot().Position, 0.5)
+	end)
+	if isMine(character) then
+		lockControls(handed + 0.2)
+		local bootStand = info.bootStand
+		if bootStand then
+			walkTo(character, bootStand)
+		end
+		event(clip, approach, function()
+			faceTarget = boot.Position
+		end)
+		local groundStand = info.groundStand
+		if groundStand then
+			event(clip, lifted, function()
+				walkTo(character, groundStand)
+			end)
+		end
+		event(clip, arrived, function()
+			faceTarget = npc:GetPivot().Position
+		end)
+	end
+end
+
 -- Out of the boot, carried over and set down at the dropoff, where it stays a moment.
 local function unloadCargo(character: Model, info: CargoInfo)
+	local npc = info.npc
+	if npc and npc.Parent then
+		unloadWithCollector(character, npc, info)
+		return
+	end
 	local boot = info.boot
 	local rest = MOVES.RestSeconds
 	if info.seated or not boot then
@@ -525,6 +776,23 @@ local function unloadCargo(character: Model, info: CargoInfo)
 			faceTarget = info.ground.Position
 		end)
 	end
+end
+
+-- An NPC turns to `target` and waves (the contact or collector greeting the player on the way in).
+function ActionController.greet(npc: Model, target: Vector3)
+	if clips[npc] then
+		return
+	end
+	turnNpc(npc, target, 0.45)
+	startClip(npc, {
+		{ time = 0 },
+		{ time = 0.35, pose = POSES.WaveA },
+		{ time = 0.6, pose = POSES.WaveB },
+		{ time = 0.85, pose = POSES.WaveA },
+		{ time = 1.1, pose = POSES.WaveB },
+		{ time = 1.35, pose = POSES.WaveA },
+		{ time = 1.75 },
+	}, 1.75)
 end
 
 -- Hands up, then down on the knees with them behind the head until the police take over.
@@ -618,6 +886,7 @@ function ActionController.init()
 	-- after the Animator has written this frame's pose, before the character is drawn
 	RunService.PreSimulation:Connect(function(dt)
 		updateLocal(dt)
+		updateTurns()
 		updateClips()
 		updateAims()
 	end)

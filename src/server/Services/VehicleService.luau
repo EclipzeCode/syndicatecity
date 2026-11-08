@@ -92,8 +92,16 @@ function VehicleService.setAIInput(car: Model, input: VehiclePhysics.Input?)
 	aiInputs[car] = input
 end
 
-function VehicleService.spawn(vehicleType: string, color: Color3, cframe: CFrame): Model
+-- `bay`: a parking bay to set the car down in, on its wheels, instead of placing it at `cframe`;
+-- clients fade it in (CarEffectsController).
+function VehicleService.spawn(vehicleType: string, color: Color3, cframe: CFrame, bay: BasePart?): Model
 	local car = CarFactory.build(vehicleType, color, cframe)
+	if bay then
+		local box, size = car:GetBoundingBox()
+		local bayTop = bay.Position.Y + bay.Size.Y / 2
+		car:PivotTo(car:GetPivot() - Vector3.new(0, (box.Position.Y - size.Y / 2) - (bayTop + 0.15), 0))
+		car:SetAttribute("SpawnedAt", workspace:GetServerTimeNow())
+	end
 	CollectionService:AddTag(car, VEHICLE_TAG)
 	car.Parent = carsFolder
 	-- lock to the server; automatic ownership would hand parked/AI cars to nearby clients
@@ -183,7 +191,8 @@ local function onSpawnPad(pad: BasePart)
 		despawnPlayerCar(player)
 		local color = DealershipService.colorFor(player)
 		local cframe = pad.CFrame * CFrame.new(0, 5, 0)
-		local car = VehicleService.spawn(vehicleType, color, cframe)
+		-- set down on its wheels in the bay rather than dropped in from above
+		local car = VehicleService.spawn(vehicleType, color, cframe, pad)
 		car.Name = vehicleType
 		playerCars[player] = car
 		setupPlayerCar(player, car)

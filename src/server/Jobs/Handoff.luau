@@ -349,6 +349,12 @@ function Handoff.release(player: Player, lingerSeconds: number?)
 	end
 end
 
+-- The contact waiting at `pickupName`, if any (they hand the crate over: Jobs/CargoMoves).
+function Handoff.contactAt(pickupName: string): Model?
+	local contact = contacts[pickupName]
+	return if contact then contact.model else nil
+end
+
 -- Studio test hook: the player's pending pickup (see Tools.ServerTests).
 function Handoff.debugPending(player: Player): (string?, { string }?, number?)
 	local job = pending[player]

@@ -115,11 +115,14 @@ function Collectors.release(player: Player, lingerSeconds: number?)
 	end)
 end
 
--- Studio test hook: the collector waiting at `dropoffName`, if any.
-function Collectors.debugAt(dropoffName: string): Model?
+-- The collector waiting at `dropoffName`, if any (they take the crate: Jobs/CargoMoves).
+function Collectors.modelAt(dropoffName: string): Model?
 	local collector = collectors[dropoffName]
 	return if collector then collector.model else nil
 end
+
+-- Studio test hook (the same).
+Collectors.debugAt = Collectors.modelAt
 
 function Collectors.init(dropoffParts: { BasePart }, deliver: (Player, BasePart) -> ())
 	onDeliver = deliver
