@@ -503,6 +503,47 @@ local Config = {
 		InCarFace = 0.2,
 	},
 
+	-- Interrogation (server: InterrogationService, rules in Police/Interrogation): what an arrest
+	-- with an open case turns into. A detective sits the player down with the file and they
+	-- choose:
+	--   Confess: ConfessFactor of the sentence, but the syndicate they were working for hears
+	--     about it (ConfessRepLoss reputation, ConfessDebt owed to it).
+	--   Play dumb: the detective puts Claims claims to them, some from the file and some bluffs
+	--     (at least one of each when the file allows). Denying a real one is a lie that fails it
+	--     (LieFactor of the sentence). Calling a bluff is +1, owning up to a bluff -1. Then a
+	--     roll: WalkBase, plus WalkPerPoint a point, less WalkPerEvidence for each point of case
+	--     strength over the open-case line and WalkPerConviction per past conviction, between
+	--     WalkMin and WalkMax. Walking free releases them; otherwise DumbFactor of the sentence.
+	--   Stay silent: a case under SilentReleaseBelow can't hold them; anything stronger gets the
+	--     maximum sentence, and the syndicate respects it (SilentRepGain).
+	-- The sentence runs from MinSeconds (at the open-case line) to MaxSeconds (at a case of
+	-- MaxAt or more), online time. A sentence closes the case (the file is cleared); walking
+	-- free halves it, and patrols leave them alone for GraceSeconds. A player who doesn't choose
+	-- within DecideSeconds stays silent.
+	Interrogation = {
+		MinSeconds = 120,
+		MaxSeconds = 360,
+		MaxAt = 160,
+		ConfessFactor = 0.6,
+		ConfessRepLoss = -10,
+		ConfessDebt = 1200,
+		Claims = 4,
+		LieFactor = 1.25,
+		DumbFactor = 0.85,
+		WalkBase = 0.3,
+		WalkPerPoint = 0.15,
+		WalkPerEvidence = 0.003,
+		WalkPerConviction = 0.1,
+		WalkMin = 0.05,
+		WalkMax = 0.9,
+		SilentReleaseBelow = 80,
+		SilentRepGain = 6,
+		GraceSeconds = 60,
+		DecideSeconds = 90,
+		-- the interview rooms under the downtown station (MapBuilder.buildInterview)
+		Rooms = 4,
+	},
+
 	-- A bent cop on the inside (server: InsiderService, phone: Insider app). Hiring one costs
 	-- HirePrice (dirty cash) and lasts RetainerSeconds. While they're on your payroll the phone
 	-- shows how bad your case is (the band) and the Leads strongest pieces of evidence, and tells
@@ -635,6 +676,9 @@ local Config = {
 		-- Pinehaven Motors' counter, and the back-lot garage that fits mods (DealershipService)
 		Dealer = "DealerCounter",
 		ChopShop = "ChopShop",
+		-- where the player sits and the detective stands in each interview room
+		InterviewSeat = "InterviewSeat",
+		InterviewDetective = "InterviewDetective",
 	},
 
 	Debug = {

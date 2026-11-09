@@ -19,6 +19,7 @@ local WitnessService = require(Services.WitnessService)
 local CameraService = require(Services.CameraService)
 local WorldService = require(Services.WorldService)
 local MarketService = require(Services.MarketService)
+local InterrogationService = require(Services.InterrogationService)
 local GoodsService = require(Services.GoodsService)
 local BankService = require(Services.BankService)
 local DealershipService = require(Services.DealershipService)
@@ -37,6 +38,7 @@ VehicleService.init()
 JobService.init()
 CombatService.init()
 PoliceService.init()
+InterrogationService.init()
 TrafficService.init()
 WitnessService.init()
 CameraService.init()
@@ -67,6 +69,7 @@ if game:GetService("RunService"):IsStudio() then
 				CameraService = CameraService,
 				VehicleService = VehicleService,
 				MarketService = MarketService,
+				InterrogationService = InterrogationService,
 				GoodsService = GoodsService,
 				BankService = BankService,
 				DealershipService = DealershipService,

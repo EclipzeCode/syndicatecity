@@ -76,6 +76,8 @@ local JobService = {}
 local board: { Contract } = {}
 local secrets: { [string]: Secret } = {}
 local activeJobs: { [Player]: ActiveJob } = {}
+-- the syndicate each player last took a job for (interrogation: who hears if they confess)
+local lastSyndicate: { [Player]: string } = {}
 local pickups: { BasePart } = {}
 local dropoffs: { BasePart } = {}
 local routesByTier: { [string]: { Route } } = {}
@@ -365,6 +367,11 @@ function JobService.bust(player: Player)
 	failJob(player, "busted")
 end
 
+-- The syndicate the player last took a job for, if any.
+function JobService.lastSyndicate(player: Player): string?
+	return lastSyndicate[player]
+end
+
 -- Whether the player has taken a contract and not finished it yet.
 function JobService.isOnJob(player: Player): boolean
 	return activeJobs[player] ~= nil
@@ -416,6 +423,7 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 				secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
 			end
 			activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0 }
+			lastSyndicate[player] = contract.syndicateId
 			local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil)
 			notify(player, "accepted", contract, { passcode = passcode })
 			return true, nil
@@ -709,6 +717,7 @@ function JobService.init()
 			job.dropped:Destroy()
 		end
 		activeJobs[player] = nil
+		lastSyndicate[player] = nil
 	end)
 
 	-- rotate one contract off the board every refresh so it doesn't go stale

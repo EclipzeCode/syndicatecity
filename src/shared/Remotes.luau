@@ -28,6 +28,8 @@ local FUNCTIONS = {
 	-- the phone's settings (server: SettingsService)
 	"GetPhoneSettings", -- () -> PhoneStyles.Settings
 	"SetPhoneSetting", -- (key: string, value: any) -> boolean
+	-- the interview room (server: InterrogationService)
+	"Interrogate", -- (action: "choose" | "answer" | "done", value: string) -> InterrogationView?
 }
 
 local EVENTS = {
@@ -42,6 +44,7 @@ local EVENTS = {
 	"CloseContact", -- client -> server: () the player closed the contact dialogue
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS
 	"Boost", -- client -> server: () the driver hits the boost (a car with the mod)
+	"Interrogation", -- server -> client: (view: InterrogationView?) the interview starts, moves on, or ends (nil)
 }
 
 local folder: Instance

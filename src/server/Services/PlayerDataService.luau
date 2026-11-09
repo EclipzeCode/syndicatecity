@@ -60,6 +60,10 @@ export type Data = {
 	phone: PhoneStyles.Settings,
 	-- car type -> the illegal mods fitted to it (DealershipService): { boost = true }
 	mods: { [string]: { [string]: boolean } },
+	-- seconds of jail the player still owes (online time; InterrogationService hands it out,
+	-- the jail serves it), and how many times they've been sentenced
+	sentence: number,
+	convictions: number,
 }
 
 local TEMPLATE: Data = {
@@ -81,6 +85,8 @@ local TEMPLATE: Data = {
 	insiderUntil = 0,
 	phone = PhoneStyles.defaults(),
 	mods = {},
+	sentence = 0,
+	convictions = 0,
 }
 
 type Profile = {

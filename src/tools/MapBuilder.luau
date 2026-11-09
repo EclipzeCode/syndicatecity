@@ -3331,6 +3331,97 @@ function MapBuilder.buildServices(): string
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Interview rooms
+---------------------------------------------------------------------------------------------------
+
+-- The interview rooms where arrested players are questioned (InterrogationService): a row of
+-- closed concrete rooms deep under the downtown police station, each with a table, a hanging
+-- lamp, a mirror on the wall, the player's seat on one side and the detective's on the other
+-- (parts tagged InterviewSeat and InterviewDetective, with their room number).
+local INTERVIEW_FLOOR = -120
+local INTERVIEW_SIZE = Vector3.new(30, 14, 24)
+
+-- Builds (or rebuilds) Workspace.Map.InterviewRooms on its own; no random numbers.
+function MapBuilder.buildInterview(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "Build the map first")
+	local old = map:FindFirstChild("InterviewRooms")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "InterviewRooms"
+	local concrete = Color3.fromRGB(116, 118, 122)
+	local w, h, d = INTERVIEW_SIZE.X, INTERVIEW_SIZE.Y, INTERVIEW_SIZE.Z
+	for room = 1, Config.Interrogation.Rooms do
+		local model = Instance.new("Model")
+		model.Name = `InterviewRoom{room}`
+		local c = Vector3.new(-454 + (room - 1) * (w + 6), INTERVIEW_FLOOR, -80)
+		local function slab(name: string, size: Vector3, offset: Vector3, color: Color3?, props: Props?)
+			local p: Props = {
+				Name = name,
+				Size = size,
+				Position = c + offset,
+				Color = color or concrete,
+				Material = Enum.Material.Concrete,
+			}
+			for k, v in props or {} do
+				p[k] = v
+			end
+			return part(model, p)
+		end
+		slab("Floor", Vector3.new(w, 1, d), Vector3.new(0, -0.5, 0), Color3.fromRGB(70, 72, 78))
+		slab("Ceiling", Vector3.new(w, 1, d), Vector3.new(0, h + 0.5, 0))
+		slab("Wall", Vector3.new(1, h, d), Vector3.new(-w / 2 - 0.5, h / 2, 0))
+		slab("Wall", Vector3.new(1, h, d), Vector3.new(w / 2 + 0.5, h / 2, 0))
+		slab("Wall", Vector3.new(w + 2, h, 1), Vector3.new(0, h / 2, -d / 2 - 0.5))
+		slab("Wall", Vector3.new(w + 2, h, 1), Vector3.new(0, h / 2, d / 2 + 0.5))
+		slab("Mirror", Vector3.new(0.2, 5, 12), Vector3.new(w / 2 - 0.1, 6, 0), Color3.fromRGB(30, 34, 42), { Material = Enum.Material.Glass, Reflectance = 0.35 })
+		slab("Table", Vector3.new(10, 0.6, 6), Vector3.new(0, 3.2, 0), Color3.fromRGB(96, 82, 66), { Material = Enum.Material.Wood })
+		for _, x in { -4.4, 4.4 } do
+			for _, z in { -2.4, 2.4 } do
+				slab("TableLeg", Vector3.new(0.4, 2.9, 0.4), Vector3.new(x, 1.45, z), Color3.fromRGB(60, 60, 64), { Material = Enum.Material.Metal })
+			end
+		end
+		local lamp = slab("Lamp", Vector3.new(2.4, 0.6, 2.4), Vector3.new(0, h - 2, 0), Color3.fromRGB(255, 236, 190), { Material = Enum.Material.Neon, CastShadow = false })
+		local light = Instance.new("PointLight")
+		light.Range = 28
+		light.Brightness = 1.6
+		light.Color = Color3.fromRGB(255, 226, 180)
+		light.Parent = lamp
+		slab("LampCord", Vector3.new(0.15, 1.6, 0.15), Vector3.new(0, h - 0.9, 0), Color3.fromRGB(20, 20, 20))
+		-- where each of them stands: facing each other across the table
+		local seatAt = c + Vector3.new(0, 0.1, -6)
+		local seat = part(model, {
+			Name = "InterviewSeat",
+			Size = Vector3.new(2, 0.2, 2),
+			CFrame = CFrame.lookAt(seatAt, seatAt + Vector3.new(0, 0, 1)),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		seat:SetAttribute("Room", room)
+		CollectionService:AddTag(seat, Config.Tags.InterviewSeat)
+		local detectiveAt = c + Vector3.new(0, 0.1, 6)
+		local detective = part(model, {
+			Name = "InterviewDetective",
+			Size = Vector3.new(2, 0.2, 2),
+			CFrame = CFrame.lookAt(detectiveAt, detectiveAt + Vector3.new(0, 0, -1)),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		detective:SetAttribute("Room", room)
+		CollectionService:AddTag(detective, Config.Tags.InterviewDetective)
+		model.Parent = folder
+	end
+	folder.Parent = map
+	return `Interview rooms built: {Config.Interrogation.Rooms}`
+end
+
+---------------------------------------------------------------------------------------------------
 -- Pinehaven, the second city
 ---------------------------------------------------------------------------------------------------
 
@@ -3909,6 +4000,7 @@ function MapBuilder.build()
 	buildGpsAreas(map)
 	MapBuilder.buildSecurity()
 	MapBuilder.buildServices()
+	MapBuilder.buildInterview()
 	MapBuilder.applyLighting()
 	MapBuilder.applyStreaming()
 

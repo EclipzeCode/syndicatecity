@@ -867,6 +867,8 @@ local function arrestTests(services, player)
 	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
 	local Economy = services.EconomyService
 	local data = services.PlayerDataService.get(player)
+	-- a plain bust: no case against them (that goes to interrogation)
+	services.EvidenceService.debugClear(player)
 	local dirty, clean = data.dirtyCash, data.cleanCash
 	data.dirtyCash, data.cleanCash = 1000, 500
 	services.PoliceService.bust(player)
@@ -1480,6 +1482,148 @@ local function dealerAndBoostTests(services, player)
 	data.dirtyCash, data.mods, data.cars = saved.dirty, saved.mods, saved.cars
 	player:SetAttribute("DirtyCash", saved.dirty)
 	Dealer.debugReset(player)
+end
+
+-- The interrogation's rules (pure).
+local function interrogationRuleTests()
+	local Interrogation = require(ServerScriptService.Server.Police.Interrogation)
+	local I = Config.Interrogation
+	local openAt = Config.Evidence.Bands[3].Min
+	check("an open case gets the shortest sentence", Interrogation.sentence(openAt, openAt, I) == I.MinSeconds)
+	check("a case at its worst gets the longest", Interrogation.sentence(I.MaxAt, openAt, I) == I.MaxSeconds and Interrogation.sentence(I.MaxAt * 3, openAt, I) == I.MaxSeconds)
+	local mid = Interrogation.sentence((openAt + I.MaxAt) / 2, openAt, I)
+	check("and in between in between", mid > I.MinSeconds and mid < I.MaxSeconds, mid)
+	check("sentences run two to six minutes", I.MinSeconds == 120 and I.MaxSeconds == 360)
+	check("confessing takes time off", Interrogation.scaled(mid, I.ConfessFactor, I) < mid)
+	check("lying adds time, never past the maximum", Interrogation.scaled(mid, I.LieFactor, I) > mid and Interrogation.scaled(I.MaxSeconds, I.LieFactor, I) == I.MaxSeconds)
+	check("silence beats a weak case", Interrogation.silent(I.SilentReleaseBelow - 1, I) == nil)
+	check("not a strong one", Interrogation.silent(I.SilentReleaseBelow + 1, I) == I.MaxSeconds)
+
+	local pieces = {
+		{ kind = "camera", strength = 30, createdAt = 1, place = "Bank junction", car = "Sedan:1" },
+		{ kind = "deposit", strength = 12, createdAt = 2 },
+		{ kind = "witness:shooting", strength = 8, createdAt = 3 },
+	}
+	local real = {}
+	for _, piece in pieces do
+		real[require(ServerScriptService.Server.Police.Evidence).describe(piece)] = true
+	end
+	local claims = Interrogation.claims(pieces, Random.new(3), I)
+	local reals, bluffs, honest = 0, 0, true
+	for _, claim in claims do
+		if claim.real then
+			reals += 1
+			honest = honest and real[claim.text] == true
+		else
+			bluffs += 1
+			honest = honest and real[claim.text] == nil
+		end
+	end
+	check("playing dumb faces a handful of claims", #claims == I.Claims, #claims)
+	check("some real and some bluffs", reals >= 1 and bluffs >= 1, `{reals} real {bluffs} bluffs`)
+	check("real claims are from the file, bluffs aren't", honest)
+	local S = Interrogation.score
+	local p, lied = S({ text = "", real = true }, "deny")
+	check("denying something real is a lie", lied and p == 0)
+	p, lied = S({ text = "", real = false }, "deny")
+	check("calling a bluff earns credit", not lied and p == 1)
+	check("owning up to a bluff costs", (S({ text = "", real = false }, "explain")) == -1)
+	check("explaining something real is neither", (S({ text = "", real = true }, "explain")) == 0)
+	local W = Interrogation.walkChance
+	check("bluffs called help you walk", W(2, 80, openAt, 0, I) > W(0, 80, openAt, 0, I))
+	check("a record hurts", W(1, 80, openAt, 2, I) < W(1, 80, openAt, 0, I))
+	check("so does more evidence", W(1, 150, openAt, 0, I) < W(1, 70, openAt, 0, I))
+	check("the odds stay in bounds", W(99, 0, openAt, 0, I) == I.WalkMax and W(-9, 999, openAt, 9, I) == I.WalkMin)
+end
+
+-- Interrogation, live: busted with an open case, the player is questioned, and each choice ends
+-- the way it should.
+local function interrogationTests(services, player)
+	local Interrogator, Police, Ev, Rep = services.InterrogationService, services.PoliceService, services.EvidenceService, services.ReputationService
+	local I = Config.Interrogation
+	local Interrogation = require(ServerScriptService.Server.Police.Interrogation)
+	local openAt = Config.Evidence.Bands[3].Min
+	local data = services.PlayerDataService.get(player)
+	local saved = { dirty = data.dirtyCash, sentence = data.sentence, convictions = data.convictions, debt = data.debts.saltline, rep = data.reputation.saltline }
+	local root = rootOf(player)
+
+	local function bustWith(strength)
+		Ev.debugClear(player)
+		Ev.add(player, { kind = "test", strength = strength })
+		data.dirtyCash = 1000
+		Police.bust(player)
+		task.wait(0.2)
+		return Interrogator.debugSession(player)
+	end
+	local function close()
+		Interrogator.act(player, "done", "")
+		Interrogator.debugEnd(player)
+		task.wait(0.2)
+	end
+
+	-- staying silent on a weak case
+	local session = bustWith(I.SilentReleaseBelow - 10)
+	check("an open case goes to the interview room", session ~= nil and session.stage == "choose")
+	check("the player is taken there", root.Position.Y < -50, root.Position.Y)
+	check("and held still", root.Anchored == true)
+	check("no fine for a case like this", data.dirtyCash == 1000)
+	local view = Interrogator.act(player, "choose", "silent")
+	check("silence beats a weak case", view and view.stage == "outcome" and view.outcome.released)
+	close()
+	check("then they're let out at the station", Interrogator.debugSession(player) == nil and root.Position.Y > -20 and root.Anchored == false)
+	check("with the file halved", math.abs(Ev.total(player) - (I.SilentReleaseBelow - 10) / 2) < 0.5, Ev.total(player))
+	check("and nobody reporting the player as missing", data.sentence == saved.sentence)
+
+	-- confessing
+	session = bustWith(100)
+	Interrogator.debugSetSyndicate(player, "saltline")
+	local repBefore = Rep.get(player, "saltline")
+	local debtBefore = data.debts.saltline or 0
+	view = Interrogator.act(player, "choose", "confess")
+	local expected = Interrogation.scaled(Interrogation.sentence(100, openAt, I), I.ConfessFactor, I)
+	check("a confession earns a lighter sentence", view and view.outcome and view.outcome.seconds == expected and not view.outcome.released, view and view.outcome and view.outcome.seconds)
+	check("the syndicate hears of it", Rep.get(player, "saltline") < repBefore or repBefore + I.ConfessRepLoss < -50)
+	check("and wants paying for the trouble", (data.debts.saltline or 0) == debtBefore + I.ConfessDebt)
+	check("the sentence is on record", data.sentence == saved.sentence + expected and data.convictions == saved.convictions + 1)
+	check("and the case is closed", Ev.total(player) == 0)
+	close()
+	check("the player leaves the room", Interrogator.debugSession(player) == nil and root.Anchored == false)
+
+	-- staying silent on a strong case
+	bustWith(I.SilentReleaseBelow + 40)
+	Interrogator.debugSetSyndicate(player, "saltline")
+	repBefore = Rep.get(player, "saltline")
+	view = Interrogator.act(player, "choose", "silent")
+	check("silence on a strong case is the maximum", view and view.outcome and view.outcome.seconds == I.MaxSeconds)
+	check("but the syndicate respects it", Rep.get(player, "saltline") > repBefore or repBefore >= 100)
+	close()
+
+	-- playing dumb: calling a bluff and owning the truth, then a lucky roll
+	bustWith(100)
+	view = Interrogator.act(player, "choose", "dumb")
+	check("playing dumb starts the claims", view and view.stage == "claim" and view.claim and view.claim.index == 1)
+	Interrogator.debugSetClaims(player, { { text = "a bluff", real = false }, { text = "the truth", real = true } })
+	Interrogator.act(player, "answer", "deny")
+	view = Interrogator.act(player, "answer", "explain", 0)
+	check("a good story and some luck walks free", view and view.outcome and view.outcome.released)
+	close()
+	-- and a lie
+	bustWith(100)
+	Interrogator.act(player, "choose", "dumb")
+	Interrogator.debugSetClaims(player, { { text = "the truth", real = true }, { text = "a bluff", real = false } })
+	view = Interrogator.act(player, "answer", "deny")
+	local lieSentence = Interrogation.scaled(Interrogation.sentence(100, openAt, I), I.LieFactor, I)
+	check("lying about the truth fails at once", view and view.outcome and view.outcome.seconds == lieSentence, view and view.outcome and view.outcome.seconds)
+	close()
+	check("no wrong buttons", Interrogator.act(player, "choose", "dance") == nil)
+
+	data.dirtyCash, data.sentence, data.convictions = saved.dirty, saved.sentence, saved.convictions
+	data.debts.saltline, data.reputation.saltline = saved.debt, saved.rep
+	player:SetAttribute("DirtyCash", saved.dirty)
+	player:SetAttribute("Rep_saltline", saved.rep or 0)
+	Ev.debugClear(player)
+	services.HeatService.clear(player)
+	Police.debugReset(player)
 end
 
 -- Contracts never pair points that are next door to each other, and every tier still has work.
@@ -2256,6 +2400,7 @@ return function(services, mode: string?)
 	routeTests(services)
 	warrantRuleTests()
 	pinehavenTests(services)
+	interrogationRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -2297,6 +2442,9 @@ return function(services, mode: string?)
 		check("settings tests ran", ok, err)
 		ok, err = pcall(dealerAndBoostTests, services, player)
 		check("dealer and boost tests ran", ok, err)
+		ok, err = pcall(interrogationTests, services, player)
+		check("interrogation tests ran", ok, err)
+		services.InterrogationService.debugEnd(player)
 		-- the warrant tests swap in their own case handler; put the real one back afterwards
 		local caseHandler = services.PoliceService.getCaseHandler()
 		ok, err = pcall(warrantTests, services, player)

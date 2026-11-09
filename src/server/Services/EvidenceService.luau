@@ -220,6 +220,23 @@ function EvidenceService.remove(player: Player, matches: (Evidence.Piece) -> boo
 	return removed
 end
 
+-- Multiplies every piece's strength by `factor` (0 closes the case: the file is emptied), and
+-- forgets the ones that drop too low. The band is shown again without a notice.
+function EvidenceService.weaken(player: Player, factor: number)
+	local data = PlayerDataService.get(player)
+	if not data then
+		return
+	end
+	for i = #data.evidence, 1, -1 do
+		local piece = data.evidence[i]
+		piece.strength *= math.max(factor, 0)
+		if piece.strength < EVIDENCE.DropBelow then
+			table.remove(data.evidence, i)
+		end
+	end
+	refresh(player, true)
+end
+
 -- The file's strength now (the sum of every piece).
 function EvidenceService.total(player: Player): number
 	local data = PlayerDataService.get(player)

@@ -108,6 +108,9 @@ local chaseCar: { [Player]: Model | false } = {}
 local busting: { [Player]: boolean } = {}
 -- how close the patrols are to recognising each player with a warrant (0..1)
 local recognition: { [Player]: number } = {}
+-- players the warrant patrols leave alone until this time (os.clock): just walked out of an
+-- interview room
+local graceUntil: { [Player]: number } = {}
 -- what an arrest with an open case turns into (interrogation); nil: a fine like any other bust
 local caseHandler: ((player: Player, knockedOut: boolean) -> ())? = nil
 local rng = Random.new()
@@ -559,7 +562,7 @@ local function lookForWanted(dt: number, now: number)
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
 		local _, band = EvidenceService.band(player)
-		if not root or WARRANT_BAND == 0 or band < WARRANT_BAND or HeatService.isWanted(player) then
+		if not root or WARRANT_BAND == 0 or band < WARRANT_BAND or HeatService.isWanted(player) or (graceUntil[player] or 0) > now then
 			recognition[player] = nil
 			continue
 		end
@@ -969,6 +972,7 @@ function PoliceService.init()
 		attention[player] = nil
 		chaseCar[player] = nil
 		recognition[player] = nil
+		graceUntil[player] = nil
 	end)
 
 	-- the patrol fleet, spread over each beat
@@ -990,6 +994,17 @@ end
 
 function PoliceService.getCaseHandler(): ((player: Player, knockedOut: boolean) -> ())?
 	return caseHandler
+end
+
+-- Where released players are let out (in front of the downtown station).
+function PoliceService.releaseCFrame(): CFrame?
+	return releasePoint()
+end
+
+-- Patrols won't recognise the player for `seconds`, warrant or not (let go after questioning).
+function PoliceService.grace(player: Player, seconds: number)
+	graceUntil[player] = os.clock() + seconds
+	recognition[player] = nil
 end
 
 -- How close the patrols are to recognising a player with a warrant (0..1). Tests and debugging.
@@ -1034,6 +1049,7 @@ function PoliceService.debugReset(player: Player)
 	releasePursuers(player)
 	forgetPlayer(player)
 	recognition[player] = nil
+	graceUntil[player] = nil
 	updateAttention()
 end
 
