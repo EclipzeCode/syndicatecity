@@ -144,7 +144,7 @@ local function paint(card: Card)
 	local canBuy = not maxed and affordable and not busy
 	card.buy.Text = if maxed then (if item.maxOwned == 1 then "Owned" else "Full") elseif not affordable then "Can't afford" else "Buy"
 	card.buy.BackgroundColor3 = if canBuy then P.Accent else P.Hairline
-	card.buy.TextColor3 = if canBuy then P.Screen else C.TextDim
+	card.buy.TextColor3 = if canBuy then P.OnAccent else C.TextDim
 	card.buy.AutoButtonColor = canBuy
 	card.buy.Active = canBuy
 
@@ -152,7 +152,7 @@ local function paint(card: Card)
 	-- without a Use button the owned line can run up to Buy
 	card.owned.Size = UDim2.new(1, if card.use.Visible then -128 else -68, 0, 26)
 	local canUse = item.owned > 0 and not busy
-	card.use.BackgroundColor3 = if canUse then P.ScreenTop else P.Card
+	card.use.BackgroundColor3 = if canUse then P.Raised else P.Card
 	card.use.TextColor3 = if canUse then C.Text else C.TextDim
 	card.use.AutoButtonColor = canUse
 	card.use.Active = canUse

@@ -1,8 +1,9 @@
 --!strict
--- On-screen HUD: dirty cash and bank balance, heat, police attention, wanted/bust state, objective and ammo. Reads
--- Player attributes set by the server (DirtyCash, CleanCash, Heat, PoliceAttention, Wanted, BustProgress,
--- Reloading) and the equipped pistol's Ammo attribute. Driving info lives in CarHudController and
--- navigation in the phone's GPS app; nothing marks the world on screen.
+-- On-screen HUD: heat, police attention, wanted/bust state, objective and ammo. Reads Player
+-- attributes set by the server (Heat, PoliceAttention, Wanted, BustProgress, Reloading) and the
+-- equipped pistol's Ammo attribute. Money lives on the phone (the home screen's wallet widget and
+-- the Bank app), driving info in CarHudController and navigation in the phone's GPS app; nothing
+-- marks the world on screen.
 --
 -- Notifications (HudController.notify, and server "Notice" events) don't take over the screen:
 -- they pop up on the burner phone. PhoneController registers itself with setNotifier.
@@ -143,10 +144,10 @@ function HudController.init()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- status panel: cash, heat, and the wanted strip while police are chasing
+	-- status panel: heat, and the tail and wanted strips while police are on you
 	local status = Theme.panel({
 		Name = "Status",
-		Size = UDim2.fromOffset(240, 0),
+		Size = UDim2.fromOffset(220, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Position = UDim2.fromOffset(16, 16),
 		Parent = gui,
@@ -154,22 +155,6 @@ function HudController.init()
 	local statusStroke = status:FindFirstChildOfClass("UIStroke") :: UIStroke
 	Theme.padding(14, 12).Parent = status
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = status })
-
-	local cashRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 1, Parent = status })
-	local cashChip = Theme.new("Frame", {
-		BackgroundColor3 = C.Cash,
-		BackgroundTransparency = 0.82,
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(36, 36),
-		Position = UDim2.fromOffset(0, 2),
-		Parent = cashRow,
-	}, { Theme.corner(8) })
-	Theme.label({ Text = "$", Font = F.Heavy, TextSize = 20, TextColor3 = C.Cash, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = cashChip })
-	Theme.caption("Dirty cash", { Size = UDim2.new(0.6, -48, 0, 14), Position = UDim2.fromOffset(48, 2), Parent = cashRow })
-	local cashLabel = Theme.label({ Font = F.Heavy, TextSize = 22, TextColor3 = C.Cash, Size = UDim2.new(0.6, -48, 0, 24), Position = UDim2.fromOffset(48, 16), Parent = cashRow })
-	-- clean money sits in the bank, out of the police's reach
-	Theme.caption("Bank", { Size = UDim2.new(0.4, 0, 0, 14), Position = UDim2.new(0.6, 0, 0, 2), TextXAlignment = Enum.TextXAlignment.Right, Parent = cashRow })
-	local bankLabel = Theme.label({ Font = F.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0.4, 0, 0, 24), Position = UDim2.new(0.6, 0, 0, 16), Parent = cashRow })
 
 	local heatRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 2, Parent = status })
 	-- hot goods hold heat up; the caption says why it won't go down
@@ -233,8 +218,6 @@ function HudController.init()
 	local ammoValue = Theme.label({ Font = F.Mono, TextSize = 18, Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 22), Parent = ammo })
 
 	local function refresh()
-		local cash = (player:GetAttribute("DirtyCash") :: number?) or 0
-		local bank = (player:GetAttribute("CleanCash") :: number?) or 0
 		local heat = (player:GetAttribute("Heat") :: number?) or 0
 		local bust = (player:GetAttribute("BustProgress") :: number?) or 0
 		local wanted = player:GetAttribute("Wanted") == true
@@ -242,8 +225,6 @@ function HudController.init()
 		local heatFraction = math.clamp(heat / Config.Heat.Max, 0, 1)
 		local hotGoods = (player:GetAttribute("HotGoods") :: number?) or 0
 		heatCaption.Text = if hotGoods > 0 then `HEAT · {hotGoods} HOT` else "HEAT"
-		cashLabel.Text = Theme.money(cash)
-		bankLabel.Text = Theme.money(bank)
 		heatValue.Text = `{math.floor(heatFraction * 100)}%`
 		TweenService:Create(heatFill, TweenInfo.new(0.3), {
 			Size = UDim2.fromScale(heatFraction, 1),
@@ -256,7 +237,7 @@ function HudController.init()
 		statusStroke.Color = if wanted then C.Wanted elseif attention ~= "" then C.Police else C.Outline
 		statusStroke.Transparency = if wanted then 0.3 elseif attention == "tailed" then 0.35 elseif attention == "watched" then 0.65 else 0.9
 	end
-	for _, attribute in { "DirtyCash", "CleanCash", "HotGoods", "Heat", "Wanted", "BustProgress", "PoliceAttention" } do
+	for _, attribute in { "HotGoods", "Heat", "Wanted", "BustProgress", "PoliceAttention" } do
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)
 	end
 	refresh()

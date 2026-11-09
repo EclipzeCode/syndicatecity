@@ -76,7 +76,7 @@ local function choiceButton(order: number, text: string, hint: string?, action: 
 		TextSize = 15,
 		Size = UDim2.new(1, 0, 0, 34),
 		BackgroundColor3 = if accent then P.Accent else C.PanelRaised,
-		TextColor3 = if accent then P.Screen else C.Text,
+		TextColor3 = if accent then P.OnAccent else C.Text,
 		Parent = holder,
 	})
 	if hint then

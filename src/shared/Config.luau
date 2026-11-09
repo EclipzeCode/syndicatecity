@@ -723,10 +723,10 @@ local Config = {
 	Debug = {
 		-- spawns a placeholder pickup and dropoff when the map has none, so the loop is testable on an empty baseplate
 		SpawnTestPoints = true,
-		-- Studio playtests only: these accounts load with at least Amount of both dirty cash and
-		-- bank money, topped back up every time their save loads, to try things out with. Never
-		-- applies in a live server. (Studio saves are in memory unless Data.StudioUsesRealSaves
-		-- is on, so with it off the money is only there in Studio.)
+		-- The testers' accounts: they load with at least Amount of both dirty cash and bank money,
+		-- to try things out with. In a live server it's paid into the real save once (the save
+		-- remembers, Data.bankrollGranted) and is theirs to spend from then on; in Studio, whose
+		-- saves start fresh every playtest, they're topped back up every time.
 		TestBankroll = {
 			Amount = 1_000_000_000,
 			UserIds = { 2067822536 },

@@ -86,7 +86,7 @@ local function actionButton(parent: Instance, text: string, enabled: boolean, si
 		Size = size,
 		Position = position,
 		BackgroundColor3 = if enabled then P.Accent else P.Hairline,
-		TextColor3 = if enabled then P.Screen else C.TextDim,
+		TextColor3 = if enabled then P.OnAccent else C.TextDim,
 		AutoButtonColor = enabled,
 		Parent = parent,
 	})

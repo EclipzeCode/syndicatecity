@@ -1,13 +1,16 @@
 --!strict
--- The phone's Bank app: your clean balance at Island Savings Bank, how much attention the account
--- is drawing (Shared/BankRules), deposit buttons that work at the teller downtown, and the
--- clean money's one use for now: the cars and paint at Pinehaven Motors, out west, bought in
--- person (DealerController). The server decides everything (BankService); this shows what it
--- says, and warns before a deposit that would be flagged.
+-- The phone's Bank app: your money (a card at the top with the dirty cash you carry and the clean
+-- balance at Island Savings Bank, rolling to each new amount as it changes; the HUD doesn't show
+-- money any more), how much attention the account is drawing (Shared/BankRules), deposit
+-- buttons that work at the teller downtown, and the clean money's one use for now: the cars and
+-- paint at Pinehaven Motors, out west, bought in person (DealerController). The server decides
+-- everything (BankService); this shows what it says, and warns before a deposit that would be
+-- flagged.
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while it's
 -- showing.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BankRules = require(ReplicatedStorage.Shared.BankRules)
@@ -39,6 +42,8 @@ type BankView = {
 	nearBank: boolean,
 	flaggedOnRecord: number,
 }
+
+local player = Players.LocalPlayer
 
 local page: Frame
 local list: ScrollingFrame
@@ -111,8 +116,6 @@ local function paint()
 	if not view then
 		return
 	end
-	cleanLabel.Text = Theme.money(view.clean)
-	dirtyLabel.Text = `{Theme.money(view.dirty)} dirty cash on you`
 	local s = math.clamp(view.suspicion, 0, 1)
 	meterFill.Size = UDim2.fromScale(s, 1)
 	meterFill.BackgroundColor3 = C.Cash:Lerp(C.HeatHigh, s)
@@ -127,7 +130,7 @@ local function paint()
 		entry.button.Visible = view.nearBank
 		entry.button.Text = if entry.amount then Theme.money(entry.amount) else "All"
 		entry.button.BackgroundColor3 = if not ok then P.Hairline elseif risky then C.Danger else P.Accent
-		entry.button.TextColor3 = if ok then P.Screen else C.TextDim
+		entry.button.TextColor3 = if ok then P.OnAccent else C.TextDim
 		entry.button.AutoButtonColor = ok
 		entry.button.Active = ok
 	end
@@ -205,19 +208,43 @@ function BankApp.build(into: Frame)
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = list })
 	Theme.new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
 
-	-- the balance and the account's activity
-	local balance = card(1, 112)
-	Theme.caption("Island Savings · clean money", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Parent = balance })
-	cleanLabel = Theme.label({ Font = F.Heavy, TextSize = 26, TextColor3 = C.Cash, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 12), Parent = balance })
-	dirtyLabel = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 42), Parent = balance })
-	Theme.caption("Account activity", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 62), Parent = balance })
-	local _, fill = Theme.bar({ Size = UDim2.new(1, 0, 0, 6), Position = UDim2.fromOffset(0, 76), Parent = balance }, C.Cash)
+	-- the money card: dark green, like a bank card, with both balances. They follow the
+	-- DirtyCash and CleanCash attributes, so they're right the moment money moves.
+	local wallet = Theme.new("Frame", {
+		LayoutOrder = 1,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 120),
+		Parent = list,
+	}, {
+		Theme.corner(16),
+		Theme.padding(14, 12),
+		Theme.new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(34, 120, 82), Color3.fromRGB(12, 52, 40)), Rotation = 35 }),
+	})
+	Theme.label({ Text = "ISLAND SAVINGS", Font = F.Heavy, TextSize = 10, TextColor3 = Color3.fromRGB(190, 236, 210), Size = UDim2.new(1, 0, 0, 12), Parent = wallet })
+	Theme.label({ Text = "Bank balance · clean", TextSize = 11, TextColor3 = Color3.fromRGB(190, 236, 210), Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 22), Parent = wallet })
+	cleanLabel = Theme.label({ Font = F.Heavy, TextSize = 26, TextColor3 = Color3.new(1, 1, 1), TextScaled = true, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 36), Parent = wallet })
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 26, Parent = cleanLabel })
+	Theme.label({ Text = "Cash on you · dirty", TextSize = 11, TextColor3 = Color3.fromRGB(190, 236, 210), Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 70), Parent = wallet })
+	dirtyLabel = Theme.label({ Font = F.Bold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 84), Parent = wallet })
+	local function showMoney()
+		Theme.rollMoney(cleanLabel, (player:GetAttribute("CleanCash") :: number?) or 0)
+		Theme.rollMoney(dirtyLabel, (player:GetAttribute("DirtyCash") :: number?) or 0)
+	end
+	player:GetAttributeChangedSignal("CleanCash"):Connect(showMoney)
+	player:GetAttributeChangedSignal("DirtyCash"):Connect(showMoney)
+	showMoney()
+
+	-- how much attention the account is drawing
+	local activity = card(2, 56)
+	Theme.caption("Account activity", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Parent = activity })
+	local _, fill = Theme.bar({ Size = UDim2.new(1, 0, 0, 6), Position = UDim2.fromOffset(0, 16), Parent = activity }, C.Cash)
 	meterFill = fill
-	meterText = Theme.label({ TextSize = 11, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 86), Parent = balance })
+	meterText = Theme.label({ TextSize = 11, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 26), Parent = activity })
 
 	-- deposits, at the teller
-	section("Deposit", 2)
-	local depositCard = card(3, 92)
+	section("Deposit", 3)
+	local depositCard = card(4, 92)
 	-- the fixed amounts, then "All" (no amount)
 	local slots = #BANK.Amounts + 1
 	for i = 1, slots do
@@ -257,8 +284,8 @@ function BankApp.build(into: Frame)
 	})
 
 	-- what clean money buys, and where
-	section("Spending it", 4)
-	local spend = card(5, 64)
+	section("Spending it", 5)
+	local spend = card(6, 64)
 	Theme.label({
 		Text = "Cars and paint jobs are sold for clean money at Pinehaven Motors, out west. In person.",
 		TextSize = 12,

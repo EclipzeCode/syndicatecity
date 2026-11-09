@@ -1384,6 +1384,43 @@ local function settingsTests(services, player)
 	end
 	check("refused settings change nothing", data.phone.case == 2 and data.phone.ringtone == false)
 	data.phone = saved
+
+	-- the defaults, and older saves' choices after White and Black moved to the front
+	local defaults = PhoneStyles.defaults()
+	check("a new phone is white in a black case", PhoneStyles.Wallpapers[defaults.wallpaper].name == "White" and PhoneStyles.Cases[defaults.case].name == "Black")
+	check("a white wallpaper takes dark text", PhoneStyles.isLight(PhoneStyles.Wallpapers[1]) and not PhoneStyles.isLight(PhoneStyles.Wallpapers[2]))
+	local old = { wallpaper = 1, case = 1, ringtone = true }
+	PhoneStyles.migrate(old)
+	check("a phone left on the old defaults gets the new ones", old.wallpaper == 1 and old.case == 1)
+	local chosen = { wallpaper = 3, case = 3, ringtone = false }
+	PhoneStyles.migrate(chosen)
+	check("a phone someone styled keeps its look", PhoneStyles.Wallpapers[chosen.wallpaper].name == "Moss" and PhoneStyles.Cases[chosen.case].name == "Red")
+	local black = { wallpaper = 2, case = 2, ringtone = true }
+	PhoneStyles.migrate(black)
+	check("an old black case stays black", PhoneStyles.Cases[black.case].name == "Black" and PhoneStyles.Wallpapers[black.wallpaper].name == "Ink")
+end
+
+-- The testers' bankroll: paid into a live save once, topped up in Studio, never for anyone else.
+local function bankrollTests(services)
+	local Data = services.PlayerDataService
+	local B = Config.Debug.TestBankroll
+	local tester = B.UserIds[1]
+	local function save()
+		return { dirtyCash = 10, cleanCash = 20, bankrollGranted = false } :: any
+	end
+	local live = save()
+	check("a tester's live save is paid the bankroll", Data.debugPayBankroll(live, tester, true) and live.dirtyCash == B.Amount and live.cleanCash == B.Amount and live.bankrollGranted)
+	live.dirtyCash = 5
+	check("only once: what they spend stays spent", not Data.debugPayBankroll(live, tester, true) and live.dirtyCash == 5)
+	local other = save()
+	check("nobody else is paid", not Data.debugPayBankroll(other, 1, true) and other.dirtyCash == 10)
+	-- (the tests pause Studio top-ups while they run)
+	check("Studio doesn't top up while the tests run", not Data.debugPayBankroll(save(), tester, false))
+	Data.debugPauseBankroll(false)
+	local studio = save()
+	studio.bankrollGranted = true
+	check("Studio tops up every time", Data.debugPayBankroll(studio, tester, false) and studio.dirtyCash == B.Amount)
+	Data.debugPauseBankroll(true)
 end
 
 -- Pinehaven: on the road network, with its dealership, garage, vendor, pumps and police.
@@ -2589,6 +2626,7 @@ return function(services, mode: string?)
 	pinehavenTests(services)
 	interrogationRuleTests()
 	jailRuleTests()
+	bankrollTests(services)
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()

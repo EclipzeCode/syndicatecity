@@ -61,7 +61,7 @@ local function button(parent: Instance, text: string, enabled: boolean, position
 		Position = position,
 		AnchorPoint = Vector2.new(1, 0),
 		BackgroundColor3 = if enabled then P.Accent else P.Hairline,
-		TextColor3 = if enabled then P.Screen else C.TextDim,
+		TextColor3 = if enabled then P.OnAccent else C.TextDim,
 		AutoButtonColor = enabled,
 		Parent = parent,
 	})

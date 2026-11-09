@@ -4,6 +4,7 @@
 -- orange-to-red = heat, blue = police, amber/cyan = pickup/dropoff from the map Palette).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Palette = require(ReplicatedStorage.Shared.Palette)
 
@@ -43,16 +44,21 @@ Theme.Fonts = {
 	Mono = Enum.Font.RobotoMono,
 }
 
--- The phone's own colors: a handset in road-line yellow with a deep blue screen. Yellow is also
--- its one accent, so the rest of the screen can keep to the colors that mean something.
+-- The phone's own colors, after a smartphone in dark mode: apps on black with grouped cards a
+-- step lighter, one blue accent for what can be tapped (white text on it), and a black handset
+-- (the player can pick another case and wallpaper: Shared/PhoneStyles).
 Theme.Phone = {
-	Body = Color3.fromRGB(244, 196, 58),
-	Edge = Color3.fromRGB(206, 154, 38),
-	Screen = Color3.fromRGB(22, 30, 54),
-	ScreenTop = Color3.fromRGB(34, 46, 80),
-	Card = Color3.fromRGB(42, 54, 90),
-	Hairline = Color3.fromRGB(62, 76, 116),
-	Accent = Color3.fromRGB(244, 196, 58),
+	Body = Color3.fromRGB(26, 26, 28),
+	Edge = Color3.fromRGB(58, 58, 62),
+	-- an app's background, and the strip a step above it
+	Screen = Color3.fromRGB(0, 0, 0),
+	ScreenTop = Color3.fromRGB(18, 18, 20),
+	-- a grouped card, a control raised on a card, and a separator or a control that's off
+	Card = Color3.fromRGB(28, 28, 30),
+	Raised = Color3.fromRGB(44, 44, 46),
+	Hairline = Color3.fromRGB(58, 58, 62),
+	Accent = Color3.fromRGB(10, 132, 255),
+	OnAccent = Color3.fromRGB(255, 255, 255),
 }
 
 Theme.PanelTransparency = 0.15
@@ -189,6 +195,33 @@ function Theme.money(amount: number): string
 		formatted = formatted:sub(2)
 	end
 	return (if amount < 0 then "-$" else "$") .. formatted
+end
+
+-- Shows `amount` in `label` as money, counting up (or down) to it from what the label showed
+-- last, quickly: the little roll a balance does when it changes.
+function Theme.rollMoney(label: TextLabel, amount: number)
+	local from = label:GetAttribute("Shown")
+	label:SetAttribute("Shown", amount)
+	if typeof(from) ~= "number" or from == amount then
+		label.Text = Theme.money(amount)
+		return
+	end
+	local token = (label:GetAttribute("RollToken") or 0) + 1
+	label:SetAttribute("RollToken", token)
+	local started = os.clock()
+	local seconds = 0.45
+	task.spawn(function()
+		while label:GetAttribute("RollToken") == token do
+			local t = math.min(1, (os.clock() - started) / seconds)
+			-- ease out: fast at first, settling on the number
+			local eased = 1 - (1 - t) ^ 3
+			label.Text = Theme.money(from + (amount - from) * eased)
+			if t >= 1 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+	end)
 end
 
 -- "85m" / "1.2km"

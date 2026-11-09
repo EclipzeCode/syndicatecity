@@ -9,6 +9,13 @@
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
 -- while it's open, or with the phone peeking up from the bottom of the screen while it's away.
 -- The phone is the only navigation: nothing marks destinations in the world.
+--
+-- It's dressed like a modern smartphone: a case round a thin black bezel, an island at the top of
+-- the screen, a status bar that turns dark over a light wallpaper, a home screen with a wallet
+-- widget (cash and bank, rolling to each new amount), a grid of rounded app icons, page dots and
+-- a frosted dock, and apps on their own black background. Small animations: apps open with a
+-- quick zoom from their icon's size, the home screen settles back when you return to it, icons
+-- dip when pressed.
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -258,7 +265,7 @@ local function contractCard(contract: Types.Contract, index: number)
 			else "Accept",
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = if busy then P.Hairline else P.Accent,
-		TextColor3 = if busy then C.TextDim else P.Screen,
+		TextColor3 = if busy then C.TextDim else P.OnAccent,
 		AutoButtonColor = not busy,
 		Active = not busy,
 		Parent = card,
@@ -365,12 +372,73 @@ local sideKeys: { Frame } = {}
 local ringtoneOn = true
 -- set when getting into a car opened the GPS, so getting out can put the phone away again
 local autoOpened = false
+-- the black behind every app (the wallpaper only shows on the home screen), and what's drawn in
+-- the wallpaper's contrast colour: the status bar, the home screen's labels, the home bar
+local appBackground: Frame
+local wallpaperLight = true
+local chrome: { GuiObject } = {}
+local chromeStrokes: { UIStroke } = {}
+local homeLabels: { TextLabel } = {}
+local homeBar: Frame
+local dock: Frame
+local widget: TextButton
+local widgetTexts: { TextLabel } = {}
 
--- Shows an app ("home" for the home screen).
+-- Text and icons on top of the screen: dark over a light wallpaper on the home screen, white
+-- everywhere else.
+local function paintChrome()
+	local onWallpaper = currentApp == "home" and wallpaperLight
+	local ink = if onWallpaper then Color3.fromRGB(16, 16, 18) else Color3.new(1, 1, 1)
+	for _, item in chrome do
+		if item:IsA("TextLabel") then
+			item.TextColor3 = ink
+		else
+			item.BackgroundColor3 = ink
+		end
+	end
+	for _, stroke in chromeStrokes do
+		stroke.Color = ink
+	end
+	if homeBar then
+		homeBar.BackgroundColor3 = ink
+	end
+	for _, label in homeLabels do
+		label.TextColor3 = if wallpaperLight then Color3.fromRGB(28, 28, 30) else Color3.new(1, 1, 1)
+	end
+	-- the widget and dock are frosted glass: light over a light wallpaper, dark over a dark one
+	widget.BackgroundColor3 = if wallpaperLight then Color3.new(1, 1, 1) else Color3.fromRGB(40, 40, 44)
+	widget.BackgroundTransparency = if wallpaperLight then 0.2 else 0.25
+	for _, label in widgetTexts do
+		label.TextColor3 = if wallpaperLight then Color3.fromRGB(28, 28, 30) else Color3.new(1, 1, 1)
+	end
+	dock.BackgroundColor3 = if wallpaperLight then Color3.new(1, 1, 1) else Color3.fromRGB(60, 60, 66)
+	dock.BackgroundTransparency = if wallpaperLight then 0.45 else 0.5
+end
+
+local APP_IN = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+-- Shows an app ("home" for the home screen): an app grows into place over the black background
+-- as it opens; the home screen settles back from a little bigger when you return to it.
 function PhoneController.showApp(name: string)
+	local previous = currentApp
 	currentApp = name
 	for appName, page in pages do
 		page.Visible = appName == name
+	end
+	appBackground.Visible = name ~= "home"
+	paintChrome()
+	local page = pages[name]
+	local scale = page and page:FindFirstChildOfClass("UIScale")
+	if scale and isOpen and previous ~= name then
+		scale.Scale = if name == "home" then 1.06 else 0.9
+		TweenService:Create(scale, APP_IN, { Scale = 1 }):Play()
+		if name ~= "home" then
+			appBackground.BackgroundTransparency = 0.6
+			TweenService:Create(appBackground, APP_IN, { BackgroundTransparency = 0 }):Play()
+		end
+	elseif scale then
+		scale.Scale = 1
+		appBackground.BackgroundTransparency = 0
 	end
 	if name == "contracts" and isOpen then
 		task.spawn(reload)
@@ -651,61 +719,77 @@ end
 ---------------------------------------------------------------------------------------------------
 
 local function buildStatusBar(screen: Frame)
-	local bar = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), Parent = screen })
-	Theme.padding(14, 0).Parent = bar
-	-- the time sits in from the screen's rounded corner, level with the notch
-	clockLabel = Theme.label({ Font = F.Bold, TextSize = 15, Size = UDim2.new(0.4, -10, 1, 0), Position = UDim2.fromOffset(12, 0), Parent = bar })
+	local bar = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), ZIndex = 6, Parent = screen })
+	-- the time sits in from the screen's rounded corner, level with the island
+	clockLabel = Theme.label({
+		Font = F.Bold,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromOffset(56, 30),
+		Position = UDim2.fromOffset(16, 0),
+		ZIndex = 6,
+		Parent = bar,
+	})
+	table.insert(chrome, clockLabel)
 
-	-- signal bars, then "5G", then the battery; small enough to stay clear of the notch
+	-- signal bars, then "5G", then the battery; small enough to stay clear of the island
 	local icons = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.fromOffset(52, 10),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -6, 0.5, 0),
+		Position = UDim2.new(1, -18, 0.5, 0),
+		ZIndex = 6,
 		Parent = bar,
 	})
 	for i = 1, 4 do
 		local height = 2 + i * 2
-		Theme.new("Frame", {
-			BackgroundColor3 = if i < 4 then C.Text else C.TextDim,
+		table.insert(chrome, Theme.new("Frame", {
 			BorderSizePixel = 0,
+			-- the last bar is out of reach: faint
+			BackgroundTransparency = if i < 4 then 0 else 0.6,
 			Size = UDim2.fromOffset(2, height),
 			Position = UDim2.fromOffset((i - 1) * 3, 10 - height),
+			ZIndex = 6,
 			Parent = icons,
-		}, { Theme.corner(1) })
+		}, { Theme.corner(1) }))
 	end
-	Theme.label({ Text = "5G", Font = F.Bold, TextSize = 9, Size = UDim2.fromOffset(13, 10), Position = UDim2.fromOffset(13, 0), Parent = icons })
+	table.insert(chrome, Theme.label({ Text = "5G", Font = F.Bold, TextSize = 9, Size = UDim2.fromOffset(13, 10), Position = UDim2.fromOffset(13, 0), ZIndex = 6, Parent = icons }))
 	local battery = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(17, 9),
+		Size = UDim2.fromOffset(18, 9),
 		Position = UDim2.fromOffset(31, 0.5),
+		ZIndex = 6,
 		Parent = icons,
-	}, { Theme.corner(3), Theme.stroke(0.45, C.Text) })
-	Theme.new("Frame", {
-		BackgroundColor3 = C.Text,
+	}, { Theme.corner(3) })
+	table.insert(chromeStrokes, Theme.stroke(0.55, C.Text))
+	chromeStrokes[#chromeStrokes].Parent = battery
+	table.insert(chrome, Theme.new("Frame", {
 		BorderSizePixel = 0,
 		Size = UDim2.new(0.87, -3, 1, -4),
 		Position = UDim2.fromOffset(2, 2),
+		ZIndex = 6,
 		Parent = battery,
-	}, { Theme.corner(1) })
-	Theme.new("Frame", {
-		BackgroundColor3 = C.TextDim,
+	}, { Theme.corner(1) }))
+	table.insert(chrome, Theme.new("Frame", {
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(2, 4),
-		Position = UDim2.fromOffset(18, 2.5),
+		BackgroundTransparency = 0.5,
+		Size = UDim2.fromOffset(1.5, 4),
+		Position = UDim2.fromOffset(19, 2.5),
+		ZIndex = 6,
 		Parent = battery,
-	}, { Theme.corner(1) })
+	}, { Theme.corner(1) }))
 
-	-- the notch: a black pill just below the top of the screen
+	-- the island: a black pill just below the top of the screen
 	Theme.new("Frame", {
-		BackgroundColor3 = Color3.fromRGB(10, 10, 12),
+		BackgroundColor3 = Color3.new(0, 0, 0),
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(78, 18),
+		Size = UDim2.fromOffset(76, 22),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 5),
+		ZIndex = 7,
 		Parent = screen,
-	}, { Theme.corner(9) })
+	}, { Theme.corner(11) })
 end
 
 -- An app's icon glyph, drawn from plain shapes inside `holder` (20 x 18): the apps that have
@@ -829,71 +913,175 @@ local function buildContracts(page: Frame)
 	end)
 end
 
--- The home screen: a grid of app icons, each a coloured tile with its glyph and its name.
+-- The home screen's apps: two on the grid under the wallet widget, the everyday four in the dock.
+-- Each icon is a rounded tile in its colour, lit a little from the top, with its glyph in white.
 local HOME_APPS = {
-	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(220, 150, 40) },
-	{ id = "market", name = "Market", color = Color3.fromRGB(120, 86, 200) },
-	{ id = "bank", name = "Bank", color = Color3.fromRGB(46, 150, 96) },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
-	{ id = "gps", name = "GPS", color = Color3.fromRGB(214, 70, 70) },
-	{ id = "settings", name = "Settings", color = Color3.fromRGB(110, 116, 130) },
+	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 147) },
+}
+local DOCK_APPS = {
+	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(255, 159, 10) },
+	{ id = "market", name = "Market", color = Color3.fromRGB(120, 86, 200) },
+	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 176, 96) },
+	{ id = "gps", name = "GPS", color = Color3.fromRGB(255, 69, 58) },
 }
 
-local function buildHome(page: Frame)
-	local grid = Theme.new("Frame", {
+local ICON_SIZE = 50
+local PRESS = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+-- An app icon in `parent`: the tile, its glyph, and (on the grid, not in the dock) its name
+-- underneath. Pressing it dips the tile a little; letting go opens the app.
+local function appIcon(parent: Instance, app: { id: string, name: string, color: Color3 }, order: number, named: boolean)
+	local cell = Theme.new("TextButton", {
+		Text = "",
+		AutoButtonColor = false,
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -36, 1, -24),
-		Position = UDim2.fromOffset(18, 18),
-		Parent = page,
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(ICON_SIZE, if named then ICON_SIZE + 18 else ICON_SIZE),
+		Parent = parent,
 	})
-	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(62, 80),
-		CellPadding = UDim2.fromOffset(8, 10),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Parent = grid,
+	local tile = Theme.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
+		Parent = cell,
+	}, {
+		Theme.corner(12),
+		Theme.new("UIGradient", { Color = ColorSequence.new(app.color:Lerp(Color3.new(1, 1, 1), 0.18), app.color:Lerp(Color3.new(0, 0, 0), 0.08)), Rotation = 90 }),
 	})
-	for i, app in HOME_APPS do
-		local cell = Theme.new("TextButton", {
-			Text = "",
-			AutoButtonColor = false,
-			BackgroundTransparency = 1,
-			LayoutOrder = i,
-			Parent = grid,
-		})
-		local tile = Theme.new("Frame", {
-			BackgroundColor3 = app.color,
-			BorderSizePixel = 0,
-			Size = UDim2.fromOffset(52, 52),
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 2),
-			Parent = cell,
-		}, { Theme.corner(14) })
-		local holder = Theme.new("Frame", {
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(20, 18),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Parent = tile,
-		}, { Theme.new("UIScale", { Scale = 1.5 }) })
-		for _, shape in drawAppIcon(holder, app.id) do
-			shape.BackgroundColor3 = Color3.new(1, 1, 1)
-			local ring = shape:FindFirstChildOfClass("UIStroke")
-			if ring then
-				ring.Color = Color3.new(1, 1, 1)
-			end
+	local press = Theme.new("UIScale", { Parent = tile })
+	local holder = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(20, 18),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Parent = tile,
+	}, { Theme.new("UIScale", { Scale = 1.4 }) })
+	for _, shape in drawAppIcon(holder, app.id) do
+		shape.BackgroundColor3 = Color3.new(1, 1, 1)
+		local ring = shape:FindFirstChildOfClass("UIStroke")
+		if ring then
+			ring.Color = Color3.new(1, 1, 1)
 		end
-		Theme.label({
+	end
+	if named then
+		table.insert(homeLabels, Theme.label({
 			Text = app.name,
 			TextSize = 11,
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.new(1, 0, 0, 14),
-			Position = UDim2.fromOffset(0, 58),
+			Size = UDim2.new(1, 12, 0, 14),
+			Position = UDim2.fromOffset(-6, ICON_SIZE + 3),
 			Parent = cell,
-		})
-		cell.Activated:Connect(function()
-			PhoneController.showApp(app.id)
-		end)
+		}))
+	end
+	cell.MouseButton1Down:Connect(function()
+		TweenService:Create(press, PRESS, { Scale = 0.9 }):Play()
+	end)
+	cell.MouseLeave:Connect(function()
+		TweenService:Create(press, PRESS, { Scale = 1 }):Play()
+	end)
+	cell.Activated:Connect(function()
+		TweenService:Create(press, PRESS, { Scale = 1 }):Play()
+		PhoneController.showApp(app.id)
+	end)
+end
+
+local function buildHome(page: Frame)
+	-- the wallet widget: what you carry and what's in the bank. Tap it for the Bank app.
+	widget = Theme.new("TextButton", {
+		Name = "Wallet",
+		Text = "",
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -28, 0, 100),
+		Position = UDim2.fromOffset(14, 10),
+		Parent = page,
+	}, { Theme.corner(20), Theme.padding(14, 12) })
+	local function widgetText(props: { [string]: any }): TextLabel
+		props.Parent = widget
+		local label = Theme.label(props)
+		table.insert(widgetTexts, label)
+		return label
+	end
+	local caption = widgetText({ Text = "WALLET", Font = F.Heavy, TextSize = 10, Size = UDim2.new(1, 0, 0, 12) })
+	caption.TextTransparency = 0.45
+	widgetText({ Text = "Cash on you", TextSize = 11, Size = UDim2.new(0.5, 0, 0, 14), Position = UDim2.fromOffset(0, 22) }).TextTransparency = 0.35
+	local cash = widgetText({ Font = F.Heavy, TextSize = 18, TextScaled = true, Size = UDim2.new(0.5, -6, 0, 22), Position = UDim2.fromOffset(0, 38) })
+	widgetText({ Text = "Bank", TextSize = 11, Size = UDim2.new(0.5, 0, 0, 14), Position = UDim2.fromScale(0.5, 0) + UDim2.fromOffset(6, 22) }).TextTransparency = 0.35
+	local bank = widgetText({ Font = F.Heavy, TextSize = 18, TextScaled = true, Size = UDim2.new(0.5, -6, 0, 22), Position = UDim2.fromScale(0.5, 0) + UDim2.fromOffset(6, 38) })
+	for _, label in { cash, bank } do
+		Theme.new("UITextSizeConstraint", { MaxTextSize = 18, Parent = label })
+	end
+	-- the two kinds of money keep their colours: dirty green, clean blue
+	local cashDot = Theme.new("Frame", { BackgroundColor3 = C.Cash, BorderSizePixel = 0, Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(0, 70), Parent = widget }, { Theme.corner(3) })
+	local _ = cashDot
+	widgetText({ Text = "dirty", TextSize = 10, Size = UDim2.new(0.5, -12, 0, 12), Position = UDim2.fromOffset(10, 67) }).TextTransparency = 0.45
+	Theme.new("Frame", { BackgroundColor3 = P.Accent, BorderSizePixel = 0, Size = UDim2.fromOffset(6, 6), Position = UDim2.fromScale(0.5, 0) + UDim2.fromOffset(6, 70), Parent = widget }, { Theme.corner(3) })
+	widgetText({ Text = "clean", TextSize = 10, Size = UDim2.new(0.5, -12, 0, 12), Position = UDim2.fromScale(0.5, 0) + UDim2.fromOffset(16, 67) }).TextTransparency = 0.45
+	local function showMoney()
+		Theme.rollMoney(cash, (player:GetAttribute("DirtyCash") :: number?) or 0)
+		Theme.rollMoney(bank, (player:GetAttribute("CleanCash") :: number?) or 0)
+	end
+	player:GetAttributeChangedSignal("DirtyCash"):Connect(showMoney)
+	player:GetAttributeChangedSignal("CleanCash"):Connect(showMoney)
+	showMoney()
+	local widgetPress = Theme.new("UIScale", { Parent = widget })
+	widget.MouseButton1Down:Connect(function()
+		TweenService:Create(widgetPress, PRESS, { Scale = 0.96 }):Play()
+	end)
+	widget.MouseLeave:Connect(function()
+		TweenService:Create(widgetPress, PRESS, { Scale = 1 }):Play()
+	end)
+	widget.Activated:Connect(function()
+		TweenService:Create(widgetPress, PRESS, { Scale = 1 }):Play()
+		PhoneController.showApp("bank")
+	end)
+
+	-- the grid of icons under it
+	local grid = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -28, 0, ICON_SIZE + 18),
+		Position = UDim2.fromOffset(14, 126),
+		Parent = page,
+	})
+	Theme.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 18),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = grid,
+	})
+	for i, app in HOME_APPS do
+		appIcon(grid, app, i, true)
+	end
+
+	-- the page dot, and the dock along the bottom
+	local dot = Theme.new("Frame", {
+		BackgroundColor3 = Color3.new(0.5, 0.5, 0.5),
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(6, 6),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -88),
+		Parent = page,
+	}, { Theme.corner(3) })
+	local _ = dot
+	dock = Theme.new("Frame", {
+		Name = "Dock",
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -16, 0, 72),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -8),
+		Parent = page,
+	}, { Theme.corner(26) })
+	Theme.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = dock,
+	})
+	for i, app in DOCK_APPS do
+		appIcon(dock, app, i, false)
 	end
 end
 
@@ -902,12 +1090,14 @@ local function applySettings(settings: PhoneStyles.Settings)
 	local wallpaper = PhoneStyles.Wallpapers[settings.wallpaper] or PhoneStyles.Wallpapers[1]
 	local case = PhoneStyles.Cases[settings.case] or PhoneStyles.Cases[1]
 	screenGradient.Color = ColorSequence.new(wallpaper.top, wallpaper.bottom)
+	wallpaperLight = PhoneStyles.isLight(wallpaper)
 	phone.BackgroundColor3 = case.body
 	deviceEdge.Color = case.edge
 	for _, key in sideKeys do
 		key.BackgroundColor3 = case.edge
 	end
 	ringtoneOn = settings.ringtone
+	paintChrome()
 end
 
 function PhoneController.init()
@@ -944,7 +1134,7 @@ function PhoneController.init()
 	Theme.label({ Text = "P", Font = F.Mono, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = key })
 	button.Activated:Connect(PhoneController.toggle)
 
-	-- the device: a yellow body with a slim bezel around the screen
+	-- the device: the case (its colour from Settings), a thin black bezel, then the screen
 	phone = Theme.new("Frame", {
 		Name = "Device",
 		Visible = false,
@@ -954,8 +1144,8 @@ function PhoneController.init()
 		AnchorPoint = Vector2.new(1, 1),
 		Position = CLOSED_POSITION,
 		Parent = gui,
-	}, { Theme.corner(32), Theme.padding(6) })
-	deviceEdge = Theme.new("UIStroke", { Color = P.Edge, Thickness = 2, Parent = phone })
+	}, { Theme.corner(38), Theme.padding(4) })
+	deviceEdge = Theme.new("UIStroke", { Color = P.Edge, Thickness = 1.5, Parent = phone })
 	-- volume rocker and power key on the frame's edges
 	for _, key in { { -10, 98, 40 }, { -10, 146, 40 }, { PHONE_SIZE.X - 4, 116, 56 } } do
 		table.insert(sideKeys, Theme.new("Frame", {
@@ -977,19 +1167,37 @@ function PhoneController.init()
 	if workspace.CurrentCamera then
 		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	end
+	local bezel = Theme.new("Frame", {
+		Name = "Bezel",
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Parent = phone,
+	}, { Theme.corner(34), Theme.padding(4) })
 	local screen = Theme.new("Frame", {
 		Name = "Screen",
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
 		ClipsDescendants = true,
-		Parent = phone,
+		Parent = bezel,
 	})
-	Theme.corner(27).Parent = screen
-	screenGradient = Theme.new("UIGradient", { Color = ColorSequence.new(P.ScreenTop, P.Screen), Rotation = 90, Parent = screen })
+	Theme.corner(30).Parent = screen
+	local first = PhoneStyles.Wallpapers[1]
+	screenGradient = Theme.new("UIGradient", { Color = ColorSequence.new(first.top, first.bottom), Rotation = 90, Parent = screen })
+	-- apps draw on black; the wallpaper shows through only on the home screen
+	appBackground = Theme.new("Frame", {
+		Name = "AppBackground",
+		BackgroundColor3 = P.Screen,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		Parent = screen,
+	}, { Theme.corner(30) })
 	buildStatusBar(screen)
 
 	-- app pages fill the space between the status bar and the home bar
+	-- (each with a UIScale for the zoom it opens with)
 	local function page(name: string): Frame
 		return Theme.new("Frame", {
 			Name = name,
@@ -998,7 +1206,7 @@ function PhoneController.init()
 			Position = UDim2.fromOffset(0, 30),
 			Visible = false,
 			Parent = screen,
-		})
+		}, { Theme.new("UIScale", {}) })
 	end
 	pages.home = page("Home")
 	pages.contracts = page("Contracts")
@@ -1013,7 +1221,7 @@ function PhoneController.init()
 		Position = UDim2.fromOffset(10, 32),
 		Visible = false,
 		Parent = screen,
-	})
+	}, { Theme.new("UIScale", {}) })
 	buildHome(pages.home)
 	buildContracts(pages.contracts)
 	MarketApp.build(pages.market)
@@ -1046,15 +1254,15 @@ function PhoneController.init()
 		ZIndex = 5,
 		Parent = screen,
 	})
-	Theme.new("Frame", {
+	homeBar = Theme.new("Frame", {
 		BackgroundColor3 = C.Text,
-		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(104, 4),
+		Size = UDim2.fromOffset(96, 4),
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -6),
 		Parent = homeHit,
 	}, { Theme.corner(2) })
+	paintChrome()
 	homeHit.Activated:Connect(function()
 		if currentApp == "home" then
 			PhoneController.close()

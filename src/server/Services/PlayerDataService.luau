@@ -18,7 +18,7 @@ local Evidence = require(script.Parent.Parent.Police.Evidence)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
 -- adding to TEMPLATE (Reconcile fills them in).
-local SCHEMA = 2
+local SCHEMA = 3
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
 -- `count` of item `item`, waiting with the vendor at `vendor` (a VendorSpot part's name)
@@ -67,6 +67,9 @@ export type Data = {
 	-- online seconds left until the search for a jail escapee is called off (0: not on the run;
 	-- JailService). While it runs, the sentence above is still owed
 	escaped: number,
+	-- whether this account's one-time testers' bankroll has been paid into it (live servers only;
+	-- Config.Debug.TestBankroll)
+	bankrollGranted: boolean,
 }
 
 local TEMPLATE: Data = {
@@ -91,6 +94,7 @@ local TEMPLATE: Data = {
 	sentence = 0,
 	convictions = 0,
 	escaped = 0,
+	bankrollGranted = false,
 }
 
 type Profile = {
@@ -133,7 +137,34 @@ local function migrate(data: Data)
 		Evidence.fadeAll(data.evidence, 0, Config.Evidence.OfflineHalfLife, Config.Evidence.DropBelow)
 		data.evidenceAt = now
 	end
+	if data.schema < 3 and data.phone then
+		-- v0.3: the phone's default wallpaper and case changed (White and Black, now first)
+		PhoneStyles.migrate(data.phone)
+	end
 	data.schema = SCHEMA
+end
+
+-- The testers' bankroll (Config.Debug.TestBankroll), paid into `data` as it loads for the account
+-- `userId`: in a live server once, into the real save (it remembers); in Studio, whose saves
+-- start fresh every playtest, every time (unless the tests have paused it). Returns whether it
+-- paid.
+local function payBankroll(data: Data, userId: number, live: boolean): boolean
+	local bankroll = Config.Debug.TestBankroll
+	if not table.find(bankroll.UserIds, userId) then
+		return false
+	end
+	if (live and data.bankrollGranted) or (not live and bankrollPaused) then
+		return false
+	end
+	data.dirtyCash = math.max(data.dirtyCash, bankroll.Amount)
+	data.cleanCash = math.max(data.cleanCash, bankroll.Amount)
+	data.bankrollGranted = data.bankrollGranted or live
+	return true
+end
+
+-- payBankroll on a save of the tests' own, as if in a live server (`live`) or in Studio. Tests only.
+function PlayerDataService.debugPayBankroll(data: Data, userId: number, live: boolean): boolean
+	return payBankroll(data, userId, live)
 end
 
 -- Stops (or restarts) topping up the testers' bankroll when a save loads. Tests only.
@@ -162,12 +193,7 @@ local function load(player: Player)
 	profile:AddUserId(player.UserId)
 	profile:Reconcile()
 	migrate(profile.Data)
-	-- the testers' bankroll (Config.Debug.TestBankroll), in Studio only
-	local bankroll = Config.Debug.TestBankroll
-	if RunService:IsStudio() and not bankrollPaused and table.find(bankroll.UserIds, player.UserId) then
-		profile.Data.dirtyCash = math.max(profile.Data.dirtyCash, bankroll.Amount)
-		profile.Data.cleanCash = math.max(profile.Data.cleanCash, bankroll.Amount)
-	end
+	payBankroll(profile.Data, player.UserId, not RunService:IsStudio())
 	profile.OnSessionEnd:Connect(function()
 		-- sessions this server ends itself are let go of first; anything else was taken over
 		if profiles[player] ~= profile then

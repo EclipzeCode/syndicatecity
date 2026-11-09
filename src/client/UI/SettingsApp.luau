@@ -1,9 +1,10 @@
 --!strict
 -- The phone's Settings app: pick a wallpaper and a case colour (Shared/PhoneStyles) and turn the
--- ringtone on or off. Each change is sent to the server (SettingsService), which saves it, and
--- handed to PhoneController to show straight away.
+-- ringtone on or off with a sliding switch. Each change is sent to the server (SettingsService),
+-- which saves it, and handed to PhoneController to show straight away.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -22,6 +23,9 @@ local onChange: (PhoneStyles.Settings) -> () = function() end
 local wallpaperRings: { UIStroke } = {}
 local caseRings: { UIStroke } = {}
 local ringtoneButton: TextButton
+local ringtoneKnob: Frame
+-- the switch's colour when it's on
+local SWITCH_ON = Color3.fromRGB(48, 209, 88)
 
 -- Rings the chosen swatches, and labels the ringtone switch.
 local function paint()
@@ -31,9 +35,11 @@ local function paint()
 	for i, ring in caseRings do
 		ring.Transparency = if i == settings.case then 0 else 1
 	end
-	ringtoneButton.Text = if settings.ringtone then "On" else "Off"
-	ringtoneButton.BackgroundColor3 = if settings.ringtone then P.Accent else P.Hairline
-	ringtoneButton.TextColor3 = if settings.ringtone then P.Screen else C.TextDim
+	-- the switch slides its knob across and fills in green when on
+	local quick = TweenInfo.new(0.2, Enum.EasingStyle.Quint)
+	TweenService:Create(ringtoneButton, quick, { BackgroundColor3 = if settings.ringtone then SWITCH_ON else P.Hairline }):Play()
+	TweenService:Create(ringtoneKnob, quick, { Position = UDim2.new(if settings.ringtone then 1 else 0, if settings.ringtone then -2 else 2, 0.5, 0) }):Play()
+	ringtoneKnob.AnchorPoint = Vector2.new(if settings.ringtone then 1 else 0, 0.5)
 end
 
 local function change(key: string, value: any)
@@ -75,15 +81,16 @@ local function swatches(parent: Frame, colors: { { Color3 } }, pick: (number) ->
 			AutoButtonColor = false,
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			BorderSizePixel = 0,
-			Size = UDim2.fromOffset(34, 34),
-			Position = UDim2.fromOffset((i - 1) * 46, 20),
+			Size = UDim2.fromOffset(30, 30),
+			Position = UDim2.fromOffset((i - 1) * 38 + 2, 22),
 			Parent = parent,
 		}, {
-			Theme.corner(17),
+			Theme.corner(15),
 			Theme.new("UIGradient", { Color = ColorSequence.new(pair[1], pair[2]), Rotation = 90 }),
 		})
+		-- the chosen one is ringed in the accent, a little way out from the swatch
 		local ring = Theme.new("UIStroke", {
-			Color = C.Text,
+			Color = P.Accent,
 			Thickness = 2,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Parent = swatch,
@@ -123,15 +130,26 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 	end)
 
 	local ring = section(list, "Ringtone", 3)
-	ring.Size = UDim2.new(1, 0, 0, 52)
-	Theme.label({ Text = "Ring for notifications", TextSize = 13, Size = UDim2.new(1, -70, 0, 20), Position = UDim2.fromOffset(0, 14), Parent = ring })
-	ringtoneButton = Theme.button({
-		TextSize = 13,
-		Size = UDim2.fromOffset(60, 26),
+	ring.Size = UDim2.new(1, 0, 0, 60)
+	Theme.label({ Text = "Ring for notifications", TextSize = 13, Size = UDim2.new(1, -70, 0, 20), Position = UDim2.fromOffset(0, 18), Parent = ring })
+	ringtoneButton = Theme.new("TextButton", {
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundColor3 = SWITCH_ON,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(46, 28),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 10),
 		Parent = ring,
-	})
+	}, { Theme.corner(14) })
+	ringtoneKnob = Theme.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(24, 24),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -2, 0.5, 0),
+		Parent = ringtoneButton,
+	}, { Theme.corner(12) })
 	ringtoneButton.Activated:Connect(function()
 		change("ringtone", not settings.ringtone)
 	end)
