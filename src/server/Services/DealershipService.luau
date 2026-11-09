@@ -1,9 +1,12 @@
 --!strict
--- The dealership: legal cars and paint, bought with clean money (the bank's) from the phone's
--- Bank app. What's on sale is Config.Dealership; what the player owns is in their save (cars,
--- paint). VehicleService asks here whether a player may take a car from a spawn pad, and what
--- colour to paint it.
+-- Pinehaven Motors, out west: legal cars and paint, bought in person at its counter (parts
+-- tagged Config.Tags.Dealer) with clean money (the bank's). Next door, the back-lot garage (parts
+-- tagged ChopShop) fits illegal mods for dirty cash: the boost (Config.Dealership.Boost), per
+-- car type. What's on sale is Config.Dealership; what the player owns is in their save (cars,
+-- paint, mods). VehicleService asks here whether a player may take a car from a spawn pad, what
+-- colour to paint it and what's fitted to it.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -15,8 +18,15 @@ local PlayerDataService = require(script.Parent.PlayerDataService)
 
 local DEALER = Config.Dealership
 
-export type CarView = { type: string, price: number, owned: boolean }
-export type DealerView = { cars: { CarView }, paint: number, paintPrice: number, clean: number }
+export type CarView = { type: string, price: number, owned: boolean, boost: boolean }
+export type DealerView = {
+	cars: { CarView },
+	paint: number,
+	paintPrice: number,
+	boostPrice: number,
+	clean: number,
+	dirty: number,
+}
 
 local DealershipService = {}
 
@@ -54,17 +64,46 @@ function DealershipService.colorFor(player: Player): Color3
 	return Palette.CarColors[(player.UserId % #Palette.CarColors) + 1]
 end
 
+-- Whether the player's cars of this type have the mod fitted.
+function DealershipService.hasMod(player: Player, carType: string, mod: string): boolean
+	local data = PlayerDataService.get(player)
+	local mods = data and data.mods[carType]
+	return mods ~= nil and mods[mod] == true
+end
+
+-- Whether the player is standing at one of the parts with this tag (the counter or the garage).
+function DealershipService.isAt(player: Player, tag: string): boolean
+	local character = player.Character
+	if not character then
+		return false
+	end
+	local position = character:GetPivot().Position
+	for _, part in CollectionService:GetTagged(tag) do
+		if part:IsA("BasePart") and (part.Position - position).Magnitude <= DEALER.Reach then
+			return true
+		end
+	end
+	return false
+end
+
 function DealershipService.view(player: Player): DealerView
 	local cars = {}
 	for _, car in DEALER.Cars do
-		table.insert(cars, { type = car.Type, price = car.Price, owned = DealershipService.owns(player, car.Type) })
+		table.insert(cars, {
+			type = car.Type,
+			price = car.Price,
+			owned = DealershipService.owns(player, car.Type),
+			boost = DealershipService.hasMod(player, car.Type, "boost"),
+		})
 	end
 	local data = PlayerDataService.get(player)
 	return {
 		cars = cars,
 		paint = if data then data.paint else 0,
 		paintPrice = DEALER.PaintPrice,
+		boostPrice = DEALER.Boost.Price,
 		clean = EconomyService.balance(player, "clean"),
+		dirty = EconomyService.balance(player, "dirty"),
 	}
 end
 
@@ -121,15 +160,56 @@ function DealershipService.buyPaint(player: Player, index: unknown): (boolean, s
 	return true, nil
 end
 
+-- Fits a mod (only "boost" so far) to the player's cars of a type they own, at the back-lot
+-- garage, for dirty cash. Their next car of that type comes with it.
+function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown): (boolean, string?)
+	if typeof(carType) ~= "string" or mod ~= "boost" then
+		return false, "Bad request"
+	end
+	if priceOf(carType) == nil then
+		return false, "They don't touch those"
+	end
+	if not DealershipService.owns(player, carType) then
+		return false, `You don't own a {carType}`
+	end
+	if DealershipService.hasMod(player, carType, mod) then
+		return false, "It's already fitted"
+	end
+	local err = ready(player)
+	if err then
+		return false, err
+	end
+	if not EconomyService.spend(player, "dirty", DEALER.Boost.Price, "chopShop") then
+		return false, "Not enough dirty cash"
+	end
+	local data = PlayerDataService.get(player) :: PlayerDataService.Data
+	data.mods[carType] = data.mods[carType] or {}
+	data.mods[carType][mod] = true
+	return true, nil
+end
+
 function DealershipService.init()
+	-- the phone can't buy anything here: the counter and the garage are in Pinehaven, in person
 	Remotes.func("GetDealer").OnServerInvoke = function(player: Player)
 		return DealershipService.view(player)
 	end
 	Remotes.func("BuyCar").OnServerInvoke = function(player: Player, carType: unknown)
+		if not DealershipService.isAt(player, Config.Tags.Dealer) then
+			return false, "Buy cars at Pinehaven Motors"
+		end
 		return DealershipService.buyCar(player, carType)
 	end
 	Remotes.func("BuyPaint").OnServerInvoke = function(player: Player, index: unknown)
+		if not DealershipService.isAt(player, Config.Tags.Dealer) then
+			return false, "Paint jobs are done at Pinehaven Motors"
+		end
 		return DealershipService.buyPaint(player, index)
+	end
+	Remotes.func("BuyMod").OnServerInvoke = function(player: Player, carType: unknown, mod: unknown)
+		if not DealershipService.isAt(player, Config.Tags.ChopShop) then
+			return false, "Mods are fitted at the back-lot garage in Pinehaven"
+		end
+		return DealershipService.buyMod(player, carType, mod)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		last[player] = nil

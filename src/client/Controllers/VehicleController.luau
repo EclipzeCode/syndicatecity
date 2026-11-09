@@ -2,6 +2,7 @@
 -- Simulates the car the local player is driving (the server hands the driver network ownership,
 -- so impulses applied here move the car for everyone) and owns the in-car controls:
 --   Space  handbrake (driver)      L  headlights (driver)      F  get out (any seat)
+--   B      boost (driver, with the boost mod fitted)
 -- Those keys are only bound while seated, so on foot F still triggers the Drive prompt and
 -- Space still jumps.
 
@@ -17,6 +18,8 @@ local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
 local player = Players.LocalPlayer
 local toggleHeadlights = Remotes.event("ToggleHeadlights")
+local boostEvent = Remotes.event("Boost")
+local BOOST = Config.Dealership.Boost
 
 local VehicleController = {}
 
@@ -79,6 +82,13 @@ local function bindCarControls(isDriver: boolean)
 			end
 			return Enum.ContextActionResult.Sink
 		end, false, PRIORITY, Enum.KeyCode.L, Enum.KeyCode.DPadUp)
+		-- the server decides whether the boost goes off (the mod, fuel, a rest since the last)
+		ContextActionService:BindActionAtPriority("CarBoost", function(_, state)
+			if state == Enum.UserInputState.Begin then
+				boostEvent:FireServer()
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, PRIORITY, Enum.KeyCode.B, Enum.KeyCode.ButtonL1)
 	else
 		-- passengers can't drive, but Space still shouldn't throw them out of the car
 		ContextActionService:BindActionAtPriority("CarHandbrake", sink, false, PRIORITY, Enum.KeyCode.Space)
@@ -86,7 +96,7 @@ local function bindCarControls(isDriver: boolean)
 end
 
 local function unbindCarControls()
-	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights" } do
+	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost" } do
 		ContextActionService:UnbindAction(name)
 	end
 	handbrakeHeld = false
@@ -198,6 +208,14 @@ function VehicleController.init()
 			return
 		end
 		local tuning = Config.Vehicles.Types[car:GetAttribute("VehicleType") :: string]
+		-- while the boost the server granted lasts: a faster, punchier car
+		local boostUntil = car:GetAttribute("BoostUntil")
+		if tuning and typeof(boostUntil) == "number" and boostUntil > workspace:GetServerTimeNow() then
+			local boosted = table.clone(tuning)
+			boosted.MaxSpeed *= BOOST.SpeedMultiplier
+			boosted.Acceleration *= BOOST.AccelMultiplier
+			tuning = boosted
+		end
 		if tuning then
 			-- an empty tank: the engine's dead, so no gas and no reverse (it still rolls and steers)
 			local fuel = car:GetAttribute("Fuel")

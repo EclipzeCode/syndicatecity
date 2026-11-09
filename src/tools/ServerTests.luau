@@ -1364,6 +1364,121 @@ local function warrantTests(services, player)
 	Ev.debugClear(player)
 end
 
+-- The phone's settings: saved, and only valid choices.
+local function settingsTests(services, player)
+	local Settings = services.SettingsService
+	local data = services.PlayerDataService.get(player)
+	local saved = table.clone(data.phone)
+	local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
+	check("a phone starts on the defaults", Settings.get(player).wallpaper >= 1 and Settings.get(player).case >= 1)
+	check("a wallpaper can be picked", Settings.set(player, "wallpaper", #PhoneStyles.Wallpapers) and data.phone.wallpaper == #PhoneStyles.Wallpapers)
+	check("a case can be picked", Settings.set(player, "case", 2) and data.phone.case == 2)
+	check("the ringtone can be turned off", Settings.set(player, "ringtone", false) and data.phone.ringtone == false)
+	for _, bad in { { "wallpaper", 0 }, { "wallpaper", 99 }, { "case", 1.5 }, { "ringtone", "no" }, { "volume", 3 }, { "case", 0 / 0 } } do
+		check(`bad setting {bad[1]}={tostring(bad[2])} is refused`, not Settings.set(player, bad[1], bad[2]))
+	end
+	check("refused settings change nothing", data.phone.case == 2 and data.phone.ringtone == false)
+	data.phone = saved
+end
+
+-- Pinehaven: on the road network, with its dealership, garage, vendor, pumps and police.
+local function pinehavenTests(services)
+	local CollectionService = game:GetService("CollectionService")
+	local RoadGraph = require(ServerScriptService.Server.Navigation.RoadGraph)
+	local count = 0
+	local any
+	for id, n in RoadGraph.nodes do
+		if n.district == "Pinehaven" then
+			count += 1
+			any = n.position
+		end
+	end
+	check("Pinehaven's streets are on the road graph", count >= 20, count)
+	local route = any and RoadGraph.routeTime(Vector3.new(0, 0, -160), any, Config.Jobs.RouteSpeeds)
+	check("you can drive there from downtown", route ~= nil and route < math.huge and route > 30, route)
+	check("it has a dealership counter", #CollectionService:GetTagged(Config.Tags.Dealer) == 1)
+	check("and a back-lot garage", #CollectionService:GetTagged(Config.Tags.ChopShop) == 1)
+	local vendor = false
+	for _, spot in CollectionService:GetTagged(Config.Tags.Vendor) do
+		vendor = vendor or spot.Name == "Pinehaven backstreet"
+	end
+	check("and a black-market vendor", vendor)
+	local pumps = 0
+	for _, pump in CollectionService:GetTagged(Config.Tags.FuelPump) do
+		local offset = pump.Position - Vector3.new(-2860, 0, -80)
+		pumps += if Vector3.new(offset.X, 0, offset.Z).Magnitude < 400 then 1 else 0
+	end
+	check("and fuel pumps", pumps >= 2, pumps)
+	local map = workspace:FindFirstChild("Map")
+	check("and a police station with a jail", map and map:FindFirstChild("PinehavenJail", true) ~= nil and map:FindFirstChild("PinehavenPolice", true) ~= nil)
+	local labels = 0
+	for _, value in (map and map:FindFirstChild("GpsAreas") or Instance.new("Folder")):GetChildren() do
+		labels += if value:GetAttribute("Kind") == "label" then 1 else 0
+	end
+	check("both cities are named on the GPS", labels == 2, labels)
+end
+
+-- Buying in person at Pinehaven Motors and the garage, and the boost mod.
+local function dealerAndBoostTests(services, player)
+	local Dealer, Vehicles, Economy = services.DealershipService, services.VehicleService, services.EconomyService
+	local CollectionService = game:GetService("CollectionService")
+	local B = Config.Dealership.Boost
+	local data = services.PlayerDataService.get(player)
+	local saved = { dirty = data.dirtyCash, mods = data.mods, cars = data.cars }
+	data.mods, data.cars = {}, {}
+	data.dirtyCash = B.Price + 100
+	Dealer.debugReset(player)
+	local counter = CollectionService:GetTagged(Config.Tags.Dealer)[1]
+	local garage = CollectionService:GetTagged(Config.Tags.ChopShop)[1]
+	if counter and garage then
+		teleport(player, Vector3.new(80, 1.2, -400))
+		task.wait(0.2)
+		check("you have to be at the dealership", not Dealer.isAt(player, Config.Tags.Dealer))
+		teleport(player, counter.Position)
+		task.wait(0.2)
+		check("standing at its counter counts", Dealer.isAt(player, Config.Tags.Dealer) and not Dealer.isAt(player, Config.Tags.ChopShop))
+		teleport(player, garage.Position)
+		task.wait(0.2)
+		check("and at the garage", Dealer.isAt(player, Config.Tags.ChopShop))
+	end
+	check("stock cars have no boost", not Dealer.hasMod(player, "Sedan", "boost"))
+	check("no mods for cars you don't own", not Dealer.buyMod(player, "Van", "boost"))
+	check("only real mods", not Dealer.buyMod(player, "Sedan", "rockets"))
+	check("the boost is fitted for dirty cash", (Dealer.buyMod(player, "Sedan", "boost")) and Dealer.hasMod(player, "Sedan", "boost") and data.dirtyCash == 100)
+	Dealer.debugReset(player)
+	check("once is enough", not Dealer.buyMod(player, "Sedan", "boost"))
+	local view = Dealer.view(player)
+	check("the garage shows what's fitted", view.cars[1].boost == true and view.boostPrice == B.Price)
+
+	-- the boost at the wheel
+	local spot = Vector3.new(80, 1.2, -400)
+	teleport(player, spot)
+	task.wait(0.2)
+	local car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	check("a modded car comes with its boost", car:GetAttribute("Boost") == true)
+	check("not from outside the car", not Vehicles.boost(player))
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = car:FindFirstChild("DriverSeat")
+	seat:Sit(humanoid)
+	waitFor(2, function()
+		return humanoid.SeatPart == seat
+	end)
+	Vehicles.debugSetFuel(car, 50)
+	check("the driver can boost", Vehicles.boost(player))
+	check("it burns fuel", math.abs(Vehicles.getFuel(car) - (50 - B.FuelPerUse)) < 0.01, Vehicles.getFuel(car))
+	local untilTime = car:GetAttribute("BoostUntil")
+	check("and lasts a few seconds", typeof(untilTime) == "number" and math.abs(untilTime - workspace:GetServerTimeNow() - B.Seconds) < 0.5)
+	check("then needs a rest", not Vehicles.boost(player))
+	humanoid.Sit = false
+	task.wait(0.3)
+	data.mods = {}
+	local plain = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	check("an unmodded car has none", plain:GetAttribute("Boost") ~= true)
+	data.dirtyCash, data.mods, data.cars = saved.dirty, saved.mods, saved.cars
+	player:SetAttribute("DirtyCash", saved.dirty)
+	Dealer.debugReset(player)
+end
+
 -- Contracts never pair points that are next door to each other, and every tier still has work.
 local function routeTests(services)
 	local routes = services.JobService.debugRoutes()
@@ -2137,6 +2252,7 @@ return function(services, mode: string?)
 	evidenceMigrationTests(services)
 	routeTests(services)
 	warrantRuleTests()
+	pinehavenTests(services)
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -2174,6 +2290,10 @@ return function(services, mode: string?)
 		check("fuel tests ran", ok, err)
 		ok, err = pcall(insiderTests, services, player)
 		check("insider tests ran", ok, err)
+		ok, err = pcall(settingsTests, services, player)
+		check("settings tests ran", ok, err)
+		ok, err = pcall(dealerAndBoostTests, services, player)
+		check("dealer and boost tests ran", ok, err)
 		-- the warrant tests swap in their own case handler; put the real one back afterwards
 		local caseHandler = services.PoliceService.getCaseHandler()
 		ok, err = pcall(warrantTests, services, player)

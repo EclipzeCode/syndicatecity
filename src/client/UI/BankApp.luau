@@ -1,8 +1,9 @@
 --!strict
 -- The phone's Bank app: your clean balance at Island Savings Bank, how much attention the account
 -- is drawing (Shared/BankRules), deposit buttons that work at the teller downtown, and the
--- dealership, which takes clean money. The server decides everything (BankService,
--- DealershipService); this shows what it says, and warns before a deposit that would be flagged.
+-- clean money's one use for now: the cars and paint at Pinehaven Motors, out west, bought in
+-- person (DealerController). The server decides everything (BankService); this shows what it
+-- says, and warns before a deposit that would be flagged.
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while it's
 -- showing.
 
@@ -11,7 +12,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BankRules = require(ReplicatedStorage.Shared.BankRules)
 local Config = require(ReplicatedStorage.Shared.Config)
-local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = require(script.Parent.Parent.Controllers.HudController)
 local GpsApp = require(script.Parent.GpsApp)
@@ -24,9 +24,6 @@ local BANK = Config.Bank
 
 local getBank = Remotes.func("GetBank")
 local deposit = Remotes.func("Deposit")
-local getDealer = Remotes.func("GetDealer")
-local buyCar = Remotes.func("BuyCar")
-local buyPaint = Remotes.func("BuyPaint")
 
 local BankApp = {}
 
@@ -42,7 +39,6 @@ type BankView = {
 	nearBank: boolean,
 	flaggedOnRecord: number,
 }
-type DealerView = { cars: { { type: string, price: number, owned: boolean } }, paint: number, paintPrice: number, clean: number }
 
 local page: Frame
 local list: ScrollingFrame
@@ -54,10 +50,7 @@ local meterText: TextLabel
 local depositHint: TextLabel
 local depositButtons: { { button: TextButton, amount: number? } } = {}
 local directions: TextButton
-local carsFrame: Frame
-local paintFrame: Frame
 local bank: BankView? = nil
-local dealer: DealerView? = nil
 local busy = false
 local sinceRefresh = 0
 local statusToken = 0
@@ -143,103 +136,6 @@ local function paint()
 		else "Deposits are made in person at Island Savings Bank, downtown, across from the police."
 end
 
-local function paintDealer()
-	local view = dealer
-	if not view then
-		return
-	end
-	for _, child in carsFrame:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-	for i, car in view.cars do
-		local row = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, (i - 1) * 34), Parent = carsFrame })
-		Theme.label({ Text = car.type, Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -90, 0, 18), Parent = row })
-		Theme.label({
-			Text = if car.price <= 0 then "Free" else Theme.money(car.price),
-			TextSize = 12,
-			TextColor3 = C.TextDim,
-			Size = UDim2.new(1, -90, 0, 14),
-			Position = UDim2.fromOffset(0, 16),
-			Parent = row,
-		})
-		local canBuy = not car.owned and view.clean >= car.price and not busy
-		local button = Theme.button({
-			Text = if car.owned then "Owned" elseif view.clean < car.price then "Can't afford" else "Buy",
-			TextSize = 12,
-			Size = UDim2.fromOffset(84, 26),
-			Position = UDim2.new(1, -84, 0, 2),
-			BackgroundColor3 = if canBuy then P.Accent else P.Hairline,
-			TextColor3 = if canBuy then P.Screen else C.TextDim,
-			AutoButtonColor = canBuy,
-			Active = canBuy,
-			Parent = row,
-		})
-		button.Activated:Connect(function()
-			if not canBuy or busy then
-				return
-			end
-			busy = true
-			local ok, result, err = pcall(function()
-				return buyCar:InvokeServer(car.type)
-			end)
-			busy = false
-			if ok and result then
-				HudController.notify("cash", `Bought a {car.type}`, `-{Theme.money(car.price)} clean money. Pick it up at the motel.`, 5)
-				setStatus("Done", C.Cash)
-			else
-				setStatus(if ok then (err or "Didn't go through") else "No signal. Try again.", C.Danger)
-			end
-			refresh()
-		end)
-	end
-	carsFrame.Size = UDim2.new(1, 0, 0, #view.cars * 34)
-	carsFrame.Parent.Size = UDim2.new(1, 0, 0, #view.cars * 34 + 20)
-
-	for _, child in paintFrame:GetChildren() do
-		if child:IsA("GuiButton") then
-			child:Destroy()
-		end
-	end
-	for i, color in Palette.CarColors do
-		local chosen = view.paint == i
-		local swatch = Theme.new("TextButton", {
-			Text = if chosen then "✓" else "",
-			Font = F.Heavy,
-			TextSize = 14,
-			TextColor3 = if color.R + color.G + color.B > 2.2 then P.Screen else Color3.new(1, 1, 1),
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-			AutoButtonColor = not chosen,
-			Size = UDim2.fromOffset(28, 28),
-			Position = UDim2.fromOffset((i - 1) * 34, 22),
-			Parent = paintFrame,
-		}, { Theme.corner(14), Theme.stroke(if chosen then 0 else 0.7) })
-		swatch.Activated:Connect(function()
-			if chosen or busy then
-				return
-			end
-			if view.clean < view.paintPrice then
-				setStatus(`Paint costs {Theme.money(view.paintPrice)} clean`, C.Danger)
-				return
-			end
-			busy = true
-			local ok, result, err = pcall(function()
-				return buyPaint:InvokeServer(i)
-			end)
-			busy = false
-			if ok and result then
-				HudController.notify("cash", "New paint", `-{Theme.money(view.paintPrice)} clean money. Your next car comes in it.`, 5)
-				setStatus("Done", C.Cash)
-			else
-				setStatus(if ok then (err or "Didn't go through") else "No signal. Try again.", C.Danger)
-			end
-			refresh()
-		end)
-	end
-end
-
 local function onDeposit(entry: { button: TextButton, amount: number? })
 	local view = bank
 	if busy or not view or not view.nearBank then
@@ -277,18 +173,16 @@ refresh = function()
 	end
 	refreshing = true
 	sinceRefresh = 0
-	local ok, b, d = pcall(function()
-		return getBank:InvokeServer(), getDealer:InvokeServer()
+	local ok, b = pcall(function()
+		return getBank:InvokeServer()
 	end)
 	refreshing = false
-	if not ok or typeof(b) ~= "table" or typeof(d) ~= "table" then
+	if not ok or typeof(b) ~= "table" then
 		setStatus("No signal. Try again.", C.Danger)
 		return
 	end
 	bank = b :: any
-	dealer = d :: any
 	paint()
-	paintDealer()
 end
 
 function BankApp.build(into: Frame)
@@ -362,12 +256,18 @@ function BankApp.build(into: Frame)
 		Parent = depositCard,
 	})
 
-	-- the dealership
-	section("Dealership", 4)
-	local carsCard = card(5, 88)
-	carsFrame = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 68), Parent = carsCard })
-	paintFrame = card(6, 70)
-	Theme.caption(`Paint your cars · {Theme.money(Config.Dealership.PaintPrice)} clean`, { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Parent = paintFrame })
+	-- what clean money buys, and where
+	section("Spending it", 4)
+	local spend = card(5, 64)
+	Theme.label({
+		Text = "Cars and paint jobs are sold for clean money at Pinehaven Motors, out west. In person.",
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Size = UDim2.fromScale(1, 1),
+		Parent = spend,
+	})
 end
 
 function BankApp.shown()

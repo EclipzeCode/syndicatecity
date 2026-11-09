@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
+local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
@@ -55,6 +56,10 @@ export type Data = {
 	orders: { Order },
 	-- when the player's bent cop's retainer runs out (os.time(); 0 for none: InsiderService)
 	insiderUntil: number,
+	-- how the player has set up their phone (SettingsService)
+	phone: PhoneStyles.Settings,
+	-- car type -> the illegal mods fitted to it (DealershipService): { boost = true }
+	mods: { [string]: { [string]: boolean } },
 }
 
 local TEMPLATE: Data = {
@@ -74,6 +79,8 @@ local TEMPLATE: Data = {
 	fuel = {},
 	orders = {},
 	insiderUntil = 0,
+	phone = PhoneStyles.defaults(),
+	mods = {},
 }
 
 type Profile = {

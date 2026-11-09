@@ -215,6 +215,10 @@ function CarHudController.init()
 		Position = UDim2.fromScale(1, 0),
 		Parent = fuelRow,
 	})
+	-- the boost (cars with the mod): ready, firing, or cooling down
+	local boostChip = indicator(panel, "BOOST · B", 2)
+	boostChip.Size = UDim2.new(1, 0, 0, 20)
+	Theme.corner(5).Parent = boostChip
 	local needle = buildDial(top)
 	local column = Theme.new("Frame", {
 		BackgroundTransparency = 1,
@@ -233,12 +237,12 @@ function CarHudController.init()
 	end
 
 	-- bottom: the controls
-	Theme.new("Frame", { BackgroundColor3 = C.Outline, BackgroundTransparency = 0.9, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = 2, Parent = panel })
+	Theme.new("Frame", { BackgroundColor3 = C.Outline, BackgroundTransparency = 0.9, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = 3, Parent = panel })
 	local controls = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		LayoutOrder = 3,
+		LayoutOrder = 4,
 		Parent = panel,
 	})
 	Theme.new("UIGridLayout", {
@@ -249,18 +253,23 @@ function CarHudController.init()
 	})
 	local driverControls = { { "W S", "Gas / brake" }, { "A D", "Steer" }, { "Space", "Handbrake" }, { "L", "Lights" }, { "F", "Get out" }, { "P", "Phone" } }
 	local passengerControls = { { "F", "Get out" }, { "P", "Phone" } }
-	local shownFor: boolean? = nil
-	local function showControls(isDriver: boolean)
-		if shownFor == isDriver then
+	local shownFor: string? = nil
+	local function showControls(isDriver: boolean, boost: boolean)
+		local key = `{isDriver}{boost}`
+		if shownFor == key then
 			return
 		end
-		shownFor = isDriver
+		shownFor = key
 		for _, child in controls:GetChildren() do
 			if child:IsA("Frame") then
 				child:Destroy()
 			end
 		end
-		for i, pair in if isDriver then driverControls else passengerControls do
+		local list = if isDriver then table.clone(driverControls) else passengerControls
+		if isDriver and boost then
+			table.insert(list, 5, { "B", "Boost" })
+		end
+		for i, pair in list do
 			control(controls, pair[1], pair[2], i)
 		end
 	end
@@ -274,7 +283,18 @@ function CarHudController.init()
 			return
 		end
 		panel.Visible = true
-		showControls(state.isDriver)
+		local hasBoost = state.car:GetAttribute("Boost") == true
+		showControls(state.isDriver, hasBoost)
+		boostChip.Visible = hasBoost
+		if hasBoost then
+			local B = Config.Dealership.Boost
+			local untilTime = state.car:GetAttribute("BoostUntil")
+			local now = workspace:GetServerTimeNow()
+			local firing = typeof(untilTime) == "number" and untilTime > now
+			local ready = not (typeof(untilTime) == "number" and now < untilTime - B.Seconds + B.Cooldown)
+			boostChip.Text = if firing then "BOOSTING" elseif ready then "BOOST · B" else "BOOST · RECHARGING"
+			setIndicator(boostChip, firing or ready, if firing then C.Wanted else C.Pickup)
+		end
 
 		-- horizontal only: a parked car's suspension jitters up and down a little
 		local velocity = chassis.AssemblyLinearVelocity

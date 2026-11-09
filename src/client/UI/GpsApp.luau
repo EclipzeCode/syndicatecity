@@ -170,12 +170,19 @@ local function buildMap()
 		return
 	end
 	mapBuilt = true
-	-- areas, biggest first so blocks and lots land on top of the ground
+	-- areas, biggest first so blocks and lots land on top of the ground; place names (the two
+	-- cities) go on top of everything
 	local areas: { Area } = {}
+	local labels: { { text: string, position: Vector3 } } = {}
 	local published = map:FindFirstChild("GpsAreas")
 	if published then
 		for _, value in published:GetChildren() do
 			local kind = value:GetAttribute("Kind")
+			local text = value:GetAttribute("Text")
+			if value:IsA("Vector3Value") and kind == "label" and typeof(text) == "string" then
+				table.insert(labels, { text = text, position = value.Value })
+				continue
+			end
 			local size = value:GetAttribute("Size")
 			if value:IsA("Vector3Value") and typeof(kind) == "string" and MAP_COLORS[kind] and typeof(size) == "Vector2" then
 				local yaw = value:GetAttribute("Yaw")
@@ -210,6 +217,21 @@ local function buildMap()
 	end)
 	for _, edge in edgeList do
 		segment(roadLayer, nodes[edge.a].position, nodes[edge.b].position, ROAD_WIDTH[edge.kind], MAP_COLORS[edge.kind])
+	end
+	for _, label in labels do
+		Theme.label({
+			Text = string.upper(label.text),
+			Font = F.Heavy,
+			TextSize = 26,
+			TextColor3 = C.Text,
+			TextStrokeTransparency = 0.4,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = toMap(label.position),
+			Size = UDim2.fromOffset(300, 30),
+			ZIndex = 3,
+			Parent = roadLayer,
+		})
 	end
 end
 

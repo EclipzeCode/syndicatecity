@@ -8,6 +8,11 @@
 --   Downtown (centre): a tight street grid, the police station and most of the patrols.
 --   Industrial + docks (east, across the river): wide truck roads, big lots, the quay and piers.
 --   Outskirts (everywhere else): woods, hills, farmland and long country and dirt roads.
+--   Pinehaven (out west, in the pines inside the Old Mill Road loop): the second city, a small
+--   grid turned 45 degrees round a town square, with its own police station and jail, Pinehaven
+--   Motors and the back-lot garage, and a gas station. It's built after the woods (its roads
+--   don't count for where trees and hills go, and the trees in its way are cleared), with its
+--   own random seed, so the rest of the layout is the same as before it existed.
 -- The whole thing is an island: beaches taper into the sea all round, except at the docks.
 -- Downtown and the industrial district are linked three ways: the highway (fast, open), Harbor
 -- Road (direct, two-lane) and the northern Ridge Road (long and quiet); the south farm roads and
@@ -97,7 +102,9 @@ end
 ---------------------------------------------------------------------------------------------------
 
 type Node = { id: string, position: Vector3, links: { string }, district: string }
-type Edge = { a: string, b: string, kind: string }
+-- `late`: a road added after the original layout (Pinehaven's); trees and hills don't avoid it
+-- (they're cleared off it instead), so the original random layout stays the same
+type Edge = { a: string, b: string, kind: string, late: boolean? }
 
 local nodes: { [string]: Node } = {}
 local edges: { Edge } = {}
@@ -107,11 +114,56 @@ local function node(id: string, x: number, z: number, district: string)
 	nodes[id] = { id = id, position = Vector3.new(x, ROAD_TOP, z), links = {}, district = district }
 end
 
-local function link(a: string, b: string, kind: string)
+local function link(a: string, b: string, kind: string, late: boolean?)
 	assert(nodes[a] and nodes[b], `missing road node {a} or {b}`)
 	table.insert(nodes[a].links, b)
 	table.insert(nodes[b].links, a)
-	table.insert(edges, { a = a, b = b, kind = kind })
+	table.insert(edges, { a = a, b = b, kind = kind, late = late })
+end
+
+-- Pinehaven: a grid in its own frame (PH_X across, PH_Z down), centred on PINEHAVEN_CENTER and
+-- turned PINEHAVEN_YAW. Block (1, 1) and (1, 2) are one (the police station and the jail).
+local PINEHAVEN_CENTER = Vector3.new(-2860, 0, -80)
+local PINEHAVEN_YAW = math.rad(45)
+local PH_X = { -260, -130, 0, 130, 260 }
+local PH_Z = { -195, -65, 65, 195 }
+local PINEHAVEN_FRAME = CFrame.new(PINEHAVEN_CENTER) * CFrame.Angles(0, PINEHAVEN_YAW, 0)
+
+local function phNode(xi: number, zi: number): string
+	return `P{xi}_{zi}`
+end
+
+-- A point in Pinehaven's frame, in the world.
+local function phWorld(x: number, z: number): Vector3
+	return PINEHAVEN_FRAME:PointToWorldSpace(Vector3.new(x, 0, z))
+end
+
+local function definePinehaven()
+	for xi, x in PH_X do
+		for zi, z in PH_Z do
+			local p = phWorld(x, z)
+			node(phNode(xi, zi), p.X, p.Z, "Pinehaven")
+		end
+	end
+	for zi = 1, #PH_Z do
+		for xi = 1, #PH_X - 1 do
+			-- no street between the police station and the jail behind it
+			if not (xi == 1 and zi == 2) then
+				link(phNode(xi, zi), phNode(xi + 1, zi), "street", true)
+			end
+		end
+	end
+	for xi = 1, #PH_X do
+		for zi = 1, #PH_Z - 1 do
+			link(phNode(xi, zi), phNode(xi, zi + 1), "street", true)
+		end
+	end
+	-- out of town: north and east onto Old Mill Road, west towards the coast road, and south onto
+	-- the highway
+	link(phNode(4, 1), "W4", "street", true)
+	link(phNode(5, 3), "W3", "street", true)
+	link(phNode(1, 2), "W5", "street", true)
+	link(phNode(1, 3), "HWP", "street", true)
 end
 
 -- Downtown street grid
@@ -179,8 +231,11 @@ local function defineRoads()
 	end
 
 	-- the highway: west outskirts, past downtown's south edge, over the river into the industrial district
+	-- (HWP is where Pinehaven's road joins: a point on the straight between HW1 and HW2, so the
+	-- highway runs exactly where it always did)
 	local highway = {
 		{ "HW1", -3300, 300 },
+		{ "HWP", -2998, 300 + 170 * (302 / 800) },
 		{ "HW2", -2500, 470 },
 		{ "HW3", -1700, 520 },
 		{ "HW4", -1000, 460 },
@@ -243,6 +298,8 @@ local function defineRoads()
 	chain("street", { "HW3", "S1", "S2", "S3", "S4", "HE1" })
 	chain("dirt", { "H4", "S5", "S3" })
 	chain("street", { "S4", "S6", "HE2" })
+
+	definePinehaven()
 end
 
 -- Where roads of different kinds meet, their ends overlap (each piece runs a little past its
@@ -267,6 +324,9 @@ end
 
 local function nearRoad(p: Vector3, margin: number): boolean
 	for _, edge in edges do
+		if edge.late then
+			continue
+		end
 		local a, b = nodes[edge.a].position, nodes[edge.b].position
 		if distanceToSegment(p, a, b) < edgeWidth(edge.kind) / 2 + margin then
 			return true
@@ -2452,11 +2512,13 @@ local function buildSouthStrip(map: Instance)
 	})
 	gasLot:SetAttribute("NeedsDriveway", true)
 
-	-- highway rest stop, out west where the woods start
+	-- highway rest stop, out west where the woods start: a lot big enough for the building and
+	-- the pumps, turned to run alongside the highway so its driveway comes straight in
+	local highwayYaw = -math.atan2(520 - 470, -1700 - -2500)
 	local restLot = part(south, {
 		Name = "RestStopLot",
-		Size = Vector3.new(120, 0.4, 50),
-		Position = Vector3.new(-1950, ROAD_TOP - 0.2, 590),
+		Size = Vector3.new(130, 0.4, 96),
+		CFrame = CFrame.new(-1950, ROAD_TOP - 0.2, 598) * CFrame.Angles(0, highwayYaw, 0),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
@@ -2967,6 +3029,15 @@ local function buildGpsAreas(map: Instance)
 			value.Parent = areas
 		end
 	end
+	-- the two cities' names, for the map
+	for _, city in { { "Syndicate City", Vector3.new(0, 0, -160) }, { "Pinehaven", PINEHAVEN_CENTER } } do
+		local label = Instance.new("Vector3Value")
+		label.Name = city[1]
+		label.Value = city[2]
+		label:SetAttribute("Kind", "label")
+		label:SetAttribute("Text", city[1])
+		label.Parent = areas
+	end
 	areas.Parent = map
 end
 
@@ -3246,6 +3317,437 @@ function MapBuilder.buildServices(): string
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Pinehaven, the second city
+---------------------------------------------------------------------------------------------------
+
+-- Everything below is built in Pinehaven's own frame (x across, z down its grid, the origin at
+-- its centre), inside one model that's then turned and moved into place. Its blocks are lower
+-- and smaller than downtown's.
+
+-- A sign: a panel with white text on both faces.
+local function signBoard(parent: Instance, name: string, cf: CFrame, size: Vector3, color: Color3, text: string)
+	local board = part(parent, { Name = name, Size = size, CFrame = cf, Color = color })
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		gui.CanvasSize = Vector2.new(size.X * 20, size.Y * 20)
+		gui.Parent = board
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Text = text
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Parent = gui
+	end
+	return board
+end
+
+-- A prompt players use to open something (the dealership's panel, the garage's).
+local function counter(parent: Instance, name: string, tag: string, position: Vector3, action: string, color: Color3)
+	local pad = part(parent, {
+		Name = name,
+		Size = Vector3.new(8, 0.3, 8),
+		Position = position + Vector3.new(0, 0.15, 0),
+		Color = color,
+		Material = Enum.Material.Neon,
+		Transparency = 0.6,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	CollectionService:AddTag(pad, tag)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = action
+	prompt.ObjectText = name
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.3
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pad
+end
+
+-- A town block: two rows of two low shops and houses round a sidewalk.
+local function townBlock(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+	local sx, sz = blockBase(parent, x0, z0, x1, z1)
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local usable = Vector2.new(sx - 12, sz - 12)
+	local lotW, lotD = usable.X / 2, usable.Y / 2
+	for ix = 0, 1 do
+		for iz = 0, 1 do
+			local lx = cx - usable.X / 2 + lotW * (ix + 0.5)
+			local lz = cz - usable.Y / 2 + lotD * (iz + 0.5)
+			local w = lotW - rng:NextNumber(3, 9)
+			local d = lotD - rng:NextNumber(3, 9)
+			local h = rng:NextNumber(14, 34)
+			building(parent, Vector3.new(lx, SIDEWALK_TOP, lz), Vector3.new(w, h, d), pick(Palette.Buildings), Vector3.new(0, 0, if iz == 0 then -1 else 1))
+		end
+	end
+end
+
+-- The police station on the north half of the double block, its sign to the street, and the
+-- jail behind it: a walled yard with a cell block and a watchtower.
+local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+	local sx, sz = blockBase(parent, x0, z0, x1, z1)
+	local cx = (x0 + x1) / 2
+	local front = z0 + STREET_WIDTH / 2
+	local template = buildingTemplate("PoliceStation")
+	local station: Model
+	local sign: BasePart?
+	if template then
+		station = placeTemplate(parent, template, Vector3.new(cx, SIDEWALK_TOP, front + 34), Vector3.new(0, 0, -1), nil, "PinehavenPolice")
+		sign = station:FindFirstChild("Sign") :: BasePart?
+	else
+		station = Instance.new("Model")
+		station.Name = "PinehavenPolice"
+		part(station, {
+			Name = "Body",
+			Size = Vector3.new(sx - 24, 26, 46),
+			Position = Vector3.new(cx, SIDEWALK_TOP + 13, front + 34),
+			Color = Palette.PoliceWhite,
+		})
+		part(station, {
+			Name = "Stripe",
+			Size = Vector3.new(sx - 23.6, 4, 46.4),
+			Position = Vector3.new(cx, SIDEWALK_TOP + 18, front + 34),
+			Color = Palette.PoliceNavy,
+		})
+		sign = part(station, {
+			Name = "Sign",
+			Size = Vector3.new(30, 5, 0.6),
+			Position = Vector3.new(cx, SIDEWALK_TOP + 23, front + 10.6),
+			Color = Palette.PoliceNavy,
+		})
+		station.Parent = parent
+	end
+	if sign then
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(600, 100)
+		gui.Parent = sign
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Text = "PINEHAVEN POLICE"
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Parent = gui
+	end
+
+	-- the jail: from behind the station to the back of the block
+	local jail = Instance.new("Model")
+	jail.Name = "PinehavenJail"
+	local jz0, jz1 = front + 70, z1 - STREET_WIDTH / 2 - 6
+	local jx0, jx1 = x0 + STREET_WIDTH / 2 + 6, x1 - STREET_WIDTH / 2 - 6
+	local jcx, jcz = (jx0 + jx1) / 2, (jz0 + jz1) / 2
+	local yard = part(jail, {
+		Name = "JailYard",
+		Size = Vector3.new(jx1 - jx0, 0.2, jz1 - jz0),
+		Position = Vector3.new(jcx, SIDEWALK_TOP + 0.1, jcz),
+		Color = Palette.Curb,
+		CastShadow = false,
+	})
+	yard:SetAttribute("Surface", "paved")
+	local wallHeight, wallColor = 16, Color3.fromRGB(150, 146, 140)
+	for _, w in {
+		{ Vector3.new(jcx, 0, jz0), Vector3.new(jx1 - jx0 + 2, 0, 2) },
+		{ Vector3.new(jcx, 0, jz1), Vector3.new(jx1 - jx0 + 2, 0, 2) },
+		{ Vector3.new(jx0, 0, jcz), Vector3.new(2, 0, jz1 - jz0 + 2) },
+		{ Vector3.new(jx1, 0, jcz), Vector3.new(2, 0, jz1 - jz0 + 2) },
+	} do
+		part(jail, {
+			Name = "JailWall",
+			Size = Vector3.new(w[2].X, wallHeight, w[2].Z),
+			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight / 2, 0),
+			Color = wallColor,
+			Material = Enum.Material.Concrete,
+		})
+		part(jail, {
+			Name = "JailWire",
+			Size = Vector3.new(w[2].X, 1, w[2].Z),
+			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight + 0.8, 0),
+			Color = Color3.fromRGB(60, 60, 66),
+			Material = Enum.Material.DiamondPlate,
+			CanCollide = false,
+		})
+	end
+	part(jail, {
+		Name = "CellBlock",
+		Size = Vector3.new(jx1 - jx0 - 20, 14, 26),
+		Position = Vector3.new(jcx, SIDEWALK_TOP + 7, jz0 + 22),
+		Color = Color3.fromRGB(178, 170, 156),
+		Material = Enum.Material.Concrete,
+	})
+	for i = -2, 2 do
+		part(jail, {
+			Name = "CellWindow",
+			Size = Vector3.new(4, 2, 0.3),
+			Position = Vector3.new(jcx + i * 12, SIDEWALK_TOP + 10, jz0 + 35.1),
+			Color = Color3.fromRGB(40, 40, 46),
+		})
+	end
+	part(jail, {
+		Name = "Watchtower",
+		Size = Vector3.new(8, 26, 8),
+		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 13, jz1 - 4),
+		Color = wallColor,
+	})
+	part(jail, {
+		Name = "WatchtowerCab",
+		Size = Vector3.new(11, 6, 11),
+		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 29, jz1 - 4),
+		Color = Palette.PoliceNavy,
+	})
+	jail.Parent = parent
+end
+
+-- Pinehaven Motors: a glass showroom on the street, its counter at the door, and a lot behind
+-- with two bays where bought cars can be taken out.
+local function dealership(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+	local sx, sz = blockBase(parent, x0, z0, x1, z1)
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local front = z0 + STREET_WIDTH / 2
+	local showroom = Instance.new("Model")
+	showroom.Name = "PinehavenMotors"
+	part(showroom, {
+		Name = "ShowroomFloor",
+		Size = Vector3.new(sx - 20, 0.4, 32),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 0.2, front + 24),
+		Color = Color3.fromRGB(210, 214, 220),
+	})
+	part(showroom, {
+		Name = "ShowroomGlass",
+		Size = Vector3.new(sx - 20, 14, 32),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 7.4, front + 24),
+		Color = Palette.Glass,
+		Transparency = 0.55,
+		Reflectance = 0.15,
+		CanCollide = false,
+	})
+	part(showroom, {
+		Name = "ShowroomRoof",
+		Size = Vector3.new(sx - 16, 1.2, 36),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 15, front + 24),
+		Color = Color3.fromRGB(40, 44, 54),
+	})
+	signBoard(showroom, "MotorsSign", CFrame.new(cx, SIDEWALK_TOP + 19, front + 8), Vector3.new(40, 5, 0.6), Color3.fromRGB(176, 40, 46), "PINEHAVEN MOTORS")
+	showroom.Parent = parent
+	counter(parent, "Pinehaven Motors", Config.Tags.Dealer, Vector3.new(cx, SIDEWALK_TOP, front + 4), "Showroom", Color3.fromRGB(110, 220, 130))
+	-- the lot out back, with a bay for each kind of car
+	local lot = part(parent, {
+		Name = "Lot",
+		Size = Vector3.new(sx - 10, 0.2, sz - 54),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 0.1, cz + 22),
+		Color = Palette.AsphaltLight,
+		CastShadow = false,
+	})
+	lot:SetAttribute("Surface", "paved")
+	for i, vehicleType in { "Sedan", "Van" } do
+		local x = cx + (i - 1.5) * 30
+		local pad = part(parent, {
+			Name = `{vehicleType}Spawn`,
+			Size = Vector3.new(12, 0.2, 20),
+			Position = Vector3.new(x, SIDEWALK_TOP + 0.25, cz + 24),
+			Color = Palette.CarSpawn,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		pad:SetAttribute("VehicleType", vehicleType)
+		pad:SetAttribute("Lot", "Pinehaven Motors")
+		CollectionService:AddTag(pad, Config.Tags.CarSpawn)
+		for _, side in { -1, 1 } do
+			part(parent, {
+				Name = "BayLine",
+				Size = Vector3.new(0.5, 0.06, 21),
+				Position = Vector3.new(x + side * 7, SIDEWALK_TOP + 0.23, cz + 24.5),
+				Color = Palette.LineWhite,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			})
+		end
+	end
+end
+
+-- The back-lot garage: a scruffy workshop with its door to the edge of town, where the illegal
+-- mods are fitted. No sign that says so.
+local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+	local sx, sz = blockBase(parent, x0, z0, x1, z1)
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local garage = Instance.new("Model")
+	garage.Name = "BackLotGarage"
+	local depth = 40
+	local bx = cx - 4
+	part(garage, {
+		Name = "Body",
+		Size = Vector3.new(depth, 16, sz - 30),
+		Position = Vector3.new(bx, SIDEWALK_TOP + 8, cz),
+		Color = Color3.fromRGB(122, 108, 92),
+		Material = Enum.Material.CorrodedMetal,
+	})
+	part(garage, {
+		Name = "RollDoor",
+		Size = Vector3.new(0.4, 11, 22),
+		Position = Vector3.new(bx + depth / 2 + 0.2, SIDEWALK_TOP + 5.5, cz),
+		Color = Color3.fromRGB(150, 150, 140),
+		Material = Enum.Material.DiamondPlate,
+	})
+	signBoard(
+		garage,
+		"GarageSign",
+		CFrame.new(bx + depth / 2 + 0.6, SIDEWALK_TOP + 13.5, cz) * CFrame.Angles(0, math.rad(90), math.rad(-3)),
+		Vector3.new(22, 3.5, 0.4),
+		Color3.fromRGB(46, 46, 50),
+		"AUTO REPAIR"
+	)
+	garage.Parent = parent
+	counter(parent, "Back-lot garage", Config.Tags.ChopShop, Vector3.new(bx + depth / 2 + 7, SIDEWALK_TOP, cz), "Garage", Color3.fromRGB(255, 120, 70))
+	-- oil stains out front
+	for i = -1, 1 do
+		part(parent, {
+			Name = "OilStain",
+			Size = Vector3.new(6, 0.05, 4),
+			CFrame = CFrame.new(bx + depth / 2 + 10 + i * 3, SIDEWALK_TOP + 0.03, cz + i * 9) * CFrame.Angles(0, i * 0.7, 0),
+			Color = Color3.fromRGB(30, 30, 34),
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+	end
+	local _ = sx
+end
+
+-- A gas station: a forecourt with two pumps and a little shop at the back.
+local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+	local sx, sz = blockBase(parent, x0, z0, x1, z1)
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local lot = part(parent, {
+		Name = "GasLot",
+		Size = Vector3.new(sx - 6, 0.2, sz - 6),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 0.1, cz),
+		Color = Palette.AsphaltLight,
+		CastShadow = false,
+	})
+	lot:SetAttribute("Surface", "paved")
+	for _, dx in { -18, 18 } do
+		fuelPump(parent, Vector3.new(cx + dx, SIDEWALK_TOP + 0.2, cz - 10), Vector3.new(0, 0, -1))
+	end
+	part(parent, {
+		Name = "Canopy",
+		Size = Vector3.new(56, 1.6, 26),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 16, cz - 10),
+		Color = Palette.PoliceWhite,
+	})
+	for _, dx in { -24, 24 } do
+		part(parent, {
+			Name = "Pillar",
+			Size = Vector3.new(1.6, 15, 1.6),
+			Position = Vector3.new(cx + dx, SIDEWALK_TOP + 7.5, cz - 10),
+			Color = Palette.Sidewalk,
+		})
+	end
+	building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 16), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1))
+end
+
+-- Builds Pinehaven into the map. Runs after the woods and before the driveways; uses its own
+-- random numbers (and puts the map's back), so nothing else in the layout moves.
+local function buildPinehaven(map: Instance)
+	-- the woods it's built in: every tree, bush and rock in the town or on its roads out goes
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Include
+	overlap.FilterDescendantsInstances = { map }
+	local function clearNature(cf: CFrame, size: Vector3)
+		for _, hit in workspace:GetPartBoundsInBox(cf, size, overlap) do
+			local model = hit:FindFirstAncestorOfClass("Model")
+			if model and NATURE_NAMES[model.Name] then
+				model:Destroy()
+			elseif NATURE_NAMES[hit.Name] and hit.Parent then
+				hit:Destroy()
+			end
+		end
+	end
+	clearNature(PINEHAVEN_FRAME + Vector3.new(0, 20, 0), Vector3.new(PH_X[#PH_X] - PH_X[1] + 120, 60, PH_Z[#PH_Z] - PH_Z[1] + 120))
+	for _, edge in edges do
+		if edge.late then
+			local a, b = nodes[edge.a].position, nodes[edge.b].position
+			local length = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude
+			clearNature(CFrame.lookAt((a + b) / 2, b) + Vector3.new(0, 20, 0), Vector3.new(STREET_WIDTH + 20, 60, length + 20))
+		end
+	end
+
+	local outerRng = rng
+	rng = Random.new(5150)
+	local town = Instance.new("Model")
+	town.Name = "Pinehaven"
+	local function block(xi: number, zi: number): (number, number, number, number)
+		return PH_X[xi], PH_Z[zi], PH_X[xi + 1], PH_Z[zi + 1]
+	end
+	pinehavenPolice(town, PH_X[1], PH_Z[1], PH_X[2], PH_Z[3])
+	dealership(town, block(4, 1))
+	chopShop(town, block(4, 2))
+	pinehavenGas(town, block(4, 3))
+	parkBlock(town, block(2, 2))
+	parkingBlock(town, block(3, 2))
+	for _, b in { { 1, 3 }, { 2, 1 }, { 2, 3 }, { 3, 1 }, { 3, 3 } } do
+		townBlock(town, block(b[1], b[2]))
+	end
+	-- lamps on the block corners
+	for xi = 1, #PH_X - 1 do
+		for zi = 1, #PH_Z - 1 do
+			streetLight(town, Vector3.new(PH_X[xi] + STREET_WIDTH / 2 + 2, 0, PH_Z[zi] + STREET_WIDTH / 2 + 2), Vector3.new(-1, 0, 0))
+		end
+	end
+	-- a black-market vendor in the backstreet by the station
+	local vendorHolder = Instance.new("Model")
+	vendorHolder.Name = "Pinehaven backstreet"
+	vendorHolder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	local feet = Vector3.new(PH_X[2] - STREET_WIDTH / 2 - 2.5, SIDEWALK_TOP + 0.1, PH_Z[4] - STREET_WIDTH / 2 - 5)
+	local vendor = part(vendorHolder, {
+		Name = "Pinehaven backstreet",
+		Size = Vector3.new(2, 0.2, 2),
+		CFrame = CFrame.lookAt(feet, feet + Vector3.new(1, 0, 0)),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	CollectionService:AddTag(vendor, Config.Tags.Vendor)
+	vendorHolder.Parent = town
+	-- cameras: on the station and the dealership, and mounts for the roaming ones
+	for _, def in {
+		{ place = "Pinehaven Police", base = Vector3.new(PH_X[2] - 26, SIDEWALK_TOP, PH_Z[1] + 22), target = Vector3.new(PH_X[1] + 60, 1, PH_Z[1]), fixed = true },
+		{ place = "Pinehaven Motors", base = Vector3.new(PH_X[4] + 22, SIDEWALK_TOP, PH_Z[1] + 22), target = Vector3.new(PH_X[4] + 70, 1, PH_Z[1]), fixed = true },
+		{ place = "Pinehaven square", base = Vector3.new(PH_X[2] + 22, SIDEWALK_TOP, PH_Z[2] + 22), target = Vector3.new(PH_X[2], 1, PH_Z[2]), fixed = false },
+		{ place = "Pinehaven high street", base = Vector3.new(PH_X[3] + 22, SIDEWALK_TOP, PH_Z[4] - 22), target = Vector3.new(PH_X[3], 1, PH_Z[4]), fixed = false },
+	} do
+		cameraMount(town, def)
+	end
+	-- the town sign beside the road in from the highway, across it so drivers coming in read it
+	local signAt = Vector3.new(-314, 9, 161)
+	local across = CFrame.lookAt(signAt, signAt + Vector3.new(-1, 0, 1))
+	signBoard(town, "TownSign", across, Vector3.new(26, 6, 0.6), Color3.fromRGB(40, 92, 70), "PINEHAVEN")
+	for _, side in { -9, 9 } do
+		part(town, { Name = "SignPost", Size = Vector3.new(0.8, 9, 0.8), CFrame = across * CFrame.new(side, -4.5, 0), Color = Palette.Roof })
+	end
+	rng = outerRng
+
+	-- into place, then out of its model so it sits in the map like the other districts
+	town.WorldPivot = CFrame.new()
+	town:PivotTo(PINEHAVEN_FRAME)
+	local folder = Instance.new("Folder")
+	folder.Name = "Pinehaven"
+	for _, child in town:GetChildren() do
+		child.Parent = folder
+	end
+	town:Destroy()
+	flush(folder, map)
+end
+
+---------------------------------------------------------------------------------------------------
 -- Lighting
 ---------------------------------------------------------------------------------------------------
 
@@ -3376,6 +3878,7 @@ function MapBuilder.build()
 	buildIndustrial(map)
 	buildSouthStrip(map)
 	buildOutskirts(map)
+	buildPinehaven(map)
 	buildDriveways(map)
 	buildJobPoints(map)
 	buildGpsAreas(map)

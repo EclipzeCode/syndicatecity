@@ -118,9 +118,9 @@ local Config = {
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
-			TankStuds = { Sedan = 9000, Van = 7500 },
+			TankStuds = { Sedan = 27000, Van = 22500 },
 			MinStart = 20,
-			PricePerPercent = 4,
+			PricePerPercent = 1,
 			PumpReach = 26,
 			LowAt = 15,
 		},
@@ -176,10 +176,10 @@ local Config = {
 
 	Police = {
 		-- the most police cars at once, patrols plus backup called in for pursuits
-		MaxCops = 9,
+		MaxCops = 11,
 		-- patrol cars per district (RoadGraph node District); they mostly stay on their beat, so
 		-- downtown is the most watched and the outskirts the least
-		Beats = { Downtown = 3, Industrial = 1, Highway = 1, Outskirts = 1 },
+		Beats = { Downtown = 3, Industrial = 1, Highway = 1, Outskirts = 1, Pinehaven = 2 },
 		BeatStayChance = 0.9,
 		PursuersPerPlayer = 2,
 		PatrolSpeed = 42,
@@ -416,6 +416,21 @@ local Config = {
 		-- picking a colour from Palette.CarColors for your cars
 		PaintPrice = 1500,
 		Cooldown = 1,
+		-- Pinehaven Motors (parts tagged Tags.Dealer) sells the cars and the paint, in person:
+		-- within Reach studs of its counter. The back-lot garage next door (Tags.ChopShop) fits
+		-- illegal mods for dirty cash.
+		Reach = 16,
+		-- the boost mod: B at the wheel gives Seconds of SpeedMultiplier top speed and
+		-- AccelMultiplier acceleration, for FuelPerUse percent of the tank, once every Cooldown
+		-- seconds. Fitted per car type (Price, dirty cash); stock cars don't have it.
+		Boost = {
+			Price = 2500,
+			Seconds = 3,
+			SpeedMultiplier = 1.5,
+			AccelMultiplier = 1.8,
+			FuelPerUse = 3,
+			Cooldown = 8,
+		},
 	},
 
 	-- Reputation with each syndicate (server: Jobs/Reputation, Services/ReputationService). Mirrored
@@ -617,6 +632,9 @@ local Config = {
 		-- where black-market vendors stand (MarketService) and the fuel pumps (VehicleService)
 		Vendor = "VendorSpot",
 		FuelPump = "FuelPump",
+		-- Pinehaven Motors' counter, and the back-lot garage that fits mods (DealershipService)
+		Dealer = "DealerCounter",
+		ChopShop = "ChopShop",
 	},
 
 	Debug = {

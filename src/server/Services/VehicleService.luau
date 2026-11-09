@@ -10,6 +10,11 @@
 -- Fuel: player cars burn fuel as they cover ground (the Fuel attribute, 0-100; clients won't
 -- drive an empty car) and fill up at the pumps (Config.Vehicles.Fuel). What's left is saved per
 -- car type, so swapping cars at the motel doesn't give a free tank.
+--
+-- Boost: a car with the boost mod (Boost attribute; fitted at Pinehaven's back-lot garage) can
+-- fire it from the driver's seat ("Boost" remote): a few seconds faster, for a chunk of fuel
+-- (Config.Dealership.Boost). The server sets BoostUntil (server time); the driver's client
+-- drives faster until then.
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -34,6 +39,7 @@ local VEHICLE_TAG = "Vehicle"
 local WATER = Config.Vehicles.Water
 local EVIDENCE = Config.Evidence
 local FUEL = Config.Vehicles.Fuel
+local BOOST = Config.Dealership.Boost
 
 local carsFolder: Folder
 local playerCars: { [Player]: Model } = {}
@@ -268,7 +274,7 @@ local function onSpawnPad(pad: BasePart)
 	local vehicleType = (pad:GetAttribute("VehicleType") :: string?) or "Sedan"
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = `Get {vehicleType}`
-	prompt.ObjectText = "Motel parking"
+	prompt.ObjectText = (pad:GetAttribute("Lot") :: string?) or "Motel parking"
 	prompt.HoldDuration = 0.5
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
@@ -291,10 +297,36 @@ local function onSpawnPad(pad: BasePart)
 		local car = VehicleService.spawn(vehicleType, color, cframe, pad)
 		car.Name = vehicleType
 		car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
+		if DealershipService.hasMod(player, vehicleType, "boost") then
+			car:SetAttribute("Boost", true)
+		end
 		playerCars[player] = car
 		setFuel(car, startingFuel(player, vehicleType))
 		setupPlayerCar(player, car)
 	end)
+end
+
+local lastBoost: { [Model]: number } = {}
+
+-- The driver fires their car's boost. Returns whether it went off (it needs the mod, the
+-- fuel, and a rest since the last one).
+function VehicleService.boost(player: Player): boolean
+	local car = VehicleService.getOccupiedCar(player)
+	if not car or VehicleService.getDriver(car) ~= player or car:GetAttribute("Boost") ~= true then
+		return false
+	end
+	local now = os.clock()
+	if now - (lastBoost[car] or -math.huge) < BOOST.Cooldown then
+		return false
+	end
+	local fuel = VehicleService.getFuel(car)
+	if fuel < BOOST.FuelPerUse then
+		return false
+	end
+	lastBoost[car] = now
+	setFuel(car, fuel - BOOST.FuelPerUse)
+	car:SetAttribute("BoostUntil", workspace:GetServerTimeNow() + BOOST.Seconds)
+	return true
 end
 
 -- Fuel burnt for the ground the car covered since last frame (only with someone at the wheel;
@@ -593,6 +625,9 @@ end
 function VehicleService.init()
 	setupCollisionGroups()
 	Remotes.event("ToggleHeadlights").OnServerEvent:Connect(onToggleHeadlights)
+	Remotes.event("Boost").OnServerEvent:Connect(function(player)
+		VehicleService.boost(player)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastHeadlightToggle[player] = nil
 	end)
@@ -609,6 +644,7 @@ function VehicleService.init()
 		awaySince[instance :: Model] = nil
 		fuelLeft[instance :: Model] = nil
 		lastSpot[instance :: Model] = nil
+		lastBoost[instance :: Model] = nil
 	end)
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
@@ -657,6 +693,9 @@ function VehicleService.debugGive(player: Player, vehicleType: string, cframe: C
 	local color = Palette.CarColors[paint or ((player.UserId % #Palette.CarColors) + 1)] or Palette.CarColors[1]
 	local car = VehicleService.spawn(vehicleType, color, cframe)
 	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, paint))
+	if DealershipService.hasMod(player, vehicleType, "boost") then
+		car:SetAttribute("Boost", true)
+	end
 	playerCars[player] = car
 	setFuel(car, 100)
 	setupPlayerCar(player, car)

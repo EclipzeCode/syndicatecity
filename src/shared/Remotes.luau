@@ -20,10 +20,14 @@ local FUNCTIONS = {
 	"GetDealer", -- () -> DealerView
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
 	"BuyPaint", -- (index: number) -> (ok: boolean, err: string?)
+	"BuyMod", -- (carType: string, mod: string) -> (ok: boolean, err: string?)  at the back-lot garage
 	-- a bent cop on the inside (server: InsiderService)
 	"GetInsider", -- () -> InsiderView
 	"HireInsider", -- () -> (ok: boolean, err: string?)
 	"KillLead", -- (leadId: string) -> (ok: boolean, result: "gone" | "caught" | string)
+	-- the phone's settings (server: SettingsService)
+	"GetPhoneSettings", -- () -> PhoneStyles.Settings
+	"SetPhoneSetting", -- (key: string, value: any) -> boolean
 }
 
 local EVENTS = {
@@ -37,6 +41,7 @@ local EVENTS = {
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)
 	"CloseContact", -- client -> server: () the player closed the contact dialogue
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS
+	"Boost", -- client -> server: () the driver hits the boost (a car with the mod)
 }
 
 local folder: Instance

@@ -1,10 +1,11 @@
 --!strict
--- The burner phone, with five apps: Contracts (jobs from the server, accept one, the job in
--- progress), Market (UI.MarketApp: the black market and the fence), Bank (UI.BankApp: deposits
--- and the dealership), Inside (UI.InsiderApp: a bent cop on your payroll) and GPS (UI.GpsApp:
--- map, route and directions to the job's pickup or
--- dropoff, speed limit). Open with the Phone button or P; getting into a car opens the GPS, and
--- the bank teller's prompt opens Bank. Every game
+-- The burner phone. It opens on a home screen of app icons; tap one to open it, and the home bar
+-- at the bottom goes back to the home screen (or puts the phone away from there). The apps:
+-- Contracts (jobs from the server, accept one, the job in progress), Market (UI.MarketApp: the
+-- black market and the fence), Bank (UI.BankApp: deposits), Inside (UI.InsiderApp: a bent cop on
+-- your payroll), GPS (UI.GpsApp: map, route and directions to the job's pickup or dropoff, speed
+-- limit) and Settings (UI.SettingsApp: wallpaper, case colour, ringtone). Open with the Phone
+-- button or P; getting into a car opens the GPS, and the bank teller's prompt opens Bank. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
 -- while it's open, or with the phone peeking up from the bottom of the screen while it's away.
 -- The phone is the only navigation: nothing marks destinations in the world.
@@ -27,6 +28,8 @@ local GpsApp = require(script.Parent.Parent.UI.GpsApp)
 local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
+local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
+local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -354,27 +357,20 @@ end
 ---------------------------------------------------------------------------------------------------
 
 local pages: { [string]: Frame } = {}
--- each tab's label and the shapes of its icon, recolored when it's the open app
-local tabs: { [string]: { label: TextLabel, icon: { GuiObject } } } = {}
-local currentApp = "contracts"
+local currentApp = "home"
+-- the parts the Settings app recolours, and whether the phone rings
+local screenGradient: UIGradient
+local deviceEdge: UIStroke
+local sideKeys: { Frame } = {}
+local ringtoneOn = true
 -- set when getting into a car opened the GPS, so getting out can put the phone away again
 local autoOpened = false
 
+-- Shows an app ("home" for the home screen).
 function PhoneController.showApp(name: string)
 	currentApp = name
 	for appName, page in pages do
 		page.Visible = appName == name
-	end
-	for appName, tab in tabs do
-		local color = if appName == name then P.Accent else C.TextDim
-		tab.label.TextColor3 = color
-		for _, shape in tab.icon do
-			shape.BackgroundColor3 = color
-			local ring = shape:FindFirstChildOfClass("UIStroke")
-			if ring then
-				ring.Color = color
-			end
-		end
 	end
 	if name == "contracts" and isOpen then
 		task.spawn(reload)
@@ -387,7 +383,7 @@ function PhoneController.showApp(name: string)
 	end
 end
 
--- Opens the phone, on `app` if given ("contracts" or "gps").
+-- Opens the phone, on `app` if given ("contracts", "gps", "home"...).
 function PhoneController.open(app: string?)
 	if app then
 		PhoneController.showApp(app)
@@ -470,7 +466,7 @@ local lastRing = 0
 -- title large, for the moments that matter (BUSTED, WANTED, +$1,200). The phone rings for it.
 function PhoneController.notify(kind: string, title: string, body: string?, seconds: number?, big: boolean?)
 	local now = os.clock()
-	if now - lastRing > RING_GAP then
+	if now - lastRing > RING_GAP and ringtoneOn then
 		lastRing = now
 		Sounds.play("PhoneRing", SoundService, if big then 1.2 else 1)
 	end
@@ -657,32 +653,33 @@ end
 local function buildStatusBar(screen: Frame)
 	local bar = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), Parent = screen })
 	Theme.padding(14, 0).Parent = bar
-	clockLabel = Theme.label({ Font = F.Bold, TextSize = 13, Size = UDim2.new(0.4, 0, 1, 0), Parent = bar })
+	-- the time sits in from the screen's rounded corner, level with the notch
+	clockLabel = Theme.label({ Font = F.Bold, TextSize = 15, Size = UDim2.new(0.4, -10, 1, 0), Position = UDim2.fromOffset(12, 0), Parent = bar })
 
-	-- short enough to stay clear of the notch
+	-- signal bars, then "5G", then the battery; small enough to stay clear of the notch
 	local icons = Theme.new("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(66, 12),
+		Size = UDim2.fromOffset(52, 10),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
+		Position = UDim2.new(1, -6, 0.5, 0),
 		Parent = bar,
 	})
-	Theme.label({ Text = "5G", Font = F.Bold, TextSize = 11, Size = UDim2.fromOffset(16, 12), Parent = icons })
 	for i = 1, 4 do
-		local height = 3 + i * 2
+		local height = 2 + i * 2
 		Theme.new("Frame", {
 			BackgroundColor3 = if i < 4 then C.Text else C.TextDim,
 			BorderSizePixel = 0,
-			Size = UDim2.fromOffset(3, height),
-			Position = UDim2.fromOffset(16 + (i - 1) * 4, 12 - height),
+			Size = UDim2.fromOffset(2, height),
+			Position = UDim2.fromOffset((i - 1) * 3, 10 - height),
 			Parent = icons,
 		}, { Theme.corner(1) })
 	end
+	Theme.label({ Text = "5G", Font = F.Bold, TextSize = 9, Size = UDim2.fromOffset(13, 10), Position = UDim2.fromOffset(13, 0), Parent = icons })
 	local battery = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(21, 11),
-		Position = UDim2.fromOffset(41, 1),
+		Size = UDim2.fromOffset(17, 9),
+		Position = UDim2.fromOffset(31, 0.5),
 		Parent = icons,
 	}, { Theme.corner(3), Theme.stroke(0.45, C.Text) })
 	Theme.new("Frame", {
@@ -695,8 +692,8 @@ local function buildStatusBar(screen: Frame)
 	Theme.new("Frame", {
 		BackgroundColor3 = C.TextDim,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(2, 5),
-		Position = UDim2.fromOffset(22, 3),
+		Size = UDim2.fromOffset(2, 4),
+		Position = UDim2.fromOffset(18, 2.5),
 		Parent = battery,
 	}, { Theme.corner(1) })
 
@@ -711,14 +708,17 @@ local function buildStatusBar(screen: Frame)
 	}, { Theme.corner(9) })
 end
 
--- The tab icons, drawn from plain shapes inside `holder` (20 x 18): a list and a map marker.
-local function drawTabIcon(holder: Frame, app: string): { GuiObject }
+-- An app's icon glyph, drawn from plain shapes inside `holder` (20 x 18): the apps that have
+-- their own module draw theirs; Contracts is a list and GPS a map marker.
+local function drawAppIcon(holder: Frame, app: string): { GuiObject }
 	if app == "market" then
 		return MarketApp.drawIcon(holder)
 	elseif app == "bank" then
 		return BankApp.drawIcon(holder)
 	elseif app == "insider" then
 		return InsiderApp.drawIcon(holder)
+	elseif app == "settings" then
+		return SettingsApp.drawIcon(holder)
 	end
 	local shapes: { GuiObject } = {}
 	local function shape(size: UDim2, position: UDim2, radius: number): Frame
@@ -829,6 +829,87 @@ local function buildContracts(page: Frame)
 	end)
 end
 
+-- The home screen: a grid of app icons, each a coloured tile with its glyph and its name.
+local HOME_APPS = {
+	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(220, 150, 40) },
+	{ id = "market", name = "Market", color = Color3.fromRGB(120, 86, 200) },
+	{ id = "bank", name = "Bank", color = Color3.fromRGB(46, 150, 96) },
+	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
+	{ id = "gps", name = "GPS", color = Color3.fromRGB(214, 70, 70) },
+	{ id = "settings", name = "Settings", color = Color3.fromRGB(110, 116, 130) },
+}
+
+local function buildHome(page: Frame)
+	local grid = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -36, 1, -24),
+		Position = UDim2.fromOffset(18, 18),
+		Parent = page,
+	})
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(62, 80),
+		CellPadding = UDim2.fromOffset(8, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Parent = grid,
+	})
+	for i, app in HOME_APPS do
+		local cell = Theme.new("TextButton", {
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			LayoutOrder = i,
+			Parent = grid,
+		})
+		local tile = Theme.new("Frame", {
+			BackgroundColor3 = app.color,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(52, 52),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 2),
+			Parent = cell,
+		}, { Theme.corner(14) })
+		local holder = Theme.new("Frame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(20, 18),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Parent = tile,
+		}, { Theme.new("UIScale", { Scale = 1.5 }) })
+		for _, shape in drawAppIcon(holder, app.id) do
+			shape.BackgroundColor3 = Color3.new(1, 1, 1)
+			local ring = shape:FindFirstChildOfClass("UIStroke")
+			if ring then
+				ring.Color = Color3.new(1, 1, 1)
+			end
+		end
+		Theme.label({
+			Text = app.name,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.new(1, 0, 0, 14),
+			Position = UDim2.fromOffset(0, 58),
+			Parent = cell,
+		})
+		cell.Activated:Connect(function()
+			PhoneController.showApp(app.id)
+		end)
+	end
+end
+
+-- Shows the player's settings: the wallpaper on the screen, the case on the body, the ringer.
+local function applySettings(settings: PhoneStyles.Settings)
+	local wallpaper = PhoneStyles.Wallpapers[settings.wallpaper] or PhoneStyles.Wallpapers[1]
+	local case = PhoneStyles.Cases[settings.case] or PhoneStyles.Cases[1]
+	screenGradient.Color = ColorSequence.new(wallpaper.top, wallpaper.bottom)
+	phone.BackgroundColor3 = case.body
+	deviceEdge.Color = case.edge
+	for _, key in sideKeys do
+		key.BackgroundColor3 = case.edge
+	end
+	ringtoneOn = settings.ringtone
+end
+
 function PhoneController.init()
 	local gui = Theme.new("ScreenGui", {
 		Name = "Phone",
@@ -873,16 +954,17 @@ function PhoneController.init()
 		AnchorPoint = Vector2.new(1, 1),
 		Position = CLOSED_POSITION,
 		Parent = gui,
-	}, { Theme.corner(32), Theme.new("UIStroke", { Color = P.Edge, Thickness = 2 }), Theme.padding(6) })
+	}, { Theme.corner(32), Theme.padding(6) })
+	deviceEdge = Theme.new("UIStroke", { Color = P.Edge, Thickness = 2, Parent = phone })
 	-- volume rocker and power key on the frame's edges
 	for _, key in { { -10, 98, 40 }, { -10, 146, 40 }, { PHONE_SIZE.X - 4, 116, 56 } } do
-		Theme.new("Frame", {
+		table.insert(sideKeys, Theme.new("Frame", {
 			BackgroundColor3 = P.Edge,
 			BorderSizePixel = 0,
 			Size = UDim2.fromOffset(2, key[3]),
 			Position = UDim2.fromOffset(key[1], key[2]),
 			Parent = phone,
-		}, { Theme.corner(1) })
+		}, { Theme.corner(1) }))
 	end
 	-- shrink to fit short screens (the phone button and a margin stay visible)
 	fit = Theme.new("UIScale", { Parent = phone })
@@ -902,117 +984,84 @@ function PhoneController.init()
 		Size = UDim2.fromScale(1, 1),
 		ClipsDescendants = true,
 		Parent = phone,
-	}, {
-		Theme.corner(27),
-		Theme.new("UIGradient", { Color = ColorSequence.new(P.ScreenTop, P.Screen), Rotation = 90 }),
 	})
+	Theme.corner(27).Parent = screen
+	screenGradient = Theme.new("UIGradient", { Color = ColorSequence.new(P.ScreenTop, P.Screen), Rotation = 90, Parent = screen })
 	buildStatusBar(screen)
 
-	-- app pages fill the space between the status bar and the tab bar
-	pages.contracts = Theme.new("Frame", {
-		Name = "Contracts",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, -88),
-		Position = UDim2.fromOffset(0, 30),
-		Parent = screen,
-	})
+	-- app pages fill the space between the status bar and the home bar
+	local function page(name: string): Frame
+		return Theme.new("Frame", {
+			Name = name,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, -50),
+			Position = UDim2.fromOffset(0, 30),
+			Visible = false,
+			Parent = screen,
+		})
+	end
+	pages.home = page("Home")
+	pages.contracts = page("Contracts")
+	pages.market = page("Market")
+	pages.bank = page("Bank")
+	pages.insider = page("Insider")
+	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
 		Name = "Gps",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -20, 1, -94),
+		Size = UDim2.new(1, -20, 1, -56),
 		Position = UDim2.fromOffset(10, 32),
 		Visible = false,
 		Parent = screen,
 	})
-	pages.market = Theme.new("Frame", {
-		Name = "Market",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, -88),
-		Position = UDim2.fromOffset(0, 30),
-		Visible = false,
-		Parent = screen,
-	})
-	pages.bank = Theme.new("Frame", {
-		Name = "Bank",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, -88),
-		Position = UDim2.fromOffset(0, 30),
-		Visible = false,
-		Parent = screen,
-	})
-	pages.insider = Theme.new("Frame", {
-		Name = "Insider",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, -88),
-		Position = UDim2.fromOffset(0, 30),
-		Visible = false,
-		Parent = screen,
-	})
+	buildHome(pages.home)
 	buildContracts(pages.contracts)
 	MarketApp.build(pages.market)
 	BankApp.build(pages.bank)
 	InsiderApp.build(pages.insider)
+	SettingsApp.build(pages.settings, applySettings)
 	GpsApp.build(pages.gps)
+	-- the player's saved look, once the server has it
+	task.spawn(function()
+		local ok, settings = pcall(function()
+			return Remotes.func("GetPhoneSettings"):InvokeServer()
+		end)
+		if ok and typeof(settings) == "table" then
+			SettingsApp.set(settings :: any)
+			applySettings(settings :: any)
+		end
+	end)
 
-	-- tab bar: a hairline, then an icon and a name for each app, above the home bar
-	local tabBar = Theme.new("Frame", {
+	PhoneController.showApp("home")
+
+	-- the home bar: back to the home screen from an app, and away from the home screen. Its hit
+	-- area is taller than the bar itself so it's easy to tap.
+	local homeHit = Theme.new("TextButton", {
+		Text = "",
+		AutoButtonColor = false,
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 56),
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromOffset(140, 18),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		ZIndex = 5,
 		Parent = screen,
 	})
 	Theme.new("Frame", {
-		BackgroundColor3 = P.Hairline,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 1),
-		Parent = tabBar,
-	})
-	local apps = { { "contracts", "Contracts" }, { "market", "Market" }, { "bank", "Bank" }, { "insider", "Inside" }, { "gps", "GPS" } }
-	for i, app in apps do
-		local tab = Theme.new("TextButton", {
-			Text = "",
-			AutoButtonColor = false,
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1 / #apps, 0, 0, 42),
-			Position = UDim2.new((i - 1) / #apps, 0, 0, 1),
-			Parent = tabBar,
-		})
-		local holder = Theme.new("Frame", {
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(20, 18),
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 5),
-			Parent = tab,
-		})
-		local label = Theme.label({
-			Text = app[2],
-			TextSize = 11,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.new(1, 0, 0, 13),
-			Position = UDim2.fromOffset(0, 26),
-			Parent = tab,
-		})
-		tab.Activated:Connect(function()
-			PhoneController.showApp(app[1])
-		end)
-		tabs[app[1]] = { label = label, icon = drawTabIcon(holder, app[1]) }
-	end
-	PhoneController.showApp("contracts")
-
-	-- the home bar closes the phone
-	local home = Theme.new("TextButton", {
-		Text = "",
 		BackgroundColor3 = C.Text,
 		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
-		AutoButtonColor = true,
 		Size = UDim2.fromOffset(104, 4),
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -6),
-		Parent = screen,
+		Parent = homeHit,
 	}, { Theme.corner(2) })
-	home.Activated:Connect(PhoneController.close)
+	homeHit.Activated:Connect(function()
+		if currentApp == "home" then
+			PhoneController.close()
+		else
+			PhoneController.showApp("home")
+		end
+	end)
 
 	-- notifications drop in over whatever app is showing, below the status bar
 	notices = Theme.new("Frame", {
