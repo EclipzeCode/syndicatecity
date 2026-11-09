@@ -4,7 +4,8 @@
 --
 -- Kinds:
 --   "keep"     bought once and always working (police scanner)
---   "use"      a count of single uses, spent from the phone (fake plates, disguise)
+--   "use"      a count of single uses, spent from the phone (fake plates, disguise, jerry can,
+--              burner phone)
 --   "upgrade"  fitted to the player's car when bought, always working (hidden compartment)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,6 +77,28 @@ Items.List = {
 		maxOwned = MARKET.disguise.MaxOwned,
 		icon = "◐",
 		color = Color3.fromRGB(196, 140, 255),
+		canBeHot = false,
+	},
+	{
+		id = "jerrycan",
+		name = "Jerry can",
+		blurb = "Burn your car to wipe the evidence on it. Draws heat and eyes.",
+		kind = "use",
+		price = MARKET.jerrycan.Price,
+		maxOwned = MARKET.jerrycan.MaxOwned,
+		icon = "▲",
+		color = Color3.fromRGB(255, 120, 70),
+		canBeHot = false,
+	},
+	{
+		id = "burner",
+		name = "Burner phone",
+		blurb = "A clean phone: wipes what witnesses and contacts can tie to you.",
+		kind = "use",
+		price = MARKET.burner.Price,
+		maxOwned = MARKET.burner.MaxOwned,
+		icon = "▯",
+		color = Color3.fromRGB(150, 210, 230),
 		canBeHot = false,
 	},
 } :: { Item }

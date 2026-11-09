@@ -357,6 +357,11 @@ function JobService.bust(player: Player)
 	failJob(player, "busted")
 end
 
+-- Whether the player has taken a contract and not finished it yet.
+function JobService.isOnJob(player: Player): boolean
+	return activeJobs[player] ~= nil
+end
+
 -- How much police attention the player's cargo draws (0 when they aren't carrying any).
 function JobService.getCargoRisk(player: Player): number
 	local job = activeJobs[player]

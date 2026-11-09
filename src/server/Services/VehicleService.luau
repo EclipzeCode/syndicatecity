@@ -556,6 +556,46 @@ function VehicleService.onCarSank(listener: (owner: Player) -> ())
 	table.insert(sankListeners, listener)
 end
 
+-- Sets fire to a player's car (the market's jerry can): it chars, burns for `seconds` and is
+-- gone, and nothing is left to find. Returns the car's CarKey, or nil if they have no car.
+function VehicleService.burn(player: Player, seconds: number): string?
+	local car = playerCars[player]
+	local chassis = car and car.PrimaryPart
+	if not car or not chassis or car:GetAttribute("Burning") == true then
+		return nil
+	end
+	-- burnt out, not abandoned: there's nothing for the police to trace
+	car:SetAttribute("Burning", true)
+	car:SetAttribute("Abandoned", true)
+	local prompt = chassis:FindFirstChildOfClass("ProximityPrompt")
+	if prompt then
+		prompt.Enabled = false
+	end
+	CarFactory.setHeadlights(car, false)
+	for _, d in car:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Color = d.Color:Lerp(Color3.fromRGB(28, 24, 22), 0.75)
+		end
+	end
+	local fire = Instance.new("Fire")
+	fire.Size = 14
+	fire.Heat = 18
+	fire.Parent = chassis
+	local smoke = Instance.new("Smoke")
+	smoke.Color = Color3.fromRGB(40, 40, 40)
+	smoke.Size = 6
+	smoke.RiseVelocity = 8
+	smoke.Parent = chassis
+	local key = car:GetAttribute("CarKey")
+	task.delay(seconds, function()
+		if playerCars[player] == car then
+			playerCars[player] = nil
+		end
+		car:Destroy()
+	end)
+	return if typeof(key) == "string" then key else nil
+end
+
 -- Removes a player's car (impounded on arrest).
 function VehicleService.impound(player: Player)
 	despawnPlayerCar(player)

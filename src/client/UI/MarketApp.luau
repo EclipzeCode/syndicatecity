@@ -177,6 +177,10 @@ local function act(card: Card, action: "buy" | "use")
 			HudController.notify("police", "Plates swapped", "Your heat is gone. Drive clean.", 4)
 		elseif item.id == "disguise" then
 			HudController.notify("info", "Disguise on", item.blurb, 4)
+		elseif item.id == "jerrycan" then
+			HudController.notify("danger", "Car torched", "The evidence on it is gone. Get away from the fire.", 5)
+		elseif item.id == "burner" then
+			HudController.notify("info", "New burner", "Your old number is dead. Witnesses and contacts lose the trail.", 5)
 		end
 		setStatus("Done", C.Cash)
 	else

@@ -12,6 +12,10 @@
 --   compartment  JobService.getCargoRisk is 0 while the player drives their own car
 --   disguise     HeatService.boostDecay for a few minutes; DisguiseUntil (server time) on the
 --                player for the phone's countdown, which also cuts what witnesses can say
+--   jerrycan     burns the player's own car (VehicleService.burn) and wipes the evidence about
+--                it; adds heat, and anyone around is a witness to the fire
+--   burner       wipes witness and informant evidence, the run-pattern evidence and the phone's
+--                run history (and any contact who hasn't talked yet loses the number)
 --
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
@@ -28,10 +32,12 @@ local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local Pricing = require(script.Parent.Parent.Market.Pricing)
 local EconomyService = require(script.Parent.EconomyService)
+local EvidenceService = require(script.Parent.EvidenceService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local VehicleService = require(script.Parent.VehicleService)
+local WitnessService = require(script.Parent.WitnessService)
 
 local MARKET = Config.Market
 -- the fence's offers drift down the way market prices drift up (Market/Pricing's drift rules)
@@ -284,6 +290,45 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 				player:SetAttribute("DisguiseUntil", nil)
 			end
 		end)
+	elseif item.id == "jerrycan" then
+		local cfg = MARKET.Items.jerrycan
+		local car = VehicleService.getPlayerCar(player)
+		local chassis = car and car.PrimaryPart
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not car or not chassis or car:GetAttribute("Burning") == true then
+			return false, "You don't have a car to burn"
+		end
+		if VehicleService.getOccupiedCar(player) then
+			return false, "Get out of the car first"
+		end
+		if not root or (root.Position - chassis.Position).Magnitude > cfg.Reach then
+			return false, "Get closer to your car"
+		end
+		if player:GetAttribute("CargoInBoot") == true then
+			return false, "Not with the cargo in the boot"
+		end
+		local position = chassis.Position
+		local key = VehicleService.burn(player, cfg.BurnSeconds)
+		if key then
+			EvidenceService.remove(player, function(piece)
+				return piece.car == key
+			end)
+		end
+		HeatService.add(player, cfg.Heat)
+		WitnessService.saw(player, "arson", position)
+	elseif item.id == "burner" then
+		if JobService.isOnJob(player) then
+			return false, "Finish the job first"
+		end
+		local removed = EvidenceService.remove(player, function(piece)
+			return piece.kind == "informant" or piece.kind == "samePlace" or string.sub(piece.kind, 1, 8) == "witness:"
+		end)
+		local forgotten = WitnessService.forgetInformants(player)
+		if removed <= 0 and forgotten == 0 and #data.runs == 0 then
+			return false, "Your phone is already clean"
+		end
+		table.clear(data.runs)
 	else
 		return false, "Can't use that"
 	end

@@ -428,6 +428,12 @@ local Config = {
 			compartment = { Price = 4000, MaxOwned = 1 },
 			-- one use: heat drains DecayMultiplier times as fast for Seconds
 			disguise = { Price = 450, MaxOwned = 3, Seconds = 180, DecayMultiplier = 3 },
+			-- one use: set fire to your own car (within Reach studs, on foot) to wipe the evidence
+			-- about it. It burns for BurnSeconds, adds Heat, and anyone who sees it is a witness
+			jerrycan = { Price = 600, MaxOwned = 2, Reach = 14, BurnSeconds = 6, Heat = 25 },
+			-- one use: a fresh burner. Wipes what witnesses and contacts said about you and the
+			-- phone's trail of past runs. Not in the middle of a job
+			burner = { Price = 900, MaxOwned = 2 },
 		},
 		-- each unit bought on the server raises that item's price by DriftPerPurchase (a fraction
 		-- of the base price), up to MaxDrift; the rise halves every DriftHalfLifeSeconds
@@ -533,6 +539,9 @@ local Config = {
 			RoamSeconds = 240,
 			RoamJitter = 90,
 			RepairSeconds = 300,
+			-- shooting a camera out also destroys what it recorded of the shooter in the last
+			-- WipeSeconds
+			WipeSeconds = 600,
 			-- seconds after a shot that a player still counts as shooting
 			ShotMemory = 4,
 		},

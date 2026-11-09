@@ -534,7 +534,9 @@ local function sinkTests(services, player)
 	local Jobs = services.JobService
 	local Vehicles = services.VehicleService
 	Jobs.debugFail(player)
-	Jobs.debugAccept(player)
+	-- disclosed terms: an upfront job would be refused while the player owes that syndicate
+	local contract = Jobs.debugBoardWithTerms("disclosed")
+	Jobs.debugAccept(player, contract and contract.id)
 	Jobs.debugLoad(player)
 	check("sink test: carrying cargo", player:GetAttribute("HasCargo") == true)
 
@@ -1244,16 +1246,131 @@ local function evidenceSourceTests(services, player)
 	Cameras.debugReset(player)
 end
 
+-- Destroying evidence: burning a car, a fresh burner, shooting out a camera.
+local function destroyEvidenceTests(services, player)
+	local Ev, Vehicles, Market, Jobs = services.EvidenceService, services.VehicleService, services.MarketService, services.JobService
+	local Witness, Cameras, Heat = services.WitnessService, services.CameraService, services.HeatService
+	local data = services.PlayerDataService.get(player)
+	local savedInventory = table.clone(data.inventory)
+	table.clear(data.runs)
+	Ev.debugClear(player)
+	Witness.debugReset(player)
+	Cameras.debugReset(player)
+	Heat.clear(player)
+	Market.debugReset(player)
+	local spot = Vector3.new(80, 1.2, -400)
+	teleport(player, spot)
+	task.wait(0.3)
+
+	-- the jerry can
+	data.inventory.jerrycan = 1
+	local car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 40)), 2)
+	Ev.add(player, { kind = "car", strength = 20, car = "Sedan:2" })
+	Ev.add(player, { kind = "escape", strength = 10, car = "Van:5" })
+	local ok, err = Market.use(player, "jerrycan")
+	check("you have to be at the car to burn it", not ok and err == "Get closer to your car", err)
+	Market.debugReset(player)
+	teleport(player, spot + Vector3.new(6, 0, 40))
+	task.wait(0.2)
+	player:SetAttribute("CargoInBoot", true)
+	ok, err = Market.use(player, "jerrycan")
+	check("not with the cargo in the boot", not ok, err)
+	player:SetAttribute("CargoInBoot", false)
+	Market.debugReset(player)
+	ok, err = Market.use(player, "jerrycan")
+	check("a jerry can sets the car alight", ok and car:GetAttribute("Burning") == true, err)
+	check("and wipes the evidence about it", #piecesOf(services, player, "car") == 0)
+	check("but not about other cars", #piecesOf(services, player, "escape") == 1)
+	check("a fire draws heat", Heat.getHeat(player) > 0, Heat.getHeat(player))
+	check("the can is used up", (data.inventory.jerrycan or 0) == 0)
+	check("the car burns out", waitFor(Config.Market.Items.jerrycan.BurnSeconds + 2, function()
+		return car.Parent == nil
+	end) and Vehicles.getPlayerCar(player) == nil)
+	check("a burnt car isn't evidence of anything", #piecesOf(services, player, "car") == 0)
+	Market.debugReset(player)
+	data.inventory.jerrycan = 1
+	ok = Market.use(player, "jerrycan")
+	check("no car, nothing to burn", not ok and data.inventory.jerrycan == 1)
+	data.inventory.jerrycan = nil
+	Heat.clear(player)
+	Ev.debugClear(player)
+	Witness.debugReset(player)
+
+	-- the burner phone
+	data.inventory.burner = 2
+	Market.debugReset(player)
+	ok, err = Market.use(player, "burner")
+	check("a clean phone needs no wiping", not ok and err == "Your phone is already clean", err)
+	Ev.add(player, { kind = "witness:shooting", strength = 7 })
+	Ev.add(player, { kind = "informant", strength = 6 })
+	Ev.add(player, { kind = "samePlace", strength = 6 })
+	Ev.add(player, { kind = "camera", strength = 9 })
+	table.insert(data.runs, { at = os.time(), car = "Sedan:2", pickup = "A", dropoff = "B" })
+	local contract = Jobs.debugBoardWithTerms("disclosed")
+	if contract and Jobs.debugAccept(player, contract.id) then
+		Market.debugReset(player)
+		ok = Market.use(player, "burner")
+		check("not in the middle of a job", not ok)
+		Jobs.debugFail(player)
+	end
+	Market.debugReset(player)
+	ok, err = Market.use(player, "burner")
+	check("a burner wipes what witnesses and contacts said", ok and #piecesOf(services, player, "witness") == 0
+		and #piecesOf(services, player, "informant") == 0 and #piecesOf(services, player, "samePlace") == 0, err)
+	check("and the trail of past runs", #data.runs == 0)
+	check("but not what cameras saw", #piecesOf(services, player, "camera") == 1)
+	check("a burner is used up", data.inventory.burner == 1)
+	data.inventory.burner = nil
+	Ev.debugClear(player)
+
+	-- shooting out a camera
+	local fixed
+	for _, camera in Cameras.debugCameras() do
+		if not camera.roaming then
+			fixed = camera
+			break
+		end
+	end
+	if fixed then
+		local root = rootOf(player)
+		Cameras.debugAim(fixed.id, root.Position + Vector3.new(0, 14, 18), root.Position)
+		player:SetAttribute("HasCargo", true)
+		Cameras.debugScan()
+		player:SetAttribute("HasCargo", false)
+		local source = `camera:{fixed.id}`
+		local function footage()
+			local n = 0
+			for _, piece in piecesOf(services, player, "camera") do
+				n += if piece.source == source then 1 else 0
+			end
+			return n
+		end
+		check("the camera has footage", footage() == 1)
+		Ev.add(player, { kind = "camera", strength = 9, source = "camera:elsewhere" })
+		check("shooting it out", Cameras.debugBreak(fixed.id, player))
+		check("destroys its footage of the shooter", footage() == 0)
+		check("and only that camera's", #piecesOf(services, player, "camera") == 1)
+		Cameras.debugReturn(fixed.id)
+	end
+	Cameras.debugReset(player)
+	Witness.debugReset(player)
+	Ev.debugClear(player)
+	Heat.clear(player)
+	Market.debugReset(player)
+	data.inventory = savedInventory
+end
+
 -- The black market's catalog and prices (pure).
 local function marketRuleTests()
 	local M = Config.Market
-	check("the market sells 4 items", #Items.List == 4, #Items.List)
-	for _, id in { "scanner", "plates", "compartment", "disguise" } do
+	check("the market sells 6 items", #Items.List == 6, #Items.List)
+	for _, id in { "scanner", "plates", "compartment", "disguise", "jerrycan", "burner" } do
 		local item = Items.get(id)
 		check(`{id} is in the catalog with a price`, item ~= nil and item.price > 0 and item.maxOwned >= 1 and M.Items[id] ~= nil)
 	end
 	check("unknown ids aren't items", Items.get("rocket") == nil and Items.get(5) == nil and Items.get(nil) == nil)
-	check("only plates and disguises are used up", Items.isUsable(Items.get("plates")) and Items.isUsable(Items.get("disguise"))
+	check("plates, disguises, jerry cans and burners are used up", Items.isUsable(Items.get("plates")) and Items.isUsable(Items.get("disguise"))
+		and Items.isUsable(Items.get("jerrycan")) and Items.isUsable(Items.get("burner"))
 		and not Items.isUsable(Items.get("scanner")) and not Items.isUsable(Items.get("compartment")))
 	check("the market never sells hot goods", not Items.get("scanner").canBeHot and not Items.get("plates").canBeHot)
 
@@ -1577,7 +1694,7 @@ local function marketTests(services, player)
 	services.PoliceService.debugReset(player)
 
 	local view = Market.view(player)
-	check("the phone gets every item with a price", #view.items == 4 and view.items[1].price > 0, #view.items)
+	check("the phone gets every item with a price", #view.items == #Items.List and view.items[1].price > 0, #view.items)
 
 	-- bad requests
 	for _, bad in { 5, "rocket", false } do
@@ -1768,6 +1885,8 @@ return function(services, mode: string?)
 		check("evidence tests ran", ok, err)
 		ok, err = pcall(evidenceSourceTests, services, player)
 		check("evidence source tests ran", ok, err)
+		ok, err = pcall(destroyEvidenceTests, services, player)
+		check("destroying evidence tests ran", ok, err)
 		services.EvidenceService.debugClear(player)
 		local root = rootOf(player)
 		if root then

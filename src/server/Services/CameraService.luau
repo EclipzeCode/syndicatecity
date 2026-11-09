@@ -9,7 +9,7 @@
 -- who's up to something: carrying cargo, wanted, shooting, or speeding. Each sighting is a piece
 -- of evidence about the car they're in (fake plates halve it) or, on foot, about them (a disguise
 -- cuts it), at most once per camera every Cooldown seconds. A camera can be shot out; it stays
--- dark for RepairSeconds.
+-- dark for RepairSeconds, and what it recorded of the shooter in the last WipeSeconds is gone.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -205,14 +205,22 @@ local function cameraOf(instance: Instance): Camera?
 	return nil
 end
 
--- Shoots a camera out: it goes dark until it's repaired. Returns whether it was working.
-function CameraService.breakCamera(camera: Camera, _shooter: Player?): boolean
+-- Shoots a camera out: it goes dark until it's repaired, and its recent footage of the shooter
+-- goes with it. Returns whether it was working.
+function CameraService.breakCamera(camera: Camera, shooter: Player?): boolean
 	local now = os.clock()
 	if camera.brokenUntil > now then
 		return false
 	end
 	camera.brokenUntil = now + CAMERAS.RepairSeconds
 	setBroken(camera, true)
+	if shooter then
+		local source = `camera:{camera.id}`
+		local since = os.time() - CAMERAS.WipeSeconds
+		EvidenceService.remove(shooter, function(piece)
+			return piece.source == source and piece.createdAt >= since
+		end)
+	end
 	local sparks = Instance.new("Sparkles")
 	sparks.SparkleColor = Color3.fromRGB(255, 200, 120)
 	sparks.Parent = camera.head.PrimaryPart
@@ -336,10 +344,10 @@ function CameraService.debugReset(player: Player)
 	end
 end
 
-function CameraService.debugBreak(id: string): boolean
+function CameraService.debugBreak(id: string, shooter: Player?): boolean
 	for _, camera in cameras do
 		if camera.id == id then
-			return CameraService.breakCamera(camera)
+			return CameraService.breakCamera(camera, shooter)
 		end
 	end
 	return false

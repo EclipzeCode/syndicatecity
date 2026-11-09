@@ -130,6 +130,19 @@ function WitnessService.informant(player: Player, honesty: number, place: string
 	return true
 end
 
+-- Contacts and collectors who haven't talked yet lose the player's number (a fresh burner):
+-- their reports are dropped. Returns how many.
+function WitnessService.forgetInformants(player: Player): number
+	local count = 0
+	for i = #pending, 1, -1 do
+		if pending[i].player == player and pending[i].kind == "informant" then
+			table.remove(pending, i)
+			count += 1
+		end
+	end
+	return count
+end
+
 local function deliver(report: Pending)
 	if report.player.Parent == Players then
 		EvidenceService.record(report.player, report.kind, report.strength, report.sighting)
