@@ -1015,9 +1015,20 @@ local function buildingVariant(size: Vector3): string
 	return if size.Y < 26 then "Shop" else "ShopTall"
 end
 
+-- Shrinks a placed template, about its base, until its footprint fits `fit` (width across its
+-- street face, depth back from it). The meshes have fixed sizes, and some lots are smaller.
+local function fitFootprint(model: Model, fit: Vector2)
+	local extents = model:GetExtentsSize()
+	local scale = math.min(1, fit.X / extents.X, fit.Y / extents.Z)
+	if scale < 0.999 then
+		model:ScaleTo(model:GetScale() * scale)
+	end
+end
+
 -- A stylized building: the matching mesh variant, or as a graybox a solid box with dark glass
 -- bands (one part per floor covers all four faces), a roof cap and an awning on the street side.
-local function building(parent: Instance, center: Vector3, size: Vector3, color: Color3, streetDir: Vector3?)
+-- `fit`: the most room the mesh may take (width, depth); it's shrunk to fit if it's bigger.
+local function building(parent: Instance, center: Vector3, size: Vector3, color: Color3, streetDir: Vector3?, fit: Vector2?)
 	local template = buildingTemplate(buildingVariant(size))
 	if template then
 		-- same random draws as the graybox below, so the rest of the layout doesn't shift
@@ -1027,7 +1038,10 @@ local function building(parent: Instance, center: Vector3, size: Vector3, color:
 		if streetDir then
 			pick(Palette.Containers)
 		end
-		placeTemplate(parent, template, center, streetDir or Vector3.new(0, 0, -1), color, "Building")
+		local placed = placeTemplate(parent, template, center, streetDir or Vector3.new(0, 0, -1), color, "Building")
+		if fit then
+			fitFootprint(placed, fit)
+		end
 		return
 	end
 	local model = Instance.new("Model")
@@ -3381,7 +3395,7 @@ local function townBlock(parent: Instance, x0: number, z0: number, x1: number, z
 			local w = lotW - rng:NextNumber(3, 9)
 			local d = lotD - rng:NextNumber(3, 9)
 			local h = rng:NextNumber(14, 34)
-			building(parent, Vector3.new(lx, SIDEWALK_TOP, lz), Vector3.new(w, h, d), pick(Palette.Buildings), Vector3.new(0, 0, if iz == 0 then -1 else 1))
+			building(parent, Vector3.new(lx, SIDEWALK_TOP, lz), Vector3.new(w, h, d), pick(Palette.Buildings), Vector3.new(0, 0, if iz == 0 then -1 else 1), Vector2.new(w, d))
 		end
 	end
 end
@@ -3397,6 +3411,8 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 	local sign: BasePart?
 	if template then
 		station = placeTemplate(parent, template, Vector3.new(cx, SIDEWALK_TOP, front + 34), Vector3.new(0, 0, -1), nil, "PinehavenPolice")
+		-- on its half of the block, clear of the streets and the jail behind
+		fitFootprint(station, Vector2.new(sx - 8, 62))
 		sign = station:FindFirstChild("Sign") :: BasePart?
 	else
 		station = Instance.new("Model")
@@ -3650,32 +3666,41 @@ local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number
 			Color = Palette.Sidewalk,
 		})
 	end
-	building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 16), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1))
+	building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 16), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 28))
 end
 
 -- Builds Pinehaven into the map. Runs after the woods and before the driveways; uses its own
 -- random numbers (and puts the map's back), so nothing else in the layout moves.
 local function buildPinehaven(map: Instance)
-	-- the woods it's built in: every tree, bush and rock in the town or on its roads out goes
-	local overlap = OverlapParams.new()
-	overlap.FilterType = Enum.RaycastFilterType.Include
-	overlap.FilterDescendantsInstances = { map }
-	local function clearNature(cf: CFrame, size: Vector3)
-		for _, hit in workspace:GetPartBoundsInBox(cf, size, overlap) do
-			local model = hit:FindFirstAncestorOfClass("Model")
-			if model and NATURE_NAMES[model.Name] then
-				model:Destroy()
-			elseif NATURE_NAMES[hit.Name] and hit.Parent then
-				hit:Destroy()
-			end
-		end
-	end
-	clearNature(PINEHAVEN_FRAME + Vector3.new(0, 20, 0), Vector3.new(PH_X[#PH_X] - PH_X[1] + 120, 60, PH_Z[#PH_Z] - PH_Z[1] + 120))
+	-- the woods it's built in: every tree, bush, rock and grass tuft in the town or on its roads
+	-- out goes. Found by where they stand rather than by a spatial query: grass tufts can't be
+	-- queried.
+	local lateEdges = {}
 	for _, edge in edges do
 		if edge.late then
-			local a, b = nodes[edge.a].position, nodes[edge.b].position
-			local length = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude
-			clearNature(CFrame.lookAt((a + b) / 2, b) + Vector3.new(0, 20, 0), Vector3.new(STREET_WIDTH + 20, 60, length + 20))
+			table.insert(lateEdges, edge)
+		end
+	end
+	local function inTheWay(p: Vector3): boolean
+		local l = PINEHAVEN_FRAME:PointToObjectSpace(Vector3.new(p.X, 0, p.Z))
+		if math.abs(l.X) <= PH_X[#PH_X] + 60 and math.abs(l.Z) <= PH_Z[#PH_Z] + 60 then
+			return true
+		end
+		for _, edge in lateEdges do
+			if distanceToSegment(p, nodes[edge.a].position, nodes[edge.b].position) < STREET_WIDTH / 2 + 12 then
+				return true
+			end
+		end
+		return false
+	end
+	for _, d in map:GetDescendants() do
+		if not NATURE_NAMES[d.Name] or not d:IsDescendantOf(map) then
+			continue
+		end
+		if d:IsA("Model") and inTheWay(d:GetPivot().Position) then
+			d:Destroy()
+		elseif d:IsA("BasePart") and not d:FindFirstAncestorOfClass("Model") and inTheWay(d.Position) then
+			d:Destroy()
 		end
 	end
 

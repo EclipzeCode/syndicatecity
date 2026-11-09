@@ -236,6 +236,12 @@ function WitnessService.debugFlush(player: Player)
 	end
 end
 
+-- When this witness last reported this player (os.clock), or nil.
+function WitnessService.debugLastReport(witness: Instance, player: Player): number?
+	local reports = lastReport[witness]
+	return reports and reports[player]
+end
+
 function WitnessService.debugReset(player: Player)
 	for i = #pending, 1, -1 do
 		if pending[i].player == player then

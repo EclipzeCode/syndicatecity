@@ -118,7 +118,7 @@ local Config = {
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
-			TankStuds = { Sedan = 27000, Van = 22500 },
+			TankStuds = { Sedan = 40500, Van = 33750 },
 			MinStart = 20,
 			PricePerPercent = 1,
 			PumpReach = 26,
