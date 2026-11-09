@@ -15,6 +15,11 @@
 -- Getting away (the wanted state ending without a bust) leaves evidence: the police have a
 -- description of the car the player was last seen in during the chase, or of the player
 -- themselves if they were on foot (EvidenceService).
+--
+-- Warrants: a player whose file has reached the warrant band is recognised by any patrol that
+-- gets a good enough look at them (or at a car on file; Police/Warrant), and that patrol moves in
+-- to arrest them at once, heat or no heat. An arrest with an open case or worse isn't settled
+-- with a fine: it's handed to the case handler (interrogation; see setCaseHandler).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -27,6 +32,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Driver = require(script.Parent.Parent.Navigation.Driver)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
 local Suspicion = require(script.Parent.Parent.Police.Suspicion)
+local Warrant = require(script.Parent.Parent.Police.Warrant)
 local CombatService = require(script.Parent.CombatService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
@@ -54,6 +60,16 @@ local SUSPICION: Suspicion.Config = {
 	InvestigateMaxSeconds = DETECT.InvestigateMaxSeconds,
 }
 local NOTHING_SEEN: Suspicion.Observation = { speedOver = 0, cargoRisk = 0, heat = 0 }
+local WARRANT = Config.Warrant
+local RECOGNITION: Warrant.Config = {
+	RecognizeSeconds = WARRANT.RecognizeSeconds,
+	DecayPerSecond = WARRANT.DecayPerSecond,
+	InCarFace = WARRANT.InCarFace,
+	FakePlatesFactor = Config.Evidence.FakePlatesFactor,
+	DisguiseFactor = Config.Evidence.DisguiseFactor,
+}
+local WARRANT_BAND = Warrant.bandIndex(Config.Evidence.Bands, WARRANT.Band)
+local INTERROGATE_BAND = Warrant.bandIndex(Config.Evidence.Bands, WARRANT.InterrogateFrom)
 
 type Cop = {
 	car: Model,
@@ -90,6 +106,10 @@ local attention: { [Player]: string } = {}
 local chaseCar: { [Player]: Model | false } = {}
 -- players being arrested right now (their wanted state ending isn't an escape)
 local busting: { [Player]: boolean } = {}
+-- how close the patrols are to recognising each player with a warrant (0..1)
+local recognition: { [Player]: number } = {}
+-- what an arrest with an open case turns into (interrogation); nil: a fine like any other bust
+local caseHandler: ((player: Player, knockedOut: boolean) -> ())? = nil
 local rng = Random.new()
 
 local notice = Remotes.event("Notice")
@@ -333,6 +353,14 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	busting[player] = nil
 	JobService.bust(player)
 	VehicleService.impound(player)
+	recognition[player] = nil
+	-- a real case against them: not a fine, an interview room
+	local handler = caseHandler
+	local _, band = EvidenceService.band(player)
+	if handler and INTERROGATE_BAND > 0 and band >= INTERROGATE_BAND then
+		handler(player, knockedOut == true)
+		return
+	end
 	-- only carried (dirty) cash is at risk; the bank is safe
 	local fine = EconomyService.take(player, "dirty", math.floor(EconomyService.balance(player, "dirty") * POLICE.BustFinePercent), "bustFine")
 	notice:FireClient(player, "busted", `BUSTED! Fined ${fine}. Your car was impounded.`)
@@ -517,6 +545,48 @@ local function reactToDriving(cop: Cop, dt: number, now: number)
 	end
 end
 
+-- How easy a patrol finds it to place this player right now (Police/Warrant).
+local function recognisability(player: Player): number
+	local car = VehicleService.getOccupiedCar(player)
+	local key = car and car:GetAttribute("CarKey")
+	local known = typeof(key) == "string" and EvidenceService.knowsCar(player, key)
+	return Warrant.factor(car == nil, EvidenceService.isDisguised(player), known, car ~= nil and car:GetAttribute("FakePlates") == true, RECOGNITION)
+end
+
+-- Patrols looking for players with a warrant: the best look any free patrol in range has gets
+-- them closer to being recognised; once they are, that patrol moves in.
+local function lookForWanted(dt: number, now: number)
+	for _, player in Players:GetPlayers() do
+		local root = rootOf(player)
+		local _, band = EvidenceService.band(player)
+		if not root or WARRANT_BAND == 0 or band < WARRANT_BAND or HeatService.isWanted(player) then
+			recognition[player] = nil
+			continue
+		end
+		local factor = recognisability(player)
+		local seer: Cop? = nil
+		if factor > 0 then
+			for _, cop in cops do
+				if cop.disabledUntil <= now and cop.state ~= "Pursuing" and (cop.ignoreUntil[player] or 0) <= now
+					and (cop.chassis.Position - root.Position).Magnitude <= WARRANT.RecognizeRange
+					and hasLineOfSight(cop, root)
+				then
+					seer = cop
+					break
+				end
+			end
+		end
+		local value = Warrant.step(recognition[player] or 0, if seer then factor else 0, dt, RECOGNITION)
+		recognition[player] = if value > 0 then value else nil
+		if seer and value >= 1 then
+			recognition[player] = nil
+			startPursuit(seer, player)
+			notice:FireClient(player, "warrant", "A patrol recognised you. There's a warrant out for your arrest.")
+			HeatService.raiseTo(player, Config.Heat.WantedThreshold + 5)
+		end
+	end
+end
+
 local function detect(dt: number)
 	local now = os.clock()
 	-- one car per player at a time, so a player isn't stalked by a convoy
@@ -537,6 +607,7 @@ local function detect(dt: number)
 		end
 		reactToDriving(cop, dt, now)
 	end
+	lookForWanted(dt, now)
 	updateAttention()
 end
 
@@ -897,6 +968,7 @@ function PoliceService.init()
 		releaseOnSpawn[player] = nil
 		attention[player] = nil
 		chaseCar[player] = nil
+		recognition[player] = nil
 	end)
 
 	-- the patrol fleet, spread over each beat
@@ -907,6 +979,22 @@ function PoliceService.init()
 	end
 
 	RunService.Heartbeat:Connect(update)
+end
+
+-- Sets what an arrest with an open case (or worse) turns into instead of a fine: the handler gets
+-- the player once their cargo is taken and their car impounded (`knockedOut`: they were taken
+-- down rather than cuffed, and are respawning).
+function PoliceService.setCaseHandler(handler: ((player: Player, knockedOut: boolean) -> ())?)
+	caseHandler = handler
+end
+
+function PoliceService.getCaseHandler(): ((player: Player, knockedOut: boolean) -> ())?
+	return caseHandler
+end
+
+-- How close the patrols are to recognising a player with a warrant (0..1). Tests and debugging.
+function PoliceService.debugRecognition(player: Player): number
+	return recognition[player] or 0
 end
 
 -- The player got away from a chase: the police have a description of `car` (the one they were
@@ -945,6 +1033,7 @@ end
 function PoliceService.debugReset(player: Player)
 	releasePursuers(player)
 	forgetPlayer(player)
+	recognition[player] = nil
 	updateAttention()
 end
 

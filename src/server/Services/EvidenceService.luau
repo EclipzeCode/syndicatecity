@@ -226,6 +226,19 @@ function EvidenceService.total(player: Player): number
 	return if data then Evidence.total(data.evidence) else 0
 end
 
+-- Whether anything on file describes the car with this CarKey.
+function EvidenceService.knowsCar(player: Player, carKey: string): boolean
+	local data = PlayerDataService.get(player)
+	if data then
+		for _, piece in data.evidence do
+			if piece.car == carKey then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- The file's band: its name and its index in Config.Evidence.Bands (1 is Quiet).
 function EvidenceService.band(player: Player): (string, number)
 	return Evidence.band(EvidenceService.total(player), EVIDENCE.Bands)

@@ -39,6 +39,7 @@ local pending: { { any } } = {}
 local NOTICES: { [string]: { title: string, kind: string } } = {
 	busted = { title = "BUSTED", kind = "police" },
 	wanted = { title = "WANTED", kind = "danger" },
+	warrant = { title = "RECOGNISED", kind = "police" },
 	ko = { title = "KNOCKED OUT", kind = "danger" },
 }
 

@@ -1266,6 +1266,104 @@ local function evidenceSourceTests(services, player)
 	Cameras.debugReset(player)
 end
 
+-- Recognising someone with a warrant (pure).
+local function warrantRuleTests()
+	local Warrant = require(ServerScriptService.Server.Police.Warrant)
+	local E = Config.Evidence
+	local cfg = {
+		RecognizeSeconds = Config.Warrant.RecognizeSeconds,
+		DecayPerSecond = Config.Warrant.DecayPerSecond,
+		InCarFace = Config.Warrant.InCarFace,
+		FakePlatesFactor = E.FakePlatesFactor,
+		DisguiseFactor = E.DisguiseFactor,
+	}
+	check("a face on foot is recognised at a glance", Warrant.factor(true, false, false, false, cfg) == 1)
+	check("a disguise makes it harder", Warrant.factor(true, true, false, false, cfg) == E.DisguiseFactor)
+	check("a car on file gives you away", Warrant.factor(false, false, true, false, cfg) == 1)
+	check("fake plates on it help", Warrant.factor(false, false, true, true, cfg) == E.FakePlatesFactor)
+	check("an unknown car hides most of you", Warrant.factor(false, false, false, false, cfg) == cfg.InCarFace)
+	check("an unknown car and a disguise hide more", Warrant.factor(false, true, false, false, cfg) < cfg.InCarFace)
+	local value = 0
+	for _ = 1, 10 do
+		value = Warrant.step(value, 1, cfg.RecognizeSeconds / 10, cfg)
+	end
+	check("a clear look for long enough is recognition", math.abs(value - 1) < 1e-9, value)
+	check("a passing glance isn't", Warrant.step(0, 1, cfg.RecognizeSeconds / 3, cfg) < 1)
+	check("it fades with nobody looking", Warrant.step(0.5, 0, 1, cfg) < 0.5 and Warrant.step(0.1, 0, 10, cfg) == 0)
+	check("bands are found by name", Warrant.bandIndex(E.Bands, Config.Warrant.Band) == #E.Bands and Warrant.bandIndex(E.Bands, "nope") == 0)
+end
+
+-- Warrants, live: patrols recognise a wanted face and move in; an arrest with an open case goes
+-- to the case handler instead of a fine.
+local function warrantTests(services, player)
+	local Police, Heat, Ev, Economy = services.PoliceService, services.HeatService, services.EvidenceService, services.EconomyService
+	Ev.debugClear(player)
+	Heat.clear(player)
+	Police.debugReset(player)
+	player:SetAttribute("DisguiseUntil", nil)
+	task.wait(0.3)
+
+	-- stays beside a free patrol car for `seconds`, or until the player is wanted
+	local function standBy(seconds)
+		local cop
+		for _, entry in Police.debugSnapshot() do
+			if entry.state == "Patrolling" and not entry.disabled and entry.watch == nil then
+				cop = entry
+				break
+			end
+		end
+		if not cop then
+			return false
+		end
+		local deadline = os.clock() + seconds
+		while os.clock() < deadline and not Heat.isWanted(player) do
+			local cf = cop.car.PrimaryPart.CFrame
+			teleport(player, cf.Position + cf.RightVector * 14)
+			task.wait(0.25)
+		end
+		return true
+	end
+
+	check("a patrol to walk past", standBy(Config.Warrant.RecognizeSeconds + 1))
+	check("no warrant, no arrest", not Heat.isWanted(player) and Police.debugRecognition(player) == 0)
+	Ev.add(player, { kind = "test", strength = Config.Evidence.Bands[#Config.Evidence.Bands].Min + 20 })
+	player:SetAttribute("DisguiseUntil", workspace:GetServerTimeNow() + 60)
+	standBy(Config.Warrant.RecognizeSeconds + 0.5)
+	local partly = Police.debugRecognition(player)
+	check("a disguise slows recognition down", not Heat.isWanted(player) and partly > 0 and partly < 1, partly)
+	player:SetAttribute("DisguiseUntil", nil)
+	standBy(Config.Warrant.RecognizeSeconds * 2 + 2)
+	check("with a warrant out, a patrol recognises you and moves in", Heat.isWanted(player))
+	local cop = snapshotFor(services, player)
+	check("that patrol is after you", cop ~= nil and cop.target == player, cop and cop.state)
+	Heat.clear(player)
+	Police.debugReset(player)
+	task.wait(0.3)
+
+	-- the arrest: an open case goes to the handler, a weak one is fined as before
+	local handled = {}
+	Police.setCaseHandler(function(p, knockedOut)
+		table.insert(handled, { p, knockedOut })
+	end)
+	local data = services.PlayerDataService.get(player)
+	local dirty = data.dirtyCash
+	data.dirtyCash = 1000
+	Ev.debugClear(player)
+	Ev.add(player, { kind = "test", strength = Config.Evidence.Bands[3].Min + 5 })
+	Police.bust(player)
+	check("an arrest with an open case goes to interrogation", #handled == 1 and handled[1][1] == player and handled[1][2] == false, #handled)
+	check("not a fine", Economy.balance(player, "dirty") == 1000)
+	Ev.debugClear(player)
+	Police.bust(player)
+	check("a weak case is just a fine", #handled == 1 and Economy.balance(player, "dirty") < 1000)
+	task.wait(3)
+	data.dirtyCash = dirty
+	player:SetAttribute("DirtyCash", dirty)
+	Heat.clear(player)
+	Police.debugReset(player)
+	Ev.debugClear(player)
+end
+
 -- Contracts never pair points that are next door to each other, and every tier still has work.
 local function routeTests(services)
 	local routes = services.JobService.debugRoutes()
@@ -2038,6 +2136,7 @@ return function(services, mode: string?)
 	evidenceRuleTests()
 	evidenceMigrationTests(services)
 	routeTests(services)
+	warrantRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -2075,6 +2174,11 @@ return function(services, mode: string?)
 		check("fuel tests ran", ok, err)
 		ok, err = pcall(insiderTests, services, player)
 		check("insider tests ran", ok, err)
+		-- the warrant tests swap in their own case handler; put the real one back afterwards
+		local caseHandler = services.PoliceService.getCaseHandler()
+		ok, err = pcall(warrantTests, services, player)
+		check("warrant tests ran", ok, err)
+		services.PoliceService.setCaseHandler(caseHandler)
 		services.EvidenceService.debugClear(player)
 		local root = rootOf(player)
 		if root then

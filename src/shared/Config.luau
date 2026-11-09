@@ -473,6 +473,21 @@ local Config = {
 		VendorReach = 12,
 	},
 
+	-- Warrants (server: PoliceService, rules in Police/Warrant). Once a file reaches the Band
+	-- band, any patrol within RecognizeRange studs that can see the player starts to recognise
+	-- them: on foot by their face, in a car by the car if it's on file (or by a face behind glass,
+	-- InCarFace). After RecognizeSeconds of a clear look the patrol moves in to arrest them, heat
+	-- or no heat. An arrest with a file at InterrogateFrom or worse goes to interrogation instead
+	-- of a fine.
+	Warrant = {
+		Band = "Warrant",
+		InterrogateFrom = "Open case",
+		RecognizeRange = 140,
+		RecognizeSeconds = 3,
+		DecayPerSecond = 0.25,
+		InCarFace = 0.2,
+	},
+
 	-- A bent cop on the inside (server: InsiderService, phone: Insider app). Hiring one costs
 	-- HirePrice (dirty cash) and lasts RetainerSeconds. While they're on your payroll the phone
 	-- shows how bad your case is (the band) and the Leads strongest pieces of evidence, and tells
