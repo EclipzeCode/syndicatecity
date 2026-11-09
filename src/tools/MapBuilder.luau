@@ -2971,6 +2971,172 @@ local function buildGpsAreas(map: Instance)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Security: cameras, the docks gate and shop and bank staff (v0.3)
+---------------------------------------------------------------------------------------------------
+
+-- Camera mounts: a grey pole with a bracket on top that looks at `target`. The bracket is tagged
+-- Config.Tags.CameraMount; CameraService puts a camera on every Fixed one and moves a few roaming
+-- cameras between the rest. `place` is how the police file names the spot. `base` is the pole's
+-- foot; `height` defaults to 14.
+type MountDef = { place: string, base: Vector3, target: Vector3, fixed: boolean, height: number? }
+
+local function corner(x: number, z: number, offset: number, top: number): Vector3
+	return Vector3.new(x - offset, top, z - offset)
+end
+
+local CAMERA_MOUNTS: { MountDef } = {
+	-- fixed: the bank's porch, the gas station forecourt, three downtown junctions, the docks gate
+	{ place = "Island Savings Bank", base = Vector3.new(-292, SIDEWALK_TOP, -114), target = Vector3.new(-281, 1, -80), fixed = true },
+	{ place = "Gas Station", base = Vector3.new(-286, ROAD_TOP, 204), target = Vector3.new(-330, 1, 236), fixed = true },
+	{ place = "Bank junction", base = corner(GRID_X[3], GRID_Z[3], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[3], 1, GRID_Z[3]), fixed = true },
+	{ place = "Parking Lot B junction", base = corner(GRID_X[4], GRID_Z[2], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[4], 1, GRID_Z[2]), fixed = true },
+	{ place = "East downtown junction", base = corner(GRID_X[6], GRID_Z[4], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[6], 1, GRID_Z[4]), fixed = true },
+	{ place = "Docks gate", base = Vector3.new(3334, SIDEWALK_TOP + 9, -6), target = Vector3.new(IND_X[4], 1, -30), fixed = true, height = 2 },
+	-- roaming cameras move between these
+	{ place = "Park junction", base = corner(GRID_X[2], GRID_Z[2], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[2], 1, GRID_Z[2]), fixed = false },
+	{ place = "North downtown junction", base = corner(GRID_X[5], GRID_Z[2], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[5], 1, GRID_Z[2]), fixed = false },
+	{ place = "Police station junction", base = corner(GRID_X[3], GRID_Z[4], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[3], 1, GRID_Z[4]), fixed = false },
+	{ place = "Motel junction", base = corner(GRID_X[5], GRID_Z[5], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[5], 1, GRID_Z[5]), fixed = false },
+	{ place = "Highway by downtown", base = Vector3.new(-120, GROUND_Y, 452), target = Vector3.new(-160, 1, 420), fixed = false },
+	{ place = "Harbor Road", base = Vector3.new(850, GROUND_Y, -196), target = Vector3.new(850, 1, -160), fixed = false },
+	{ place = "Ridge Road", base = Vector3.new(30, GROUND_Y, -930), target = Vector3.new(0, 1, -950), fixed = false },
+	{ place = "Industrial crossroads", base = corner(IND_X[2], IND_Z[3], 30, GROUND_Y), target = Vector3.new(IND_X[2], 1, IND_Z[3]), fixed = false },
+	{ place = "Warehouse road", base = corner(IND_X[3], IND_Z[4], 30, GROUND_Y), target = Vector3.new(IND_X[3], 1, IND_Z[4]), fixed = false },
+}
+
+-- People who watch the street from where they work (WitnessService puts an avatar on each).
+local STAFF_SPOTS = {
+	{ role = "Bank clerk", position = Vector3.new(-283, SIDEWALK_TOP, -96), facing = Vector3.new(-1, 0, 0) },
+	{ role = "Gas station clerk", position = Vector3.new(-346, ROAD_TOP, 262), facing = Vector3.new(0, 0, -1) },
+	{ role = "Newsstand vendor", position = Vector3.new(-24, SIDEWALK_TOP, -136), facing = Vector3.new(1, 0, -1) },
+}
+
+local function cameraMount(parent: Instance, def: MountDef)
+	local height = def.height or 14
+	local top = def.base + Vector3.new(0, height, 0)
+	local grey = Color3.fromRGB(120, 124, 130)
+	part(parent, {
+		Name = "CameraPole",
+		Size = Vector3.new(0.7, height, 0.7),
+		Position = def.base + Vector3.new(0, height / 2, 0),
+		Color = grey,
+		CastShadow = false,
+	})
+	local look = Vector3.new(def.target.X, top.Y - 4, def.target.Z)
+	local mount = part(parent, {
+		Name = "CameraMount",
+		Size = Vector3.new(1.2, 0.4, 1.2),
+		CFrame = CFrame.lookAt(top, look),
+		Color = grey,
+		CanCollide = false,
+		CastShadow = false,
+	})
+	mount:SetAttribute("Place", def.place)
+	mount:SetAttribute("Fixed", def.fixed)
+	CollectionService:AddTag(mount, Config.Tags.CameraMount)
+end
+
+-- The docks gate: a gatehouse on the quay beside the dock road with its barrier arm raised and a
+-- sign, so trucks (and smugglers) pass a camera on the way to the piers.
+local function docksGate(parent: Instance)
+	local x, z = IND_X[4] + WIDE_WIDTH / 2 + 8, -6
+	part(parent, {
+		Name = "Gatehouse",
+		Size = Vector3.new(8, 9, 10),
+		Position = Vector3.new(x + 2, SIDEWALK_TOP + 4.5, z),
+		Color = Palette.PoliceWhite,
+	})
+	part(parent, {
+		Name = "GatehouseWindow",
+		Size = Vector3.new(0.3, 3, 7),
+		Position = Vector3.new(x - 2.1, SIDEWALK_TOP + 5.5, z),
+		Color = Palette.Glass,
+		Reflectance = 0.15,
+	})
+	part(parent, {
+		Name = "GatehouseRoof",
+		Size = Vector3.new(9, 0.8, 11),
+		Position = Vector3.new(x + 2, SIDEWALK_TOP + 9.4, z),
+		Color = Palette.Containers[1],
+	})
+	-- the barrier arm, raised (standing up, out of the way of traffic)
+	part(parent, {
+		Name = "BarrierPost",
+		Size = Vector3.new(1.4, 3.5, 1.4),
+		Position = Vector3.new(x - 3.5, SIDEWALK_TOP + 1.75, z + 7),
+		Color = Palette.Sidewalk,
+	})
+	for i = 0, 5 do
+		part(parent, {
+			Name = "BarrierArm",
+			Size = Vector3.new(0.5, 2, 0.5),
+			Position = Vector3.new(x - 3.5, SIDEWALK_TOP + 4.5 + i * 2, z + 7),
+			Color = if i % 2 == 0 then Color3.fromRGB(220, 40, 40) else Color3.fromRGB(240, 240, 240),
+			CanCollide = false,
+		})
+	end
+	local sign = part(parent, {
+		Name = "GateSign",
+		Size = Vector3.new(0.4, 3, 10),
+		Position = Vector3.new(x - 2.3, SIDEWALK_TOP + 11.5, z),
+		Color = Palette.PoliceNavy,
+	})
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Left
+	gui.CanvasSize = Vector2.new(400, 120)
+	gui.Parent = sign
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = "PORT OF ENTRY · CCTV IN OPERATION"
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Parent = gui
+end
+
+-- Builds (or rebuilds) Workspace.Map.Security on its own, so it can be added to a map built
+-- before v0.3 without rebuilding everything. It uses no random numbers, so the rest of the
+-- layout is unaffected.
+function MapBuilder.buildSecurity(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "Build the map first")
+	local old = map:FindFirstChild("Security")
+	if old then
+		old:Destroy()
+	end
+	local security = Instance.new("Folder")
+	security.Name = "Security"
+	docksGate(security)
+	for _, def in CAMERA_MOUNTS do
+		cameraMount(security, def)
+	end
+	-- a newsstand for its vendor
+	part(security, {
+		Name = "Newsstand",
+		Size = Vector3.new(5, 6, 4),
+		Position = Vector3.new(-28.5, SIDEWALK_TOP + 3, -140.5),
+		Color = Palette.Containers[2],
+	})
+	for _, spot in STAFF_SPOTS do
+		local feet = spot.position + Vector3.new(0, 0.1, 0)
+		local pad = part(security, {
+			Name = spot.role,
+			Size = Vector3.new(2, 0.2, 2),
+			CFrame = CFrame.lookAt(feet, feet + spot.facing),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		pad:SetAttribute("Role", spot.role)
+		CollectionService:AddTag(pad, Config.Tags.Staff)
+	end
+	security.Parent = map
+	return `Security built: {#CAMERA_MOUNTS} camera mounts, {#STAFF_SPOTS} staff`
+end
+
+---------------------------------------------------------------------------------------------------
 -- Lighting
 ---------------------------------------------------------------------------------------------------
 
@@ -3104,6 +3270,7 @@ function MapBuilder.build()
 	buildDriveways(map)
 	buildJobPoints(map)
 	buildGpsAreas(map)
+	MapBuilder.buildSecurity()
 	MapBuilder.applyLighting()
 	MapBuilder.applyStreaming()
 

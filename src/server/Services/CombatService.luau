@@ -23,6 +23,8 @@ local CombatService = {}
 
 local states: { [Player]: GunState } = {}
 local copHitListeners: { (car: Model, shooter: Player) -> () } = {}
+-- every shot a player fires: where from, and what it hit (witnesses, security cameras)
+local shotListeners: { (player: Player, origin: Vector3, result: RaycastResult?) -> () } = {}
 local knockoutHandler: ((player: Player) -> boolean)? = nil
 
 local shotFired = Remotes.event("ShotFired")
@@ -204,6 +206,10 @@ local function onFire(player: Player, target: unknown)
 
 	HeatService.add(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice else WEAPON.HeatPerShot)
 	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character, hitKind)
+	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
+	for _, listener in shotListeners do
+		task.spawn(listener, player, origin, result)
+	end
 
 	if state.ammo <= 0 then
 		reload(player)
@@ -240,6 +246,12 @@ function CombatService.policeShoot(origin: Vector3, player: Player)
 	end
 	local hitKind = if result and not hitCharacter and vehicleOf(result.Instance) then "car" else nil
 	shotFired:FireAllClients(origin, hitPosition, hitCharacter, nil, hitKind)
+end
+
+-- Runs `listener` for every shot a player fires, with the muzzle's position and what the bullet
+-- hit (nil for a miss).
+function CombatService.onShot(listener: (player: Player, origin: Vector3, result: RaycastResult?) -> ())
+	table.insert(shotListeners, listener)
 end
 
 function CombatService.onCopHit(listener: (car: Model, shooter: Player) -> ())

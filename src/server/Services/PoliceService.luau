@@ -11,6 +11,10 @@
 -- while they can see them, along the road graph when they can't. A cop that stays close to a slow
 -- or stopped player busts them. Cops shoot only at wanted players on foot, and can be disabled by
 -- shooting their car.
+--
+-- Getting away (the wanted state ending without a bust) leaves evidence: the police have a
+-- description of the car the player was last seen in during the chase, or of the player
+-- themselves if they were on foot (EvidenceService).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -27,6 +31,7 @@ local CombatService = require(script.Parent.CombatService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
 local EconomyService = require(script.Parent.EconomyService)
+local EvidenceService = require(script.Parent.EvidenceService)
 local VehicleService = require(script.Parent.VehicleService)
 local WorldService = require(script.Parent.WorldService)
 
@@ -81,6 +86,10 @@ local beatCenters: { [string]: Vector3 } = {}
 local bustProgress: { [Player]: number } = {}
 local releaseOnSpawn: { [Player]: boolean } = {}
 local attention: { [Player]: string } = {}
+-- the car each wanted player was last seen in during their chase (false: on foot)
+local chaseCar: { [Player]: Model | false } = {}
+-- players being arrested right now (their wanted state ending isn't an escape)
+local busting: { [Player]: boolean } = {}
 local rng = Random.new()
 
 local notice = Remotes.event("Notice")
@@ -318,7 +327,10 @@ end
 function PoliceService.bust(player: Player, knockedOut: boolean?)
 	releasePursuers(player)
 	forgetPlayer(player)
+	busting[player] = true
+	chaseCar[player] = nil
 	HeatService.clear(player)
+	busting[player] = nil
 	JobService.bust(player)
 	VehicleService.impound(player)
 	-- only carried (dirty) cash is at risk; the bank is safe
@@ -795,6 +807,8 @@ local function update(dt: number)
 
 	for _, player in Players:GetPlayers() do
 		if HeatService.isWanted(player) then
+			local car = VehicleService.getOccupiedCar(player)
+			chaseCar[player] = car or (if chaseCar[player] == nil then false else chaseCar[player])
 			local seen = false
 			for _, cop in cops do
 				if cop.target == player and cop.sees then
@@ -838,10 +852,16 @@ function PoliceService.init()
 
 	HeatService.onWantedChanged(function(player, isWanted)
 		if isWanted then
+			chaseCar[player] = VehicleService.getOccupiedCar(player) or false
 			assignPursuers(player)
 			notice:FireClient(player, "wanted", "WANTED! Lose the cops.")
 		else
 			releasePursuers(player)
+			local car = chaseCar[player]
+			chaseCar[player] = nil
+			if not busting[player] and player.Parent == Players and car ~= nil then
+				PoliceService.escaped(player, car or nil)
+			end
 		end
 	end)
 
@@ -876,6 +896,7 @@ function PoliceService.init()
 		forgetPlayer(player)
 		releaseOnSpawn[player] = nil
 		attention[player] = nil
+		chaseCar[player] = nil
 	end)
 
 	-- the patrol fleet, spread over each beat
@@ -886,6 +907,16 @@ function PoliceService.init()
 	end
 
 	RunService.Heartbeat:Connect(update)
+end
+
+-- The player got away from a chase: the police have a description of `car` (the one they were
+-- last seen in; it now counts as used), or of the player on foot.
+function PoliceService.escaped(player: Player, car: Model?)
+	if car and car.Parent then
+		VehicleService.markUsed(car)
+	end
+	local sighting = EvidenceService.sight(player, car, car == nil)
+	EvidenceService.record(player, "escape", Config.Evidence.Strength.Escape, sighting)
 end
 
 -- Studio test hook: as if `player` had just rammed the nearest patrol car. Returns that car.

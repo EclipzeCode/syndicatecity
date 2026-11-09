@@ -15,6 +15,13 @@
 -- Each contract also has payment terms (Jobs/Payments): upfront pay at the pickup, a stated
 -- amount on delivery, an undisclosed one, or stolen goods for the fence (Market/Goods). Whether a job is a scam is decided when it's
 -- generated and kept server-side (`secrets`), along with its warning signs.
+--
+-- Evidence (v0.3): a player who goes down with the cargo drops the crate where they fell. It
+-- stays there for Config.Evidence.RecoverSeconds and can be picked up again; if it's still
+-- there when that runs out, the police have it and the job is lost. Either way the drop is on
+-- file until the crate is recovered. Each pickup also notes the run (EvidenceService.noteRun:
+-- the same car or places again is a pattern) and marks the car as used, and the contact and the
+-- collector may talk to the police later (WitnessService.informant).
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -41,6 +48,8 @@ local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
 local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local VehicleService = require(script.Parent.VehicleService)
+local EvidenceService = require(script.Parent.EvidenceService)
+local WitnessService = require(script.Parent.WitnessService)
 
 type Contract = Types.Contract
 -- what the player never sees: the job's real worth, whether it's a scam and its warning signs
@@ -55,6 +64,8 @@ type ActiveJob = {
 	hasCargo: boolean,
 	-- what the contact paid at the pickup on upfront terms
 	paidUpfront: number,
+	-- the crate, lying where the player dropped it, until it's picked up or the police take it
+	dropped: BasePart?,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -73,6 +84,7 @@ local rng = Random.new()
 local cargoCovers: { (Player) -> boolean } = {}
 
 local contractUpdated = Remotes.event("ContractUpdated")
+local notice = Remotes.event("Notice")
 
 local function notify(player: Player, status: Types.JobStatus, contract: Contract?, details: Types.ContractDetails?)
 	contractUpdated:FireClient(player, status, contract, details)
@@ -295,11 +307,16 @@ local function canTake(player: Player, contract: Contract): boolean
 	return Reputation.canTake(ReputationService.get(player, contract.syndicateId or ""), contract.tier)
 end
 
+-- Whether the job's cargo has been loaded and not delivered yet (in the car, or dropped).
+local function holdsCargo(job: ActiveJob): boolean
+	return job.hasCargo or job.dropped ~= nil
+end
+
 -- Reputation lost when a job goes wrong after the cargo was loaded (the syndicate's goods are
 -- gone); a job dropped before the pickup costs nothing.
 local function repLoss(player: Player, job: ActiveJob, reason: Reputation.Loss): number
 	local syndicate = Syndicates.get(job.contract.syndicateId or "")
-	if not syndicate or not job.hasCargo then
+	if not syndicate or not holdsCargo(job) then
 		return 0
 	end
 	return ReputationService.add(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason))
@@ -309,7 +326,7 @@ end
 -- player's total debt to it.
 local function owe(player: Player, job: ActiveJob): number
 	local id = job.contract.syndicateId
-	if not id or not job.hasCargo or job.paidUpfront <= 0 then
+	if not id or not holdsCargo(job) or job.paidUpfront <= 0 then
 		return 0
 	end
 	local total = debtTo(player, id) + job.paidUpfront
@@ -327,6 +344,10 @@ local function failJob(player: Player, status: Types.JobStatus)
 	Collectors.release(player)
 	local change = repLoss(player, job, if status == "busted" then "busted" else "failed")
 	local debt = owe(player, job)
+	if job.dropped then
+		job.dropped:Destroy()
+		job.dropped = nil
+	end
 	setCargo(player, false)
 	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil })
 end
@@ -394,7 +415,27 @@ end
 -- once. Both are checked again on every request.
 local function canPickUp(player: Player, contractId: string): boolean
 	local job = activeJobs[player]
-	return job ~= nil and job.contract.id == contractId and not job.hasCargo
+	return job ~= nil and job.contract.id == contractId and not job.hasCargo and not job.dropped
+end
+
+local function routeOf(contract: Contract): string
+	return `{contract.pickupName}>{contract.dropoffName}`
+end
+
+-- The player's own car, if it's close enough to `position` to be the one they're using.
+local function carNear(player: Player, position: Vector3): Model?
+	local car = VehicleService.getPlayerCar(player)
+	local chassis = car and car.PrimaryPart
+	if car and chassis and (chassis.Position - position).Magnitude <= 120 then
+		return car
+	end
+	return nil
+end
+
+-- The contact or collector who handled the crate may talk to the police later.
+local function mayInform(player: Player, job: ActiveJob, place: string, car: Model?)
+	local syndicate = Syndicates.get(job.contract.syndicateId or "")
+	WitnessService.informant(player, if syndicate then syndicate.honesty else 0.5, place, job.contract.id, car)
 end
 
 local function loadCargo(player: Player, contractId: string): boolean
@@ -408,6 +449,14 @@ local function loadCargo(player: Player, contractId: string): boolean
 	local contact = Handoff.contactAt(job.contract.pickupName)
 	Handoff.release(player, Config.Jobs.Contact.LingerSeconds)
 	Collectors.expect(player, job.contract.dropoffName)
+	-- the car the cargo goes into is now part of the job, and so is this run
+	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
+	local car = carNear(player, pickupAt)
+	if car then
+		VehicleService.markUsed(car, job.contract.id)
+	end
+	EvidenceService.noteRun(player, car, job.contract.pickupName, job.contract.dropoffName, job.contract.id)
+	mayInform(player, job, job.contract.pickupName, car)
 	if job.contract.terms == "upfront" and job.contract.payout > 0 then
 		job.paidUpfront = job.contract.payout
 		EconomyService.grant(player, "dirty", job.paidUpfront, "upfront")
@@ -440,6 +489,11 @@ local function onDropoff(player: Player, part: BasePart)
 		return
 	end
 	activeJobs[player] = nil
+	local car = carNear(player, part.Position)
+	if car then
+		VehicleService.markUsed(car, job.contract.id)
+	end
+	mayInform(player, job, part.Name, car)
 	-- the collector stays to take the crate and set it down, then a moment more
 	local collector = Collectors.modelAt(part.Name)
 	Collectors.release(player, Config.Jobs.Contact.LingerSeconds + 8)
@@ -490,6 +544,80 @@ local function onDropoff(player: Player, part: BasePart)
 	})
 end
 
+-- Picks a dropped crate back up: the job carries on, and the drop is off the police file.
+local function recoverCargo(player: Player, job: ActiveJob)
+	local crate = job.dropped
+	if not crate or activeJobs[player] ~= job then
+		return
+	end
+	job.dropped = nil
+	local position = crate.Position
+	crate:Destroy()
+	job.hasCargo = true
+	setCargo(player, true)
+	-- straight into the boot when the car is right there; otherwise it's carried
+	local car = VehicleService.getPlayerCar(player)
+	local chassis = car and car.PrimaryPart
+	if chassis and (chassis.Position - position).Magnitude <= Config.Jobs.CargoMoves.CarReach then
+		player:SetAttribute("CargoInBoot", true)
+	end
+	local source = `cargo:{job.contract.id}`
+	EvidenceService.remove(player, function(piece)
+		return piece.source == source
+	end)
+	cargoSound(player, "CargoLoad")
+	notice:FireClient(player, "cargoBack", `Back on track: deliver to {job.contract.dropoffName}.`)
+end
+
+-- The player went down with the cargo: the crate falls where they were. They have
+-- Config.Evidence.RecoverSeconds to come back for it before the police take it.
+local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
+	job.hasCargo = false
+	setCargo(player, false)
+	local size = Config.Jobs.CargoMoves.CrateSize
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character :: Instance, workspace:FindFirstChild("Vehicles") :: Instance }
+	local ground = workspace:Raycast(position + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
+	local y = if ground then ground.Position.Y else position.Y - 2.5
+	local crate = Instance.new("Part")
+	crate.Name = "DroppedCargo"
+	crate.Size = size
+	crate.CFrame = CFrame.new(position.X, y + size.Y / 2, position.Z) * CFrame.Angles(0, math.rad(math.random(0, 359)), 0)
+	crate.Color = Color3.fromRGB(150, 108, 64)
+	crate.Material = Enum.Material.WoodPlanks
+	crate.Anchored = true
+	crate:SetAttribute("OwnerUserId", player.UserId)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Pick up cargo"
+	prompt.ObjectText = job.contract.cargo or "Crate"
+	prompt.HoldDuration = 0.8
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = crate
+	prompt.Triggered:Connect(function(who)
+		if who == player then
+			recoverCargo(player, job)
+		end
+	end)
+	crate.Parent = workspace
+	job.dropped = crate
+
+	EvidenceService.record(player, "cargo", Config.Evidence.Strength.DroppedCargo, {
+		job = job.contract.id,
+		route = routeOf(job.contract),
+		source = `cargo:{job.contract.id}`,
+	})
+	local minutes = math.floor(Config.Evidence.RecoverSeconds / 60 + 0.5)
+	notice:FireClient(player, "cargoDropped", `You dropped the cargo. Get it back within {minutes} minutes, before the police find it.`)
+	task.delay(Config.Evidence.RecoverSeconds, function()
+		if activeJobs[player] == job and job.dropped == crate then
+			-- the police collected it: the evidence stays, the job is over
+			failJob(player, "failed")
+		end
+	end)
+end
+
 local function watchCharacter(player: Player)
 	local function onCharacter(character: Model)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -497,8 +625,7 @@ local function watchCharacter(player: Player)
 			local job = activeJobs[player]
 			-- wanted players who go down are arrested instead; PoliceService handles that
 			if job and job.hasCargo and not HeatService.isWanted(player) then
-				-- TODO(v0.3): dropped cargo becomes evidence
-				failJob(player, "failed")
+				dropCargo(player, job, character:GetPivot().Position)
 			end
 		end)
 	end
@@ -564,6 +691,10 @@ function JobService.init()
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
+		local job = activeJobs[player]
+		if job and job.dropped then
+			job.dropped:Destroy()
+		end
 		activeJobs[player] = nil
 	end)
 
@@ -680,6 +811,29 @@ end
 
 function JobService.debugFail(player: Player)
 	failJob(player, "failed")
+end
+
+-- As if the player had gone down with the cargo at `position`; returns the crate.
+function JobService.debugDrop(player: Player, position: Vector3): BasePart?
+	local job = activeJobs[player]
+	if job and job.hasCargo then
+		dropCargo(player, job, position)
+		return job.dropped
+	end
+	return nil
+end
+
+-- Whether the pickup contact would hand the player's current job's cargo over now.
+function JobService.debugCanLoad(player: Player): boolean
+	local job = activeJobs[player]
+	return job ~= nil and canPickUp(player, job.contract.id)
+end
+
+function JobService.debugRecover(player: Player)
+	local job = activeJobs[player]
+	if job then
+		recoverCargo(player, job)
+	end
 end
 
 return JobService

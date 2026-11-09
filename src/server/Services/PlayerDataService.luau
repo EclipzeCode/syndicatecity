@@ -17,7 +17,7 @@ local Evidence = require(script.Parent.Parent.Police.Evidence)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
 -- adding to TEMPLATE (Reconcile fills them in).
-local SCHEMA = 1
+local SCHEMA = 2
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
 
@@ -45,6 +45,8 @@ export type Data = {
 	-- (what it fades by while the player is away is worked out from that when they come back)
 	evidence: { Evidence.Piece },
 	evidenceAt: number,
+	-- recent jobs, for spotting a player who keeps using the same car or places (EvidenceService)
+	runs: { Evidence.Run },
 }
 
 local TEMPLATE: Data = {
@@ -60,6 +62,7 @@ local TEMPLATE: Data = {
 	paint = 0,
 	evidence = {},
 	evidenceAt = 0,
+	runs = {},
 }
 
 type Profile = {
@@ -82,8 +85,30 @@ local baseStore = (ProfileStore :: any).New(Config.Data.StoreName, TEMPLATE)
 local store = if useMock then baseStore.Mock else baseStore
 
 local function migrate(data: Data)
-	-- no older schemas yet
+	if data.schema < 2 then
+		-- v0.3: deposits the bank flagged before evidence existed go into the file, faded at the
+		-- offline rate for the time since they were made
+		local now = os.time()
+		for _, deposit in data.deposits do
+			if deposit.flagged then
+				local strength = Evidence.depositStrength(deposit.amount, Config.Evidence.Strength)
+				Evidence.insert(data.evidence, {
+					kind = "deposit",
+					strength = Evidence.fade(strength, now - deposit.at, Config.Evidence.OfflineHalfLife),
+					createdAt = deposit.at,
+					place = "Island Savings Bank",
+				}, Config.Evidence.MaxPieces)
+			end
+		end
+		Evidence.fadeAll(data.evidence, 0, Config.Evidence.OfflineHalfLife, Config.Evidence.DropBelow)
+		data.evidenceAt = now
+	end
 	data.schema = SCHEMA
+end
+
+-- Runs the save migrations on `data` as if it had just loaded. Tests only.
+function PlayerDataService.debugMigrate(data: Data)
+	migrate(data)
 end
 
 local function load(player: Player)

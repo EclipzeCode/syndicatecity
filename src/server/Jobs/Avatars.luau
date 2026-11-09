@@ -11,8 +11,10 @@
 -- denim and green. Collectors wear anything.
 --
 -- Every avatar is anchored in place, plays the standard idle animation, and is marked with the
--- Npc attribute: gunfire passes over them (CombatService) and they never die.
+-- Npc attribute: gunfire passes over them (CombatService) and they never die. They're tagged
+-- "Witness" too: they see what players do (WitnessService).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -175,6 +177,7 @@ function Avatars.make(kind: string, ground: CFrame, parent: Instance, jacket: Co
 	-- an R15 rig stands with its root HipHeight + half its height above the ground
 	local lift = if humanoid then humanoid.HipHeight + root.Size.Y / 2 else 3
 	model:PivotTo(ground * CFrame.new(0, lift, 0))
+	CollectionService:AddTag(model, "Witness")
 	model.Parent = parent
 	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 	if animator then

@@ -49,6 +49,9 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	carSank = { kind = "danger", title = "Your car sank" },
 	-- the investigation file moved into another band (EvidenceService)
 	caseBand = { kind = "police", title = "Your case file" },
+	-- a crate dropped when the player went down, and picked up again (JobService)
+	cargoDropped = { kind = "danger", title = "Cargo dropped" },
+	cargoBack = { kind = "dropoff", title = "Cargo recovered" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).

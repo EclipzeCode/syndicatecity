@@ -1,6 +1,11 @@
 --!strict
 -- Player cars: spawning from CarSpawn pads, seating, network ownership, cargo visuals, resets.
 -- Also simulates every car nobody is driving (parked cars and AI-driven police cars).
+--
+-- Evidence (v0.3): every player car carries a CarKey attribute (its model and paint, see
+-- Police/Evidence.carKey) that evidence about it points at. Knocks add up on the car (Damage),
+-- and a car that was used on a job or in a chase lately, or is damaged, is evidence once its
+-- owner walks away from it, replaces it or leaves the game (Config.Evidence).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -13,12 +18,16 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 local CarFactory = require(script.Parent.Parent.Vehicles.CarFactory)
+local Evidence = require(script.Parent.Parent.Police.Evidence)
 local DealershipService = require(script.Parent.DealershipService)
+local EvidenceService = require(script.Parent.EvidenceService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
 
 local VehicleService = {}
 
 local VEHICLE_TAG = "Vehicle"
 local WATER = Config.Vehicles.Water
+local EVIDENCE = Config.Evidence
 
 local carsFolder: Folder
 local playerCars: { [Player]: Model } = {}
@@ -29,6 +38,9 @@ local upsideDownSince: { [Model]: number } = {}
 type Sinking = { since: number, drift: Vector3, floorY: number }
 local sinking: { [Model]: Sinking } = {}
 local sankListeners: { (owner: Player) -> () } = {}
+-- player cars: their speed last frame (for knocks) and since when their owner has been far away
+local lastSpeed: { [Model]: number } = {}
+local awaySince: { [Model]: number } = {}
 
 local notice = Remotes.event("Notice")
 
@@ -109,12 +121,53 @@ function VehicleService.spawn(vehicleType: string, color: Color3, cframe: CFrame
 	return car
 end
 
-local function despawnPlayerCar(player: Player)
+-- Marks a car as used on a job or in a chase just now: left behind in the next while, it's
+-- evidence. `job` is the contract it was used on, if any.
+function VehicleService.markUsed(car: Model, job: string?)
+	car:SetAttribute("UsedAt", os.time())
+	if job then
+		car:SetAttribute("UsedJob", job)
+	end
+end
+
+-- Whether leaving this car behind now would give the police something: it's damaged, or it was
+-- used on a job or in a chase lately.
+function VehicleService.isSuspect(car: Model): boolean
+	local usedAt = car:GetAttribute("UsedAt")
+	local used = typeof(usedAt) == "number" and os.time() - usedAt <= EVIDENCE.UsedWindow
+	return used or car:GetAttribute("Damaged") == true
+end
+
+-- The owner has left their car behind: if it's suspect, the police find it (once per car).
+local function abandon(player: Player, car: Model)
+	if car:GetAttribute("Abandoned") == true or car:GetAttribute("Sinking") == true or not VehicleService.isSuspect(car) then
+		return
+	end
+	car:SetAttribute("Abandoned", true)
+	local S = EVIDENCE.Strength
+	local strength = S.AbandonedCar + (if car:GetAttribute("Damaged") == true then S.DamagedCar else 0)
+	local sighting = EvidenceService.sight(player, car, false)
+	local job = car:GetAttribute("UsedJob")
+	sighting.job = if typeof(job) == "string" then job else nil
+	EvidenceService.record(player, "car", strength, sighting)
+end
+
+-- Removes a player's car. `left`: they're walking away from it (a new car, leaving the game), so
+-- it may be evidence; not when it's impounded or replaced in a test.
+local function despawnPlayerCar(player: Player, left: boolean?)
 	local car = playerCars[player]
 	playerCars[player] = nil
 	if car then
+		if left then
+			abandon(player, car)
+		end
 		car:Destroy()
 	end
+end
+
+local function carKeyFor(player: Player, vehicleType: string, paint: number?): string
+	local data = PlayerDataService.get(player)
+	return Evidence.carKey(vehicleType, paint or (if data then data.paint else 0))
 end
 
 local function updateCargoVisual(player: Player)
@@ -188,15 +241,48 @@ local function onSpawnPad(pad: BasePart)
 			return
 		end
 		lastSpawn[player] = now
-		despawnPlayerCar(player)
+		despawnPlayerCar(player, true)
 		local color = DealershipService.colorFor(player)
 		local cframe = pad.CFrame * CFrame.new(0, 5, 0)
 		-- set down on its wheels in the bay rather than dropped in from above
 		local car = VehicleService.spawn(vehicleType, color, cframe, pad)
 		car.Name = vehicleType
+		car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
 		playerCars[player] = car
 		setupPlayerCar(player, car)
 	end)
+end
+
+-- Knocks: a sudden change in a player car's speed adds to its Damage; past DamagedAt it's
+-- Damaged.
+local function checkKnocks(car: Model, chassis: BasePart, dt: number)
+	local velocity = chassis.AssemblyLinearVelocity
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local before = lastSpeed[car]
+	lastSpeed[car] = speed
+	if before and math.abs(before - speed) > EVIDENCE.CrashSpeed and dt < 0.2 then
+		local damage = ((car:GetAttribute("Damage") :: number?) or 0) + math.abs(before - speed)
+		car:SetAttribute("Damage", math.floor(damage))
+		if damage >= EVIDENCE.DamagedAt then
+			car:SetAttribute("Damaged", true)
+		end
+	end
+end
+
+-- Run every half second for each player car: is its owner far away, and for how long?
+local function checkAbandoned(car: Model, chassis: BasePart, owner: Player, now: number)
+	local character = owner.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local far = not root or (root.Position - chassis.Position).Magnitude > EVIDENCE.AbandonDistance
+	if not far then
+		awaySince[car] = nil
+		return
+	end
+	local since = awaySince[car] or now
+	awaySince[car] = since
+	if now - since >= EVIDENCE.AbandonSeconds then
+		abandon(owner, car)
+	end
 end
 
 local function removeCar(car: Model)
@@ -359,8 +445,16 @@ local function simulate(dt: number)
 			local input = aiInputs[car] or { throttle = 0, steer = 0, parked = true }
 			VehiclePhysics.step(car, chassis, tuning, input, dt)
 		end
+		local ownerId = car:GetAttribute("OwnerUserId")
+		local owner = if typeof(ownerId) == "number" then Players:GetPlayerByUserId(ownerId) else nil
+		if owner then
+			checkKnocks(car, chassis, dt)
+		end
 		if checkHealth then
 			checkCarHealth(car, chassis, now)
+			if owner and playerCars[owner] == car then
+				checkAbandoned(car, chassis, owner, now)
+			end
 		end
 	end
 end
@@ -396,6 +490,8 @@ function VehicleService.init()
 		aiInputs[instance :: Model] = nil
 		upsideDownSince[instance :: Model] = nil
 		sinking[instance :: Model] = nil
+		lastSpeed[instance :: Model] = nil
+		awaySince[instance :: Model] = nil
 	end)
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
@@ -417,6 +513,13 @@ function VehicleService.init()
 	for _, player in Players:GetPlayers() do
 		onPlayer(player)
 	end
+	-- leaving the game walks away from the car (while the save can still take the evidence)
+	PlayerDataService.onLeaving(function(player)
+		local car = playerCars[player]
+		if car then
+			abandon(player, car)
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		despawnPlayerCar(player)
 		lastSpawn[player] = nil
@@ -425,14 +528,27 @@ function VehicleService.init()
 	RunService.PreSimulation:Connect(simulate)
 end
 
--- Studio test hook: gives the player a car of their own at `cframe`.
-function VehicleService.debugGive(player: Player, vehicleType: string, cframe: CFrame): Model
-	despawnPlayerCar(player)
-	local color = Palette.CarColors[(player.UserId % #Palette.CarColors) + 1]
+-- Studio test hook: gives the player a car of their own at `cframe` (in `paint`, an index into
+-- Palette.CarColors, if given). `walkAway`: the old car counts as left behind.
+function VehicleService.debugGive(player: Player, vehicleType: string, cframe: CFrame, paint: number?, walkAway: boolean?): Model
+	despawnPlayerCar(player, walkAway)
+	local color = Palette.CarColors[paint or ((player.UserId % #Palette.CarColors) + 1)] or Palette.CarColors[1]
 	local car = VehicleService.spawn(vehicleType, color, cframe)
+	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, paint))
 	playerCars[player] = car
 	setupPlayerCar(player, car)
 	return car
+end
+
+-- Studio test hook: runs the walked-away check on the player's car now, as if they'd been away
+-- `seconds` already.
+function VehicleService.debugAway(player: Player, seconds: number)
+	local car = playerCars[player]
+	local chassis = car and car.PrimaryPart
+	if car and chassis then
+		awaySince[car] = os.clock() - seconds
+		checkAbandoned(car, chassis, player, os.clock())
+	end
 end
 
 -- Calls `listener` with the owner whenever a player's car goes under.

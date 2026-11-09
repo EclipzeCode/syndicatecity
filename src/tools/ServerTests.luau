@@ -903,6 +903,72 @@ local function evidenceRuleTests()
 	end)
 	check("removing pieces returns their strength", removed == 99 and #file == E.MaxPieces - 1, removed)
 	check("cars are keyed by model and paint", Evidence.carKey("Sedan", 2) == "Sedan:2" and Evidence.carKey("Sedan", 2) ~= Evidence.carKey("Sedan", 3))
+
+	-- what fake plates and a disguise take off
+	check("fake plates halve evidence about the car", near(Evidence.cut(10, true, false, E.FakePlatesFactor, E.DisguiseFactor), 10 * E.FakePlatesFactor))
+	check("a disguise cuts what's said about you", near(Evidence.cut(10, false, true, E.FakePlatesFactor, E.DisguiseFactor), 10 * E.DisguiseFactor))
+	check("both together stack", near(Evidence.cut(10, true, true, E.FakePlatesFactor, E.DisguiseFactor), 10 * E.FakePlatesFactor * E.DisguiseFactor))
+	check("nothing hidden, nothing cut", Evidence.cut(10, false, false, E.FakePlatesFactor, E.DisguiseFactor) == 10)
+
+	local S = E.Strength
+	check("a flagged deposit is evidence", near(Evidence.depositStrength(0, S), S.Deposit))
+	check("bigger deposits are stronger evidence", Evidence.depositStrength(4000, S) > Evidence.depositStrength(3000, S))
+	check("up to a limit", Evidence.depositStrength(1e7, S) == S.MaxDeposit)
+	check("dishonest syndicates' people talk more", Evidence.informantChance(0.2, S) > Evidence.informantChance(0.9, S))
+	check("everyone might talk, nobody always does", Evidence.informantChance(1, S) > 0 and Evidence.informantChance(0, S) < 1)
+
+	-- habits: the same car, the same places
+	local W = S.ReuseWindow
+	local runs = {
+		{ at = 1000, car = "Sedan:1", pickup = "A", dropoff = "B" },
+		{ at = 1100, car = "Sedan:1", pickup = "A", dropoff = "C" },
+		{ at = 1200, car = "Van:1", pickup = "D", dropoff = "E" },
+	}
+	local sameCar, samePlaces = Evidence.repeats(runs, { at = 1300, car = "Sedan:1", pickup = "A", dropoff = "B" }, W, 1300, S.MaxRepeats)
+	check("the same car again is counted", sameCar == 2, sameCar)
+	check("the same pickup and dropoff count twice", samePlaces == 3, samePlaces)
+	sameCar, samePlaces = Evidence.repeats(runs, { at = 1300, car = "Sedan:2", pickup = "X", dropoff = "Y" }, W, 1300, S.MaxRepeats)
+	check("a repainted car on a new route is clean", sameCar == 0 and samePlaces == 0)
+	sameCar = Evidence.repeats(runs, { at = 1300 + W + 500, car = "Sedan:1", pickup = "X", dropoff = "Y" }, W, 1300 + W + 500, S.MaxRepeats)
+	check("old runs are forgotten", sameCar == 0, sameCar)
+	local many = {}
+	for i = 1, 10 do
+		table.insert(many, { at = i, car = "Sedan:1", pickup = "A", dropoff = "B" })
+	end
+	sameCar, samePlaces = Evidence.repeats(many, { at = 20, car = "Sedan:1", pickup = "A", dropoff = "B" }, W, 20, S.MaxRepeats)
+	check("repeats are capped", sameCar == S.MaxRepeats and samePlaces == S.MaxRepeats * 2, `{sameCar} {samePlaces}`)
+	Evidence.pruneRuns(runs, W, 1100 + W)
+	check("pruning drops runs out of the window", #runs == 2, #runs)
+
+	-- what a camera can see
+	local eye = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, -1))
+	local C = E.Cameras
+	check("a camera sees what's ahead", Evidence.inView(eye, Vector3.new(0, 0, -50), C.Range, C.FieldOfView))
+	check("but not behind it", not Evidence.inView(eye, Vector3.new(0, 0, 50), C.Range, C.FieldOfView))
+	check("or out of range", not Evidence.inView(eye, Vector3.new(0, 0, -(C.Range + 5)), C.Range, C.FieldOfView))
+	local edge = math.rad(C.FieldOfView / 2)
+	check("its field of view has edges", Evidence.inView(eye, Vector3.new(math.sin(edge - 0.05), 0, -math.cos(edge - 0.05)) * 40, C.Range, C.FieldOfView)
+		and not Evidence.inView(eye, Vector3.new(math.sin(edge + 0.05), 0, -math.cos(edge + 0.05)) * 40, C.Range, C.FieldOfView))
+end
+
+-- Old saves: deposits flagged before v0.3 go into the file when the save is migrated.
+local function evidenceMigrationTests(services)
+	local now = os.time()
+	local data = {
+		schema = 1,
+		deposits = {
+			{ at = now - 60, amount = 3000, flagged = true },
+			{ at = now - 30, amount = 500, flagged = false },
+			{ at = now - 4 * 3600 * 10, amount = 3000, flagged = true },
+		},
+		evidence = {},
+		evidenceAt = 0,
+		runs = {},
+	}
+	services.PlayerDataService.debugMigrate(data)
+	check("migration moves flagged deposits into the file", #data.evidence == 1 and data.evidence[1].kind == "deposit", #data.evidence)
+	check("faded for the time since", data.evidence[1] and data.evidence[1].strength < Evidence.depositStrength(3000, Config.Evidence.Strength))
+	check("and the save is up to date", data.schema >= 2 and data.evidenceAt > 0)
 end
 
 -- The file on a live player: the band attribute, notifications, listeners, and fading across a
@@ -953,6 +1019,229 @@ local function evidenceTests(services, player)
 	Ev.debugFade(player, Config.Evidence.OnlineHalfLife * 20)
 	check("enough time forgets everything", Ev.total(player) == 0 and player:GetAttribute("CaseBand") == "Quiet", Ev.total(player))
 	Ev.debugClear(player)
+end
+
+-- The pieces of `kind` (or whose kind starts with it) in the player's file.
+local function piecesOf(services, player, kind)
+	local found = {}
+	for _, piece in services.EvidenceService.pieces(player) do
+		if piece.kind == kind or string.sub(piece.kind, 1, #kind + 1) == kind .. ":" then
+			table.insert(found, piece)
+		end
+	end
+	return found
+end
+
+local function close(a, b)
+	return math.abs(a - b) < 0.01
+end
+
+-- Where evidence comes from: cars, runs, dropped cargo, witnesses, cameras, escapes.
+local function evidenceSourceTests(services, player)
+	local Ev, Vehicles, Jobs = services.EvidenceService, services.VehicleService, services.JobService
+	local Witness, Cameras, Police, Heat = services.WitnessService, services.CameraService, services.PoliceService, services.HeatService
+	local E, S = Config.Evidence, Config.Evidence.Strength
+	local data = services.PlayerDataService.get(player)
+	Ev.debugClear(player)
+	Witness.debugReset(player)
+	Cameras.debugReset(player)
+	table.clear(data.runs)
+	Heat.clear(player)
+	player:SetAttribute("DisguiseUntil", nil)
+	local spot = Vector3.new(80, 1.2, -400)
+	teleport(player, spot)
+	task.wait(0.3)
+
+	-- what a sighting says
+	local car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	check("a player car is keyed by model and paint", car:GetAttribute("CarKey") == "Sedan:2", car:GetAttribute("CarKey"))
+	Ev.record(player, "test", 10, Ev.sight(player, car, false))
+	local pieces = piecesOf(services, player, "test")
+	check("evidence about a car points at it", #pieces == 1 and pieces[1].car == "Sedan:2" and close(pieces[1].strength, 10))
+	car:SetAttribute("FakePlates", true)
+	Ev.debugClear(player)
+	Ev.record(player, "test", 10, Ev.sight(player, car, false))
+	pieces = piecesOf(services, player, "test")
+	check("fake plates halve it", #pieces == 1 and close(pieces[1].strength, 10 * E.FakePlatesFactor), pieces[1] and pieces[1].strength)
+	Ev.debugClear(player)
+	player:SetAttribute("DisguiseUntil", workspace:GetServerTimeNow() + 30)
+	check("the disguise is noticed", Ev.isDisguised(player))
+	Ev.record(player, "test", 10, Ev.sight(player, nil, true))
+	pieces = piecesOf(services, player, "test")
+	check("a disguise cuts a description of you", #pieces == 1 and close(pieces[1].strength, 10 * E.DisguiseFactor), pieces[1] and pieces[1].strength)
+	player:SetAttribute("DisguiseUntil", nil)
+	Ev.debugClear(player)
+
+	-- habits
+	car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	check("a first run is no pattern", Ev.noteRun(player, car, "Pier 4", "Gas Station", "t1") == 0)
+	local added = Ev.noteRun(player, car, "Pier 4", "Gas Station", "t2")
+	check("the same car and route again is", close(added, S.SameCar + S.SamePlace * 2), added)
+	car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 3)
+	added = Ev.noteRun(player, car, "Pier 4", "Old Airstrip", "t3")
+	check("a repaint hides the car, not the pickup", close(added, S.SamePlace * 2), added)
+	check("runs are kept in the save", #data.runs == 3, #data.runs)
+	table.clear(data.runs)
+	Ev.debugClear(player)
+
+	-- cars left behind
+	car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	Vehicles.debugAway(player, E.AbandonSeconds + 1)
+	check("an unused car nearby isn't abandoned", #piecesOf(services, player, "car") == 0)
+	Vehicles.markUsed(car, "job1")
+	car:PivotTo(CFrame.new(spot + Vector3.new(E.AbandonDistance + 200, 40, 0)))
+	car.PrimaryPart.Anchored = true
+	Vehicles.debugAway(player, E.AbandonSeconds - 5)
+	check("walking away takes a while", #piecesOf(services, player, "car") == 0)
+	Vehicles.debugAway(player, E.AbandonSeconds + 1)
+	pieces = piecesOf(services, player, "car")
+	check("a used car left behind is evidence", #pieces == 1 and close(pieces[1].strength, S.AbandonedCar) and pieces[1].job == "job1" and pieces[1].car == "Sedan:2", #pieces)
+	Vehicles.debugAway(player, E.AbandonSeconds + 1)
+	check("only once per car", #piecesOf(services, player, "car") == 1)
+	Ev.debugClear(player)
+	car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2, true)
+	check("replacing a clean car leaves nothing", #piecesOf(services, player, "car") == 0)
+	car = Vehicles.getPlayerCar(player)
+	car:SetAttribute("Damaged", true)
+	car:SetAttribute("FakePlates", true)
+	check("a damaged car is suspect", Vehicles.isSuspect(car))
+	Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2, true)
+	pieces = piecesOf(services, player, "car")
+	check("a damaged car left behind is worse (plates still halve it)", #pieces == 1
+		and close(pieces[1].strength, (S.AbandonedCar + S.DamagedCar) * E.FakePlatesFactor), pieces[1] and pieces[1].strength)
+	Ev.debugClear(player)
+
+	-- dropped cargo
+	local contract = Jobs.debugBoardWithTerms("disclosed")
+	local ok = contract and Jobs.debugAccept(player, contract.id)
+	check("a job to drop cargo from", ok)
+	if ok then
+		Jobs.debugLoad(player)
+		task.wait(0.2)
+		local crate = Jobs.debugDrop(player, spot + Vector3.new(6, 0, 0))
+		local active, hasCargo = Jobs.debugActive(player)
+		check("going down drops the crate in the world", crate ~= nil and crate.Parent == workspace)
+		check("the job waits for it", active ~= nil and not hasCargo and player:GetAttribute("HasCargo") == false)
+		pieces = piecesOf(services, player, "cargo")
+		check("the dropped crate is on file", #pieces == 1 and close(pieces[1].strength, S.DroppedCargo) and pieces[1].job == contract.id, #pieces)
+		check("the contact won't hand over another", not Jobs.debugCanLoad(player))
+		Jobs.debugRecover(player)
+		active, hasCargo = Jobs.debugActive(player)
+		check("picking it up carries on the job", active ~= nil and hasCargo and crate.Parent == nil)
+		check("and takes it off the file", #piecesOf(services, player, "cargo") == 0)
+		crate = Jobs.debugDrop(player, spot + Vector3.new(6, 0, 0))
+		Jobs.debugFail(player)
+		check("a lost job clears the crate away", crate ~= nil and crate.Parent == nil)
+	end
+	Ev.debugClear(player)
+	Witness.debugReset(player)
+
+	-- witnesses
+	local root = rootOf(player)
+	local witness = Instance.new("Model")
+	witness.Name = "TestWitness"
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Anchored = true
+	head.Size = Vector3.new(1, 1, 1)
+	head.Position = root.Position + Vector3.new(0, 4, 12)
+	head.Parent = witness
+	witness.Parent = workspace
+	game:GetService("CollectionService"):AddTag(witness, "Witness")
+	local seen = Witness.saw(player, "test", root.Position, nil, witness)
+	check("a witness sees it happen", seen >= 1 and Witness.debugPending(player) >= 1, seen)
+	check("and reports it later, not at once", #piecesOf(services, player, "witness") == 0)
+	Witness.debugFlush(player)
+	pieces = piecesOf(services, player, "witness")
+	check("the report goes on file", #pieces >= 1 and pieces[1].kind == "witness:test" and close(pieces[1].strength, S.Witness), #pieces)
+	check("the same witness doesn't report twice in a row", Witness.saw(player, "test", root.Position, nil, witness) == 0)
+	Witness.debugReset(player)
+	Ev.debugClear(player)
+	player:SetAttribute("DisguiseUntil", workspace:GetServerTimeNow() + 60)
+	Witness.saw(player, "test", root.Position, nil, witness)
+	Witness.debugFlush(player)
+	pieces = piecesOf(services, player, "witness")
+	check("a disguise cuts what witnesses say", #pieces >= 1 and close(pieces[1].strength, S.Witness * E.DisguiseFactor), pieces[1] and pieces[1].strength)
+	player:SetAttribute("DisguiseUntil", nil)
+	witness:Destroy()
+	Witness.debugReset(player)
+	Ev.debugClear(player)
+
+	-- cameras
+	local cameras = Cameras.debugCameras()
+	local fixed, roaming = nil, 0
+	for _, camera in cameras do
+		if camera.roaming then
+			roaming += 1
+		elseif not fixed then
+			fixed = camera
+		end
+	end
+	check("the map has fixed cameras", fixed ~= nil and #cameras - roaming >= 6, #cameras - roaming)
+	check("and roaming ones", roaming == E.Cameras.Roaming, roaming)
+	if fixed then
+		local source = `camera:{fixed.id}`
+		local function sightings()
+			local n = 0
+			for _, piece in piecesOf(services, player, "camera") do
+				n += if piece.source == source then 1 else 0
+			end
+			return n
+		end
+		root = rootOf(player)
+		Cameras.debugAim(fixed.id, root.Position + Vector3.new(0, 14, 18), root.Position)
+		Cameras.debugScan()
+		check("a camera ignores someone minding their business", sightings() == 0)
+		player:SetAttribute("HasCargo", true)
+		Cameras.debugScan()
+		check("but records someone carrying cargo", sightings() == 1)
+		pieces = piecesOf(services, player, "camera")
+		check("as a sighting of them, at its place", pieces[1] and close(pieces[1].strength, S.Camera) and pieces[1].place == fixed.place)
+		Cameras.debugScan()
+		check("once a minute at most", sightings() == 1)
+		Cameras.debugReset(player)
+		check("a camera can be shot out", Cameras.debugBreak(fixed.id))
+		Cameras.debugScan()
+		check("and records nothing while it's dark", sightings() == 1)
+		Cameras.debugReset(player)
+		Cameras.debugAim(fixed.id, root.Position + Vector3.new(0, 14, -18), root.Position + Vector3.new(0, 14, -60))
+		Cameras.debugScan()
+		check("it only sees where it's looking", sightings() == 1)
+		player:SetAttribute("HasCargo", false)
+		Cameras.debugReturn(fixed.id)
+	end
+	for _, camera in cameras do
+		if camera.roaming then
+			local before = camera.place
+			local after = Cameras.debugRoam(camera.id)
+			check("roaming cameras move to another mount", after ~= nil and after ~= before, `{before} -> {after}`)
+			break
+		end
+	end
+	Ev.debugClear(player)
+
+	-- getting away
+	car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	Police.escaped(player, car)
+	pieces = piecesOf(services, player, "escape")
+	check("an escape leaves a description of the car", #pieces == 1 and pieces[1].car == "Sedan:2" and close(pieces[1].strength, S.Escape))
+	check("and the car counts as used", Vehicles.isSuspect(car))
+	Ev.debugClear(player)
+	Heat.raiseTo(player, Config.Heat.WantedThreshold + 5)
+	Heat.clear(player)
+	task.wait(0.1)
+	check("losing the police is an escape", #piecesOf(services, player, "escape") == 1)
+	Ev.debugClear(player)
+	Heat.raiseTo(player, Config.Heat.WantedThreshold + 5)
+	Police.bust(player)
+	task.wait(0.1)
+	check("a bust isn't", #piecesOf(services, player, "escape") == 0)
+	Police.debugReset(player)
+	task.wait(Config.Police.BustSeconds + 0.6)
+	Ev.debugClear(player)
+	Witness.debugReset(player)
+	Cameras.debugReset(player)
 end
 
 -- The black market's catalog and prices (pure).
@@ -1230,6 +1519,11 @@ local function bankTests(services, player)
 		check("a large deposit is flagged", ok and result.flagged, result)
 		check("and draws heat", Heat.getHeat(player) > 0, Heat.getHeat(player))
 		check("it stays on record", #data.deposits == 2 and data.deposits[2].flagged)
+		local onFile = 0
+		for _, piece in services.EvidenceService.pieces(player) do
+			onFile += if piece.kind == "deposit" then 1 else 0
+		end
+		check("and goes on the police file", onFile >= 1, onFile)
 		check("the account shows the activity", Bank.view(player).suspicion > 0.5)
 		Bank.debugAdvance(Config.Bank.WindowSeconds + 1)
 		check("activity eases off with time", Bank.view(player).suspicion == 0 and Bank.view(player).flaggedOnRecord == 1)
@@ -1444,6 +1738,7 @@ return function(services, mode: string?)
 	balanceTests()
 	marketRuleTests()
 	evidenceRuleTests()
+	evidenceMigrationTests(services)
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -1471,6 +1766,9 @@ return function(services, mode: string?)
 		check("market tests ran", ok, err)
 		ok, err = pcall(evidenceTests, services, player)
 		check("evidence tests ran", ok, err)
+		ok, err = pcall(evidenceSourceTests, services, player)
+		check("evidence source tests ran", ok, err)
+		services.EvidenceService.debugClear(player)
 		local root = rootOf(player)
 		if root then
 			root.Anchored = false

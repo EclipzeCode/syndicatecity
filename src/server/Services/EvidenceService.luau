@@ -27,6 +27,22 @@ export type NewPiece = {
 	car: string?,
 	place: string?,
 	route: string?,
+	source: string?,
+}
+
+-- What a piece of evidence says about the player, taken when it happened (fake plates come off
+-- and disguises wear off, but what was seen stays seen). See EvidenceService.sight.
+export type Sighting = {
+	-- the car it describes (its CarKey attribute), and whether that car had fake plates on
+	car: string?,
+	fakePlates: boolean?,
+	-- whether it describes the player themselves, and whether they were in disguise
+	face: boolean?,
+	disguised: boolean?,
+	job: string?,
+	place: string?,
+	route: string?,
+	source: string?,
 }
 
 type BandListener = (player: Player, band: string, index: number, previous: number) -> ()
@@ -111,10 +127,77 @@ function EvidenceService.add(player: Player, new: NewPiece): boolean
 		car = new.car,
 		place = new.place,
 		route = new.route,
+		source = new.source,
 	}
 	local kept = Evidence.insert(data.evidence, piece, EVIDENCE.MaxPieces)
 	refresh(player)
 	return kept
+end
+
+-- Whether the player is wearing the market's disguise right now.
+function EvidenceService.isDisguised(player: Player): boolean
+	local untilTime = player:GetAttribute("DisguiseUntil")
+	return typeof(untilTime) == "number" and untilTime > workspace:GetServerTimeNow()
+end
+
+-- What someone (or something) sees of the player right now: `car` if they're in it or it's what
+-- was seen, and their face if `face` (witnesses, cameras that see them on foot).
+function EvidenceService.sight(player: Player, car: Model?, face: boolean): Sighting
+	local key = car and car:GetAttribute("CarKey")
+	return {
+		car = if typeof(key) == "string" then key else nil,
+		fakePlates = car ~= nil and car:GetAttribute("FakePlates") == true,
+		face = face,
+		disguised = face and EvidenceService.isDisguised(player),
+	}
+end
+
+-- Adds a piece of evidence of `kind` worth `strength`, less what fake plates and a disguise cut
+-- from it (Config.Evidence), pointing at what `sighting` describes.
+function EvidenceService.record(player: Player, kind: string, strength: number, sighting: Sighting?): boolean
+	local seen: Sighting = sighting or {}
+	local value = Evidence.cut(strength, seen.fakePlates == true, seen.disguised == true, EVIDENCE.FakePlatesFactor, EVIDENCE.DisguiseFactor)
+	return EvidenceService.add(player, {
+		kind = kind,
+		strength = value,
+		job = seen.job,
+		car = seen.car,
+		place = seen.place,
+		route = seen.route,
+		source = seen.source,
+	})
+end
+
+-- A job picked up: compared with the player's recent runs (kept in the save), using the same car
+-- again or the same pickup or dropoff is a pattern the police can follow. Returns the evidence
+-- added for it.
+function EvidenceService.noteRun(player: Player, car: Model?, pickup: string, dropoff: string, job: string?): number
+	local data = PlayerDataService.get(player)
+	if not data then
+		return 0
+	end
+	local S = EVIDENCE.Strength
+	local t = now()
+	local key = car and car:GetAttribute("CarKey")
+	local run: Evidence.Run = { at = t, car = if typeof(key) == "string" then key else nil, pickup = pickup, dropoff = dropoff }
+	Evidence.pruneRuns(data.runs, S.ReuseWindow, t)
+	local sameCar, samePlaces = Evidence.repeats(data.runs, run, S.ReuseWindow, t, S.MaxRepeats)
+	table.insert(data.runs, run)
+	local route = `{pickup}>{dropoff}`
+	local added = 0
+	if sameCar > 0 then
+		local sighting = EvidenceService.sight(player, car, false)
+		sighting.job, sighting.route = job, route
+		if EvidenceService.record(player, "sameCar", S.SameCar * sameCar, sighting) then
+			added += S.SameCar * sameCar
+		end
+	end
+	if samePlaces > 0 then
+		if EvidenceService.add(player, { kind = "samePlace", strength = S.SamePlace * samePlaces, job = job, place = pickup, route = route }) then
+			added += S.SamePlace * samePlaces
+		end
+	end
+	return added
 end
 
 -- Destroys every piece `matches` picks (burning a car, wiping a phone). Returns the strength

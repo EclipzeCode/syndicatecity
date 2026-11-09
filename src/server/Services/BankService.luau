@@ -2,8 +2,9 @@
 -- The bank downtown: the only way to turn dirty cash into clean money for now. Deposits are made
 -- in person, at the teller (a part tagged Config.Tags.Bank, built by MapBuilder across the street
 -- from the police station), through the phone's Bank app. The bank watches the account
--- (Shared/BankRules): a deposit that's too big, or one too many lately, is flagged, adds heat, and
--- stays on record in the player's save (deposits) for the v0.3 evidence system.
+-- (Shared/BankRules): a deposit that's too big, or one too many lately, is flagged, adds heat,
+-- stays on record in the player's save (deposits) and goes into their police file as evidence
+-- (EvidenceService; bigger deposits are stronger evidence).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -12,7 +13,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BankRules = require(ReplicatedStorage.Shared.BankRules)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Evidence = require(script.Parent.Parent.Police.Evidence)
 local EconomyService = require(script.Parent.EconomyService)
+local EvidenceService = require(script.Parent.EvidenceService)
 local HeatService = require(script.Parent.HeatService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 
@@ -124,6 +127,11 @@ function BankService.deposit(player: Player, amount: unknown): (boolean, Deposit
 	data.deposits = BankRules.prune(data.deposits, t)
 	if assessment.flagged then
 		HeatService.add(player, assessment.heat)
+		EvidenceService.add(player, {
+			kind = "deposit",
+			strength = Evidence.depositStrength(value, Config.Evidence.Strength),
+			place = "Island Savings Bank",
+		})
 	end
 	return true, {
 		amount = value,

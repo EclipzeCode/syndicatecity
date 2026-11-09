@@ -465,6 +465,77 @@ local Config = {
 			{ Name = "Open case", Min = 50 },
 			{ Name = "Warrant", Min = 100 },
 		},
+		-- what each kind of evidence is worth when it's found, before the cuts below
+		Strength = {
+			-- a crate left lying where its carrier went down (Recover seconds to get it back)
+			DroppedCargo = 30,
+			-- a car left behind after it was used on a job or in a chase, more if it's damaged
+			AbandonedCar = 14,
+			DamagedCar = 12,
+			-- one witness report, one camera sighting
+			Witness = 7,
+			Camera = 9,
+			-- a contact or collector who talks: how strong, and the chance they do (times how
+			-- dishonest their syndicate is, plus a little for everyone)
+			Informant = 6,
+			InformantChance = 0.5,
+			InformantBaseChance = 0.05,
+			-- getting away from a chase: the police have a description of the car (or of you)
+			Escape = 16,
+			-- a flagged bank deposit: Deposit, plus DepositPerThousand per $1,000 deposited, up to
+			-- MaxDeposit
+			Deposit = 6,
+			DepositPerThousand = 2,
+			MaxDeposit = 18,
+			-- each earlier run in ReuseWindow seconds with the same car (model and paint), and with
+			-- the same pickup or dropoff (twice that for both), up to MaxRepeats runs counted
+			SameCar = 5,
+			SamePlace = 3,
+			ReuseWindow = 30 * 60,
+			MaxRepeats = 3,
+		},
+		-- fake plates on the car halve what's recorded about it; a disguise cuts what witnesses
+		-- (and cameras that see you on foot) can say about you
+		FakePlatesFactor = 0.5,
+		DisguiseFactor = 0.35,
+		-- a dropped crate stays this long before the police collect it and the job is lost
+		RecoverSeconds = 180,
+		-- a car counts as abandoned when its owner is AbandonDistance studs from it for
+		-- AbandonSeconds, or replaces or leaves it, within UsedWindow seconds of using it on a job or
+		-- in a chase (or at any time if it's damaged). A car is damaged once its knocks (each
+		-- change in speed over CrashSpeed, in studs/s) add up to DamagedAt.
+		AbandonDistance = 260,
+		AbandonSeconds = 60,
+		UsedWindow = 10 * 60,
+		CrashSpeed = 35,
+		DamagedAt = 120,
+		-- witnesses: how far they can see what happens (with a clear line of sight), how long they
+		-- take to tell the police, and how long before the same witness reports the same player
+		-- again
+		WitnessRange = 90,
+		ReportDelay = { 15, 45 },
+		WitnessCooldown = 90,
+		-- at most this many witnesses report one thing that happened
+		WitnessesPerIncident = 2,
+		-- a contact or collector who talks takes longer about it
+		InformantDelay = { 60, 150 },
+		-- security cameras (server: CameraService). Each sees Range studs ahead in a FieldOfView
+		-- cone, and records a player who's up to something (carrying cargo, wanted, armed and
+		-- shooting, speeding) at most once every Cooldown seconds. Roaming cameras move to
+		-- another free mount every RoamSeconds (give or take RoamJitter). A shot-out camera
+		-- stays dark for RepairSeconds.
+		Cameras = {
+			Range = 110,
+			FieldOfView = 100,
+			Cooldown = 60,
+			IntervalSeconds = 0.5,
+			Roaming = 3,
+			RoamSeconds = 240,
+			RoamJitter = 90,
+			RepairSeconds = 300,
+			-- seconds after a shot that a player still counts as shooting
+			ShotMemory = 4,
+		},
 	},
 
 	-- CollectionService tags placed on parts in the map
@@ -475,6 +546,11 @@ local Config = {
 		CarSpawn = "CarSpawn",
 		PoliceRelease = "PoliceRelease",
 		Bank = "BankPoint",
+		-- security cameras (fixed), the mounts roaming cameras move between, and where shop and
+		-- bank staff stand (server: CameraService, WitnessService)
+		Camera = "SecurityCamera",
+		CameraMount = "CameraMount",
+		Staff = "StaffSpot",
 	},
 
 	Debug = {

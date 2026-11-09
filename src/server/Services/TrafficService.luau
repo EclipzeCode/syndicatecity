@@ -29,6 +29,8 @@ local TrafficService = {}
 
 local civilians: { Civilian } = {}
 local rng = Random.new()
+-- told whenever a player rams a traffic car (the driver is a witness: WitnessService)
+local ramListeners: { (player: Player, car: Model) -> () } = {}
 
 -- Adds a car on a free stretch of road out of sight; false when there's no room right now.
 local function spawnCivilian(): boolean
@@ -70,6 +72,12 @@ local function drive(civilian: Civilian, dt: number, now: number)
 	local impact = driver.lastImpact
 	if impact then
 		driver.lastImpact = nil
+		-- one bump while it's already stopped doesn't count twice
+		if now >= civilian.shakenUntil then
+			for _, listener in ramListeners do
+				task.spawn(listener, impact.player, civilian.car)
+			end
+		end
 		civilian.shakenUntil = now + TRAFFIC.RamStopSeconds
 	end
 	if now < civilian.shakenUntil then
@@ -126,6 +134,11 @@ function TrafficService.init()
 			maintain()
 		end
 	end)
+end
+
+-- Runs `listener` when a player rams a traffic car, with the car they hit.
+function TrafficService.onRammed(listener: (player: Player, car: Model) -> ())
+	table.insert(ramListeners, listener)
 end
 
 -- Studio test hook: the traffic cars and whether each is stopped behind something.

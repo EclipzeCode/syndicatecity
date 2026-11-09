@@ -7,10 +7,11 @@
 -- What the items do:
 --   scanner      owners get every patrol car's position and PoliceState on the GPS
 --                ("ScannerUpdate", only ever sent to players who own one)
---   plates       HeatService.clear, refused while a patrol watches, tails or chases the player
+--   plates       HeatService.clear, refused while a patrol watches, tails or chases the player;
+--                the player's car gets FakePlates, which halves later evidence about it
 --   compartment  JobService.getCargoRisk is 0 while the player drives their own car
 --   disguise     HeatService.boostDecay for a few minutes; DisguiseUntil (server time) on the
---                player for the phone's countdown
+--                player for the phone's countdown, which also cuts what witnesses can say
 --
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
@@ -266,6 +267,11 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 			return false, "You have no heat to clear"
 		end
 		HeatService.clear(player)
+		-- the plates stay on the car: whatever's recorded about it from now on counts for half
+		local car = VehicleService.getPlayerCar(player)
+		if car then
+			car:SetAttribute("FakePlates", true)
+		end
 	elseif item.id == "disguise" then
 		if disguiseActive(player) then
 			return false, "You're already in disguise"
