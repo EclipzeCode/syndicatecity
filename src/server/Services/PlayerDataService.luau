@@ -109,6 +109,8 @@ local loadedCallbacks: { (Player, Data) -> () } = {}
 local leavingCallbacks: { (Player, Data) -> () } = {}
 
 local useMock = RunService:IsStudio() and not Config.Data.StudioUsesRealSaves
+-- the tests switch the testers' bankroll off while they run (debugPauseBankroll)
+local bankrollPaused = false
 local baseStore = (ProfileStore :: any).New(Config.Data.StoreName, TEMPLATE)
 local store = if useMock then baseStore.Mock else baseStore
 
@@ -134,6 +136,11 @@ local function migrate(data: Data)
 	data.schema = SCHEMA
 end
 
+-- Stops (or restarts) topping up the testers' bankroll when a save loads. Tests only.
+function PlayerDataService.debugPauseBankroll(paused: boolean)
+	bankrollPaused = paused
+end
+
 -- Runs the save migrations on `data` as if it had just loaded. Tests only.
 function PlayerDataService.debugMigrate(data: Data)
 	migrate(data)
@@ -155,6 +162,12 @@ local function load(player: Player)
 	profile:AddUserId(player.UserId)
 	profile:Reconcile()
 	migrate(profile.Data)
+	-- the testers' bankroll (Config.Debug.TestBankroll), in Studio only
+	local bankroll = Config.Debug.TestBankroll
+	if RunService:IsStudio() and not bankrollPaused and table.find(bankroll.UserIds, player.UserId) then
+		profile.Data.dirtyCash = math.max(profile.Data.dirtyCash, bankroll.Amount)
+		profile.Data.cleanCash = math.max(profile.Data.cleanCash, bankroll.Amount)
+	end
 	profile.OnSessionEnd:Connect(function()
 		-- sessions this server ends itself are let go of first; anything else was taken over
 		if profiles[player] ~= profile then

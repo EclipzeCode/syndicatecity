@@ -159,10 +159,12 @@ local function definePinehaven()
 		end
 	end
 	-- out of town: north and east onto Old Mill Road, west towards the coast road, and south onto
-	-- the highway
+	-- the highway. The west road leaves from the town's corner, well clear of both streets there:
+	-- from the middle of the west side it ran almost alongside that street, and the asphalt
+	-- between them spread under the police station
 	link(phNode(4, 1), "W4", "street", true)
 	link(phNode(5, 3), "W3", "street", true)
-	link(phNode(1, 2), "W5", "street", true)
+	link(phNode(1, 1), "W5", "street", true)
 	link(phNode(1, 3), "HWP", "street", true)
 end
 
@@ -438,7 +440,8 @@ local TILE_WIDTH: { [string]: number } = { street = 36, wide = 36, highway = 56,
 
 -- How a node's joint is drawn with tiles: a crossroads tile where four streets meet square on, a
 -- curve tile where a street turns a right angle, a flat patch fitted round the tile ends
--- everywhere else ("patch", see jointPatch), or nothing at a dead end ("end").
+-- everywhere else ("patch", see jointPatch), or nothing at a dead end ("end") or where a road runs
+-- straight on ("straight").
 -- `trim` is how far from the node the edges' straight tiles stop; a patch joint has its own for
 -- each edge (`trims`), just far enough back that no tile runs into another road.
 type Joint = { style: string, trim: number, dirs: { Vector3 }, trims: { [Edge]: number }? }
@@ -480,6 +483,11 @@ local function jointOf(n: Node): Joint
 	end
 	if #dirs < 2 then
 		return { style = "end", trim = 0, dirs = dirs }
+	end
+	-- a road of one kind running straight on through the node (where a side road used to join):
+	-- the tiles meet at the node with nothing between them, so the lines run on unbroken
+	if #dirs == 2 and dirs[1]:Dot(dirs[2]) < -0.9999 and touching[1].kind == touching[2].kind then
+		return { style = "straight", trim = 0, dirs = dirs }
 	end
 	local trims: { [Edge]: number } = {}
 	for i, edge in touching do
@@ -1197,10 +1205,27 @@ local function parkBlock(parent: Instance, x0: number, z0: number, x1: number, z
 		Transparency = 0.2,
 		CastShadow = false,
 	})
+	-- trees round the fountain, none in another's crown: each is still grown (so the random
+	-- numbers drawn, and everything built after, stay the same), then dropped if it stands too
+	-- close to one already planted
+	local planted: { Vector3 } = {}
 	for _ = 1, 8 do
 		local angle = rng:NextNumber() * math.pi * 2
 		local r = rng:NextNumber(26, math.min(sx, sz) / 2 - 12)
-		tree(parent, Vector3.new(cx + math.cos(angle) * r, SIDEWALK_TOP, cz + math.sin(angle) * r), rng:NextNumber(0.7, 1))
+		local at = Vector3.new(cx + math.cos(angle) * r, SIDEWALK_TOP, cz + math.sin(angle) * r)
+		local holder = Instance.new("Folder")
+		tree(holder, at, rng:NextNumber(0.7, 1))
+		local crowded = false
+		for _, other in planted do
+			crowded = crowded or (other - at).Magnitude < 18
+		end
+		if not crowded then
+			table.insert(planted, at)
+			for _, child in holder:GetChildren() do
+				child.Parent = parent
+			end
+		end
+		holder:Destroy()
 	end
 end
 
@@ -2375,10 +2400,12 @@ local function buildSouthStrip(map: Instance)
 	label.Parent = gui
 	motel.Parent = south
 
+	-- the lot runs back under the motel and past it (the building ends at z 313), so it stands on
+	-- pavement rather than grass
 	local motelLot = part(south, {
 		Name = "MotelLot",
-		Size = Vector3.new(150, 0.4, 90),
-		Position = Vector3.new(40, ROAD_TOP - 0.2, 240),
+		Size = Vector3.new(150, 0.4, 126),
+		Position = Vector3.new(40, ROAD_TOP - 0.2, 258),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
@@ -2963,8 +2990,12 @@ local function buildDriveways(map: Instance)
 		local width = DRIVEWAY_WIDTH[kind]
 		local roadTop = road.Position.Y + road.Size.Y / 2
 		-- from just inside the lot to just under the road's edge, a little under both so their
-		-- surfaces show where they overlap
-		local startDist, endDist = -1.5, reach + 3
+		-- surfaces show where they overlap. One that meets the road at a junction (the foot was
+		-- held back to the end of the road part) runs on under it to the middle of the road: the
+		-- junction's asphalt doesn't fill the corners of its square, so stopping at the road's
+		-- edge left a gap of grass
+		local atJunction = math.abs(local_.Z) > shown
+		local startDist, endDist = -1.5, reach + (if atJunction then road.Size.X / 2 else 3)
 		local points: { Vector3 } = {}
 		local steps = math.max(1, math.ceil((endDist - startDist) / 10))
 		for i = 0, steps do
@@ -3571,10 +3602,11 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 			Color = wallColor,
 			Material = Enum.Material.Concrete,
 		})
+		-- the wire sits right on the wall's top, the same footprint
 		part(jail, {
 			Name = "JailWire",
 			Size = Vector3.new(w[2].X, 1, w[2].Z),
-			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight + 0.8, 0),
+			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight + 0.5, 0),
 			Color = Color3.fromRGB(60, 60, 66),
 			Material = Enum.Material.DiamondPlate,
 			CanCollide = false,
@@ -3658,8 +3690,54 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 	jail.Parent = parent
 end
 
--- Pinehaven Motors: a glass showroom on the street, its counter at the door, and a lot behind
--- with two bays where bought cars can be taken out.
+-- A parked car for show (not drivable): a body, a glass cabin and four wheels, its front to the
+-- frame's -Z, its wheels on the frame's floor.
+local function displayCar(parent: Instance, cf: CFrame, color: Color3)
+	local car = Instance.new("Model")
+	car.Name = "DisplayCar"
+	part(car, { Name = "Body", Size = Vector3.new(6.6, 2.4, 13), CFrame = cf * CFrame.new(0, 2.3, 0), Color = color })
+	part(car, { Name = "Cabin", Size = Vector3.new(6, 2.2, 6.6), CFrame = cf * CFrame.new(0, 4.6, 0.6), Color = Palette.Glass, Reflectance = 0.2 })
+	part(car, { Name = "Roof", Size = Vector3.new(6.2, 0.4, 5.6), CFrame = cf * CFrame.new(0, 5.9, 0.8), Color = color })
+	for _, x in { -3.3, 3.3 } do
+		for _, z in { -4.2, 4.2 } do
+			part(car, {
+				Name = "Wheel",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(1.2, 2.6, 2.6),
+				CFrame = cf * CFrame.new(x, 1.3, z),
+				Color = Color3.fromRGB(28, 28, 30),
+			})
+		end
+	end
+	for _, x in { -2.4, 2.4 } do
+		part(car, { Name = "Headlight", Size = Vector3.new(1.4, 0.6, 0.2), CFrame = cf * CFrame.new(x, 2.8, -6.55), Color = Color3.fromRGB(255, 248, 220), Material = Enum.Material.Neon })
+		part(car, { Name = "Taillight", Size = Vector3.new(1.4, 0.6, 0.2), CFrame = cf * CFrame.new(x, 2.8, 6.55), Color = Color3.fromRGB(200, 30, 30), Material = Enum.Material.Neon })
+	end
+	car.Parent = parent
+end
+
+-- A lamp on a post that comes on at night (the "StreetLight" tag, like the street lamps).
+local function lampPost(parent: Instance, position: Vector3, height: number, color: Color3)
+	part(parent, { Name = "LampPost", Size = Vector3.new(0.8, height, 0.8), Position = position + Vector3.new(0, height / 2, 0), Color = Palette.Roof })
+	local head = part(parent, {
+		Name = "LampHead",
+		Size = Vector3.new(2.4, 0.8, 2.4),
+		Position = position + Vector3.new(0, height + 0.4, 0),
+		Color = color,
+		Material = Enum.Material.Neon,
+	})
+	local light = Instance.new("PointLight")
+	light.Range = 34
+	light.Brightness = 2
+	light.Color = Color3.fromRGB(255, 230, 190)
+	light.Enabled = false
+	light.Parent = head
+	CollectionService:AddTag(head, "StreetLight")
+end
+
+-- Pinehaven Motors: a glass showroom on the street with two cars on turntables inside, its counter
+-- at the door, and a lot behind with two bays where bought cars can be taken out, flags on poles
+-- along its sides, a car for sale at each side and lamps for the evening.
 local function dealership(parent: Instance, x0: number, z0: number, x1: number, z1: number)
 	local sx, sz = blockBase(parent, x0, z0, x1, z1)
 	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
@@ -3688,6 +3766,38 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 		Color = Color3.fromRGB(40, 44, 54),
 	})
 	signBoard(showroom, "MotorsSign", CFrame.new(cx, SIDEWALK_TOP + 19, front + 8), Vector3.new(40, 5, 0.6), Color3.fromRGB(176, 40, 46), "PINEHAVEN MOTORS")
+	-- a red band under the roof, and the glass framed: corner posts and mullions along the front
+	local red = Color3.fromRGB(176, 40, 46)
+	part(showroom, {
+		Name = "Fascia",
+		Size = Vector3.new(sx - 19, 1.4, 33),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 13.9, front + 24),
+		Color = red,
+	})
+	local half = (sx - 20) / 2
+	for _, x in { -half, -half / 2, 0, half / 2, half } do
+		for _, z in { front + 8, front + 40 } do
+			part(showroom, {
+				Name = "Mullion",
+				Size = Vector3.new(0.6, 14, 0.6),
+				Position = Vector3.new(cx + x, SIDEWALK_TOP + 7.4, z),
+				Color = Color3.fromRGB(40, 44, 54),
+			})
+		end
+	end
+	-- two cars on turntables behind the glass, angled to the street
+	for i, x in { -half / 2, half / 2 } do
+		local at = Vector3.new(cx + x, SIDEWALK_TOP + 0.4, front + 25)
+		part(showroom, {
+			Name = "Turntable",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.3, 17, 17),
+			CFrame = CFrame.new(at + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(180, 184, 192),
+			Material = Enum.Material.Metal,
+		})
+		displayCar(showroom, CFrame.new(at + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, math.rad(if i == 1 then 30 else -30), 0), Palette.CarColors[i * 3])
+	end
 	showroom.Parent = parent
 	counter(parent, "Pinehaven Motors", Config.Tags.Dealer, Vector3.new(cx, SIDEWALK_TOP, front + 4), "Showroom", Color3.fromRGB(110, 220, 130))
 	-- the lot out back, with a bay for each kind of car
@@ -3726,6 +3836,37 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 			})
 		end
 	end
+	-- the lot's dressing: a car for sale either side of the bays (clear of them), flag poles down
+	-- both sides in the showroom's red and white, and a lamp at each back corner
+	local lotHalf = (sx - 10) / 2
+	for i, side in { -1, 1 } do
+		local frame = CFrame.new(cx + side * (lotHalf - 9), SIDEWALK_TOP + 0.2, cz + 24) * CFrame.Angles(0, math.rad(side * 12), 0)
+		displayCar(parent, frame, Palette.CarColors[i * 2 + 2])
+		-- a price card propped on the dashboard
+		part(parent, {
+			Name = "PriceBoard",
+			Size = Vector3.new(3, 1.6, 0.2),
+			CFrame = frame * CFrame.new(0, 4.2, -3.1) * CFrame.Angles(math.rad(-20), 0, 0),
+			Color = Color3.fromRGB(255, 214, 64),
+		})
+	end
+	for _, side in { -1, 1 } do
+		for k = 0, 3 do
+			local base = Vector3.new(cx + side * (lotHalf - 1.5), SIDEWALK_TOP, cz + 4 + k * 11)
+			part(parent, { Name = "FlagPole", Size = Vector3.new(0.4, 12, 0.4), Position = base + Vector3.new(0, 6, 0), Color = Palette.LineWhite })
+			part(parent, {
+				Name = "Flag",
+				Size = Vector3.new(0.1, 2.4, 3.6),
+				Position = base + Vector3.new(0, 10.6, 1.9),
+				Color = if k % 2 == 0 then red else Palette.LineWhite,
+				CanCollide = false,
+				CastShadow = false,
+			})
+		end
+	end
+	for _, side in { -1, 1 } do
+		lampPost(parent, Vector3.new(cx + side * (lotHalf - 2), SIDEWALK_TOP, cz + 22 + (sz - 54) / 2 - 1), 14, Color3.fromRGB(255, 244, 214))
+	end
 end
 
 -- The back-lot garage: a scruffy workshop with its door to the edge of town, where the illegal
@@ -3751,10 +3892,11 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 		Color = Color3.fromRGB(150, 150, 140),
 		Material = Enum.Material.DiamondPlate,
 	})
+	-- hung from the front edge of the lean-to (below), where the street can see it
 	signBoard(
 		garage,
 		"GarageSign",
-		CFrame.new(bx + depth / 2 + 0.6, SIDEWALK_TOP + 13.5, cz) * CFrame.Angles(0, math.rad(90), math.rad(-3)),
+		CFrame.new(bx + depth / 2 + 13.8, SIDEWALK_TOP + 11.1, cz) * CFrame.Angles(0, math.rad(90), math.rad(-3)),
 		Vector3.new(22, 3.5, 0.4),
 		Color3.fromRGB(46, 46, 50),
 		"AUTO REPAIR"
@@ -3772,6 +3914,95 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 			CanQuery = false,
 			CastShadow = false,
 		})
+	end
+
+	-- the yard in front of the doors: a patched concrete apron under a corrugated lean-to, a car
+	-- up on a two-post lift, stacks of old tyres and oil drums by the wall, a workbench, and lamps
+	-- over the doors for working late
+	local wall = bx + depth / 2
+	local apron = part(parent, {
+		Name = "Apron",
+		Size = Vector3.new(30, 0.2, sz - 26),
+		Position = Vector3.new(wall + 15, SIDEWALK_TOP + 0.1, cz),
+		Color = Color3.fromRGB(150, 148, 142),
+		CastShadow = false,
+	})
+	apron:SetAttribute("Surface", "paved")
+	part(garage, {
+		Name = "LeanTo",
+		Size = Vector3.new(14, 0.4, sz - 34),
+		CFrame = CFrame.new(wall + 6.6, SIDEWALK_TOP + 14.3, cz) * CFrame.Angles(0, 0, math.rad(-12)),
+		Color = Color3.fromRGB(96, 104, 98),
+		Material = Enum.Material.CorrodedMetal,
+	})
+	for _, z in { cz - (sz - 36) / 2, cz + (sz - 36) / 2 } do
+		part(garage, { Name = "LeanToPost", Size = Vector3.new(0.6, 12.8, 0.6), Position = Vector3.new(wall + 13, SIDEWALK_TOP + 6.4, z), Color = Palette.Roof })
+	end
+	-- a second, smaller bay door, and a vent box and pipe on the roof
+	part(garage, {
+		Name = "SideDoor",
+		Size = Vector3.new(0.4, 8, 5),
+		Position = Vector3.new(wall + 0.2, SIDEWALK_TOP + 4, cz + 20),
+		Color = Color3.fromRGB(70, 80, 90),
+	})
+	part(garage, { Name = "RoofVent", Size = Vector3.new(6, 3, 6), Position = Vector3.new(bx - 6, SIDEWALK_TOP + 17.5, cz - 12), Color = Color3.fromRGB(150, 152, 156), Material = Enum.Material.Metal })
+	part(garage, {
+		Name = "Chimney",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(8, 1.6, 1.6),
+		CFrame = CFrame.new(bx - 12, SIDEWALK_TOP + 20, cz + 14) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(70, 66, 62),
+		Material = Enum.Material.CorrodedMetal,
+	})
+	-- the lift: two yellow posts, arms under a raised car
+	local liftZ = cz - 20
+	for _, z in { liftZ - 7.5, liftZ + 7.5 } do
+		part(parent, { Name = "LiftPost", Size = Vector3.new(1.2, 11, 1.2), Position = Vector3.new(wall + 15, SIDEWALK_TOP + 5.5, z), Color = Color3.fromRGB(240, 196, 40) })
+	end
+	part(parent, { Name = "LiftArm", Size = Vector3.new(8, 0.5, 15), Position = Vector3.new(wall + 15, SIDEWALK_TOP + 5.25, liftZ), Color = Color3.fromRGB(70, 70, 76), Material = Enum.Material.DiamondPlate })
+	displayCar(parent, CFrame.new(wall + 15, SIDEWALK_TOP + 5.5, liftZ) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(110, 120, 128))
+	-- tyres in stacks of four, and oil drums
+	for s, at in { Vector2.new(wall + 4, cz + 26), Vector2.new(wall + 8.5, cz + 27), Vector2.new(wall + 4, cz + 30.5) } do
+		for k = 0, (if s == 3 then 1 else 3) do
+			part(parent, {
+				Name = "Tyre",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(1.4, 4, 4),
+				CFrame = CFrame.new(at.X, SIDEWALK_TOP + 0.7 + k * 1.4, at.Y) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Color3.fromRGB(26, 26, 28),
+			})
+		end
+	end
+	for k, color in { Color3.fromRGB(176, 52, 44), Color3.fromRGB(44, 82, 150), Color3.fromRGB(176, 52, 44) } do
+		part(parent, {
+			Name = "OilDrum",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(3.6, 2.4, 2.4),
+			CFrame = CFrame.new(wall + 2, SIDEWALK_TOP + 1.8, cz - 30 + k * 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = color,
+			Material = Enum.Material.Metal,
+		})
+	end
+	part(parent, { Name = "Workbench", Size = Vector3.new(2.6, 3.2, 8), Position = Vector3.new(wall + 1.8, SIDEWALK_TOP + 1.6, cz - 16), Color = Color3.fromRGB(120, 86, 56), Material = Enum.Material.Wood })
+	part(parent, { Name = "Toolbox", Size = Vector3.new(2, 1.2, 3), Position = Vector3.new(wall + 1.8, SIDEWALK_TOP + 3.8, cz - 18), Color = Color3.fromRGB(190, 40, 40) })
+	-- work lamps over the big door
+	for _, z in { cz - 13, cz + 13 } do
+		local lamp = part(garage, {
+			Name = "WorkLamp",
+			Size = Vector3.new(1.6, 1, 2.2),
+			Position = Vector3.new(wall + 1, SIDEWALK_TOP + 12.2, z),
+			Color = Color3.fromRGB(255, 236, 190),
+			Material = Enum.Material.Neon,
+		})
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Bottom
+		light.Range = 28
+		light.Angle = 80
+		light.Brightness = 3
+		light.Color = Color3.fromRGB(255, 226, 180)
+		light.Enabled = false
+		light.Parent = lamp
+		CollectionService:AddTag(lamp, "StreetLight")
 	end
 	local _ = sx
 end

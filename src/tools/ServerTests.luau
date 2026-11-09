@@ -2573,6 +2573,8 @@ return function(services, mode: string?)
 	end
 	table.clear(results)
 	failures = 0
+	-- the testers' bankroll would top up the saves the tests reload; off while they run
+	services.PlayerDataService.debugPauseBankroll(true)
 	suspicionTests()
 	reputationRuleTests()
 	paymentRuleTests()
@@ -2650,6 +2652,7 @@ return function(services, mode: string?)
 	else
 		table.insert(results, "SKIP  live tests (start a playtest first)")
 	end
+	services.PlayerDataService.debugPauseBankroll(false)
 	table.insert(results, `{failures} failure(s)`)
 	return table.concat(results, "\n")
 end
