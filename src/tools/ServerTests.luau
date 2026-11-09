@@ -1416,6 +1416,13 @@ local function pinehavenTests(services)
 	check("and fuel pumps", pumps >= 2, pumps)
 	local map = workspace:FindFirstChild("Map")
 	check("and a police station with a jail", map and map:FindFirstChild("PinehavenJail", true) ~= nil and map:FindFirstChild("PinehavenPolice", true) ~= nil)
+	local jailParts = 0
+	for _, tag in { Config.Tags.JailCell, Config.Tags.JailEscape, Config.Tags.JailOutside, Config.Tags.JailRelease } do
+		local found = CollectionService:GetTagged(tag)[1]
+		local offset = found and found.Position - Vector3.new(-2860, 0, -80)
+		jailParts += if offset and Vector3.new(offset.X, 0, offset.Z).Magnitude < 400 then 1 else 0
+	end
+	check("the jail has its yard, drain, way out and release point", jailParts == 4, jailParts)
 	local labels = 0
 	for _, value in (map and map:FindFirstChild("GpsAreas") or Instance.new("Folder")):GetChildren() do
 		labels += if value:GetAttribute("Kind") == "label" then 1 else 0
@@ -1558,6 +1565,8 @@ local function interrogationTests(services, player)
 	local function close()
 		Interrogator.act(player, "done", "")
 		Interrogator.debugEnd(player)
+		-- a sentence would be served in the jail: not in these tests
+		services.JailService.debugReset(player)
 		task.wait(0.2)
 	end
 
@@ -1621,6 +1630,182 @@ local function interrogationTests(services, player)
 	data.debts.saltline, data.reputation.saltline = saved.debt, saved.rep
 	player:SetAttribute("DirtyCash", saved.dirty)
 	player:SetAttribute("Rep_saltline", saved.rep or 0)
+	Ev.debugClear(player)
+	services.HeatService.clear(player)
+	Police.debugReset(player)
+end
+
+-- The jail's rules (pure).
+local function jailRuleTests()
+	local Jail = require(ServerScriptService.Server.Police.Jail)
+	local J = Config.Jail
+	check("a recapture doubles the time owed", Jail.recapture(200, J) == 400)
+	check("never less than the minimum", Jail.recapture(10, J) == J.RecaptureMinSeconds)
+	check("nor more than the maximum", Jail.recapture(J.RecaptureMaxSeconds, J) == J.RecaptureMaxSeconds)
+	check("nobody calls a stranger", Jail.offer({ saltline = J.BreakoutRep - 1 }, 200, J) == nil)
+	check("or once the time is served", Jail.offer({ saltline = 90 }, 0, J) == nil)
+	local offer = Jail.offer({ saltline = J.BreakoutRep + 5, harbor = J.BreakoutRep + 20 }, 300, J)
+	check("the syndicate that thinks best of them calls", offer and offer.syndicate == "harbor")
+	check("asking more for more time", offer and offer.fee == math.max(J.BreakoutMinFee, 300 * J.BreakoutFeePerSecond), offer and offer.fee)
+	check("and more again as a debt", offer and offer.debt > offer.fee)
+	local short = Jail.offer({ saltline = 90 }, 5, J)
+	check("never less than the minimum fee", short and short.fee == J.BreakoutMinFee)
+	local a, b = Jail.offer({ b = 50, a = 50 }, 100, J), Jail.offer({ a = 50, b = 50 }, 100, J)
+	check("the same standing always gets the same call", a and b and a.syndicate == "a" and b.syndicate == "a")
+	check("the clock reads minutes and seconds", Jail.clock(185) == "3:05" and Jail.clock(-4) == "0:00")
+end
+
+-- The jail, live: a sentence from the interview room is served in Pinehaven's yard; nothing
+-- works from a cell; the drain and a syndicate's call get the player out early; an escapee
+-- caught again is back in with double the time.
+local function jailTests(services, player)
+	local Jail, Interrogator, Police, Ev = services.JailService, services.InterrogationService, services.PoliceService, services.EvidenceService
+	local J = Config.Jail
+	local CollectionService = game:GetService("CollectionService")
+	local data = services.PlayerDataService.get(player)
+	local saved = {
+		dirty = data.dirtyCash,
+		clean = data.cleanCash,
+		convictions = data.convictions,
+		reputation = table.clone(data.reputation),
+		debts = table.clone(data.debts),
+	}
+	local root = rootOf(player)
+	local function near(tag: string): boolean
+		local point = CollectionService:GetTagged(tag)[1]
+		return point ~= nil and (root.Position - point.Position).Magnitude < 10
+	end
+	local function inYard(): boolean
+		local cell = CollectionService:GetTagged(Config.Tags.JailCell)[1]
+		if not cell then
+			return false
+		end
+		local l = cell.CFrame:PointToObjectSpace(root.Position)
+		return math.abs(l.X) <= cell.Size.X / 2 and math.abs(l.Z) <= cell.Size.Z / 2
+	end
+	local function standing(rep: number)
+		for id in data.reputation do
+			data.reputation[id] = 0
+		end
+		data.reputation.saltline = rep
+	end
+	Jail.debugReset(player)
+	standing(0)
+
+	-- sentenced in the interview room
+	Ev.debugClear(player)
+	Ev.add(player, { kind = "test", strength = Config.Interrogation.SilentReleaseBelow + 40 })
+	data.dirtyCash = 700
+	player:SetAttribute("DirtyCash", 700)
+	Police.bust(player)
+	task.wait(0.2)
+	Interrogator.act(player, "choose", "silent")
+	Interrogator.act(player, "done", "")
+	task.wait(0.2)
+	check("a sentence is served in the jail", Jail.isJailed(player) and player:GetAttribute("Jailed") == true)
+	check("in the yard in Pinehaven", inYard(), root.Position)
+	check("with the time to serve on screen", player:GetAttribute("JailSeconds") == data.sentence and data.sentence > 0)
+	check("and the cash they carried confiscated", data.dirtyCash == 0, data.dirtyCash)
+
+	-- nothing works from a cell
+	data.cleanCash = 5000
+	data.dirtyCash = 5000
+	check("no contracts", (select(2, services.JobService.debugAccept(player))) == "Not from a jail cell")
+	check("no banking", (select(2, services.BankService.deposit(player, 1000))) == "Not from a jail cell")
+	check("no black market", (select(2, services.MarketService.buy(player, "burner", 1))) == "Not from a jail cell")
+	check("no inside man", (select(2, services.InsiderService.hire(player))) == "Not from a jail cell")
+	check("no dealer", (select(2, services.DealershipService.buyCar(player, "Van"))) == "Not from a jail cell")
+	data.dirtyCash = 0
+
+	-- the clock runs, and the walls hold
+	local before = data.sentence
+	Jail.debugTick()
+	check("the clock counts down", data.sentence < before and data.sentence >= before - 3, `{before} -> {data.sentence}`)
+	player.Character:PivotTo(CollectionService:GetTagged(Config.Tags.JailRelease)[1].CFrame + Vector3.new(0, 3, 0))
+	Jail.debugTick()
+	check("a player outside the walls is put back", inYard(), root.Position)
+
+	-- the drain: caught by the tower
+	before = data.sentence
+	local out, why = Jail.escape(player, 0)
+	check("the tower can catch an escape", not out and why == "caught" and Jail.isJailed(player))
+	check("and that costs time", data.sentence >= before + J.EscapeCaughtPenalty - 2, data.sentence - before)
+
+	-- nobody calls a stranger
+	Jail.debugCall(player)
+	check("a syndicate that doesn't know them doesn't call", Jail.debugOffer(player) == nil)
+
+	-- a syndicate breaks them out for a fee
+	standing(J.BreakoutRep + 10)
+	Jail.debugCall(player)
+	local offer = Jail.debugOffer(player)
+	check("a syndicate that rates them calls with an offer", offer ~= nil and offer.syndicate == "saltline")
+	data.cleanCash = 0
+	check("the fee comes from the bank", (select(2, Jail.breakout(player, "fee"))) == "Not enough in the bank" and Jail.isJailed(player))
+	data.cleanCash = (offer and offer.fee or 0) + 100
+	check("paid, they're out", Jail.breakout(player, "fee") == true and not Jail.isJailed(player))
+	check("the money's gone", data.cleanCash == 100, data.cleanCash)
+	check("out the back", near(Config.Tags.JailOutside))
+	check("with nothing owed and nobody looking", data.sentence == 0 and data.escaped == 0 and player:GetAttribute("Jailed") == nil and player:GetAttribute("Escaped") == nil)
+
+	-- or as a debt
+	data.sentence = 200
+	Jail.jail(player)
+	check("back inside", Jail.isJailed(player) and inYard())
+	Jail.debugCall(player)
+	offer = Jail.debugOffer(player)
+	local debtBefore = data.debts.saltline or 0
+	check("owed instead", Jail.breakout(player, "debt") == true and offer ~= nil and data.debts.saltline == debtBefore + offer.debt)
+	check("and out", not Jail.isJailed(player) and data.sentence == 0)
+
+	-- turning it down
+	data.sentence = 200
+	Jail.jail(player)
+	Jail.debugCall(player)
+	check("hanging up keeps them inside", Jail.breakout(player, "decline") == true and Jail.debugOffer(player) == nil and Jail.isJailed(player))
+
+	-- out through the drain
+	Ev.debugClear(player)
+	data.sentence = 200
+	out = Jail.escape(player, 0.99)
+	check("the drain gets them out", out and not Jail.isJailed(player))
+	check("behind the wall", near(Config.Tags.JailOutside))
+	check("wanted", services.HeatService.isWanted(player))
+	check("with a jailbreak on file", Ev.total(player) >= J.EscapeEvidence - 1, Ev.total(player))
+	check("still owing the time", data.sentence == 200 and data.escaped == J.EscapeClearSeconds and player:GetAttribute("Escaped") ~= nil)
+
+	-- caught again
+	Police.bust(player)
+	task.wait(0.2)
+	check("an escapee caught again goes straight back to jail", Jail.isJailed(player) and Interrogator.debugSession(player) == nil)
+	check("with the time doubled", data.sentence >= 400 - 2 and data.sentence <= 400 and data.escaped == 0, data.sentence)
+
+	-- served
+	data.sentence = 1
+	Jail.debugTick()
+	task.wait(0.1)
+	check("time served, they're let out", not Jail.isJailed(player) and data.sentence == 0)
+	check("in front of the station", near(Config.Tags.JailRelease))
+
+	-- staying free long enough
+	data.sentence, data.escaped = 150, 1
+	Jail.debugTick()
+	check("the search is called off in time", data.escaped == 0 and data.sentence == 0)
+
+	-- back from being away
+	data.sentence = 90
+	services.PlayerDataService.debugReload(player)
+	data = services.PlayerDataService.get(player)
+	local waited = 0
+	while not Jail.isJailed(player) and waited < 5 do
+		waited += task.wait(0.2)
+	end
+	check("rejoining with time owed puts them back in the yard", Jail.isJailed(player) and data.sentence > 0 and data.sentence <= 90)
+
+	Jail.debugReset(player)
+	data.dirtyCash, data.cleanCash, data.convictions = saved.dirty, saved.clean, saved.convictions
+	data.reputation, data.debts = saved.reputation, saved.debts
+	player:SetAttribute("DirtyCash", saved.dirty)
 	Ev.debugClear(player)
 	services.HeatService.clear(player)
 	Police.debugReset(player)
@@ -2401,6 +2586,7 @@ return function(services, mode: string?)
 	warrantRuleTests()
 	pinehavenTests(services)
 	interrogationRuleTests()
+	jailRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -2444,6 +2630,10 @@ return function(services, mode: string?)
 		check("dealer and boost tests ran", ok, err)
 		ok, err = pcall(interrogationTests, services, player)
 		check("interrogation tests ran", ok, err)
+		services.InterrogationService.debugEnd(player)
+		ok, err = pcall(jailTests, services, player)
+		check("jail tests ran", ok, err)
+		services.JailService.debugReset(player)
 		services.InterrogationService.debugEnd(player)
 		-- the warrant tests swap in their own case handler; put the real one back afterwards
 		local caseHandler = services.PoliceService.getCaseHandler()

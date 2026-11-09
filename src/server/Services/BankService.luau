@@ -96,6 +96,9 @@ end
 
 -- Deposits `amount` of dirty cash as clean money.
 function BankService.deposit(player: Player, amount: unknown): (boolean, DepositResult | string)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	if typeof(amount) ~= "number" or amount ~= amount or amount % 1 ~= 0 or amount < BANK.MinDeposit or amount > 1e9 then
 		return false, `Deposits start at {BANK.MinDeposit}`
 	end

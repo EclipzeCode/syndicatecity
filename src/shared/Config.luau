@@ -544,6 +544,39 @@ local Config = {
 		Rooms = 4,
 	},
 
+	-- The jail behind Pinehaven's station (server: JailService, rules in Police/Jail). A sentence
+	-- is served in the yard, counting down online time only; it's saved, and a player who leaves
+	-- comes back to it. Going in costs all the dirty cash they carry (the cargo and the car are
+	-- already gone with the arrest), and nothing works from a cell: no contracts, bank, market,
+	-- dealer or insider.
+	-- The way out early, a loose drain grate at the back of the yard: holding the prompt for
+	-- EscapeHoldSeconds, there's EscapeCaughtChance the tower sees it (EscapeCaughtPenalty more
+	-- seconds). Getting out makes them wanted (heat to EscapeHeat), puts a jailbreak on file
+	-- (EscapeEvidence: a warrant on its own) and keeps the time they owed. If they stay free for
+	-- EscapeClearSeconds online, the search is called off and the time is forgotten; caught
+	-- before then, they're back inside with what they owed doubled (at least RecaptureMinSeconds,
+	-- at most RecaptureMaxSeconds).
+	-- A syndicate the player stands well with (BreakoutRep or more) calls with an offer to get
+	-- them out: a fee from the bank, BreakoutFeePerSecond for each second left (at least
+	-- BreakoutMinFee), or BreakoutDebtFactor times that owed to the syndicate instead. A breakout
+	-- leaves them clean: nobody's looking.
+	Jail = {
+		EscapeHoldSeconds = 6,
+		EscapeCaughtChance = 0.35,
+		EscapeCaughtPenalty = 60,
+		EscapeHeat = 80,
+		EscapeEvidence = 110,
+		EscapeClearSeconds = 15 * 60,
+		RecaptureMinSeconds = 180,
+		RecaptureMaxSeconds = 720,
+		BreakoutRep = 40,
+		BreakoutFeePerSecond = 12,
+		BreakoutMinFee = 1000,
+		BreakoutDebtFactor = 1.5,
+		-- seconds after going in before the phone rings
+		BreakoutCallDelay = 8,
+	},
+
 	-- A bent cop on the inside (server: InsiderService, phone: Insider app). Hiring one costs
 	-- HirePrice (dirty cash) and lasts RetainerSeconds. While they're on your payroll the phone
 	-- shows how bad your case is (the band) and the Leads strongest pieces of evidence, and tells
@@ -679,6 +712,12 @@ local Config = {
 		-- where the player sits and the detective stands in each interview room
 		InterviewSeat = "InterviewSeat",
 		InterviewDetective = "InterviewDetective",
+		-- the jail in Pinehaven: where inmates stand in the yard, the drain they can escape by,
+		-- where an escape comes out, and where the released are let out (JailService)
+		JailCell = "JailCell",
+		JailEscape = "JailEscape",
+		JailOutside = "JailOutside",
+		JailRelease = "JailRelease",
 	},
 
 	Debug = {

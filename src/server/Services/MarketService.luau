@@ -267,6 +267,9 @@ end
 -- given, is the most the player agreed to pay (the price they saw); a price that has drifted past
 -- it is refused rather than charged. Returns true and the vendor's name, or false and why not.
 function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTotal: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	local item = Items.get(id)
 	if not item then
 		return false, "Unknown item"
@@ -331,6 +334,9 @@ end
 
 -- Spends one of `id`. Only "use" items can be used.
 function MarketService.use(player: Player, id: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	local item = Items.get(id)
 	if not item then
 		return false, "Unknown item"
@@ -427,6 +433,9 @@ end
 -- Sells `quantity` (default all) of the player's goods of one kind to the fence. "clean" sells the
 -- clean-looking units, fakes first: the fence spots those and pays next to nothing for them.
 function MarketService.sell(player: Player, id: unknown, variant: unknown, quantity: unknown): (boolean, SaleResult | string)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	local good = Goods.get(id)
 	if not good or (variant ~= "clean" and variant ~= "hot") then
 		return false, "Bad request"

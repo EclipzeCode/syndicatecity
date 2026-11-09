@@ -3607,6 +3607,54 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 29, jz1 - 4),
 		Color = Palette.PoliceNavy,
 	})
+
+	-- what JailService works with (no random numbers): the yard inside the walls, as a box the
+	-- inmates are kept in (they stand in the open part, OpenFrom studs back from the front wall,
+	-- clear of the cell block); the loose drain grate in the back corner, away from the tower;
+	-- the pavement an escape comes out on, behind the back wall; and the release point in front
+	-- of the station
+	local cell = part(jail, {
+		Name = "JailCell",
+		Size = Vector3.new(jx1 - jx0 - 2, 30, jz1 - jz0 - 2),
+		Position = Vector3.new(jcx, SIDEWALK_TOP + 15, jcz),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	cell:SetAttribute("OpenFrom", 44)
+	CollectionService:AddTag(cell, Config.Tags.JailCell)
+	local drain = part(jail, {
+		Name = "JailDrain",
+		Size = Vector3.new(5, 0.3, 4),
+		Position = Vector3.new(jx0 + 10, SIDEWALK_TOP + 0.3, jz1 - 3.5),
+		Color = Color3.fromRGB(52, 52, 56),
+		Material = Enum.Material.DiamondPlate,
+	})
+	CollectionService:AddTag(drain, Config.Tags.JailEscape)
+	local outsideAt = Vector3.new(jx0 + 10, SIDEWALK_TOP + 0.1, jz1 + 4)
+	local outside = part(jail, {
+		Name = "JailOutside",
+		Size = Vector3.new(2, 0.2, 2),
+		CFrame = CFrame.lookAt(outsideAt, outsideAt + Vector3.new(0, 0, 1)),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	CollectionService:AddTag(outside, Config.Tags.JailOutside)
+	local releaseAt = Vector3.new(cx + 24, SIDEWALK_TOP + 0.1, front + 1.5)
+	local release = part(jail, {
+		Name = "JailRelease",
+		Size = Vector3.new(2, 0.2, 2),
+		CFrame = CFrame.lookAt(releaseAt, releaseAt + Vector3.new(0, 0, -1)),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	CollectionService:AddTag(release, Config.Tags.JailRelease)
 	jail.Parent = parent
 end
 

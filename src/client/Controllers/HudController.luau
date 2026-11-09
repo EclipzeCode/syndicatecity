@@ -41,6 +41,9 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	wanted = { title = "WANTED", kind = "danger" },
 	warrant = { title = "RECOGNISED", kind = "police" },
 	ko = { title = "KNOCKED OUT", kind = "danger" },
+	-- the jail (JailService): going in, and getting out through the drain
+	jailed = { title = "JAILED", kind = "police" },
+	escaped = { title = "ESCAPED", kind = "danger" },
 }
 
 -- Quieter server notices.
@@ -58,6 +61,8 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	fuelLow = { kind = "danger", title = "Low fuel" },
 	fuel = { kind = "cash", title = "Filled up" },
 	orderCollected = { kind = "cash", title = "Order collected" },
+	-- out of jail, or the search for an escapee called off (JailService)
+	free = { kind = "info", title = "Free" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).

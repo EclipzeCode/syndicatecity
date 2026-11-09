@@ -398,6 +398,10 @@ function JobService.addCargoCover(cover: (Player) -> boolean)
 end
 
 local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)
+	-- nothing works from a cell (JailService)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	if typeof(contractId) ~= "string" then
 		return false, "Bad request"
 	end

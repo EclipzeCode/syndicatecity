@@ -102,6 +102,9 @@ end
 
 -- Puts a cop on the payroll for Config.Insider.RetainerSeconds.
 function InsiderService.hire(player: Player): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	local data = PlayerDataService.get(player)
 	if not data then
 		return false, "Still loading your save"
@@ -121,6 +124,9 @@ end
 -- Has the cop make a lead disappear. Returns ok and what happened: "gone", or "caught" (they
 -- were found out: the lead stays and they're off the payroll); or false and why not.
 function InsiderService.kill(player: Player, id: unknown, roll: number?): (boolean, string)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	if typeof(id) ~= "string" then
 		return false, "Bad request"
 	end

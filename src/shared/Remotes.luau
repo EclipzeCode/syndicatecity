@@ -30,6 +30,8 @@ local FUNCTIONS = {
 	"SetPhoneSetting", -- (key: string, value: any) -> boolean
 	-- the interview room (server: InterrogationService)
 	"Interrogate", -- (action: "choose" | "answer" | "done", value: string) -> InterrogationView?
+	-- the jail (server: JailService): the view, or taking the syndicate's breakout offer
+	"Jail", -- (action: "view" | "breakout", how: "fee" | "debt" | "decline") -> JailView? | (ok: boolean, err: string?)
 }
 
 local EVENTS = {
@@ -45,6 +47,7 @@ local EVENTS = {
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS
 	"Boost", -- client -> server: () the driver hits the boost (a car with the mod)
 	"Interrogation", -- server -> client: (view: InterrogationView?) the interview starts, moves on, or ends (nil)
+	"JailUpdate", -- server -> client: (view: JailView?) in jail (with a breakout offer, when one's made), or out (nil)
 }
 
 local folder: Instance

@@ -120,6 +120,9 @@ local function ready(player: Player): string?
 end
 
 function DealershipService.buyCar(player: Player, carType: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	if typeof(carType) ~= "string" then
 		return false, "Bad request"
 	end
@@ -142,6 +145,9 @@ function DealershipService.buyCar(player: Player, carType: unknown): (boolean, s
 end
 
 function DealershipService.buyPaint(player: Player, index: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	if typeof(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #Palette.CarColors then
 		return false, "Bad request"
 	end
@@ -163,6 +169,9 @@ end
 -- Fits a mod (only "boost" so far) to the player's cars of a type they own, at the back-lot
 -- garage, for dirty cash. Their next car of that type comes with it.
 function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
 	if typeof(carType) ~= "string" or mod ~= "boost" then
 		return false, "Bad request"
 	end

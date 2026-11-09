@@ -64,6 +64,9 @@ export type Data = {
 	-- the jail serves it), and how many times they've been sentenced
 	sentence: number,
 	convictions: number,
+	-- online seconds left until the search for a jail escapee is called off (0: not on the run;
+	-- JailService). While it runs, the sentence above is still owed
+	escaped: number,
 }
 
 local TEMPLATE: Data = {
@@ -87,6 +90,7 @@ local TEMPLATE: Data = {
 	mods = {},
 	sentence = 0,
 	convictions = 0,
+	escaped = 0,
 }
 
 type Profile = {

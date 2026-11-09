@@ -141,7 +141,7 @@ local function vehicleOf(instance: Instance): Model?
 end
 
 local function onFire(player: Player, target: unknown)
-	if typeof(target) ~= "Vector3" or target ~= target then
+	if typeof(target) ~= "Vector3" or target ~= target or player:GetAttribute("Jailed") then
 		return
 	end
 	local state = states[player]

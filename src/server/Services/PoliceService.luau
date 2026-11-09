@@ -357,10 +357,11 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	JobService.bust(player)
 	VehicleService.impound(player)
 	recognition[player] = nil
-	-- a real case against them: not a fine, an interview room
+	-- a real case against them (or a jailbreak, whatever the file says): not a fine, an interview
+	-- room or straight back to jail
 	local handler = caseHandler
 	local _, band = EvidenceService.band(player)
-	if handler and INTERROGATE_BAND > 0 and band >= INTERROGATE_BAND then
+	if handler and (player:GetAttribute("Escaped") ~= nil or (INTERROGATE_BAND > 0 and band >= INTERROGATE_BAND)) then
 		handler(player, knockedOut == true)
 		return
 	end
