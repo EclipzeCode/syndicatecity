@@ -3137,6 +3137,115 @@ function MapBuilder.buildSecurity(): string
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Services: fuel pumps and black-market vendors
+---------------------------------------------------------------------------------------------------
+
+-- Fuel pumps (tagged Config.Tags.FuelPump; VehicleService puts a Refuel prompt on each): under
+-- the gas station canopy and at the highway rest stop. `facing` is the side the hose hangs. The
+-- gas station already has pumps (its model, or the plain ones buildSouthStrip makes), so there
+-- the tagged part is only an invisible marker on top of one (`hidden`).
+local FUEL_PUMPS = {
+	{ position = Vector3.new(-350, ROAD_TOP, 246), facing = Vector3.new(0, 0, -1), hidden = true },
+	{ position = Vector3.new(-310, ROAD_TOP, 246), facing = Vector3.new(0, 0, -1), hidden = true },
+	{ position = Vector3.new(-1972, ROAD_TOP, 585), facing = Vector3.new(0, 0, -1) },
+	{ position = Vector3.new(-1928, ROAD_TOP, 585), facing = Vector3.new(0, 0, -1) },
+}
+
+-- Where black-market vendors wait to hand over what players order (tagged Config.Tags.Vendor,
+-- named for the place). Their height is found by dropping a ray onto whatever is below.
+local VENDOR_SPOTS = {
+	{ name = "Alley off Sixth", position = Vector3.new(GRID_X[6] + 21, 0, -244), facing = Vector3.new(-1, 0, 0) },
+	{ name = "Fish market", position = Vector3.new(IND_X[4] + WIDE_WIDTH / 2 + 12, 0, -150), facing = Vector3.new(-1, 0, 0) },
+	{ name = "Scrapyard gate", position = Vector3.new(IND_X[1] + WIDE_WIDTH / 2 + 8, 0, -470), facing = Vector3.new(-1, 0, 0) },
+	{ name = "Old Mill lay-by", position = Vector3.new(-1650, 0, -384), facing = Vector3.new(0, 0, -1) },
+}
+
+local function fuelPump(parent: Instance, position: Vector3, facing: Vector3, hidden: boolean?)
+	local base = CFrame.lookAt(position, position + facing)
+	if hidden then
+		local marker = part(parent, {
+			Name = "FuelPump",
+			Size = Vector3.new(3, 6, 2),
+			CFrame = base * CFrame.new(0, 3, 0),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		CollectionService:AddTag(marker, Config.Tags.FuelPump)
+		return
+	end
+	part(parent, {
+		Name = "PumpIsland",
+		Size = Vector3.new(6, 0.6, 3.4),
+		CFrame = base * CFrame.new(0, 0.3, 0),
+		Color = Palette.Sidewalk,
+	})
+	local pump = part(parent, {
+		Name = "FuelPump",
+		Size = Vector3.new(2.6, 5.6, 1.6),
+		CFrame = base * CFrame.new(0, 3.4, 0),
+		Color = Color3.fromRGB(205, 52, 48),
+	})
+	part(parent, {
+		Name = "PumpScreen",
+		Size = Vector3.new(1.8, 1.2, 0.1),
+		CFrame = base * CFrame.new(0, 4.6, -0.82),
+		Color = Color3.fromRGB(30, 34, 40),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	part(parent, {
+		Name = "PumpHose",
+		Size = Vector3.new(0.3, 2.4, 0.3),
+		CFrame = base * CFrame.new(1.1, 2.6, -0.95),
+		Color = Color3.fromRGB(30, 30, 30),
+		CanCollide = false,
+	})
+	CollectionService:AddTag(pump, Config.Tags.FuelPump)
+end
+
+-- Builds (or rebuilds) Workspace.Map.Services: the fuel pumps and the vendors' spots. Like
+-- buildSecurity, it can run on its own on an existing map and uses no random numbers.
+function MapBuilder.buildServices(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "Build the map first")
+	local old = map:FindFirstChild("Services")
+	if old then
+		old:Destroy()
+	end
+	local services = Instance.new("Folder")
+	services.Name = "Services"
+	for _, def in FUEL_PUMPS do
+		fuelPump(services, def.position, def.facing, def.hidden)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { map, workspace.Terrain }
+	for _, def in VENDOR_SPOTS do
+		local hit = workspace:Raycast(Vector3.new(def.position.X, 300, def.position.Z), Vector3.new(0, -400, 0), params)
+		local feet = Vector3.new(def.position.X, (if hit then hit.Position.Y else GROUND_Y) + 0.1, def.position.Z)
+		-- persistent, so the phone can always find it
+		local holder = Instance.new("Model")
+		holder.Name = def.name
+		holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		local spot = part(holder, {
+			Name = def.name,
+			Size = Vector3.new(2, 0.2, 2),
+			CFrame = CFrame.lookAt(feet, feet + def.facing),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		CollectionService:AddTag(spot, Config.Tags.Vendor)
+		holder.Parent = services
+	end
+	services.Parent = map
+	return `Services built: {#FUEL_PUMPS} pumps, {#VENDOR_SPOTS} vendors`
+end
+
+---------------------------------------------------------------------------------------------------
 -- Lighting
 ---------------------------------------------------------------------------------------------------
 
@@ -3271,6 +3380,7 @@ function MapBuilder.build()
 	buildJobPoints(map)
 	buildGpsAreas(map)
 	MapBuilder.buildSecurity()
+	MapBuilder.buildServices()
 	MapBuilder.applyLighting()
 	MapBuilder.applyStreaming()
 

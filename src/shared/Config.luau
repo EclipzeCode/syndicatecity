@@ -30,6 +30,10 @@ local Config = {
 		InteractDistance = 20,
 		-- rough lawful driving speeds (studs/s) by road kind, used to estimate each route's drive time
 		RouteSpeeds = { highway = 78, wide = 60, street = 55, dirt = 45 },
+		-- no contracts between points closer than this (estimated drive seconds, and studs as the
+		-- crow flies): a pickup round the corner from its dropoff isn't a smuggling run
+		MinRouteSeconds = 35,
+		MinRouteDistance = 600,
 		-- Contracts are sorted into tiers by estimated drive time (the first tier whose
 		-- MaxSeconds fits). Payout is rolled in the tier's range and paid on delivery as before;
 		-- Risk scales how much police notice the cargo; Weight is how often the board offers it.
@@ -40,7 +44,7 @@ local Config = {
 			{
 				Name = "Routine",
 				MinReputation = 0,
-				MaxSeconds = 40,
+				MaxSeconds = 60,
 				Payout = { 400, 750 },
 				Risk = 0.8,
 				Weight = 3,
@@ -49,7 +53,7 @@ local Config = {
 			{
 				Name = "Standard",
 				MinReputation = 8,
-				MaxSeconds = 90,
+				MaxSeconds = 95,
 				Payout = { 750, 1350 },
 				Risk = 1,
 				Weight = 4,
@@ -106,6 +110,19 @@ local Config = {
 			ExitSeconds = 1.2,
 			SinkSpeed = 5,
 			SinkSeconds = 7,
+		},
+		-- Fuel (server: VehicleService, pumps tagged Tags.FuelPump). A player car's Fuel attribute
+		-- (0-100%) drains with distance: a full tank lasts TankStuds of driving (by car type). An
+		-- empty car won't drive. What's left is saved per car type, so a fresh car from the motel
+		-- comes with the fuel the last one had (at least MinStart). Refuelling at a pump fills the
+		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
+		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
+		Fuel = {
+			TankStuds = { Sedan = 9000, Van = 7500 },
+			MinStart = 20,
+			PricePerPercent = 4,
+			PumpReach = 26,
+			LowAt = 15,
 		},
 		-- on grass, sand or in water: top speed and acceleration are multiplied by these (scaled by
 		-- how many wheels are off the road), and a faster car slows at up to Drag studs/s²
@@ -450,6 +467,28 @@ local Config = {
 		UseCooldown = 1,
 		-- how often scanner owners get the patrol positions
 		ScannerInterval = 0.5,
+		-- Orders: what you buy is paid for on the phone but picked up in person from a vendor (an
+		-- NPC at a part tagged Tags.Vendor), the one nearest to you when you order. Collect within
+		-- VendorReach studs of them; they won't deal with the police on you.
+		VendorReach = 12,
+	},
+
+	-- A bent cop on the inside (server: InsiderService, phone: Insider app). Hiring one costs
+	-- HirePrice (dirty cash) and lasts RetainerSeconds. While they're on your payroll the phone
+	-- shows how bad your case is (the band) and the Leads strongest pieces of evidence, and tells
+	-- you when the band moves. They can make a lead disappear for KillBase + KillPerStrength x its
+	-- strength; each time there's a CaughtChance (plus CaughtPerStrength x the strength) they're
+	-- caught doing it: the lead stays, they're off the payroll, and paying a cop off is on file
+	-- (Bribery evidence).
+	Insider = {
+		HirePrice = 1500,
+		RetainerSeconds = 20 * 60,
+		Leads = 3,
+		KillBase = 300,
+		KillPerStrength = 40,
+		CaughtChance = 0.08,
+		CaughtPerStrength = 0.004,
+		Bribery = 25,
 	},
 
 	-- Evidence is the long-term layer under heat (server: EvidenceService, rules in
@@ -560,6 +599,9 @@ local Config = {
 		Camera = "SecurityCamera",
 		CameraMount = "CameraMount",
 		Staff = "StaffSpot",
+		-- where black-market vendors stand (MarketService) and the fuel pumps (VehicleService)
+		Vendor = "VendorSpot",
+		FuelPump = "FuelPump",
 	},
 
 	Debug = {

@@ -482,26 +482,42 @@ local function drivingTests(services, player)
 	end
 	check(`police headlights are {if night then "on at night" else "off by day"}`, wrongLights == 0, wrongLights)
 
-	-- standing in a patrol car's lane: it stops short instead of running you over
-	local target
-	for _, cop in services.PoliceService.debugSnapshot() do
-		if cop.state == "Patrolling" and cop.car.PrimaryPart.AssemblyLinearVelocity.Magnitude > 20 then
-			target = cop
+	-- standing in a patrol car's lane: it stops short instead of running you over. The player is
+	-- put 45 studs ahead of a moving car; if the road bends or the car turns off before it gets
+	-- there (it ends up further away than it started), that car never had the player in its lane,
+	-- so another one is tried.
+	local tried: { [Model]: boolean } = {}
+	local car, speed, gap
+	for _ = 1, 4 do
+		local target
+		for _, cop in services.PoliceService.debugSnapshot() do
+			if not tried[cop.car] and cop.state == "Patrolling" and cop.car.PrimaryPart.AssemblyLinearVelocity.Magnitude > 20 then
+				target = cop
+				break
+			end
+		end
+		if not target then
+			task.wait(1)
+			continue
+		end
+		car = target.car
+		tried[car] = true
+		root.Anchored = true
+		local cf = car.PrimaryPart.CFrame
+		local stand = cf.Position + cf.LookVector * 45
+		player.Character:PivotTo(CFrame.new(stand.X, stand.Y + 1, stand.Z))
+		task.wait(4)
+		speed = car.PrimaryPart.AssemblyLinearVelocity.Magnitude
+		gap = (car.PrimaryPart.Position - root.Position).Magnitude
+		if gap <= 60 then
 			break
 		end
+		root.Anchored = false
 	end
-	if not target then
+	if not car or not gap then
 		check("a moving patrol car to stand in front of", false, "none moving")
 		return
 	end
-	local car = target.car
-	root.Anchored = true
-	local cf = car.PrimaryPart.CFrame
-	local stand = cf.Position + cf.LookVector * 45
-	player.Character:PivotTo(CFrame.new(stand.X, stand.Y + 1, stand.Z))
-	task.wait(4)
-	local speed = car.PrimaryPart.AssemblyLinearVelocity.Magnitude
-	local gap = (car.PrimaryPart.Position - root.Position).Magnitude
 	check("a patrol car brakes for someone in its lane", speed < 4 and gap > 6, string.format("speed %.1f gap %.1f", speed, gap))
 
 	-- and if you don't move, it takes an interest in you
@@ -978,8 +994,12 @@ end
 local function evidenceTests(services, player)
 	local Ev, Data = services.EvidenceService, services.PlayerDataService
 	check("the evidence file is ready", waitFor(10, function()
-		return Data.get(player) ~= nil and player:GetAttribute("CaseBand") ~= nil
+		return Data.get(player) ~= nil
 	end))
+	-- the band is only shown with a bent cop on the payroll
+	services.InsiderService.debugHire(player, false)
+	check("nobody sees their case on their own", player:GetAttribute("CaseBand") == nil)
+	services.InsiderService.debugHire(player, true)
 	Ev.debugClear(player)
 	check("a clean file shows as quiet", player:GetAttribute("CaseBand") == "Quiet" and Ev.total(player) == 0, player:GetAttribute("CaseBand"))
 	check("worthless evidence isn't added", not Ev.add(player, { kind = "test", strength = 0 }) and not Ev.add(player, { kind = "test", strength = 0 / 0 }))
@@ -1244,6 +1264,163 @@ local function evidenceSourceTests(services, player)
 	Ev.debugClear(player)
 	Witness.debugReset(player)
 	Cameras.debugReset(player)
+end
+
+-- Contracts never pair points that are next door to each other, and every tier still has work.
+local function routeTests(services)
+	local routes = services.JobService.debugRoutes()
+	local shortest, count = math.huge, 0
+	for _, list in routes do
+		for _, route in list do
+			count += 1
+			shortest = math.min(shortest, route.seconds)
+			if route.distance < Config.Jobs.MinRouteDistance then
+				shortest = -1
+			end
+		end
+	end
+	check("no contract is a two-minute walk", count > 0 and shortest >= Config.Jobs.MinRouteSeconds, shortest)
+	for _, tier in Config.Jobs.Tiers do
+		check(`the {tier.Name} tier has routes`, routes[tier.Name] ~= nil and #routes[tier.Name] >= 3, routes[tier.Name] and #routes[tier.Name])
+	end
+end
+
+-- Black-market orders are collected in person from a vendor.
+local function vendorTests(services, player)
+	local Market, Economy, Heat = services.MarketService, services.EconomyService, services.HeatService
+	local data = services.PlayerDataService.get(player)
+	local savedInventory, savedOrders = table.clone(data.inventory), data.orders
+	data.orders = {}
+	data.inventory.plates = nil
+	Heat.clear(player)
+	Market.debugReset(player)
+	local vendors = {}
+	for _, spot in game:GetService("CollectionService"):GetTagged(Config.Tags.Vendor) do
+		table.insert(vendors, spot)
+	end
+	check("the map has vendors", #vendors >= 3, #vendors)
+	local vendor = vendors[1]
+	if vendor then
+		Economy.grant(player, "dirty", 5000, "test")
+		teleport(player, vendor.Position + Vector3.new(30, 0, 0))
+		task.wait(0.2)
+		local ok, where = Market.buy(player, "plates", 1)
+		check("an order goes to the nearest vendor", ok and where == vendor.Name, where)
+		check("and isn't in your pocket yet", data.inventory.plates == nil)
+		ok, where = Market.collect(player, vendor.Name)
+		check("collecting needs you at the vendor", not ok and where == "Get closer", where)
+		teleport(player, vendor.Position + Vector3.new(4, 0, 0))
+		task.wait(0.2)
+		Heat.raiseTo(player, Config.Heat.WantedThreshold + 5)
+		ok = Market.collect(player, vendor.Name)
+		check("vendors won't deal with the police on you", not ok)
+		Heat.clear(player)
+		services.PoliceService.debugReset(player)
+		local count
+		ok, count = Market.collect(player, vendor.Name)
+		check("collecting hands the order over", ok and count == 1 and data.inventory.plates == 1 and #data.orders == 0, count)
+		ok = Market.collect(player, vendor.Name)
+		check("there's nothing more to collect", not ok)
+		local view = Market.view(player)
+		check("the phone lists no orders now", #view.orders == 0)
+		Market.debugReset(player)
+		Market.buy(player, "plates", 1)
+		view = Market.view(player)
+		check("the phone lists an order with where it is", #view.orders == 1 and view.orders[1].vendor == vendor.Name and view.orders[1].position ~= nil)
+		data.orders = {}
+		Economy.take(player, "dirty", 5000, "test")
+	end
+	data.inventory = savedInventory
+	data.orders = savedOrders
+	Market.debugReset(player)
+end
+
+-- Fuel: driving burns it, an empty car won't go, pumps fill it, and a new car remembers it.
+local function fuelTests(services, player)
+	local Vehicles, Economy = services.VehicleService, services.EconomyService
+	local F = Config.Vehicles.Fuel
+	local data = services.PlayerDataService.get(player)
+	local savedFuel = table.clone(data.fuel)
+	local spot = Vector3.new(80, 1.2, -400)
+	teleport(player, spot)
+	task.wait(0.2)
+	local car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot + Vector3.new(0, 4, 20)), 2)
+	check("a fresh car has a full tank", car:GetAttribute("Fuel") == 100)
+	Vehicles.debugDrive(car, F.TankStuds.Sedan / 4)
+	check("driving burns fuel", math.abs(Vehicles.getFuel(car) - 75) < 0.01 and car:GetAttribute("Fuel") == 75, Vehicles.getFuel(car))
+	check("what's left is saved", math.abs(data.fuel.Sedan - 75) < 0.2, data.fuel.Sedan)
+	Vehicles.debugDrive(car, F.TankStuds.Sedan)
+	check("a tank can't go below empty", Vehicles.getFuel(car) == 0 and car:GetAttribute("Fuel") == 0)
+	check("a new car comes with the last one's fuel (or a little)", Vehicles.debugStartingFuel(player, "Sedan") == F.MinStart)
+	check("other models start full", Vehicles.debugStartingFuel(player, "Van") == (if data.fuel.Van then math.max(data.fuel.Van, F.MinStart) else 100))
+
+	local pumps = game:GetService("CollectionService"):GetTagged(Config.Tags.FuelPump)
+	check("the map has fuel pumps", #pumps >= 2, #pumps)
+	local pump = pumps[1]
+	if pump then
+		local dirty, clean = data.dirtyCash, data.cleanCash
+		data.dirtyCash, data.cleanCash = 1000, 0
+		local ok, result = Vehicles.refuel(player, pump)
+		check("the car has to be at the pump", not ok, result)
+		car:PivotTo(CFrame.new(pump.Position + Vector3.new(0, 3, 8)))
+		Vehicles.debugSetFuel(car, 40)
+		ok, result = Vehicles.refuel(player, pump)
+		check("a pump fills the tank", ok and result == 60 and Vehicles.getFuel(car) == 100, result)
+		check("and charges for it", data.dirtyCash == 1000 - 60 * F.PricePerPercent, data.dirtyCash)
+		ok = Vehicles.refuel(player, pump)
+		check("a full tank takes no more", not ok)
+		Vehicles.debugSetFuel(car, 0)
+		data.dirtyCash = 10 * F.PricePerPercent
+		ok, result = Vehicles.refuel(player, pump)
+		check("you get what you can pay for", ok and result == 10 and data.dirtyCash == 0, result)
+		data.dirtyCash, data.cleanCash = dirty, clean
+		player:SetAttribute("DirtyCash", dirty)
+		player:SetAttribute("CleanCash", clean)
+	end
+	data.fuel = savedFuel
+end
+
+-- The bent cop: hiring, the leads, burying one, getting caught.
+local function insiderTests(services, player)
+	local Insider, Ev, Economy = services.InsiderService, services.EvidenceService, services.EconomyService
+	local I = Config.Insider
+	local data = services.PlayerDataService.get(player)
+	local dirty = data.dirtyCash
+	Insider.debugHire(player, false)
+	Ev.debugClear(player)
+	check("no cop, no view of the case", Insider.view(player).band == nil and #Insider.view(player).leads == 0 and player:GetAttribute("CaseBand") == nil)
+	data.dirtyCash = 0
+	check("hiring costs money", not Insider.hire(player))
+	data.dirtyCash = I.HirePrice + 10000
+	check("hiring a cop works", Insider.hire(player) and Insider.isHired(player) and data.dirtyCash == 10000)
+	check("and shows the case", player:GetAttribute("CaseBand") == "Quiet")
+	check("one at a time", not Insider.hire(player))
+	Ev.add(player, { kind = "camera", strength = 30, place = "Bank junction", car = "Sedan:2", source = "camera:F1" })
+	Ev.add(player, { kind = "witness:shooting", strength = 7 })
+	Ev.add(player, { kind = "deposit", strength = 3 })
+	Ev.add(player, { kind = "samePlace", strength = 1, place = "Pier 4" })
+	local view = Insider.view(player)
+	check("the cop names the strongest leads", #view.leads == I.Leads and view.leads[1].weight == "strong"
+		and string.find(view.leads[1].text, "Bank junction", 1, true) ~= nil, view.leads[1] and view.leads[1].text)
+	check("in words, not numbers", not string.find(view.leads[1].text, "%d"))
+	check("bigger leads cost more to bury", view.leads[1].price > view.leads[2].price)
+	local before = Ev.total(player)
+	local ok, outcome = Insider.kill(player, view.leads[2].id, 0.99)
+	check("a lead can be buried", ok and outcome == "gone" and math.abs(Ev.total(player) - (before - 7)) < 0.01, outcome)
+	check("for a price", data.dirtyCash == 10000 - view.leads[2].price, data.dirtyCash)
+	check("a buried lead is gone", not Insider.kill(player, view.leads[2].id, 0.99))
+	ok, outcome = Insider.kill(player, view.leads[1].id, 0)
+	check("sometimes the cop gets caught", ok and outcome == "caught" and not Insider.isHired(player))
+	local bribery = 0
+	for _, piece in Ev.pieces(player) do
+		bribery += if piece.kind == "bribery" then 1 else 0
+	end
+	check("the lead stays and the bribe's on file", bribery == 1 and Ev.total(player) > before)
+	check("and the case goes dark again", player:GetAttribute("CaseBand") == nil)
+	check("no cop, no favours", not Insider.kill(player, view.leads[3].id, 0.99))
+	Ev.debugClear(player)
+	data.dirtyCash = dirty
+	player:SetAttribute("DirtyCash", dirty)
 end
 
 -- Destroying evidence: burning a car, a fresh burner, shooting out a camera.
@@ -1717,6 +1894,10 @@ local function marketTests(services, player)
 	local price = Market.priceFor(player, "plates")
 	ok, err = Market.buy(player, "plates", 1, price)
 	check("buying plates works", ok, err)
+	check("buying places an order with a vendor", typeof(err) == "string" and Data.get(player).inventory.plates == nil
+		and #Data.get(player).orders == 1 and Data.get(player).orders[1].vendor == err, err)
+	check("an order counts towards what you can hold", Market.view(player).items[2].ordered == 1)
+	Market.debugCollectAll(player)
 	check("it costs the shown price, in dirty cash", Economy.balance(player, "dirty") == 20000 - price, Economy.balance(player, "dirty"))
 	local ledger = Economy.ledger(player)
 	check("the charge is logged as market", ledger[#ledger].reason == "market" and ledger[#ledger].amount == -price)
@@ -1736,7 +1917,7 @@ local function marketTests(services, player)
 	-- the scanner
 	reset()
 	check("no scanner, no patrols", Market.debugScanner(player) == nil)
-	check("buying a scanner works", Market.buy(player, "scanner", 1))
+	check("buying a scanner works", Market.buy(player, "scanner", 1) and Market.debugCollectAll(player) == 1)
 	reset()
 	check("only one scanner", not Market.buy(player, "scanner", 1))
 	local blips = Market.debugScanner(player)
@@ -1771,7 +1952,7 @@ local function marketTests(services, player)
 
 	-- disguise
 	reset()
-	check("buying a disguise works", Market.buy(player, "disguise", 1))
+	check("buying a disguise works", Market.buy(player, "disguise", 1) and Market.debugCollectAll(player) == 1)
 	-- under the wanted threshold, so no pursuit adds or drains heat meanwhile
 	Heat.add(player, Config.Heat.WantedThreshold - 10)
 	local before = Heat.getHeat(player)
@@ -1809,7 +1990,7 @@ local function marketTests(services, player)
 	check("compartment test: driving with cargo", humanoid.SeatPart ~= nil and player:GetAttribute("HasCargo") == true)
 	check("cargo without a compartment is noticed", Jobs.getCargoRisk(player) > 0, Jobs.getCargoRisk(player))
 	reset()
-	check("buying a compartment works", Market.buy(player, "compartment", 1))
+	check("buying a compartment works", Market.buy(player, "compartment", 1) and Market.debugCollectAll(player) == 1)
 	check("cargo in the compartment draws nothing", Jobs.getCargoRisk(player) == 0, Jobs.getCargoRisk(player))
 	check("the car shows it's fitted", waitFor(2, function()
 		return car:GetAttribute("HiddenCompartment") == true
@@ -1856,6 +2037,7 @@ return function(services, mode: string?)
 	marketRuleTests()
 	evidenceRuleTests()
 	evidenceMigrationTests(services)
+	routeTests(services)
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -1887,6 +2069,12 @@ return function(services, mode: string?)
 		check("evidence source tests ran", ok, err)
 		ok, err = pcall(destroyEvidenceTests, services, player)
 		check("destroying evidence tests ran", ok, err)
+		ok, err = pcall(vendorTests, services, player)
+		check("vendor tests ran", ok, err)
+		ok, err = pcall(fuelTests, services, player)
+		check("fuel tests ran", ok, err)
+		ok, err = pcall(insiderTests, services, player)
+		check("insider tests ran", ok, err)
 		services.EvidenceService.debugClear(player)
 		local root = rootOf(player)
 		if root then

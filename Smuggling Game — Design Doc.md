@@ -431,6 +431,7 @@ The test suite grew to about 340 checks, covering saves and rejoins, reputation,
 ## Not yet built from this doc
 
 - Skimming at the handoff, and syndicate retaliation beyond reputation
+- Trusted and scammer black-market vendors (orders are collected in person from a vendor now; some vendors should be reliable and some should short you or not show)
 - Evidence, investigation files, arrest and interrogation (flagged deposits are already recorded for it)
 - Laundering through front businesses, stashes and hideouts
 - Solo progression beyond per-syndicate reputation: Street Rep, smuggler rank, crash pads, perks

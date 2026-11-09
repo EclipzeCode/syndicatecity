@@ -20,6 +20,8 @@ local Evidence = require(script.Parent.Parent.Police.Evidence)
 local SCHEMA = 2
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
+-- `count` of item `item`, waiting with the vendor at `vendor` (a VendorSpot part's name)
+export type Order = { item: string, count: number, vendor: string, at: number }
 
 export type Data = {
 	schema: number,
@@ -47,6 +49,12 @@ export type Data = {
 	evidenceAt: number,
 	-- recent jobs, for spotting a player who keeps using the same car or places (EvidenceService)
 	runs: { Evidence.Run },
+	-- fuel left in the player's last car of each type (VehicleService)
+	fuel: { [string]: number },
+	-- black-market orders paid for but not collected yet (MarketService)
+	orders: { Order },
+	-- when the player's bent cop's retainer runs out (os.time(); 0 for none: InsiderService)
+	insiderUntil: number,
 }
 
 local TEMPLATE: Data = {
@@ -63,6 +71,9 @@ local TEMPLATE: Data = {
 	evidence = {},
 	evidenceAt = 0,
 	runs = {},
+	fuel = {},
+	orders = {},
+	insiderUntil = 0,
 }
 
 type Profile = {

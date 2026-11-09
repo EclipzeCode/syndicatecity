@@ -199,8 +199,11 @@ function VehicleController.init()
 		end
 		local tuning = Config.Vehicles.Types[car:GetAttribute("VehicleType") :: string]
 		if tuning then
+			-- an empty tank: the engine's dead, so no gas and no reverse (it still rolls and steers)
+			local fuel = car:GetAttribute("Fuel")
+			local empty = typeof(fuel) == "number" and fuel <= 0
 			VehiclePhysics.step(car, chassis, tuning, {
-				throttle = seat.ThrottleFloat,
+				throttle = if empty then 0 else seat.ThrottleFloat,
 				steer = seat.SteerFloat,
 				handbrake = handbrakeHeld,
 			}, dt)

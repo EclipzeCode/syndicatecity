@@ -158,6 +158,41 @@ function Evidence.repeats(runs: { Run }, run: Run, window: number, now: number, 
 	return sameCar, samePlaces
 end
 
+-- What a piece of evidence is, in a sentence a bent cop (or a detective) would say. Never says
+-- how strong it is.
+function Evidence.describe(piece: Piece): string
+	local kind = piece.kind
+	local yourCar = if piece.car then "your car" else "you"
+	if kind == "camera" then
+		return `A camera at {piece.place or "a junction"} caught {yourCar}.`
+	elseif kind == "witness:shooting" then
+		return "Somebody saw you shooting and gave a description."
+	elseif kind == "witness:crash" then
+		return `A driver you hit described {yourCar}.`
+	elseif kind == "witness:arson" then
+		return "Somebody saw you set a car on fire."
+	elseif string.sub(kind, 1, 8) == "witness:" then
+		return "A witness gave the police a description."
+	elseif kind == "informant" then
+		return `Somebody you dealt with at {piece.place or "a handover"} is talking.`
+	elseif kind == "car" then
+		return "They found a car you left behind and traced it."
+	elseif kind == "cargo" then
+		return "They found a crate you dropped."
+	elseif kind == "escape" then
+		return if piece.car then "Patrols have a description of the car you got away in." else "Patrols have a description of you from a chase."
+	elseif kind == "deposit" then
+		return "The bank reported one of your deposits."
+	elseif kind == "sameCar" then
+		return "They've noticed you keep using the same car."
+	elseif kind == "samePlace" then
+		return `They've noticed you keep turning up at {piece.place or "the same places"}.`
+	elseif kind == "bribery" then
+		return "A cop you paid off was caught, and talked."
+	end
+	return "There's something on file about you."
+end
+
 -- Whether a camera at `eye` (looking along its LookVector) can see `point`: in range and inside
 -- its field of view (degrees, the full width of the cone). Line of sight is checked separately.
 function Evidence.inView(eye: CFrame, point: Vector3, range: number, fieldOfView: number): boolean

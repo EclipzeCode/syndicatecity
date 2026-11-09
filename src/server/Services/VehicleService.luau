@@ -6,6 +6,10 @@
 -- Police/Evidence.carKey) that evidence about it points at. Knocks add up on the car (Damage),
 -- and a car that was used on a job or in a chase lately, or is damaged, is evidence once its
 -- owner walks away from it, replaces it or leaves the game (Config.Evidence).
+--
+-- Fuel: player cars burn fuel as they cover ground (the Fuel attribute, 0-100; clients won't
+-- drive an empty car) and fill up at the pumps (Config.Vehicles.Fuel). What's left is saved per
+-- car type, so swapping cars at the motel doesn't give a free tank.
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -20,6 +24,7 @@ local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 local CarFactory = require(script.Parent.Parent.Vehicles.CarFactory)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 local DealershipService = require(script.Parent.DealershipService)
+local EconomyService = require(script.Parent.EconomyService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 
@@ -28,6 +33,7 @@ local VehicleService = {}
 local VEHICLE_TAG = "Vehicle"
 local WATER = Config.Vehicles.Water
 local EVIDENCE = Config.Evidence
+local FUEL = Config.Vehicles.Fuel
 
 local carsFolder: Folder
 local playerCars: { [Player]: Model } = {}
@@ -41,6 +47,9 @@ local sankListeners: { (owner: Player) -> () } = {}
 -- player cars: their speed last frame (for knocks) and since when their owner has been far away
 local lastSpeed: { [Model]: number } = {}
 local awaySince: { [Model]: number } = {}
+-- player cars: exact fuel left (the attribute is rounded) and where the chassis was last frame
+local fuelLeft: { [Model]: number } = {}
+local lastSpot: { [Model]: Vector3 } = {}
 
 local notice = Remotes.event("Notice")
 
@@ -165,6 +174,40 @@ local function despawnPlayerCar(player: Player, left: boolean?)
 	end
 end
 
+-- The fuel a fresh car of this type starts with: what the player's last one had, if they've had
+-- one (at least FUEL.MinStart), or a full tank.
+local function startingFuel(player: Player, vehicleType: string): number
+	local data = PlayerDataService.get(player)
+	local saved = data and data.fuel[vehicleType]
+	return if saved then math.max(saved, FUEL.MinStart) else 100
+end
+
+local function setFuel(car: Model, fuel: number)
+	local owner = Players:GetPlayerByUserId((car:GetAttribute("OwnerUserId") :: number?) or 0)
+	local before = fuelLeft[car] or 100
+	fuel = math.clamp(fuel, 0, 100)
+	fuelLeft[car] = fuel
+	-- the attribute only changes a whole percent at a time
+	local shown = math.ceil(fuel)
+	if car:GetAttribute("Fuel") ~= shown then
+		car:SetAttribute("Fuel", shown)
+	end
+	if owner then
+		local data = PlayerDataService.get(owner)
+		local vehicleType = car:GetAttribute("VehicleType")
+		if data and typeof(vehicleType) == "string" then
+			data.fuel[vehicleType] = math.floor(fuel * 10) / 10
+		end
+		if before > FUEL.LowAt and fuel <= FUEL.LowAt then
+			notice:FireClient(owner, "fuelLow", if fuel <= 0 then "You're out of fuel." else "Fill up at a gas station soon.")
+		end
+	end
+end
+
+function VehicleService.getFuel(car: Model): number
+	return fuelLeft[car] or ((car:GetAttribute("Fuel") :: number?) or 100)
+end
+
 local function carKeyFor(player: Player, vehicleType: string, paint: number?): string
 	local data = PlayerDataService.get(player)
 	return Evidence.carKey(vehicleType, paint or (if data then data.paint else 0))
@@ -249,7 +292,78 @@ local function onSpawnPad(pad: BasePart)
 		car.Name = vehicleType
 		car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
 		playerCars[player] = car
+		setFuel(car, startingFuel(player, vehicleType))
 		setupPlayerCar(player, car)
+	end)
+end
+
+-- Fuel burnt for the ground the car covered since last frame (only with someone at the wheel;
+-- a jump of more than 60 studs in a frame is a teleport, not driving).
+local function burnFuel(car: Model, chassis: BasePart)
+	local position = chassis.Position
+	local last = lastSpot[car]
+	lastSpot[car] = position
+	if not last or VehicleService.getDriver(car) == nil then
+		return
+	end
+	local moved = Vector3.new(position.X - last.X, 0, position.Z - last.Z).Magnitude
+	local tank = FUEL.TankStuds[(car:GetAttribute("VehicleType") :: string?) or ""] or FUEL.TankStuds.Sedan
+	if moved > 0.05 and moved < 60 and (fuelLeft[car] or 100) > 0 then
+		setFuel(car, VehicleService.getFuel(car) - moved / tank * 100)
+	end
+end
+
+-- Fills the player's car at `pump` with as much as they can pay for (dirty cash first, then
+-- clean). Returns ok and the percent added, or false and why not.
+function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number | string)
+	local car = playerCars[player]
+	local chassis = car and car.PrimaryPart
+	if not car or not chassis or car:GetAttribute("Burning") == true then
+		return false, "You don't have a car here"
+	end
+	if (chassis.Position - pump.Position).Magnitude > FUEL.PumpReach then
+		return false, "Bring your car up to the pump"
+	end
+	local fuel = VehicleService.getFuel(car)
+	local wanted = math.floor(100 - fuel)
+	if wanted < 1 then
+		return false, "The tank is full"
+	end
+	local dirty = EconomyService.balance(player, "dirty")
+	local clean = EconomyService.balance(player, "clean")
+	local affordable = math.floor((dirty + clean) / FUEL.PricePerPercent)
+	local amount = math.min(wanted, affordable)
+	if amount < 1 then
+		return false, "You can't pay for any fuel"
+	end
+	local cost = amount * FUEL.PricePerPercent
+	local fromDirty = math.min(cost, dirty)
+	if fromDirty > 0 then
+		EconomyService.spend(player, "dirty", fromDirty, "fuel")
+	end
+	if cost - fromDirty > 0 then
+		EconomyService.spend(player, "clean", cost - fromDirty, "fuel")
+	end
+	setFuel(car, fuel + amount)
+	return true, amount
+end
+
+local function setupPump(pump: BasePart)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Refuel"
+	prompt.ObjectText = `Fuel · ${FUEL.PricePerPercent} a percent`
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.6
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pump
+	prompt.Triggered:Connect(function(player)
+		local ok, result = VehicleService.refuel(player, pump)
+		if ok then
+			notice:FireClient(player, "fuel", `+{result}% fuel for ${(result :: number) * FUEL.PricePerPercent}.`)
+		else
+			notice:FireClient(player, "info", result :: string)
+		end
 	end)
 end
 
@@ -449,6 +563,7 @@ local function simulate(dt: number)
 		local owner = if typeof(ownerId) == "number" then Players:GetPlayerByUserId(ownerId) else nil
 		if owner then
 			checkKnocks(car, chassis, dt)
+			burnFuel(car, chassis)
 		end
 		if checkHealth then
 			checkCarHealth(car, chassis, now)
@@ -492,11 +607,18 @@ function VehicleService.init()
 		sinking[instance :: Model] = nil
 		lastSpeed[instance :: Model] = nil
 		awaySince[instance :: Model] = nil
+		fuelLeft[instance :: Model] = nil
+		lastSpot[instance :: Model] = nil
 	end)
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
 		if pad:IsA("BasePart") then
 			onSpawnPad(pad)
+		end
+	end
+	for _, pump in CollectionService:GetTagged(Config.Tags.FuelPump) do
+		if pump:IsA("BasePart") then
+			setupPump(pump)
 		end
 	end
 
@@ -536,8 +658,24 @@ function VehicleService.debugGive(player: Player, vehicleType: string, cframe: C
 	local car = VehicleService.spawn(vehicleType, color, cframe)
 	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, paint))
 	playerCars[player] = car
+	setFuel(car, 100)
 	setupPlayerCar(player, car)
 	return car
+end
+
+-- Studio test hooks: the fuel a new car of this type would get; burning fuel as if the car had
+-- driven `studs`; setting it outright.
+function VehicleService.debugStartingFuel(player: Player, vehicleType: string): number
+	return startingFuel(player, vehicleType)
+end
+
+function VehicleService.debugDrive(car: Model, studs: number)
+	local tank = FUEL.TankStuds[(car:GetAttribute("VehicleType") :: string?) or ""] or FUEL.TankStuds.Sedan
+	setFuel(car, VehicleService.getFuel(car) - studs / tank * 100)
+end
+
+function VehicleService.debugSetFuel(car: Model, fuel: number)
+	setFuel(car, fuel)
 end
 
 -- Studio test hook: runs the walked-away check on the player's car now, as if they'd been away

@@ -76,6 +76,11 @@ local function engineRunning(car: Model): boolean
 	if car:GetAttribute("BrokenDown") == true then
 		return false
 	end
+	-- out of fuel (player cars only carry the attribute)
+	local fuel = car:GetAttribute("Fuel")
+	if typeof(fuel) == "number" and fuel <= 0 then
+		return false
+	end
 	if car:GetAttribute("Traffic") == true or car:GetAttribute("VehicleType") == "Police" then
 		return true
 	end

@@ -4,6 +4,10 @@
 -- inventory (item id -> count). Nothing from the client is trusted: every request is checked
 -- here (types, item, quantity, balance, cooldowns, ownership) and charged through EconomyService.
 --
+-- Buying pays for an order; the goods are picked up in person. Each order waits with the vendor
+-- nearest the player when they ordered (NPCs at the map's VendorSpot parts, with a Collect
+-- prompt), saved in the player's orders until collected. Only then do they reach the inventory.
+--
 -- What the items do:
 --   scanner      owners get every patrol car's position and PoliceState on the GPS
 --                ("ScannerUpdate", only ever sent to players who own one)
@@ -27,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local Items = require(script.Parent.Parent.Market.Items)
 local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
@@ -61,8 +66,13 @@ export type ItemView = {
 	-- the price with no drift and no heat
 	basePrice: number,
 	owned: number,
+	-- paid for, waiting with a vendor
+	ordered: number,
 	maxOwned: number,
 }
+
+-- an order waiting to be collected: what, how many, and where (the vendor and their position)
+export type OrderView = { item: string, name: string, count: number, vendor: string, position: Vector3? }
 
 -- goods as the player sees them: clean and fake units look the same
 export type GoodsView = {
@@ -80,6 +90,7 @@ export type SaleResult = { sold: number, paid: number, fakes: number }
 
 export type MarketView = {
 	items: { ItemView },
+	orders: { OrderView },
 	goods: { GoodsView },
 	cash: number,
 	-- server time the disguise wears off (0 when not wearing one)
@@ -118,6 +129,50 @@ end
 local function owned(player: Player, id: string): number
 	local data = PlayerDataService.get(player)
 	return if data then data.inventory[id] or 0 else 0
+end
+
+-- How many of `id` the player has paid for and not collected yet.
+local function ordered(player: Player, id: string): number
+	local data = PlayerDataService.get(player)
+	local count = 0
+	for _, order in if data then data.orders else {} do
+		count += if order.item == id then order.count else 0
+	end
+	return count
+end
+
+local function vendorSpots(): { BasePart }
+	local spots = {}
+	for _, spot in CollectionService:GetTagged(Config.Tags.Vendor) do
+		if spot:IsA("BasePart") then
+			table.insert(spots, spot)
+		end
+	end
+	return spots
+end
+
+local function vendorNamed(name: string): BasePart?
+	for _, spot in vendorSpots() do
+		if spot.Name == name then
+			return spot
+		end
+	end
+	return nil
+end
+
+-- The vendor nearest the player (any vendor if they have no character), or nil if the map has
+-- none.
+local function nearestVendor(player: Player): BasePart?
+	local character = player.Character
+	local position = if character then character:GetPivot().Position else Vector3.zero
+	local best, bestDistance = nil, math.huge
+	for _, spot in vendorSpots() do
+		local distance = (spot.Position - position).Magnitude
+		if distance < bestDistance then
+			best, bestDistance = spot, distance
+		end
+	end
+	return best
 end
 
 local function isWholeNumber(value: unknown, min: number, max: number): boolean
@@ -182,19 +237,35 @@ function MarketService.view(player: Player): MarketView
 			price = MarketService.priceFor(player, item.id) :: number,
 			basePrice = item.price,
 			owned = owned(player, item.id),
+			ordered = ordered(player, item.id),
 			maxOwned = item.maxOwned,
+		})
+	end
+	local orders = {}
+	local data = PlayerDataService.get(player)
+	for _, order in if data then data.orders else {} do
+		local item = Items.get(order.item)
+		local spot = vendorNamed(order.vendor)
+		table.insert(orders, {
+			item = order.item,
+			name = if item then item.name else order.item,
+			count = order.count,
+			vendor = order.vendor,
+			position = if spot then spot.Position else nil,
 		})
 	end
 	return {
 		items = items,
+		orders = orders,
 		goods = goodsView(player),
 		cash = EconomyService.balance(player, "dirty"),
 		disguiseUntil = (player:GetAttribute("DisguiseUntil") :: number?) or 0,
 	}
 end
 
--- Buys `quantity` of `id`. `maxTotal`, if given, is the most the player agreed to pay (the price
--- they saw); a price that has drifted past it is refused rather than charged.
+-- Buys `quantity` of `id`: pays for an order to collect from the nearest vendor. `maxTotal`, if
+-- given, is the most the player agreed to pay (the price they saw); a price that has drifted past
+-- it is refused rather than charged. Returns true and the vendor's name, or false and why not.
 function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTotal: unknown): (boolean, string?)
 	local item = Items.get(id)
 	if not item then
@@ -216,7 +287,7 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 		return false, "Slow down"
 	end
 	local n = count :: number
-	local have = data.inventory[item.id] or 0
+	local have = (data.inventory[item.id] or 0) + ordered(player, item.id)
 	if have + n > item.maxOwned then
 		return false, if item.maxOwned == 1 then "You already have one" else `You can carry {item.maxOwned} at most`
 	end
@@ -224,13 +295,27 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 	if maxTotal ~= nil and total > (maxTotal :: number) then
 		return false, "The price went up. Check it again."
 	end
+	local vendor = nearestVendor(player)
+	if not vendor then
+		return false, "Nobody's selling right now"
+	end
 	if not EconomyService.spend(player, "dirty", total, "market") then
 		return false, "Not enough dirty cash"
 	end
 	lastBuy[player] = now
-	data.inventory[item.id] = have + n
+	-- one order per item and vendor: more of the same adds to it
+	local merged = false
+	for _, order in data.orders do
+		if order.item == item.id and order.vendor == vendor.Name then
+			order.count += n
+			merged = true
+		end
+	end
+	if not merged then
+		table.insert(data.orders, { item = item.id, count = n, vendor = vendor.Name, at = os.time() })
+	end
 	drift[item.id] = { value = Pricing.bump(driftOf(item.id), n, MARKET), at = os.clock() }
-	return true, nil
+	return true, vendor.Name
 end
 
 -- Whether a patrol is watching, tailing or chasing the player (PoliceService keeps
@@ -406,7 +491,73 @@ local function patrolBlips(): { PatrolBlip }
 	return blips
 end
 
+-- Hands over everything the player ordered from the vendor at `vendorName`, if they're standing
+-- by them. Returns true and how many items, or false and why not.
+function MarketService.collect(player: Player, vendorName: string): (boolean, number | string)
+	local data = PlayerDataService.get(player)
+	local spot = vendorNamed(vendorName)
+	local character = player.Character
+	if not data or not spot or not character then
+		return false, "Nobody here"
+	end
+	if (character:GetPivot().Position - spot.Position).Magnitude > MARKET.VendorReach then
+		return false, "Get closer"
+	end
+	if policeOnPlayer(player) then
+		return false, "Not with the police on you."
+	end
+	local handed = 0
+	for i = #data.orders, 1, -1 do
+		local order = data.orders[i]
+		if order.vendor == vendorName then
+			table.remove(data.orders, i)
+			data.inventory[order.item] = (data.inventory[order.item] or 0) + order.count
+			handed += order.count
+		end
+	end
+	if handed == 0 then
+		return false, "Nothing waiting for you here."
+	end
+	return true, handed
+end
+
+-- The vendors themselves: one avatar at each VendorSpot with a Collect prompt.
+local function placeVendors()
+	local folder = Instance.new("Folder")
+	folder.Name = "Vendors"
+	folder.Parent = workspace
+	local notice = Remotes.event("Notice")
+	for _, spot in vendorSpots() do
+		local model = Avatars.make("collector", spot.CFrame * CFrame.new(0, -spot.Size.Y / 2, 0), folder)
+		model.Name = `Vendor ({spot.Name})`
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Collect order"
+		prompt.ObjectText = spot.Name
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0.5
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = spot
+		prompt.Triggered:Connect(function(who)
+			local ok, result = MarketService.collect(who, spot.Name)
+			if ok then
+				notice:FireClient(who, "orderCollected", `Picked up {result} {if result == 1 then "item" else "items"} at {spot.Name}.`)
+			else
+				notice:FireClient(who, "info", result :: string)
+			end
+		end)
+	end
+end
+
 function MarketService.init()
+	-- the avatars take a moment to build (Jobs/Avatars); until then vendors would be blocky
+	task.spawn(function()
+		local started = os.clock()
+		while Avatars.readyCount("collector") == 0 and os.clock() - started < 20 do
+			task.wait(1)
+		end
+		placeVendors()
+	end)
 	JobService.addCargoCover(compartmentCovers)
 
 	Remotes.func("GetMarket").OnServerInvoke = function(player: Player)
@@ -452,6 +603,21 @@ end
 
 -- Studio test hooks (see Tools.ServerTests). debugReset forgets the player's cooldowns, and
 -- with `prices` every item's drift too.
+-- Studio test hook: hands over every order the player has waiting, wherever it is. Returns how
+-- many items.
+function MarketService.debugCollectAll(player: Player): number
+	local data = PlayerDataService.get(player)
+	local handed = 0
+	if data then
+		for _, order in data.orders do
+			data.inventory[order.item] = (data.inventory[order.item] or 0) + order.count
+			handed += order.count
+		end
+		table.clear(data.orders)
+	end
+	return handed
+end
+
 function MarketService.debugReset(player: Player, prices: boolean?)
 	lastBuy[player] = nil
 	lastUse[player] = nil

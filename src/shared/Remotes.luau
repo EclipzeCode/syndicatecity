@@ -20,6 +20,10 @@ local FUNCTIONS = {
 	"GetDealer", -- () -> DealerView
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
 	"BuyPaint", -- (index: number) -> (ok: boolean, err: string?)
+	-- a bent cop on the inside (server: InsiderService)
+	"GetInsider", -- () -> InsiderView
+	"HireInsider", -- () -> (ok: boolean, err: string?)
+	"KillLead", -- (leadId: string) -> (ok: boolean, result: "gone" | "caught" | string)
 }
 
 local EVENTS = {

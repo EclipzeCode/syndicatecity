@@ -1,5 +1,6 @@
 --!strict
--- Mini car HUD, bottom left, shown while the local player sits in a car: an analog speedometer
+-- Mini car HUD, bottom left, shown while the local player sits in a car: a fuel gauge (player
+-- cars only), an analog speedometer
 -- (0-80 mph, red past the speed limit; the exact number is on the phone's GPS), gear and
 -- indicator lights, and the in-car controls underneath.
 
@@ -187,7 +188,33 @@ function CarHudController.init()
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = panel })
 
 	-- top: dial and indicator column
-	local top = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, DIAL_SIZE), LayoutOrder = 1, Parent = panel })
+	local top = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, DIAL_SIZE), LayoutOrder = 0, Parent = panel })
+
+	-- the fuel gauge: a caption, a bar that empties, and the percent
+	local fuelRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1, Parent = panel })
+	Theme.caption("Fuel", { Size = UDim2.fromOffset(36, 16), Parent = fuelRow })
+	local fuelTrack = Theme.new("Frame", {
+		BackgroundColor3 = C.Track,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -86, 0, 8),
+		Position = UDim2.fromOffset(38, 4),
+		Parent = fuelRow,
+	}, { Theme.corner(4) })
+	local fuelFill = Theme.new("Frame", {
+		BackgroundColor3 = C.Cash,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Parent = fuelTrack,
+	}, { Theme.corner(4) })
+	local fuelText = Theme.label({
+		Font = F.Bold,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.fromOffset(42, 16),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Parent = fuelRow,
+	})
 	local needle = buildDial(top)
 	local column = Theme.new("Frame", {
 		BackgroundTransparency = 1,
@@ -264,6 +291,15 @@ function CarHudController.init()
 		gear.Text = if forward < -1 or (throttle < 0 and forward < 1) then "R"
 			elseif math.abs(forward) < 0.5 and throttle == 0 then "P"
 			else "D"
+		local fuel = state.car:GetAttribute("Fuel")
+		fuelRow.Visible = typeof(fuel) == "number"
+		if typeof(fuel) == "number" then
+			local low = fuel <= Config.Vehicles.Fuel.LowAt
+			fuelFill.Size = UDim2.fromScale(math.clamp(fuel / 100, 0, 1), 1)
+			fuelFill.BackgroundColor3 = if low then C.Wanted else C.Cash
+			fuelText.Text = `{math.floor(fuel)}%`
+			fuelText.TextColor3 = if low then C.Wanted else C.Text
+		end
 		setIndicator(lights, state.car:GetAttribute("Headlights") == true, C.Pickup)
 		setIndicator(brake, state.handbrake, C.Wanted)
 		setIndicator(speeding, over, C.Wanted)

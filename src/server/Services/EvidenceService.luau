@@ -4,10 +4,11 @@
 -- still, a witness, an abandoned car...) is saved in the player's profile and fades on its own,
 -- more slowly while the player is offline (Config.Evidence). The rules are in Police/Evidence.
 --
--- Players never see the pieces or the numbers, only the band their file is in, through the
--- "CaseBand" Player attribute (the phone shows it): Quiet, Noticed, Open case, Warrant. Other
--- services add evidence with add(), destroy it with remove(), and react to a file crossing a
--- band (warrants) with onBandChanged().
+-- Players never see the pieces or the numbers. With a bent cop on their payroll (InsiderService,
+-- see setVisibility) they see the band their file is in, through the "CaseBand" Player attribute
+-- (the phone shows it), and hear when it moves: Quiet, Noticed, Open case, Warrant. Without one
+-- they're in the dark. Other services add evidence with add(), destroy it with remove(), and
+-- react to a file crossing a band (warrants) with onBandChanged().
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,6 +57,10 @@ local ready: { [Player]: boolean } = {}
 -- the band each player was last told about (its index in Config.Evidence.Bands)
 local shownBand: { [Player]: number } = {}
 local bandListeners: { BandListener } = {}
+-- whether a player gets to see their band (set by InsiderService; nobody does without it)
+local canSee: (Player) -> boolean = function()
+	return false
+end
 
 -- what the phone says when the file moves up into a band, or back down into one
 local RISING: { [string]: string } = {
@@ -81,13 +86,14 @@ local function refresh(player: Player, quiet: boolean?)
 		return
 	end
 	local name, index = Evidence.band(Evidence.total(data.evidence), EVIDENCE.Bands)
-	player:SetAttribute("CaseBand", name)
+	local visible = canSee(player)
+	player:SetAttribute("CaseBand", if visible then name else nil)
 	local previous = shownBand[player]
 	shownBand[player] = index
 	if previous == nil or previous == index then
 		return
 	end
-	if not quiet then
+	if not quiet and visible then
 		local text = if index > previous then RISING[name] else FALLING[name]
 		if text then
 			notice:FireClient(player, "caseBand", text)
@@ -236,6 +242,17 @@ function EvidenceService.pieces(player: Player): { Evidence.Piece }
 		end
 	end
 	return copy
+end
+
+-- Decides who gets to see their band (the CaseBand attribute and the band notices). Call
+-- showBand(player) when it changes for someone.
+function EvidenceService.setVisibility(visible: (Player) -> boolean)
+	canSee = visible
+end
+
+-- Shows (or hides) the player's band now, without a notice.
+function EvidenceService.showBand(player: Player)
+	refresh(player, true)
 end
 
 -- Runs `listener` when a player's file moves into a different band (not when it's first shown on

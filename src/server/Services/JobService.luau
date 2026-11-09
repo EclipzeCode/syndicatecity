@@ -109,6 +109,7 @@ local function spawnTestPoints()
 		part.Position = position
 		part.Color = color
 		part.Material = Enum.Material.Neon
+		part:SetAttribute("TestPoint", true)
 		part.Parent = workspace
 		CollectionService:AddTag(part, tag)
 	end
@@ -116,7 +117,8 @@ local function spawnTestPoints()
 	make("Test Dropoff", Config.Tags.Dropoff, Vector3.new(200, 0.5, 40), Color3.fromRGB(0, 190, 255))
 end
 
--- Estimates every pickup -> dropoff drive and files it under its tier.
+-- Estimates every pickup -> dropoff drive and files it under its tier. Pairs that are too close
+-- together (Config.Jobs.MinRouteSeconds / MinRouteDistance) aren't offered at all.
 local function sortRoutes()
 	local hasGraph = RoadGraph.load()
 	table.clear(routesByTier)
@@ -125,6 +127,12 @@ local function sortRoutes()
 			local seconds = if hasGraph
 				then RoadGraph.routeTime(pickup.Position, dropoff.Position, Config.Jobs.RouteSpeeds)
 				else (dropoff.Position - pickup.Position).Magnitude / Config.Jobs.RouteSpeeds.street
+			local tooClose = seconds < Config.Jobs.MinRouteSeconds
+				or (dropoff.Position - pickup.Position).Magnitude < Config.Jobs.MinRouteDistance
+			-- (the test points spawned on an empty baseplate are allowed to be close)
+			if tooClose and not pickup:GetAttribute("TestPoint") then
+				continue
+			end
 			for _, tier in Config.Jobs.Tiers do
 				if seconds <= tier.MaxSeconds then
 					routesByTier[tier.Name] = routesByTier[tier.Name] or {}
@@ -788,6 +796,23 @@ end
 function JobService.debugActive(player: Player): (Contract?, boolean)
 	local job = activeJobs[player]
 	return if job then job.contract else nil, job ~= nil and job.hasCargo
+end
+
+-- Every route jobs can be offered on: tier name -> { { pickup, dropoff, seconds } }.
+function JobService.debugRoutes(): { [string]: { { pickup: string, dropoff: string, seconds: number, distance: number } } }
+	local view = {}
+	for tier, routes in routesByTier do
+		view[tier] = {}
+		for _, route in routes do
+			table.insert(view[tier], {
+				pickup = route.pickup.Name,
+				dropoff = route.dropoff.Name,
+				seconds = route.seconds,
+				distance = (route.dropoff.Position - route.pickup.Position).Magnitude,
+			})
+		end
+	end
+	return view
 end
 
 function JobService.debugBoard(): { Contract }

@@ -1,6 +1,8 @@
 --!strict
 -- The phone's Market app: the black market's items with their current prices (they drift up as
--- people buy and with your heat), what you own, and Buy / Use buttons; under them, the fence,
+-- people buy and with your heat), what you own, and Buy / Use buttons. Buying places an order
+-- you collect in person from a vendor; orders waiting to be picked up are listed at the top,
+-- with directions on the GPS. Under the items, the fence,
 -- which buys the stolen goods some jobs pay with. The server decides
 -- everything (server: MarketService); this only shows what it says and asks it to act.
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while
@@ -11,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = require(script.Parent.Parent.Controllers.HudController)
+local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
 
 local player = Players.LocalPlayer
@@ -39,8 +42,11 @@ type ItemView = {
 	price: number,
 	basePrice: number,
 	owned: number,
+	ordered: number,
 	maxOwned: number,
 }
+
+type OrderView = { item: string, name: string, count: number, vendor: string, position: Vector3? }
 
 type GoodsView = {
 	id: string,
@@ -70,6 +76,9 @@ local cards: { [string]: Card } = {}
 local fenceHeader: Frame
 local fenceEmpty: TextLabel
 local fenceRows: { [string]: Frame } = {}
+-- the orders section: heading and one row per order waiting with a vendor
+local ordersHeader: Frame
+local orderRows: { Frame } = {}
 local selling = false
 local busy = false
 local sinceRefresh = 0
@@ -109,9 +118,13 @@ local function paint(card: Card)
 	local markup = math.floor((item.price / item.basePrice - 1) * 100 + 0.5)
 	card.markup.Text = if markup > 0 then `+{markup}%` else ""
 
-	local maxed = item.owned >= item.maxOwned
+	local ordered = item.ordered or 0
+	local maxed = item.owned + ordered >= item.maxOwned
 	local affordable = cash() >= item.price
-	if item.kind == "use" then
+	if ordered > 0 and item.owned == 0 then
+		card.owned.Text = `On order ×{ordered}`
+		card.owned.TextColor3 = P.Accent
+	elseif item.kind == "use" then
 		local left = if item.id == "disguise" then disguiseLeft() else 0
 		if left > 0 then
 			card.owned.Text = string.format("Active · %d:%02d", left // 60, left % 60)
@@ -152,7 +165,7 @@ local function act(card: Card, action: "buy" | "use")
 		return
 	end
 	local item = card.item
-	if action == "buy" and (item.owned >= item.maxOwned or cash() < item.price) then
+	if action == "buy" and (item.owned + (item.ordered or 0) >= item.maxOwned or cash() < item.price) then
 		return
 	end
 	if action == "use" and item.owned < 1 then
@@ -172,7 +185,8 @@ local function act(card: Card, action: "buy" | "use")
 	busy = false
 	if ok and result then
 		if action == "buy" then
-			HudController.notify("cash", `Bought {item.name}`, `-{Theme.money(item.price)} dirty cash`, 4)
+			local vendor = if typeof(err) == "string" then err else "a vendor"
+			HudController.notify("cash", `Ordered {item.name}`, `-{Theme.money(item.price)} · pick it up at {vendor}`, 5)
 		elseif item.id == "plates" then
 			HudController.notify("police", "Plates swapped", "Your heat is gone. Drive clean.", 4)
 		elseif item.id == "disguise" then
@@ -362,6 +376,55 @@ local function fenceRow(goods: GoodsView, order: number): Frame
 	return row
 end
 
+-- The orders waiting with vendors, above the items: what, how many, where, and a route there.
+local function paintOrders(orders: { OrderView })
+	for _, row in orderRows do
+		row:Destroy()
+	end
+	table.clear(orderRows)
+	ordersHeader.Visible = #orders > 0
+	for i, order in orders do
+		local row = Theme.new("Frame", {
+			LayoutOrder = -100 + i,
+			BackgroundColor3 = P.Card,
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 52),
+			Parent = list,
+		}, { Theme.corner(14), Theme.padding(12, 8) })
+		Theme.label({
+			Text = `{order.count}× {order.name}`,
+			Font = F.Bold,
+			TextSize = 14,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = UDim2.new(1, -78, 0, 18),
+			Parent = row,
+		})
+		Theme.label({
+			Text = `Waiting at {order.vendor}`,
+			TextSize = 12,
+			TextColor3 = C.TextDim,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = UDim2.new(1, -78, 0, 14),
+			Position = UDim2.fromOffset(0, 19),
+			Parent = row,
+		})
+		local route = Theme.button({
+			Text = "Route",
+			TextSize = 13,
+			Size = UDim2.fromOffset(70, 26),
+			Position = UDim2.new(1, -70, 0, 5),
+			Parent = row,
+		})
+		route.Activated:Connect(function()
+			if order.position then
+				GpsApp.setDestination(order.position, order.vendor, P.Accent)
+				setStatus(`Route to {order.vendor} on your GPS`, C.Cash)
+			end
+		end)
+		table.insert(orderRows, row)
+	end
+end
+
 local function paintFence(goods: { GoodsView }, firstOrder: number)
 	for _, row in fenceRows do
 		row:Destroy()
@@ -402,6 +465,7 @@ refresh = function()
 		end
 		paint(card)
 	end
+	paintOrders(((view :: any).orders or {}) :: { OrderView })
 	paintFence(((view :: any).goods or {}) :: { GoodsView }, #items + 1)
 end
 
@@ -442,6 +506,9 @@ function MarketApp.build(page: Frame)
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = list })
 	Theme.new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
 
+	ordersHeader = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = -100, Visible = false, Parent = list })
+	Theme.label({ Text = "To collect", Font = F.Bold, TextSize = 18, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 4), Parent = ordersHeader })
+	Theme.caption("Paid for. Pick it up from the vendor in person.", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 26), Parent = ordersHeader })
 	fenceHeader = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Parent = list })
 	Theme.label({ Text = "Fence", Font = F.Bold, TextSize = 18, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 8), Parent = fenceHeader })
 	Theme.caption("Buys your goods. Hot ones fetch less.", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 28), Parent = fenceHeader })

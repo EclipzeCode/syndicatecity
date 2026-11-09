@@ -48,10 +48,15 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	clear = { kind = "info", title = "Tail's gone" },
 	carSank = { kind = "danger", title = "Your car sank" },
 	-- the investigation file moved into another band (EvidenceService)
-	caseBand = { kind = "police", title = "Your case file" },
+	caseBand = { kind = "police", title = "Your inside man" },
+	insider = { kind = "police", title = "Your inside man" },
 	-- a crate dropped when the player went down, and picked up again (JobService)
 	cargoDropped = { kind = "danger", title = "Cargo dropped" },
 	cargoBack = { kind = "dropoff", title = "Cargo recovered" },
+	-- fuel (VehicleService) and black-market pickups (MarketService)
+	fuelLow = { kind = "danger", title = "Low fuel" },
+	fuel = { kind = "cash", title = "Filled up" },
+	orderCollected = { kind = "cash", title = "Order collected" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).

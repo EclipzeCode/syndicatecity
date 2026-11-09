@@ -8,6 +8,7 @@ local EconomyService = require(Services.EconomyService)
 local ReputationService = require(Services.ReputationService)
 local HeatService = require(Services.HeatService)
 local EvidenceService = require(Services.EvidenceService)
+local InsiderService = require(Services.InsiderService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
 local CombatService = require(Services.CombatService)
@@ -26,6 +27,7 @@ EconomyService.init()
 ReputationService.init()
 HeatService.init()
 EvidenceService.init()
+InsiderService.init()
 GoodsService.init()
 BankService.init()
 DealershipService.init()
@@ -51,6 +53,7 @@ if game:GetService("RunService"):IsStudio() then
 			return tests({
 				HeatService = HeatService,
 				EvidenceService = EvidenceService,
+				InsiderService = InsiderService,
 				JobService = JobService,
 				PlayerDataService = PlayerDataService,
 				EconomyService = EconomyService,

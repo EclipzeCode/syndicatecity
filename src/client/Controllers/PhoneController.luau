@@ -1,7 +1,8 @@
 --!strict
--- The burner phone, with four apps: Contracts (jobs from the server, accept one, the job in
+-- The burner phone, with five apps: Contracts (jobs from the server, accept one, the job in
 -- progress), Market (UI.MarketApp: the black market and the fence), Bank (UI.BankApp: deposits
--- and the dealership) and GPS (UI.GpsApp: map, route and directions to the job's pickup or
+-- and the dealership), Inside (UI.InsiderApp: a bent cop on your payroll) and GPS (UI.GpsApp:
+-- map, route and directions to the job's pickup or
 -- dropoff, speed limit). Open with the Phone button or P; getting into a car opens the GPS, and
 -- the bank teller's prompt opens Bank. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
@@ -25,6 +26,7 @@ local HudController = require(script.Parent.HudController)
 local GpsApp = require(script.Parent.Parent.UI.GpsApp)
 local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local BankApp = require(script.Parent.Parent.UI.BankApp)
+local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -380,6 +382,8 @@ function PhoneController.showApp(name: string)
 		MarketApp.shown()
 	elseif name == "bank" and isOpen then
 		BankApp.shown()
+	elseif name == "insider" and isOpen then
+		InsiderApp.shown()
 	end
 end
 
@@ -401,6 +405,8 @@ function PhoneController.open(app: string?)
 		MarketApp.shown()
 	elseif currentApp == "bank" then
 		BankApp.shown()
+	elseif currentApp == "insider" then
+		InsiderApp.shown()
 	end
 end
 
@@ -711,6 +717,8 @@ local function drawTabIcon(holder: Frame, app: string): { GuiObject }
 		return MarketApp.drawIcon(holder)
 	elseif app == "bank" then
 		return BankApp.drawIcon(holder)
+	elseif app == "insider" then
+		return InsiderApp.drawIcon(holder)
 	end
 	local shapes: { GuiObject } = {}
 	local function shape(size: UDim2, position: UDim2, radius: number): Frame
@@ -759,8 +767,9 @@ local function buildContracts(page: Frame)
 		task.spawn(reload)
 	end)
 
-	-- the investigation file's band (EvidenceService's CaseBand attribute): a small chip under
-	-- Refresh. Only the band, never the evidence itself.
+	-- the investigation file's band (EvidenceService's CaseBand attribute, set only while a bent
+	-- cop is on the payroll: InsiderService): a small chip under Refresh. Only the band, never
+	-- the evidence itself.
 	local caseChip = Theme.label({
 		Name = "CaseBand",
 		Font = F.Bold,
@@ -774,7 +783,9 @@ local function buildContracts(page: Frame)
 	})
 	Theme.corner(8).Parent = caseChip
 	local function showCase()
-		local band = (player:GetAttribute("CaseBand") :: string?) or "Quiet"
+		local shown = player:GetAttribute("CaseBand") :: string?
+		caseChip.Visible = shown ~= nil
+		local band = shown or "Quiet"
 		local color = CASE_COLORS[band] or C.TextDim
 		caseChip.Text = string.upper(band)
 		caseChip.TextColor3 = color
@@ -929,9 +940,18 @@ function PhoneController.init()
 		Visible = false,
 		Parent = screen,
 	})
+	pages.insider = Theme.new("Frame", {
+		Name = "Insider",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, -88),
+		Position = UDim2.fromOffset(0, 30),
+		Visible = false,
+		Parent = screen,
+	})
 	buildContracts(pages.contracts)
 	MarketApp.build(pages.market)
 	BankApp.build(pages.bank)
+	InsiderApp.build(pages.insider)
 	GpsApp.build(pages.gps)
 
 	-- tab bar: a hairline, then an icon and a name for each app, above the home bar
@@ -948,7 +968,7 @@ function PhoneController.init()
 		Size = UDim2.new(1, 0, 0, 1),
 		Parent = tabBar,
 	})
-	local apps = { { "contracts", "Contracts" }, { "market", "Market" }, { "bank", "Bank" }, { "gps", "GPS" } }
+	local apps = { { "contracts", "Contracts" }, { "market", "Market" }, { "bank", "Bank" }, { "insider", "Inside" }, { "gps", "GPS" } }
 	for i, app in apps do
 		local tab = Theme.new("TextButton", {
 			Text = "",
@@ -1034,6 +1054,8 @@ function PhoneController.init()
 			MarketApp.update(0.5)
 		elseif currentApp == "bank" then
 			BankApp.update(0.5)
+		elseif currentApp == "insider" then
+			InsiderApp.update(0.5)
 		end
 	end)
 
