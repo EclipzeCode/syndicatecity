@@ -70,6 +70,12 @@ type ActiveJob = {
 	paidUpfront: number,
 	-- the crate, lying where the player dropped it, until it's picked up or the police take it
 	dropped: BasePart?,
+	-- v0.4 code words: the contract's word (the phone has it), the impostor waiting at the
+	-- dropoff instead of the real collector (their name; nil once turned away, or if there's
+	-- none), and who the player is talking to at the handover right now
+	passcode: string,
+	impostor: string?,
+	talkingTo: ("real" | "impostor")?,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -91,6 +97,11 @@ local cargoCovers: { (Player) -> boolean } = {}
 -- skims whose outcome hasn't landed yet (the collector is still reacting): settled early if the
 -- player leaves
 local pendingSettles: { [Player]: () -> () } = {}
+-- when each player last asked each syndicate's collectors for the word (os.time), most recent last
+local asks: { [Player]: { [string]: { number } } } = {}
+-- the tests decide whether the next pickup gets an impostor, or switch them off for a while
+local impostorOverride: { [Player]: boolean } = {}
+local impostorsPaused = false
 
 local contractUpdated = Remotes.event("ContractUpdated")
 local notice = Remotes.event("Notice")
@@ -357,7 +368,7 @@ local function owe(player: Player, job: ActiveJob): number
 	return total
 end
 
-local function failJob(player: Player, status: Types.JobStatus)
+local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?)
 	local job = activeJobs[player]
 	if not job then
 		return
@@ -372,7 +383,7 @@ local function failJob(player: Player, status: Types.JobStatus)
 		job.dropped = nil
 	end
 	setCargo(player, false)
-	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil })
+	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor })
 end
 
 -- Arrest: the police confiscate the cargo and the contract is over.
@@ -439,9 +450,9 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 			if secret.scam and syndicate then
 				secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
 			end
-			activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0 }
-			lastSyndicate[player] = contract.syndicateId
 			local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil)
+			activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0, passcode = passcode }
+			lastSyndicate[player] = contract.syndicateId
 			notify(player, "accepted", contract, { passcode = passcode })
 			return true, nil
 		end
@@ -486,7 +497,12 @@ local function loadCargo(player: Player, contractId: string): boolean
 	-- the contact hands the crate over, so look them up before they're let go
 	local contact = Handoff.contactAt(job.contract.pickupName)
 	Handoff.release(player, Config.Jobs.Contact.LingerSeconds)
-	Collectors.expect(player, job.contract.dropoffName)
+	-- now and then someone else is waiting at the dropoff (v0.4 code words)
+	local override = impostorOverride[player]
+	impostorOverride[player] = nil
+	local impostor = if override ~= nil then override else not impostorsPaused and rng:NextNumber() < Config.CodeWords.ImpostorChance
+	job.impostor = if impostor then Collectors.impostorName(job.contract.dropoffName) else nil
+	Collectors.expect(player, job.contract.dropoffName, job.impostor)
 	-- the car the cargo goes into is now part of the job, and so is this run
 	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
 	local car = carNear(player, pickupAt)
@@ -499,7 +515,11 @@ local function loadCargo(player: Player, contractId: string): boolean
 		job.paidUpfront = job.contract.payout
 		EconomyService.grant(player, "dirty", job.paidUpfront, "upfront")
 	end
-	notify(player, "pickedUp", job.contract, { paid = if job.paidUpfront > 0 then job.paidUpfront else nil })
+	notify(player, "pickedUp", job.contract, {
+		paid = if job.paidUpfront > 0 then job.paidUpfront else nil,
+		collector = Collectors.nameFor(job.contract.dropoffName),
+		passcode = job.passcode,
+	})
 	local root = player.Character and player.Character:GetPivot().Position or Vector3.zero
 	CargoMoves.load(player, pointNamed(pickups, job.contract.pickupName) or root, function()
 		-- the job may have ended while the crate was on its way
@@ -521,7 +541,7 @@ local function goodsFor(contract: Contract): Goods.Good?
 	return nil
 end
 
-type HandoverResult = { kept: number, noticed: boolean, chance: number, beats: { Skim.Beat } }
+type HandoverResult = { kept: number, noticed: boolean, chance: number, beats: { Skim.Beat }, impostor: boolean? }
 
 local function pick(lines: { string }): string
 	return lines[rng:NextInteger(1, #lines)]
@@ -539,12 +559,14 @@ local function recentSkims(player: Player, syndicateId: string?): number
 end
 
 -- The collector's prompt: opens the handover, where the player picks how many of the cargo's
--- units to hand over (HandOverCargo answers it).
-local function onDropoff(player: Player, part: BasePart)
+-- units to hand over (HandOverCargo answers it). `viaImpostor`: it was the impostor's prompt.
+local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 	local job = activeJobs[player]
 	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
 		return
 	end
+	local impostor = viaImpostor == true and job.impostor ~= nil
+	job.talkingTo = if impostor then "impostor" else "real"
 	local contract = job.contract
 	local syndicate = Syndicates.get(contract.syndicateId or "")
 	local wary = Skim.isWary(if syndicate then syndicate.vengefulness else 0.5, recentSkims(player, contract.syndicateId))
@@ -553,14 +575,16 @@ local function onDropoff(player: Player, part: BasePart)
 	local units = unitsOf(contract)
 	local view: Types.HandoverView = {
 		color = if syndicate then syndicate.color else nil,
-		collector = Collectors.nameAt(part.Name),
+		collector = if impostor then job.impostor :: string else Collectors.nameFor(part.Name),
 		syndicate = contract.syndicate,
 		cargo = contract.cargo or "Cargo",
 		units = units,
 		minHanded = math.min(Config.Skim.MinHanded, units),
 		unitOffer = if good then Goods.offer(good, if hot then "hot" else "clean", 0) else 0,
 		hot = hot,
-		line = pick(if wary
+		line = pick(if impostor
+			then ContactLines.Collector.impostorOpen
+			elseif wary
 			then ContactLines.Collector.wary
 			elseif ContactLines.Collector.syndicate[contract.syndicateId or ""] and rng:NextNumber() < 0.5
 			then ContactLines.Collector.syndicate[contract.syndicateId or ""]
@@ -611,6 +635,22 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 	local units = unitsOf(contract)
 	handed = math.clamp(handed, math.min(Config.Skim.MinHanded, units), units)
 	local kept = units - handed
+	if job.talkingTo == "impostor" and job.impostor then
+		-- handed to an impostor: the cargo's gone, like a failed job (what was kept back is still
+		-- the player's)
+		local good = Goods.forCargo(contract.cargo)
+		if kept > 0 and good then
+			GoodsService.add(player, Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean"), kept)
+		end
+		player:SetAttribute("HasCargo", false)
+		Analytics.event(player, "ImpostorHandover", handed, { contract.syndicateId or "", contract.tier or "" })
+		if player.Parent == Players then
+			collectorDialogue:FireClient(player, "beat", { kind = "caught", line = "Pleasure. Bye now." })
+			collectorDialogue:FireClient(player, "close")
+		end
+		failJob(player, "failed", true)
+		return { kept = kept, noticed = false, chance = 0, beats = {}, impostor = true }
+	end
 	activeJobs[player] = nil
 	local car = carNear(player, part.Position)
 	if car then
@@ -746,6 +786,85 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 	-- in case the crate never gets put down (the player drove off with the boot open)
 	task.delay(Config.Skim.MaxWaitForCrate, onDown)
 	return { kept = kept, noticed = noticed, chance = chance, beats = beats }
+end
+
+local function fillWord(line: string, word: string): string
+	return (string.gsub(line, "{word}", word))
+end
+
+-- At the handover, asking for the word ("ask") or turning the collector away ("refuse").
+-- Returns what the collector says (`line`), how it reads (`kind`: "word", "annoyed",
+-- "suspicious", "fled", "refused"), and whether the panel closes (`close`); nil if there's no
+-- handover going on.
+local function onHandoverAction(player: Player, action: unknown): { line: string, kind: string, close: boolean }?
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or not job.talkingTo or (action ~= "ask" and action ~= "refuse") then
+		return nil
+	end
+	local part
+	for _, p in dropoffs do
+		if p.Name == job.contract.dropoffName then
+			part = p
+		end
+	end
+	if not part or not isWithinReach(player, part) then
+		return nil
+	end
+	local CW = Config.CodeWords
+	local syndicateId = job.contract.syndicateId or ""
+	local L = ContactLines.Collector
+	if job.talkingTo == "impostor" and job.impostor then
+		if action == "ask" then
+			-- an impostor doesn't know it: a wrong word, a dodge, or a stammer
+			local roll = rng:NextNumber()
+			local line
+			if roll < 0.4 then
+				local wrong = job.passcode
+				while wrong == job.passcode do
+					wrong = pick(ContactLines.Codes)
+				end
+				line = fillWord(pick(L.impostorWrong), wrong)
+			elseif roll < 0.7 then
+				line = pick(L.impostorDodge)
+			else
+				line = pick(L.impostorNervous)
+			end
+			return { line = line, kind = "suspicious", close = false }
+		end
+		-- turned away: they run, and the real collector turns up shortly
+		Collectors.flee(player)
+		job.impostor = nil
+		job.talkingTo = nil
+		ReputationService.add(player, syndicateId, CW.CaughtImpostorRep)
+		Analytics.event(player, "ImpostorSpotted", 1, { syndicateId })
+		notice:FireClient(player, "grudge", `Good eye. That wasn't {job.contract.syndicate}'s collector. The real one is on the way.`)
+		task.delay(CW.RealArriveSeconds, function()
+			if activeJobs[player] == job then
+				Collectors.expect(player, job.contract.dropoffName)
+			end
+		end)
+		return { line = pick(L.impostorFlees), kind = "fled", close = true }
+	end
+	if action == "refuse" then
+		job.talkingTo = nil
+		ReputationService.add(player, syndicateId, CW.RefuseRealRep)
+		return { line = pick(L.refusedReal), kind = "refused", close = true }
+	end
+	-- asking an honest collector: fine now and then, insulting if it's every time
+	local now = os.time()
+	local mine = asks[player] or {}
+	asks[player] = mine
+	local list = mine[syndicateId] or {}
+	mine[syndicateId] = list
+	table.insert(list, now)
+	while #list > 0 and now - list[1] > CW.AskWindowSeconds do
+		table.remove(list, 1)
+	end
+	if #list > CW.AskFree then
+		ReputationService.add(player, syndicateId, CW.AskAnnoyRep)
+		return { line = fillWord(pick(L.askAnnoyed), job.passcode), kind = "annoyed", close = false }
+	end
+	return { line = fillWord(pick(L.askHonest), job.passcode), kind = "word", close = false }
 end
 
 -- The player's answer at the handover: how many units to hand over.
@@ -903,6 +1022,7 @@ function JobService.init()
 		return onAccept(player, contractId)
 	end
 	Remotes.func("HandOverCargo").OnServerInvoke = onHandOver
+	Remotes.func("HandoverAction").OnServerInvoke = onHandoverAction
 
 	Players.PlayerAdded:Connect(watchCharacter)
 	for _, player in Players:GetPlayers() do
@@ -921,6 +1041,8 @@ function JobService.init()
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
+		asks[player] = nil
+		impostorOverride[player] = nil
 		local job = activeJobs[player]
 		if job and job.dropped then
 			job.dropped:Destroy()
@@ -1083,6 +1205,46 @@ end
 -- As if the player had answered the handover with `request` (validated like the real remote).
 function JobService.debugAnswerHandover(player: Player, request: unknown): boolean
 	return onHandOver(player, request)
+end
+
+-- Whether the player's next pickup gets an impostor at the dropoff (nil: rolled). Tests only.
+function JobService.debugForceImpostor(player: Player, impostor: boolean?)
+	impostorOverride[player] = impostor
+end
+
+-- The impostor waiting for the player's cargo (their name), and the job's code word. Tests only.
+function JobService.debugCodeWords(player: Player): (string?, string?)
+	local job = activeJobs[player]
+	return if job then job.impostor else nil, if job then job.passcode else nil
+end
+
+-- Opens the handover with the impostor (`impostor`) or the real collector, as their prompt
+-- does. Tests only.
+function JobService.debugTalkTo(player: Player, impostor: boolean)
+	local job = activeJobs[player]
+	if not job then
+		return
+	end
+	for _, part in dropoffs do
+		if part.Name == job.contract.dropoffName then
+			onDropoff(player, part, impostor)
+		end
+	end
+end
+
+-- As if the player had pressed "Ask for the word" or "Not you" at the handover.
+function JobService.debugHandoverAction(player: Player, action: unknown): { line: string, kind: string, close: boolean }?
+	return onHandoverAction(player, action)
+end
+
+-- Stops (or restarts) impostors turning up on their own. Tests only.
+function JobService.debugPauseImpostors(paused: boolean)
+	impostorsPaused = paused
+end
+
+-- Forgets when the player last asked collectors for the word. Tests only.
+function JobService.debugResetAsks(player: Player)
+	asks[player] = nil
 end
 
 -- Whether a skim's outcome is still waiting on the collector's reaction. Tests only.

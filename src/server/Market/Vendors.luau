@@ -1,0 +1,109 @@
+--!strict
+-- Black-market vendor trust (v0.4), pure (no state) so ServerTests can check it directly. Every
+-- vendor (a VendorSpot, by name) has a hidden reliability: how often a collection goes exactly as
+-- ordered. The rest of the time the order comes up short, hands over duds (usable items that do
+-- nothing when used), or the vendor doesn't show. Players learn who to trust from street rumours
+-- (mostly right) and their own history (Data.vendorTrust). Numbers in Config.VendorTrust; the
+-- reliabilities are here, on the server, where clients can't read them.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local CFG = Config.VendorTrust
+
+export type Outcome = "full" | "short" | "dud" | "noShow"
+export type Record = { orders: number, shorted: number, duds: number, noShows: number, at: number }
+
+local Vendors = {}
+
+-- how often each vendor delivers exactly what was ordered
+local RELIABILITY: { [string]: number } = {
+	["Alley off Sixth"] = 0.97,
+	["Pinehaven backstreet"] = 0.95,
+	["Scrapyard gate"] = 0.85,
+	["Fish market"] = 0.7,
+	["Old Mill lay-by"] = 0.6,
+}
+local DEFAULT_RELIABILITY = 0.85
+
+function Vendors.reliability(name: string): number
+	return RELIABILITY[name] or DEFAULT_RELIABILITY
+end
+
+-- Whether a vendor is one players can trust (what an honest rumour says).
+function Vendors.trusted(reliability: number): boolean
+	return reliability >= 0.9
+end
+
+-- How one collection of `count` units of an item goes. `usable`: the item is used up when used
+-- (only those can be duds; anything else that would be a dud comes up short instead). `rolls`
+-- are two 0..1 random numbers. Returns the outcome and how many units the player gets.
+function Vendors.roll(reliability: number, count: number, usable: boolean, roll1: number, roll2: number): (Outcome, number)
+	if roll1 < reliability then
+		return "full", count
+	end
+	local w = CFG.BadOutcomeWeights
+	local total = w.short + w.dud + w.noShow
+	local pick = roll2 * total
+	local outcome: Outcome = if pick < w.short then "short" elseif pick < w.short + w.dud then "dud" else "noShow"
+	if outcome == "dud" and not usable then
+		outcome = "short"
+	end
+	if outcome == "short" then
+		local handed = math.floor(count * CFG.ShortShare)
+		if handed == count then
+			handed = count - 1
+		end
+		return "short", math.max(0, handed)
+	elseif outcome == "noShow" then
+		return "noShow", 0
+	end
+	return "dud", count
+end
+
+-- What the street says about a vendor: the truth when `honest`, the opposite otherwise.
+function Vendors.rumour(reliability: number, honest: boolean): string
+	local good = Vendors.trusted(reliability) == honest
+	if good then
+		return if reliability >= 0.95 or not honest then "Solid. Never heard a complaint." else "Mostly straight, people say."
+	end
+	return if reliability < 0.65 and honest then "Word is they burn people. Often." else "People say boxes come up light here."
+end
+
+-- The player's own record with a vendor, as the Market app shows it.
+function Vendors.historyText(record: Record?): string
+	if not record or record.orders == 0 then
+		return "You haven't bought here yet"
+	end
+	local bad = {}
+	if record.shorted > 0 then
+		table.insert(bad, `{record.shorted} short`)
+	end
+	if record.duds > 0 then
+		table.insert(bad, `{record.duds} dud`)
+	end
+	if record.noShows > 0 then
+		table.insert(bad, `{record.noShows} no-show`)
+	end
+	local orders = `{record.orders} {if record.orders == 1 then "pickup" else "pickups"}`
+	return if #bad == 0 then `{orders}, all good` else `{orders}: {table.concat(bad, ", ")}`
+end
+
+-- Writes a collection's outcome into the player's record with that vendor.
+function Vendors.note(record: Record, outcome: Outcome, now: number): Record
+	if outcome ~= "noShow" then
+		record.orders += 1
+	end
+	if outcome == "short" then
+		record.shorted += 1
+	elseif outcome == "dud" then
+		record.duds += 1
+	elseif outcome == "noShow" then
+		record.noShows += 1
+	end
+	record.at = now
+	return record
+end
+
+return Vendors

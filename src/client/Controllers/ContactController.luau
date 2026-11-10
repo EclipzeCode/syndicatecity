@@ -52,7 +52,9 @@ end
 
 local function updateCollectorPrompt(prompt: Instance)
 	if prompt:IsA("ProximityPrompt") then
+		local forUser = prompt:GetAttribute("ForUserId")
 		prompt.Enabled = activeDropoff ~= "" and prompt:GetAttribute("DropoffName") == activeDropoff
+			and (forUser == nil or forUser == player.UserId)
 	end
 end
 

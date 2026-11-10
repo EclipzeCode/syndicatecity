@@ -40,7 +40,7 @@ return {
 	Codes = CODES,
 
 	-- shown over the contact's head
-	Names = { "Vinnie", "Marlo", "Dee", "Sal", "Kit", "Rook", "Nico", "June" },
+	Names = { "Vinnie", "Marlo", "Dee", "Sal", "Kit", "Rook", "Nico", "June", "Benny", "Lou", "Mags", "Tino" },
 
 	Questions = {
 		{
@@ -190,6 +190,42 @@ return {
 		letGo = {
 			"...Fine. Get out of here.",
 			"Must be tired. It's fine. Go.",
+		},
+		-- v0.4 code words. {word} is filled in with the word the collector gives
+		askHonest = {
+			"\"{word}\". Satisfied?",
+			"It's \"{word}\". Now set it down.",
+			"\"{word}\". Careful. I like careful.",
+		},
+		askAnnoyed = {
+			"\"{word}\". Again. You ask me that every single time.",
+			"\"{word}\". You think I'm a cop or something?",
+		},
+		refusedReal = {
+			"Your loss. Come back when you trust us.",
+			"Fine. I'll wait. Not forever.",
+		},
+		-- an impostor: pushy from the start, and no good with the word
+		impostorOpen = {
+			"Yeah, yeah. Just hand it over, quick.",
+			"You the driver? Great. Give it here, I'm in a hurry.",
+			"Don't worry about who I am. The crate. Now.",
+		},
+		impostorWrong = {
+			"Uh, \"{word}\"? Yeah. That one.",
+			"\"{word}\". Obviously. Come on.",
+		},
+		impostorDodge = {
+			"The word? Come on, we're past that. The crate.",
+			"Look, the word changed. Just hand it over.",
+		},
+		impostorNervous = {
+			"It's... it's, uh... Blue... something. Look, just give it here.",
+			"Word, word... I had it a second ago. Hand it over.",
+		},
+		impostorFlees = {
+			"Tch. Forget it.",
+			"Whatever, man. I was never here.",
 		},
 		caught = {
 			"This is light. They'll hear about it.",

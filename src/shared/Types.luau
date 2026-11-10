@@ -50,6 +50,10 @@ export type ContractDetails = {
 	scammed: boolean?,
 	-- what the player now owes the syndicate (with "failed" and "busted" after upfront pay)
 	debt: number?,
+	-- v0.4 code words: with "pickedUp", who to hand the cargo to (and the word again); with
+	-- "failed", set when it was handed to an impostor
+	collector: string?,
+	impostor: boolean?,
 	-- on "items" terms, with "delivered": how many units of goodsName were handed over, and how
 	-- many of them are hot
 	goods: number?,

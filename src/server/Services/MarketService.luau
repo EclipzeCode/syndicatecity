@@ -21,6 +21,12 @@
 --   burner       wipes witness and informant evidence, the run-pattern evidence and the phone's
 --                run history (and any contact who hasn't talked yet loses the number)
 --
+-- Vendor trust (v0.4): the player picks which vendor an order waits with (nearest by default).
+-- Each vendor has a hidden reliability (Market/Vendors): a pickup can come up short, hand over
+-- duds (kept in the inventory as "<item>:dud@<vendor>", counted like the real thing until
+-- used, when they do nothing), or the vendor doesn't show for a while. The Market app shows a
+-- street rumour about each vendor and the player's own history with them (Data.vendorTrust).
+--
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
 -- when they're sold, and won't deal while the police are on the player.
@@ -37,6 +43,7 @@ local Items = require(script.Parent.Parent.Market.Items)
 local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local Pricing = require(script.Parent.Parent.Market.Pricing)
+local Vendors = require(script.Parent.Parent.Market.Vendors)
 local EconomyService = require(script.Parent.EconomyService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local HeatService = require(script.Parent.HeatService)
@@ -90,9 +97,13 @@ export type GoodsView = {
 
 export type SaleResult = { sold: number, paid: number, fakes: number }
 
+-- a vendor as the player sees them: where, what the street says, and how it's gone for them
+export type VendorView = { name: string, position: Vector3, rumour: string, history: string, nearest: boolean }
+
 export type MarketView = {
 	items: { ItemView },
 	orders: { OrderView },
+	vendors: { VendorView },
 	goods: { GoodsView },
 	cash: number,
 	-- server time the disguise wears off (0 when not wearing one)
@@ -112,6 +123,13 @@ local lastSale: { [Player]: number } = {}
 local fenceDrift: { [string]: { value: number, at: number } } = {}
 
 local scannerUpdate = Remotes.event("ScannerUpdate")
+-- whether the street's rumour about each vendor is true, this server
+local rumourHonest: { [string]: boolean } = {}
+-- vendors not showing up for a player until a time (os.time), after a no-show
+local absentUntil: { [Player]: { [string]: number } } = {}
+local rng = Random.new()
+-- the tests fix how the next pickup goes ("full", "short", "dud", "noShow")
+local outcomeOverride: { [Player]: string } = {}
 
 local function driftOf(id: string): number
 	local entry = drift[id]
@@ -128,9 +146,42 @@ local function heatFraction(player: Player): number
 	return HeatService.getHeat(player) / Config.Heat.Max
 end
 
+-- The inventory keys for duds of `id` (one per vendor that sold them).
+local function dudKeys(inventory: { [string]: number }, id: string): { string }
+	local keys = {}
+	local prefix = `{id}:dud@`
+	for key in inventory do
+		if string.sub(key, 1, #prefix) == prefix then
+			table.insert(keys, key)
+		end
+	end
+	return keys
+end
+
+-- How many of `id` the player holds, duds included (they can't tell them apart).
 local function owned(player: Player, id: string): number
 	local data = PlayerDataService.get(player)
-	return if data then data.inventory[id] or 0 else 0
+	if not data then
+		return 0
+	end
+	local count = data.inventory[id] or 0
+	for _, key in dudKeys(data.inventory, id) do
+		count += data.inventory[key]
+	end
+	return count
+end
+
+local function trustRecord(player: Player, vendorName: string): Vendors.Record?
+	local data = PlayerDataService.get(player)
+	if not data then
+		return nil
+	end
+	local record = data.vendorTrust[vendorName]
+	if not record then
+		record = { orders = 0, shorted = 0, duds = 0, noShows = 0, at = 0 }
+		data.vendorTrust[vendorName] = record
+	end
+	return record
 end
 
 -- How many of `id` the player has paid for and not collected yet.
@@ -256,19 +307,33 @@ function MarketService.view(player: Player): MarketView
 			position = if spot then spot.Position else nil,
 		})
 	end
+	local vendors = {}
+	local nearest = nearestVendor(player)
+	for _, spot in vendorSpots() do
+		local record = if data then data.vendorTrust[spot.Name] else nil
+		table.insert(vendors, {
+			name = spot.Name,
+			position = spot.Position,
+			rumour = Vendors.rumour(Vendors.reliability(spot.Name), rumourHonest[spot.Name] ~= false),
+			history = Vendors.historyText(record),
+			nearest = spot == nearest,
+		})
+	end
 	return {
 		items = items,
 		orders = orders,
+		vendors = vendors,
 		goods = goodsView(player),
 		cash = EconomyService.balance(player, "dirty"),
 		disguiseUntil = (player:GetAttribute("DisguiseUntil") :: number?) or 0,
 	}
 end
 
--- Buys `quantity` of `id`: pays for an order to collect from the nearest vendor. `maxTotal`, if
--- given, is the most the player agreed to pay (the price they saw); a price that has drifted past
--- it is refused rather than charged. Returns true and the vendor's name, or false and why not.
-function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTotal: unknown): (boolean, string?)
+-- Buys `quantity` of `id`: pays for an order to collect from `vendorName` (a vendor's name; the
+-- nearest vendor if it's not one). `maxTotal`, if given, is the most the player agreed to pay
+-- (the price they saw); a price that has drifted past it is refused rather than charged. Returns
+-- true and the vendor's name, or false and why not.
+function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTotal: unknown, vendorName: unknown): (boolean, string?)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
 	end
@@ -292,7 +357,7 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 		return false, "Slow down"
 	end
 	local n = count :: number
-	local have = (data.inventory[item.id] or 0) + ordered(player, item.id)
+	local have = owned(player, item.id) + ordered(player, item.id)
 	if have + n > item.maxOwned then
 		return false, if item.maxOwned == 1 then "You already have one" else `You can carry {item.maxOwned} at most`
 	end
@@ -300,7 +365,7 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 	if maxTotal ~= nil and total > (maxTotal :: number) then
 		return false, "The price went up. Check it again."
 	end
-	local vendor = nearestVendor(player)
+	local vendor = (if typeof(vendorName) == "string" then vendorNamed(vendorName) else nil) or nearestVendor(player)
 	if not vendor then
 		return false, "Nobody's selling right now"
 	end
@@ -350,12 +415,34 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 	if not data then
 		return false, "Still loading your save"
 	end
-	if (data.inventory[item.id] or 0) < 1 then
+	if owned(player, item.id) < 1 then
 		return false, "You don't have any"
 	end
 	local now = os.clock()
 	if now - (lastUse[player] or -math.huge) < MARKET.UseCooldown then
 		return false, "Slow down"
+	end
+	-- a dud from a shady vendor does nothing, and it's used up all the same (the more of the
+	-- player's units are duds, the likelier this one is)
+	local duds = dudKeys(data.inventory, item.id)
+	if #duds > 0 then
+		local dudCount = 0
+		for _, key in duds do
+			dudCount += data.inventory[key]
+		end
+		if rng:NextNumber() < dudCount / owned(player, item.id) then
+			local key = duds[rng:NextInteger(1, #duds)]
+			local left = data.inventory[key] - 1
+			data.inventory[key] = if left > 0 then left else nil
+			local from = string.match(key, "@(.+)$") or "the vendor"
+			local record = trustRecord(player, from)
+			if record then
+				record.duds += 1
+			end
+			lastUse[player] = now
+			Analytics.event(player, "DudUsed", 1, { item.id, from })
+			return false, `Junk. The {string.lower(item.name)} from {from} {if item.id == "plates" then "don't" else "doesn't"} work.`
+		end
 	end
 
 	if item.id == "plates" then
@@ -504,8 +591,9 @@ local function patrolBlips(): { PatrolBlip }
 end
 
 -- Hands over everything the player ordered from the vendor at `vendorName`, if they're standing
--- by them. Returns true and how many items, or false and why not.
-function MarketService.collect(player: Player, vendorName: string): (boolean, number | string)
+-- by them (and the vendor showed up). Returns true, how many items, and a note when it came up
+-- short; or false and why not.
+function MarketService.collect(player: Player, vendorName: string): (boolean, number | string, string?)
 	local data = PlayerDataService.get(player)
 	local spot = vendorNamed(vendorName)
 	local character = player.Character
@@ -518,17 +606,75 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 	if policeOnPlayer(player) then
 		return false, "Not with the police on you."
 	end
+	local waiting = 0
+	for _, order in data.orders do
+		if order.vendor == vendorName then
+			waiting += order.count
+		end
+	end
+	if waiting == 0 then
+		return false, "Nothing waiting for you here."
+	end
+	local now = os.time()
+	local away = absentUntil[player] and absentUntil[player][vendorName]
+	if away and now < away then
+		return false, "Nobody's answering. Try again later."
+	end
+	-- how this pickup goes (Market/Vendors): as ordered, short, duds, or no show at all
+	local override = outcomeOverride[player]
+	outcomeOverride[player] = nil
+	local reliability = Vendors.reliability(vendorName)
+	local outcome: Vendors.Outcome = "full"
+	local record = trustRecord(player, vendorName)
+	if override == "noShow" or (override == nil and select(1, Vendors.roll(reliability, 1, true, rng:NextNumber(), rng:NextNumber())) == "noShow") then
+		absentUntil[player] = absentUntil[player] or {}
+		absentUntil[player][vendorName] = now + Config.VendorTrust.NoShowSeconds
+		if record then
+			Vendors.note(record, "noShow", now)
+		end
+		Analytics.event(player, "VendorOutcome", 0, { vendorName, "noShow" })
+		return false, "Nobody's here. The vendor didn't show. Try again later."
+	end
 	local handed = 0
+	local short = false
 	for i = #data.orders, 1, -1 do
 		local order = data.orders[i]
 		if order.vendor == vendorName then
 			table.remove(data.orders, i)
-			data.inventory[order.item] = (data.inventory[order.item] or 0) + order.count
-			handed += order.count
+			local item = Items.get(order.item)
+			local usable = item ~= nil and Items.isUsable(item)
+			local result, count
+			if override then
+				result = if override == "dud" and not usable then "short" else override
+				count = if result == "short" then math.max(0, math.floor(order.count * Config.VendorTrust.ShortShare)) else order.count
+				if result == "short" and count == order.count then
+					count -= 1
+				end
+			else
+				result, count = Vendors.roll(reliability, order.count, usable, rng:NextNumber(), rng:NextNumber())
+				-- (a no-show was rolled for the whole visit above)
+				if result == "noShow" then
+					result, count = "full", order.count
+				end
+			end
+			if result == "dud" then
+				local key = `{order.item}:dud@{vendorName}`
+				data.inventory[key] = (data.inventory[key] or 0) + count
+			elseif count > 0 then
+				data.inventory[order.item] = (data.inventory[order.item] or 0) + count
+			end
+			short = short or result == "short"
+			handed += count
+			outcome = if result == "short" or outcome == "short" then "short" elseif result == "dud" then "dud" else outcome
 		end
 	end
-	if handed == 0 then
-		return false, "Nothing waiting for you here."
+	-- a dud looks fine until it's used (then it's on the record); a short count shows at once
+	if record then
+		Vendors.note(record, if outcome == "dud" then "full" else outcome, now)
+	end
+	Analytics.event(player, "VendorOutcome", handed, { vendorName, outcome })
+	if short then
+		return true, handed, `Picked up {handed} of {waiting}. The vendor came up short.`
 	end
 	return true, handed
 end
@@ -551,8 +697,10 @@ local function placeVendors()
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = spot
 		prompt.Triggered:Connect(function(who)
-			local ok, result = MarketService.collect(who, spot.Name)
-			if ok then
+			local ok, result, note = MarketService.collect(who, spot.Name)
+			if ok and note then
+				notice:FireClient(who, "vendorShort", note)
+			elseif ok then
 				notice:FireClient(who, "orderCollected", `Picked up {result} {if result == 1 then "item" else "items"} at {spot.Name}.`)
 			else
 				notice:FireClient(who, "info", result :: string)
@@ -562,6 +710,10 @@ local function placeVendors()
 end
 
 function MarketService.init()
+	-- what the street says about each vendor is true most of the time (this server)
+	for _, spot in vendorSpots() do
+		rumourHonest[spot.Name] = rng:NextNumber() < Config.VendorTrust.RumourAccuracy
+	end
 	-- the avatars take a moment to build (Jobs/Avatars); until then vendors would be blocky
 	task.spawn(function()
 		local started = os.clock()
@@ -575,8 +727,8 @@ function MarketService.init()
 	Remotes.func("GetMarket").OnServerInvoke = function(player: Player)
 		return MarketService.view(player)
 	end
-	Remotes.func("BuyItem").OnServerInvoke = function(player: Player, id: unknown, quantity: unknown, maxTotal: unknown)
-		return MarketService.buy(player, id, quantity, maxTotal)
+	Remotes.func("BuyItem").OnServerInvoke = function(player: Player, id: unknown, quantity: unknown, maxTotal: unknown, vendorName: unknown)
+		return MarketService.buy(player, id, quantity, maxTotal, vendorName)
 	end
 	Remotes.func("UseItem").OnServerInvoke = function(player: Player, id: unknown)
 		return MarketService.use(player, id)
@@ -586,6 +738,8 @@ function MarketService.init()
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
+		absentUntil[player] = nil
+		outcomeOverride[player] = nil
 		lastBuy[player] = nil
 		lastUse[player] = nil
 		lastSale[player] = nil
@@ -652,6 +806,24 @@ end
 -- What the scanner would send this player (nil if they don't own one).
 function MarketService.debugScanner(player: Player): { PatrolBlip }?
 	return if owned(player, "scanner") > 0 then patrolBlips() else nil
+end
+
+-- How the player's next pickup goes: "full", "short", "dud" or "noShow" (nil: rolled). Tests only.
+function MarketService.debugVendorOutcome(player: Player, outcome: string?)
+	outcomeOverride[player] = outcome
+end
+
+-- Lets every vendor show up for the player again. Tests only.
+function MarketService.debugVendorsBack(player: Player)
+	absentUntil[player] = nil
+end
+
+-- Whether the street's rumour about `vendorName` is true this server (sets it with `honest`).
+function MarketService.debugRumour(vendorName: string, honest: boolean?): boolean
+	if honest ~= nil then
+		rumourHonest[vendorName] = honest
+	end
+	return rumourHonest[vendorName] ~= false
 end
 
 function MarketService.debugCovered(player: Player): boolean

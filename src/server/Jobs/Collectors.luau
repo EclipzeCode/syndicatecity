@@ -7,7 +7,10 @@
 -- headed here (ContactController); JobService checks everything again when it's triggered.
 -- The prompt opens the handover (JobService): the player picks how many of the cargo's units to
 -- hand over, and the collector reacts (react) before the outcome lands (v0.4 skimming).
--- Later the collector will ask for a word too, and the player decides whether to trust them.
+-- Code words (v0.4): each dropoff's collector has a name for this server (nameFor), which the
+-- player's phone gives them with the cargo. An impostor (expect with `impostorName`) is a
+-- separate NPC waiting there for that one player instead: only their prompt opens for them, and
+-- they run off (flee) when turned away.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -38,19 +41,27 @@ local rng = Random.new()
 local dropoffs: { [string]: BasePart } = {}
 local collectors: { [string]: Collector } = {}
 local headedTo: { [Player]: string } = {}
+-- each dropoff's real collector's name for this server
+local names: { [string]: string } = {}
+-- the impostor waiting for a player, and where
+local impostors: { [Player]: { collector: Collector, dropoffName: string } } = {}
 local folder: Folder
-local onDeliver: (Player, BasePart) -> ()
+local onDeliver: (Player, BasePart, boolean) -> ()
 
-local function build(dropoff: BasePart): Collector
+-- `name` is who they are; `owner`, for an impostor, the one player they're there for (they stand
+-- a little to the side of the real collector's spot).
+local function build(dropoff: BasePart, name: string, owner: Player?): Collector
 	local ground = dropoff.Position.Y - dropoff.Size.Y / 2
 	local center = Vector3.new(dropoff.Position.X, ground, dropoff.Position.Z)
 	local facing = Handoff.facingRoad(center)
 	local position = center - facing * STAND_BACK
+	if owner then
+		position += facing:Cross(Vector3.yAxis).Unit * 4
+	end
 	local model = Avatars.make("collector", CFrame.lookAt(position, position + facing), folder)
-	model.Name = `Collector ({dropoff.Name})`
+	model.Name = if owner then `Impostor ({dropoff.Name}, {owner.UserId})` else `Collector ({dropoff.Name})`
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local head = model:FindFirstChild("Head") :: BasePart
-	local name = ContactLines.Names[rng:NextInteger(1, #ContactLines.Names)]
 
 	local tag = Instance.new("BillboardGui")
 	tag.Name = "CollectorTag"
@@ -77,10 +88,17 @@ local function build(dropoff: BasePart): Collector
 	prompt.MaxActivationDistance = Config.Jobs.InteractDistance
 	prompt.RequiresLineOfSight = false
 	prompt:SetAttribute("DropoffName", dropoff.Name)
+	if owner then
+		-- only their mark sees this prompt (ContactController)
+		prompt:SetAttribute("ForUserId", owner.UserId)
+	end
 	prompt.Parent = root
 	CollectionService:AddTag(prompt, "CollectorPrompt")
 	prompt.Triggered:Connect(function(player)
-		onDeliver(player, dropoff)
+		if owner and player ~= owner then
+			return
+		end
+		onDeliver(player, dropoff, owner ~= nil)
 	end)
 
 	-- a reaction mark ("...", "?", "!") above the name tag, seen by everyone nearby
@@ -105,25 +123,79 @@ local function build(dropoff: BasePart): Collector
 	return { model = model, root = root, users = {}, name = name, reaction = reaction }
 end
 
--- Sends a collector to `dropoffName` for `player`'s cargo (one collector per dropoff, shared).
-function Collectors.expect(player: Player, dropoffName: string)
+-- The name of the real collector at `dropoffName` (fixed for this server).
+function Collectors.nameFor(dropoffName: string): string
+	return names[dropoffName] or "Collector"
+end
+
+-- A name for an impostor at `dropoffName`: anyone but the real collector.
+function Collectors.impostorName(dropoffName: string): string
+	local real = Collectors.nameFor(dropoffName)
+	for _ = 1, 20 do
+		local name = ContactLines.Names[rng:NextInteger(1, #ContactLines.Names)]
+		if name ~= real then
+			return name
+		end
+	end
+	return "Joey"
+end
+
+local function dropImpostor(player: Player)
+	local impostor = impostors[player]
+	impostors[player] = nil
+	if impostor then
+		impostor.collector.model:Destroy()
+	end
+end
+
+-- Sends a collector to `dropoffName` for `player`'s cargo (one real collector per dropoff,
+-- shared). With `impostorName`, an impostor of that name waits there for the player instead.
+function Collectors.expect(player: Player, dropoffName: string, impostorName: string?)
 	Collectors.release(player, 0)
 	local dropoff = dropoffs[dropoffName]
 	if not dropoff then
 		return
 	end
+	headedTo[player] = dropoffName
+	if impostorName then
+		impostors[player] = { collector = build(dropoff, impostorName, player), dropoffName = dropoffName }
+		return
+	end
 	local collector = collectors[dropoffName]
 	if not collector then
-		collector = build(dropoff)
+		collector = build(dropoff, Collectors.nameFor(dropoffName))
 		collectors[dropoffName] = collector
 	end
 	collector.users[player] = true
-	headedTo[player] = dropoffName
+end
+
+-- The impostor waiting for `player`, if any: their model and name.
+function Collectors.impostorOf(player: Player): (Model?, string?)
+	local impostor = impostors[player]
+	return if impostor then impostor.collector.model else nil, if impostor then impostor.collector.name else nil
+end
+
+-- The impostor waiting for `player` is turned away: a startled mark, and they're gone. Returns
+-- whether there was one.
+function Collectors.flee(player: Player): boolean
+	local impostor = impostors[player]
+	if not impostor then
+		return false
+	end
+	impostors[player] = nil
+	impostor.collector.reaction.Text = "!"
+	impostor.collector.reaction.TextColor3 = Color3.fromRGB(255, 92, 92)
+	local model = impostor.collector.model
+	task.delay(1.5, function()
+		model:Destroy()
+	end)
+	return true
 end
 
 -- The player's cargo is no longer headed anywhere (delivered, failed, busted, or they left).
 -- The collector waits `lingerSeconds` before leaving. Safe to call more than once.
 function Collectors.release(player: Player, lingerSeconds: number?)
+	dropImpostor(player)
 	local dropoffName = headedTo[player]
 	headedTo[player] = nil
 	local collector = dropoffName and collectors[dropoffName]
@@ -189,10 +261,11 @@ end
 -- Studio test hook (the same).
 Collectors.debugAt = Collectors.modelAt
 
-function Collectors.init(dropoffParts: { BasePart }, deliver: (Player, BasePart) -> ())
+function Collectors.init(dropoffParts: { BasePart }, deliver: (Player, BasePart, boolean) -> ())
 	onDeliver = deliver
 	for _, part in dropoffParts do
 		dropoffs[part.Name] = part
+		names[part.Name] = ContactLines.Names[rng:NextInteger(1, #ContactLines.Names)]
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Collectors"

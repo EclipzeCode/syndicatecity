@@ -78,6 +78,8 @@ local peeking = false
 local activeContract: Types.Contract? = nil
 local activeStage: string? = nil
 local activePasscode: string? = nil
+-- who to hand the cargo to at the dropoff (v0.4 code words)
+local activeCollector: string? = nil
 
 -- tier label colors on contract cards
 local TIER_COLORS: { [string]: Color3 } = {
@@ -306,7 +308,9 @@ local function refreshActiveCard()
 	end
 	if activeStage == "pickedUp" then
 		activeTitle.Text = `Deliver to {contract.dropoffName}`
-		activeBody.Text = `{distanceTo(pointPosition(contract.dropoffName, Config.Tags.Dropoff))} away · keep a low profile`
+		local who = if activeCollector then `Hand it to {activeCollector} · ` else ""
+		local word = if activePasscode then `word "{activePasscode}" · ` else ""
+		activeBody.Text = `{who}{word}{distanceTo(pointPosition(contract.dropoffName, Config.Tags.Dropoff))} away`
 		activeTitle.TextColor3 = C.Dropoff
 	else
 		activeTitle.Text = `Meet the contact at {contract.pickupName}`
@@ -726,16 +730,18 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		HudController.notify("pickup", "Contract accepted", `Meet the contact at {contract.pickupName}{code}`, 8)
 	elseif status == "pickedUp" then
 		activeStage = "pickedUp"
-		HudController.setObjective(`Deliver to {contract.dropoffName}. Keep a low profile.`, "dropoff")
+		activeCollector = if details and typeof(details.collector) == "string" then details.collector else nil
+		local who = if activeCollector then ` · hand it to {activeCollector} only` else ""
+		HudController.setObjective(`Deliver to {contract.dropoffName}{who}`, "dropoff")
 		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
 		local paid = details and details.paid
 		if paid and paid > 0 then
 			HudController.notify("cash", `+{Theme.money(paid)} upfront`, `Cargo loaded · deliver to {contract.dropoffName}. Lose it and you owe them.`, 6, true)
 		else
-			HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName} · route on your GPS`)
+			HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName}{who}. Anyone else is not with us.`, 7)
 		end
 	else
-		activeContract, activeStage, activePasscode = nil, nil, nil
+		activeContract, activeStage, activePasscode, activeCollector = nil, nil, nil, nil
 		HudController.setObjective("")
 		GpsApp.setDestination(nil)
 		if status == "delivered" then
@@ -764,7 +770,9 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		elseif status == "failed" or status == "busted" then
 			local debt = details and details.debt
 			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
-			if status == "failed" then
+			if status == "failed" and details and details.impostor then
+				HudController.notify("danger", "Wrong collector", `That wasn't {contract.syndicate}'s collector. The cargo's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
+			elseif status == "failed" then
 				HudController.notify("danger", "Job failed", `The cargo is gone.{owes}{repText(details and details.reputation, contract.syndicate)}`, 6)
 			else
 				HudController.notify("police", "Cargo confiscated", `The police took the shipment.{owes}{repText(details and details.reputation, contract.syndicate)}`, 6)

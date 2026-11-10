@@ -10,6 +10,7 @@ local FUNCTIONS = {
 	"AcceptContract", -- (contractId: string) -> (ok: boolean, err: string?)
 	"AnswerContact", -- (choice: number) -> { ok: boolean, line: string, done: boolean }?  pickup contact dialogue
 	"HandOverCargo", -- (units: number) -> boolean  at the dropoff: hand the collector that many units (keep the rest)
+	"HandoverAction", -- (action: "ask" | "refuse") -> { line, kind, close }?  ask the collector for the word, or turn them away
 	-- v0.4 retaliation (server: RetaliationService): what each syndicate holds against you, and paying off a bounty
 	"GetGrudges", -- () -> { GrudgeView }
 	"SettleBounty", -- (syndicateId: string) -> (ok: boolean, err: string?)

@@ -829,6 +829,37 @@ local Config = {
 		Interval = 0.1,
 	},
 
+	-- v0.4 code words at the dropoff (server: JobService, Jobs/Collectors). When the cargo's
+	-- loaded the phone says who to hand it to; ImpostorChance of the time someone else is waiting
+	-- there instead. An impostor's name isn't the one on the phone, they open pushy, and asked for
+	-- the word they get it wrong, dodge, or stammer. Handing them the cargo loses it (like a failed
+	-- job). Turning them away sends them running (CaughtImpostorRep), and the real collector
+	-- turns up RealArriveSeconds later. Asking an honest collector is fine AskFree times per
+	-- AskWindowSeconds; after that each ask costs AskAnnoyRep with that syndicate. Turning away a
+	-- real collector costs RefuseRealRep.
+	CodeWords = {
+		ImpostorChance = 0.15,
+		RealArriveSeconds = 8,
+		AskFree = 2,
+		AskWindowSeconds = 1800,
+		AskAnnoyRep = -1,
+		RefuseRealRep = -2,
+		CaughtImpostorRep = 1,
+	},
+
+	-- v0.4 black-market vendor trust (server: Market/Vendors, MarketService). Each vendor has a
+	-- hidden reliability (kept server-side): a collection goes as ordered that often; otherwise it
+	-- comes up short (ShortShare of the order), is a dud (usable items that do nothing when used),
+	-- or the vendor doesn't show (try again after NoShowSeconds), by BadOutcomeWeights. The
+	-- Market app shows each vendor's street rumour (true RumourAccuracy of the time, per server)
+	-- and the player's own history with them, and lets them pick who to order from.
+	VendorTrust = {
+		ShortShare = 0.5,
+		NoShowSeconds = 240,
+		BadOutcomeWeights = { short = 0.4, dud = 0.35, noShow = 0.25 },
+		RumourAccuracy = 0.8,
+	},
+
 	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing
 	-- the player, or chasing them, can be offered a bribe in person (a prompt on the car, within
 	-- Reach studs). The price is Base + PerHeat x heat, PursuitScale x that in a chase. Bent cops

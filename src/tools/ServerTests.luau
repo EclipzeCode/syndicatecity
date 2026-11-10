@@ -28,6 +28,8 @@ local Progression = require(ServerScriptService.Server.Jobs.Progression)
 local Skim = require(ServerScriptService.Server.Jobs.Skim)
 local Retaliation = require(ServerScriptService.Server.Jobs.Retaliation)
 local Bribe = require(ServerScriptService.Server.Police.Bribe)
+local Vendors = require(ServerScriptService.Server.Market.Vendors)
+local ContactLinesModule = require(ServerScriptService.Server.Jobs.ContactLines)
 
 local results = {}
 local failures = 0
@@ -3183,6 +3185,196 @@ local function polishTests(services, player)
 	task.wait(Config.Impact.DownSeconds + 0.3)
 end
 
+-- v0.4 M3: vendor trust (pure).
+local function vendorRuleTests()
+	local W = Config.VendorTrust.BadOutcomeWeights
+	local total = W.short + W.dud + W.noShow
+	local dudRoll = (W.short + W.dud / 2) / total
+	local noShowRoll = (W.short + W.dud + W.noShow / 2) / total
+	check("a reliable pickup goes as ordered", select(2, Vendors.roll(1, 3, true, 0.5, 0.5)) == 3 and (Vendors.roll(1, 3, true, 0.5, 0.5)) == "full")
+	local outcome, handed = Vendors.roll(0, 2, true, 0.99, 0)
+	check("a short pickup hands over part of it", outcome == "short" and handed == 1, handed)
+	check("short on one is nothing", select(2, Vendors.roll(0, 1, true, 0.99, 0)) == 0)
+	check("duds come in full", (Vendors.roll(0, 2, true, 0.99, dudRoll)) == "dud" and select(2, Vendors.roll(0, 2, true, 0.99, dudRoll)) == 2)
+	check("gear that isn't used up can't be a dud", (Vendors.roll(0, 2, false, 0.99, dudRoll)) == "short")
+	check("or the vendor doesn't show", (Vendors.roll(0, 2, true, 0.99, noShowRoll)) == "noShow")
+	check("trusted vendors are rarely trouble", Vendors.reliability("Alley off Sixth") > 0.9 and Vendors.reliability("Old Mill lay-by") < 0.7)
+	check("an honest rumour about a good vendor is good", Vendors.rumour(0.97, true) == Vendors.rumour(0.6, false))
+	check("and about a bad one, bad", Vendors.rumour(0.6, true) ~= Vendors.rumour(0.97, true) and Vendors.rumour(0.97, false) ~= Vendors.rumour(0.97, true))
+	check("no history, no verdict", Vendors.historyText(nil) == "You haven't bought here yet")
+	local record = { orders = 0, shorted = 0, duds = 0, noShows = 0, at = 0 }
+	Vendors.note(record, "full", 5)
+	Vendors.note(record, "short", 6)
+	Vendors.note(record, "noShow", 7)
+	check("the record keeps count", record.orders == 2 and record.shorted == 1 and record.noShows == 1 and record.at == 7)
+	check("and says how it went", Vendors.historyText(record) == "2 pickups: 1 short, 1 no-show", Vendors.historyText(record))
+	check("a clean record says so", Vendors.historyText({ orders = 3, shorted = 0, duds = 0, noShows = 0, at = 0 }) == "3 pickups, all good")
+	local codes = ContactLinesModule.Collector
+	check("impostors have their tells", #codes.impostorOpen > 0 and #codes.impostorWrong > 0 and #codes.impostorDodge > 0 and #codes.impostorNervous > 0)
+end
+
+-- v0.4 M3: code words at a live dropoff: the phone names the collector, an impostor gets the
+-- word wrong, handing them the cargo loses it, turning them away brings the real one, and asking
+-- the real one every time annoys them.
+local function codeWordTests(services, player)
+	local Jobs, Rep, Economy = services.JobService, services.ReputationService, services.EconomyService
+	local CW = Config.CodeWords
+	local savedRep = Rep.get(player, "saltline")
+	Jobs.debugFail(player)
+	Jobs.debugResetAsks(player)
+	local function startJob(impostor)
+		local contract = Jobs.debugBoardWithTerms("disclosed", "saltline")
+		Jobs.debugSetDebt(player, "saltline", 0)
+		Jobs.debugAccept(player, contract.id)
+		Jobs.debugSetScam(player, false)
+		Jobs.debugForceImpostor(player, impostor)
+		Jobs.debugLoad(player)
+		for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+			if part.Name == contract.dropoffName then
+				teleport(player, part.Position)
+			end
+		end
+		task.wait(0.2)
+		return contract
+	end
+	Rep.add(player, "saltline", 30 - Rep.get(player, "saltline"))
+
+	-- an impostor
+	local contract = startJob(true)
+	local impostor, word = Jobs.debugCodeWords(player)
+	check("now and then someone else is waiting", impostor ~= nil and impostor ~= Collectors.nameFor(contract.dropoffName) and Collectors.impostorOf(player) ~= nil)
+	check("and the real collector isn't there yet", Collectors.debugAt(contract.dropoffName) == nil)
+	Jobs.debugTalkTo(player, true)
+	local reply = Jobs.debugHandoverAction(player, "ask")
+	check("an impostor doesn't know the word", reply and reply.kind == "suspicious" and not string.find(reply.line, `"{word}"`, 1, true), reply and reply.line)
+	local rep, cash = Rep.get(player, "saltline"), Economy.balance(player, "dirty")
+	check("but takes the cargo all the same", Jobs.debugAnswerHandover(player, contract.units))
+	check("and it's gone: no pay, and reputation lost", Jobs.debugActive(player) == nil and Economy.balance(player, "dirty") == cash and Rep.get(player, "saltline") < rep)
+	check("and the impostor's gone too", Collectors.impostorOf(player) == nil)
+	task.wait(1)
+
+	-- spotting one
+	contract = startJob(true)
+	_, word = Jobs.debugCodeWords(player)
+	Jobs.debugTalkTo(player, true)
+	rep = Rep.get(player, "saltline")
+	reply = Jobs.debugHandoverAction(player, "refuse")
+	check("turned away, an impostor runs", reply and reply.kind == "fled" and reply.close and Collectors.impostorOf(player) == nil)
+	check("good eye", Rep.get(player, "saltline") == rep + CW.CaughtImpostorRep and Jobs.debugActive(player) ~= nil)
+	check("and the real collector turns up", waitFor(CW.RealArriveSeconds + 3, function()
+		return Collectors.debugAt(contract.dropoffName) ~= nil
+	end))
+	Jobs.debugTalkTo(player, false)
+	reply = Jobs.debugHandoverAction(player, "ask")
+	check("the real one knows the word", reply and reply.kind == "word" and string.find(reply.line, `"{word}"`, 1, true) ~= nil, reply and reply.line)
+	reply = Jobs.debugHandoverAction(player, "ask")
+	rep = Rep.get(player, "saltline")
+	reply = Jobs.debugHandoverAction(player, "ask")
+	check("but asking every time gets insulting", reply and reply.kind == "annoyed" and Rep.get(player, "saltline") == rep + CW.AskAnnoyRep)
+	rep = Rep.get(player, "saltline")
+	reply = Jobs.debugHandoverAction(player, "refuse")
+	check("turning away the real one costs more", reply and reply.kind == "refused" and Rep.get(player, "saltline") == rep + CW.RefuseRealRep and Jobs.debugActive(player) ~= nil)
+	cash = Economy.balance(player, "dirty")
+	Jobs.debugTalkTo(player, false)
+	check("the job still goes through after", Jobs.debugAnswerHandover(player, contract.units) and Economy.balance(player, "dirty") == cash + contract.payout)
+	check("bad handover actions are refused", Jobs.debugHandoverAction(player, "dance") == nil)
+	task.wait(1)
+
+	Jobs.debugResetAsks(player)
+	Jobs.debugSetDebt(player, "saltline", 0)
+	Rep.add(player, "saltline", savedRep - Rep.get(player, "saltline"))
+	Collectors.debugDismissIdle()
+end
+
+-- v0.4 M3: vendor trust at a live vendor: short pickups, no-shows, duds, picking a vendor, and
+-- the Market app's rumours and history.
+local function vendorTrustTests(services, player)
+	local M, Economy = services.MarketService, services.EconomyService
+	local data = services.PlayerDataService.get(player)
+	local saved = { inventory = table.clone(data.inventory), orders = table.clone(data.orders), trust = data.vendorTrust }
+	data.vendorTrust = {}
+	table.clear(data.orders)
+	M.debugReset(player, true)
+	local spots = game:GetService("CollectionService"):GetTagged(Config.Tags.Vendor)
+	local spot = spots[1]
+	local other = spots[2]
+	local name = spot.Name
+	teleport(player, spot.Position + Vector3.new(0, 3, 4))
+	task.wait(0.2)
+	local function order(item, count)
+		table.insert(data.orders, { item = item, count = count, vendor = name, at = os.time() })
+	end
+
+	data.inventory.plates = nil
+	order("plates", 2)
+	M.debugVendorOutcome(player, "short")
+	local ok, handed, note = M.collect(player, name)
+	check("a short pickup hands over less", ok and handed == 1 and note ~= nil and data.inventory.plates == 1, handed)
+	check("and goes on the record", data.vendorTrust[name] and data.vendorTrust[name].shorted == 1 and data.vendorTrust[name].orders == 1)
+
+	order("plates", 1)
+	M.debugVendorOutcome(player, "noShow")
+	ok = M.collect(player, name)
+	check("a no-show hands over nothing", not ok and #data.orders == 1 and data.vendorTrust[name].noShows == 1)
+	check("and they're not around for a while", not (M.collect(player, name)))
+	M.debugVendorsBack(player)
+	M.debugVendorOutcome(player, "full")
+	ok, handed = M.collect(player, name)
+	check("later they hand it over", ok and handed == 1 and data.inventory.plates == 2)
+
+	data.inventory.plates = nil
+	order("plates", 1)
+	M.debugVendorOutcome(player, "dud")
+	ok, handed = M.collect(player, name)
+	local dudKey = `plates:dud@{name}`
+	check("a dud looks like the real thing", ok and handed == 1 and data.inventory[dudKey] == 1 and data.inventory.plates == nil)
+	local item
+	for _, i in M.view(player).items do
+		if i.id == "plates" then
+			item = i
+		end
+	end
+	check("the Market counts it as owned", item and item.owned == 1)
+	services.HeatService.add(player, 10)
+	local used, why = M.use(player, "plates")
+	check("until it's used: it does nothing", not used and typeof(why) == "string" and string.find(why, "Junk") ~= nil and data.inventory[dudKey] == nil, why)
+	check("and the dud goes on the record", data.vendorTrust[name].duds == 1)
+	services.HeatService.clear(player)
+
+	-- picking the vendor
+	Economy.grant(player, "dirty", 5000, "test")
+	M.debugReset(player, true)
+	local bought, vendor = M.buy(player, "burner", 1, nil, other.Name)
+	check("orders go to the vendor the player picks", bought and vendor == other.Name and data.orders[#data.orders].vendor == other.Name, vendor)
+	local view = M.view(player)
+	local mine, nearest = nil, 0
+	for _, v in view.vendors do
+		if v.name == name then
+			mine = v
+		end
+		nearest += if v.nearest then 1 else 0
+	end
+	check("the Market lists every vendor", #view.vendors == #spots and nearest == 1)
+	check("with the player's own history", mine and string.find(mine.history, "short") ~= nil and string.find(mine.history, "dud") ~= nil, mine and mine.history)
+	local honest = M.debugRumour(name)
+	M.debugRumour(name, true)
+	local trueSay = Vendors.rumour(Vendors.reliability(name), true)
+	check("and what the street says", mine and (mine.rumour == trueSay or not honest))
+	M.debugRumour(name, honest)
+
+	data.vendorTrust = saved.trust
+	table.clear(data.inventory)
+	for k, v in saved.inventory do
+		data.inventory[k] = v
+	end
+	table.clear(data.orders)
+	for _, o in saved.orders do
+		table.insert(data.orders, o)
+	end
+	M.debugReset(player, true)
+	M.debugVendorsBack(player)
+end
+
 -- v0.4 M0: Street Rep and ranks (pure).
 local function progressionRuleTests()
 	local R = Config.Progression.Ranks
@@ -3294,6 +3486,8 @@ return function(services, mode: string?)
 	services.PlayerDataService.debugPauseBankroll(true)
 	-- hit squads going out on their own would get in the way of the live tests
 	services.RetaliationService.debugPauseDispatch(true)
+	-- impostors at dropoffs would stand in for the collectors the live tests expect
+	services.JobService.debugPauseImpostors(true)
 	suspicionTests()
 	reputationRuleTests()
 	paymentRuleTests()
@@ -3314,6 +3508,7 @@ return function(services, mode: string?)
 	progressionMigrationTests(services)
 	skimRuleTests()
 	retaliationRuleTests()
+	vendorRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
@@ -3335,6 +3530,11 @@ return function(services, mode: string?)
 		ok, err = pcall(bribeTests, services, player)
 		check("bribe tests ran", ok, err)
 		services.PoliceService.debugReset(player)
+		ok, err = pcall(codeWordTests, services, player)
+		check("code word tests ran", ok, err)
+		services.JobService.debugFail(player)
+		ok, err = pcall(vendorTrustTests, services, player)
+		check("vendor trust tests ran", ok, err)
 		ok, err = pcall(handoffTests, services, player)
 		check("handoff tests ran", ok, err)
 		ok, err = pcall(policeTests, services, player)
@@ -3397,6 +3597,7 @@ return function(services, mode: string?)
 	end
 	services.PlayerDataService.debugPauseBankroll(false)
 	services.RetaliationService.debugPauseDispatch(false)
+	services.JobService.debugPauseImpostors(false)
 	table.insert(results, `{failures} failure(s)`)
 	return table.concat(results, "\n")
 end

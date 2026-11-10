@@ -47,6 +47,12 @@ type ItemView = {
 }
 
 type OrderView = { item: string, name: string, count: number, vendor: string, position: Vector3? }
+type VendorView = { name: string, position: Vector3, rumour: string, history: string, nearest: boolean }
+
+-- v0.4 vendor trust: who the next order goes to (nil: the nearest), and their rows
+local chosenVendor: string? = nil
+local vendorRows: { Frame } = {}
+local vendorsHeader: Frame
 
 type GoodsView = {
 	id: string,
@@ -178,7 +184,7 @@ local function act(card: Card, action: "buy" | "use")
 	setStatus(if action == "buy" then "Buying…" else "Using…")
 	local ok, result, err = pcall(function()
 		if action == "buy" then
-			return buyItem:InvokeServer(item.id, 1, item.price)
+			return buyItem:InvokeServer(item.id, 1, item.price, chosenVendor)
 		end
 		return useItem:InvokeServer(item.id)
 	end)
@@ -425,6 +431,70 @@ local function paintOrders(orders: { OrderView })
 	end
 end
 
+-- The vendors, between the orders and the items: what the street says about each one, how it's
+-- gone for the player there, and which one the next order goes to (tap to pick).
+local function paintVendors(vendors: { VendorView })
+	for _, row in vendorRows do
+		row:Destroy()
+	end
+	table.clear(vendorRows)
+	vendorsHeader.Visible = #vendors > 0
+	local chosen = chosenVendor
+	if not chosen then
+		for _, v in vendors do
+			if v.nearest then
+				chosen = v.name
+			end
+		end
+	end
+	for i, vendor in vendors do
+		local picked = vendor.name == chosen
+		local row = Theme.button({
+			Name = vendor.name,
+			Text = "",
+			AutoButtonColor = true,
+			LayoutOrder = -50 + i,
+			BackgroundColor3 = if picked then P.Raised else P.Card,
+			Size = UDim2.new(1, 0, 0, 66),
+			Parent = list,
+		})
+		local ink = row:FindFirstChild("Ink") :: UIStroke?
+		if ink and picked then
+			ink.Color = C.Accent
+		end
+		Theme.label({
+			Text = (if picked then "● " else "") .. vendor.name .. (if vendor.nearest then "  · nearest" else ""),
+			Font = F.Bold,
+			TextSize = 14,
+			Size = UDim2.new(1, -20, 0, 18),
+			Position = UDim2.fromOffset(10, 6),
+			Parent = row,
+		})
+		Theme.label({
+			Text = `"{vendor.rumour}"`,
+			TextSize = 11,
+			TextColor3 = C.TextDim,
+			Size = UDim2.new(1, -20, 0, 14),
+			Position = UDim2.fromOffset(10, 26),
+			Parent = row,
+		})
+		Theme.label({
+			Text = vendor.history,
+			TextSize = 11,
+			TextColor3 = if string.find(vendor.history, "short") or string.find(vendor.history, "dud") or string.find(vendor.history, "no-show") then C.Danger else C.TextDim,
+			Size = UDim2.new(1, -20, 0, 14),
+			Position = UDim2.fromOffset(10, 44),
+			Parent = row,
+		})
+		row.Activated:Connect(function()
+			chosenVendor = vendor.name
+			setStatus(`Orders go to {vendor.name}`, C.Cash)
+			paintVendors(vendors)
+		end)
+		table.insert(vendorRows, row)
+	end
+end
+
 local function paintFence(goods: { GoodsView }, firstOrder: number)
 	for _, row in fenceRows do
 		row:Destroy()
@@ -466,6 +536,7 @@ refresh = function()
 		paint(card)
 	end
 	paintOrders(((view :: any).orders or {}) :: { OrderView })
+	paintVendors(((view :: any).vendors or {}) :: { VendorView })
 	paintFence(((view :: any).goods or {}) :: { GoodsView }, #items + 1)
 end
 
@@ -509,6 +580,9 @@ function MarketApp.build(page: Frame)
 	ordersHeader = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = -100, Visible = false, Parent = list })
 	Theme.label({ Text = "To collect", Font = F.Bold, TextSize = 18, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 4), Parent = ordersHeader })
 	Theme.caption("Paid for. Pick it up from the vendor in person.", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 26), Parent = ordersHeader })
+	vendorsHeader = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), LayoutOrder = -50, Visible = false, Parent = list })
+	Theme.label({ Text = "Vendors", Font = F.Bold, TextSize = 18, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 4), Parent = vendorsHeader })
+	Theme.caption("Pick who your orders go to. Ask around first.", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 26), Parent = vendorsHeader })
 	fenceHeader = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Parent = list })
 	Theme.label({ Text = "Fence", Font = F.Bold, TextSize = 18, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 8), Parent = fenceHeader })
 	Theme.caption("Buys your goods. Hot ones fetch less.", { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 28), Parent = fenceHeader })

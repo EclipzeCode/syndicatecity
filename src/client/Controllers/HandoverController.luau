@@ -6,6 +6,10 @@
 -- a pause, a recount, a look) until the server closes it. The server decides everything; this
 -- only renders and sends the number.
 --
+-- Code words (v0.4): "Ask for the word" has the collector say it (an impostor gets it wrong,
+-- dodges, or stammers; asking an honest one every time annoys them), and "Not you" turns them
+-- away (an impostor runs; the real one is insulted).
+--
 -- Mouse/touch: drag the bar or use - and +. Keyboard: Left/Right arrows. Gamepad: D-pad
 -- left/right, A to hand over, B to leave.
 
@@ -24,6 +28,7 @@ local C = Theme.Colors
 local F = Theme.Fonts
 
 local handOver = Remotes.func("HandOverCargo")
+local handoverAction = Remotes.func("HandoverAction")
 
 local HandoverController = {}
 
@@ -37,6 +42,9 @@ local track: Frame
 local fill: Frame
 local controls: Frame
 local submit: TextButton
+local actions: Frame
+local askButton: TextButton
+local refuseButton: TextButton
 
 local view: Types.HandoverView? = nil
 local handed = 0
@@ -103,6 +111,9 @@ local function open(v: Types.HandoverView)
 	controls.Visible = true
 	submit.Visible = true
 	submit.Active = true
+	actions.Visible = true
+	askButton.Active = true
+	askButton.TextTransparency = 0
 	paint()
 	panel.Visible = true
 	panel.Position = UDim2.new(0.5, 0, 1, 40)
@@ -120,6 +131,7 @@ local function send()
 	submit.Active = false
 	controls.Visible = false
 	submit.Visible = false
+	actions.Visible = false
 	lineLabel.TextColor3 = C.TextDim
 	local ok, accepted = pcall(function()
 		return handOver:InvokeServer(handed)
@@ -146,6 +158,40 @@ local function beat(kind: string, line: string)
 	end
 	Theme.typewrite(lineLabel, `"{line}"`)
 	lineLabel.TextColor3 = BEAT_COLORS[kind] or C.Text
+end
+
+-- how each answer to the code-word buttons reads
+local ACTION_COLORS: { [string]: Color3 } = {
+	word = C.Cash,
+	annoyed = C.TextDim,
+	suspicious = C.HeatLow,
+	fled = C.Danger,
+	refused = C.TextDim,
+}
+
+local function act(action: string)
+	if not isOpen or sent then
+		return
+	end
+	if action == "ask" then
+		askButton.Active = false
+		askButton.TextTransparency = 0.5
+	end
+	local ok, reply = pcall(function()
+		return handoverAction:InvokeServer(action)
+	end)
+	if not (ok and typeof(reply) == "table") then
+		return
+	end
+	Theme.typewrite(lineLabel, `"{reply.line}"`)
+	lineLabel.TextColor3 = ACTION_COLORS[reply.kind] or C.Text
+	if reply.close then
+		sent = true
+		controls.Visible = false
+		submit.Visible = false
+		actions.Visible = false
+		task.delay(1.6, close)
+	end
 end
 
 local function setFromX(x: number)
@@ -247,6 +293,26 @@ local function build()
 		end
 	end)
 
+	-- the code-word buttons: ask for the word, or turn them away
+	actions = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 5, Parent = panel })
+	askButton = Theme.button({ Name = "AskWord", Text = "Ask for the word", TextSize = 14, Size = UDim2.new(0.5, -4, 1, 0), Parent = actions })
+	refuseButton = Theme.button({
+		Name = "Refuse",
+		Text = "Not you",
+		TextSize = 14,
+		TextColor3 = C.Danger,
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.new(0.5, -4, 1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Parent = actions,
+	})
+	askButton.Activated:Connect(function()
+		task.spawn(act, "ask")
+	end)
+	refuseButton.Activated:Connect(function()
+		task.spawn(act, "refuse")
+	end)
+
 	submit = Theme.button({
 		Name = "HandOver",
 		Text = "",
@@ -254,7 +320,7 @@ local function build()
 		BackgroundColor3 = C.Accent,
 		TextColor3 = C.OnAccent,
 		Size = UDim2.new(1, 0, 0, 44),
-		LayoutOrder = 5,
+		LayoutOrder = 6,
 		Selectable = true,
 		Parent = panel,
 	})
