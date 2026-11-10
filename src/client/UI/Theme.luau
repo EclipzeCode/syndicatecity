@@ -1,7 +1,8 @@
 --!strict
--- One look for every screen: dark glass panels with a thin outline, Builder Sans text, and a few
--- accent colors that mean the same thing everywhere (green = money,
--- orange-to-red = heat, blue = police, amber/cyan = pickup/dropoff from the map Palette).
+-- One cartoon look for every screen: chunky rounded panels in a deep plum with thick dark ink
+-- outlines, round Fredoka One text (Luckiest Guy for big headlines), and a few bright accent
+-- colors that mean the same thing everywhere (green = money, orange-to-red = heat, blue =
+-- police, amber/cyan = pickup/dropoff from the map Palette).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,20 +12,25 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Theme = {}
 
 Theme.Colors = {
-	Panel = Color3.fromRGB(18, 20, 26),
-	PanelRaised = Color3.fromRGB(30, 33, 42),
+	Panel = Color3.fromRGB(44, 36, 78),
+	PanelRaised = Color3.fromRGB(72, 62, 120),
+	-- light outlines and separators (used faint); Ink is the cartoon outline around everything
 	Outline = Color3.fromRGB(255, 255, 255),
-	Track = Color3.fromRGB(48, 51, 62),
-	Text = Color3.fromRGB(240, 240, 236),
-	TextDim = Color3.fromRGB(150, 156, 170),
-	Cash = Color3.fromRGB(110, 220, 130),
-	HeatLow = Color3.fromRGB(255, 176, 60),
-	HeatHigh = Color3.fromRGB(255, 70, 70),
-	Police = Color3.fromRGB(80, 140, 255),
-	Wanted = Color3.fromRGB(255, 84, 84),
+	Ink = Color3.fromRGB(20, 14, 36),
+	Track = Color3.fromRGB(26, 20, 48),
+	Text = Color3.fromRGB(255, 250, 240),
+	TextDim = Color3.fromRGB(196, 186, 226),
+	Cash = Color3.fromRGB(96, 232, 118),
+	HeatLow = Color3.fromRGB(255, 184, 48),
+	HeatHigh = Color3.fromRGB(255, 72, 88),
+	Police = Color3.fromRGB(72, 152, 255),
+	Wanted = Color3.fromRGB(255, 72, 88),
 	Pickup = Palette.Pickup,
 	Dropoff = Palette.Dropoff,
-	Danger = Color3.fromRGB(255, 120, 110),
+	Danger = Color3.fromRGB(255, 108, 108),
+	-- the bright button colour (Theme.button { BackgroundColor3 = C.Accent }) and text on it
+	Accent = Color3.fromRGB(255, 204, 51),
+	OnAccent = Color3.fromRGB(32, 22, 48),
 }
 
 -- Notification kinds: accent color and the glyph in the icon chip.
@@ -38,10 +44,12 @@ Theme.Notices = {
 } :: { [string]: { color: Color3, icon: string } }
 
 Theme.Fonts = {
-	Body = Enum.Font.BuilderSansMedium,
-	Bold = Enum.Font.BuilderSansBold,
-	Heavy = Enum.Font.BuilderSansExtraBold,
-	Mono = Enum.Font.RobotoMono,
+	Body = Enum.Font.FredokaOne,
+	Bold = Enum.Font.FredokaOne,
+	Heavy = Enum.Font.FredokaOne,
+	-- big headlines (BUSTED, a notice's title, a speaker's name)
+	Display = Enum.Font.LuckiestGuy,
+	Mono = Enum.Font.FredokaOne,
 }
 
 -- The phone's own colors, after a smartphone in dark mode: apps on black with grouped cards a
@@ -61,8 +69,10 @@ Theme.Phone = {
 	OnAccent = Color3.fromRGB(255, 255, 255),
 }
 
-Theme.PanelTransparency = 0.15
-Theme.Radius = 10
+Theme.PanelTransparency = 0.04
+Theme.Radius = 16
+-- the ink outline's thickness on panels and buttons
+Theme.InkThickness = 3
 
 type Props = { [string]: any }
 
@@ -100,6 +110,17 @@ function Theme.stroke(transparency: number?, color: Color3?): UIStroke
 	})
 end
 
+-- The cartoon outline: thick and dark.
+function Theme.ink(thickness: number?): UIStroke
+	return Theme.new("UIStroke", {
+		Name = "Ink",
+		Color = Theme.Colors.Ink,
+		Thickness = thickness or Theme.InkThickness,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Round,
+	})
+end
+
 function Theme.padding(x: number, y: number?): UIPadding
 	return Theme.new("UIPadding", {
 		PaddingLeft = UDim.new(0, x),
@@ -109,7 +130,7 @@ function Theme.padding(x: number, y: number?): UIPadding
 	})
 end
 
--- A dark glass panel.
+-- A chunky cartoon panel with an ink outline.
 function Theme.panel(props: Props?): Frame
 	local p: Props = {
 		BackgroundColor3 = Theme.Colors.Panel,
@@ -119,7 +140,7 @@ function Theme.panel(props: Props?): Frame
 	for key, value in props or {} do
 		p[key] = value
 	end
-	return Theme.new("Frame", p, { Theme.corner(), Theme.stroke() })
+	return Theme.new("Frame", p, { Theme.corner(), Theme.ink() })
 end
 
 function Theme.label(props: Props?): TextLabel
@@ -129,6 +150,9 @@ function Theme.label(props: Props?): TextLabel
 		TextColor3 = Theme.Colors.Text,
 		TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		-- text that doesn't fit ends in "..." rather than running over what's beside it (labels
+		-- that wrap or size to their text are never cut)
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Text = "",
 	}
 	for key, value in props or {} do
@@ -161,14 +185,21 @@ function Theme.bar(props: Props?, fillColor: Color3?): (Frame, Frame)
 	for key, value in props or {} do
 		p[key] = value
 	end
-	local track = Theme.new("Frame", p, { Theme.corner(4) })
+	local track = Theme.new("Frame", p, { Theme.corner(8), Theme.ink(2) })
 	local fill = Theme.new("Frame", {
 		Name = "Fill",
 		BackgroundColor3 = fillColor or Theme.Colors.Text,
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(0, 1),
 		Parent = track,
-	}, { Theme.corner(4) })
+	}, {
+		Theme.corner(8),
+		-- a light band along the top: the cartoon shine
+		Theme.new("UIGradient", {
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)),
+			Rotation = 90,
+		}),
+	})
 	return track, fill
 end
 
@@ -184,7 +215,7 @@ function Theme.button(props: Props?): TextButton
 	for key, value in props or {} do
 		p[key] = value
 	end
-	return Theme.new("TextButton", p, { Theme.corner(8) })
+	return Theme.new("TextButton", p, { Theme.corner(12), Theme.ink(2.5) })
 end
 
 -- "$1,250"
@@ -222,6 +253,80 @@ function Theme.rollMoney(label: TextLabel, amount: number)
 			RunService.RenderStepped:Wait()
 		end
 	end)
+end
+
+-- Types `text` into `label` a few letters at a time, the way the dialogue speaks. Returns at
+-- once; a later call (or Theme.typewrite(label, label.Text, math.huge)) takes over.
+function Theme.typewrite(label: TextLabel, text: string, charsPerSecond: number?)
+	label.Text = text
+	local token = ((label:GetAttribute("TypeToken") :: number?) or 0) + 1
+	label:SetAttribute("TypeToken", token)
+	local total = utf8.len(text) or #text
+	local cps = charsPerSecond or 60
+	if cps == math.huge or total == 0 then
+		label.MaxVisibleGraphemes = -1
+		return
+	end
+	label.MaxVisibleGraphemes = 0
+	local started = os.clock()
+	task.spawn(function()
+		while label:GetAttribute("TypeToken") == token do
+			local shown = math.floor((os.clock() - started) * cps)
+			if shown >= total then
+				label.MaxVisibleGraphemes = -1
+				break
+			end
+			label.MaxVisibleGraphemes = shown
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
+
+-- A speaker's name plate for a dialogue panel: a round portrait badge with their initial in
+-- `color`, their name in big headline letters, and who they speak for underneath. Sits on the
+-- panel's top edge. Returns the plate and a function to change what it shows.
+function Theme.namePlate(parent: GuiObject): (Frame, (name: string, caption: string?, color: Color3?) -> ())
+	local plate = Theme.new("Frame", {
+		Name = "NamePlate",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 44),
+		Parent = parent,
+	})
+	local badge = Theme.new("Frame", {
+		Name = "Portrait",
+		BackgroundColor3 = Theme.Colors.Accent,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(44, 44),
+		Parent = plate,
+	}, { Theme.corner(22), Theme.ink(3) })
+	local initial = Theme.label({
+		Font = Theme.Fonts.Display,
+		TextSize = 24,
+		TextColor3 = Theme.Colors.Ink,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 2),
+		Parent = badge,
+	})
+	local nameLabel = Theme.label({
+		Font = Theme.Fonts.Display,
+		TextSize = 22,
+		TextStrokeTransparency = 0,
+		TextStrokeColor3 = Theme.Colors.Ink,
+		Size = UDim2.new(1, -120, 0, 24),
+		Position = UDim2.fromOffset(54, 0),
+		Parent = plate,
+	})
+	local captionLabel = Theme.caption("", { Size = UDim2.new(1, -120, 0, 14), Position = UDim2.fromOffset(55, 26), Parent = plate })
+	local function set(name: string, caption: string?, color: Color3?)
+		local tint = color or Theme.Colors.Accent
+		badge.BackgroundColor3 = tint
+		initial.Text = string.upper(string.sub(name, 1, 1))
+		nameLabel.Text = string.upper(name)
+		nameLabel.TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.35)
+		captionLabel.Text = string.upper(caption or "")
+	end
+	return plate, set
 end
 
 -- "85m" / "1.2km"

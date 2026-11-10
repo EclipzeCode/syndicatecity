@@ -33,7 +33,7 @@ local activePickup = ""
 local activeDropoff = ""
 
 local panel: Frame
-local nameLabel: TextLabel
+local setPlate: (name: string, caption: string?, color: Color3?) -> ()
 local lineLabel: TextLabel
 local buttons: { TextButton } = {}
 local isOpen = false
@@ -80,10 +80,9 @@ end
 local function resetButtons()
 	for _, button in buttons do
 		button.BackgroundColor3 = C.PanelRaised
-		local stroke = button:FindFirstChildOfClass("UIStroke")
+		local stroke = button:FindFirstChild("Ink") :: UIStroke?
 		if stroke then
-			stroke.Transparency = 0.9
-			stroke.Color = C.Outline
+			stroke.Color = C.Ink
 		end
 	end
 end
@@ -109,12 +108,12 @@ function ContactController.close(tellServer: boolean)
 	end)
 end
 
-local function open(contact: string, line: string, options: { string })
+local function open(contact: string, line: string, options: { string }, syndicate: string?, color: Color3?)
 	version += 1
 	isOpen = true
 	busy = false
-	nameLabel.Text = string.upper(contact)
-	lineLabel.Text = `"{line}"`
+	setPlate(contact, syndicate or "Contact", color or C.Pickup)
+	Theme.typewrite(lineLabel, `"{line}"`)
 	lineLabel.TextColor3 = C.Text
 	resetButtons()
 	for i, button in buttons do
@@ -125,7 +124,7 @@ local function open(contact: string, line: string, options: { string })
 	setButtonsActive(true)
 	panel.Visible = true
 	panel.Position = UDim2.new(0.5, 0, 1, 40)
-	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, -84) }):Play()
+	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, -160) }):Play()
 	if UserInputService.GamepadEnabled then
 		GuiService.SelectedObject = buttons[1]
 	end
@@ -139,10 +138,9 @@ local function choose(index: number)
 	busy = true
 	local myVersion = version
 	setButtonsActive(false)
-	local stroke = button:FindFirstChildOfClass("UIStroke")
+	local stroke = button:FindFirstChild("Ink") :: UIStroke?
 	if stroke then
-		stroke.Color = C.Text
-		stroke.Transparency = 0.2
+		stroke.Color = C.Accent
 	end
 	lineLabel.TextColor3 = C.TextDim
 
@@ -166,7 +164,7 @@ local function choose(index: number)
 	end
 
 	if result.line ~= "" then
-		lineLabel.Text = `"{result.line}"`
+		Theme.typewrite(lineLabel, `"{result.line}"`)
 	end
 	if result.ok then
 		lineLabel.TextColor3 = C.Cash
@@ -213,8 +211,9 @@ local function build()
 	Theme.padding(16, 14).Parent = panel
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = panel })
 
-	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1, Parent = panel })
-	nameLabel = Theme.caption("", { TextColor3 = C.Pickup, Size = UDim2.new(1, -70, 1, 0), Parent = head })
+	local head, set = Theme.namePlate(panel)
+	setPlate = set
+	head.LayoutOrder = 1
 	local leave = Theme.new("TextButton", {
 		Text = "Leave",
 		Font = F.Bold,
@@ -222,7 +221,7 @@ local function build()
 		TextColor3 = C.TextDim,
 		BackgroundTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(0, 70, 1, 0),
+		Size = UDim2.new(0, 70, 0, 20),
 		Position = UDim2.new(1, -70, 0, 0),
 		Parent = head,
 	})
@@ -232,8 +231,9 @@ local function build()
 
 	lineLabel = Theme.label({
 		Font = F.Bold,
-		TextSize = 17,
+		TextSize = 18,
 		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 22),
 		LayoutOrder = 2,
@@ -250,8 +250,8 @@ local function build()
 			Selectable = true,
 			Parent = panel,
 		})
-		Theme.stroke(0.9).Parent = button
 		Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 14), Parent = button })
+		button.TextTruncate = Enum.TextTruncate.AtEnd
 		button.Activated:Connect(function()
 			task.spawn(choose, i)
 		end)
@@ -300,7 +300,13 @@ function ContactController.init()
 
 	Remotes.event("ContactDialogue").OnClientEvent:Connect(function(action: string, payload: any)
 		if action == "open" and typeof(payload) == "table" and typeof(payload.options) == "table" then
-			open(tostring(payload.contact or "Contact"), tostring(payload.line or ""), payload.options)
+			open(
+				tostring(payload.contact or "Contact"),
+				tostring(payload.line or ""),
+				payload.options,
+				if typeof(payload.syndicate) == "string" then payload.syndicate else nil,
+				if typeof(payload.color) == "Color3" then payload.color else nil
+			)
 		elseif action == "close" then
 			ContactController.close(false)
 			if typeof(payload) == "string" and payload ~= "" then

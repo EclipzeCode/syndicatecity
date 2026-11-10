@@ -52,6 +52,9 @@ return {
 				"Quiet. Give me the word before we talk.",
 				"Took your time. Code?",
 				"Don't look at the crates. Look at me. Password?",
+				"Nice night for it. Now, the word, please.",
+				"Hands where I can see 'em. What's the code?",
+				"Before anything moves, I need the word.",
 			},
 			decoys = CODES,
 		},
@@ -62,6 +65,7 @@ return {
 			lines = {
 				"Who sent you?",
 				"Who are you running for?",
+				"Whose crate do you think you're collecting?",
 			},
 			decoys = { "Southside Kings", "The Dock Rats", "Lucky Seven Crew", "The Orchard Boys", "Night Market Union" },
 		},
@@ -77,6 +81,26 @@ return {
 		syndicate = {
 			"Who sent you? And don't lie, I'm not in the mood.",
 			"Wait. Who are you working for? Say it quiet.",
+		},
+	},
+
+	-- each syndicate's contacts open with their own way of asking for the code (mixed in with the
+	-- question's usual lines)
+	SyndicateOpeners = {
+		saltline = {
+			"Ahoy. Tide's turning, so let's be quick. Code word?",
+			"Smells like rain off the bay. Got the word for me?",
+			"Pete said you'd come. What did he tell you to say?",
+		},
+		marlow = {
+			"Mr. Marlow sends his regards. And expects the word.",
+			"Punctual. Good. The code, if you please.",
+			"Let's keep this civilised. The word?",
+		},
+		ridgeback = {
+			"Howdy, city slicker. Say the magic word.",
+			"You lost, or you the driver? Code.",
+			"Talk fast. The dogs don't like strangers. Word?",
 		},
 	},
 
@@ -102,18 +126,36 @@ return {
 		"That's the one. Crate's in your trunk. Don't scratch it.",
 		"Good. Load up and get moving.",
 		"Right answer. Now forget my face.",
+		"Bingo. Drive like your grandma's in the back.",
+		"Correct. Off you go, and don't stop for snacks.",
 	},
 
 	Wrong = {
 		"That's not it. Think, then try again.",
 		"Wrong word, friend. One more go.",
 		"Nope. You sure you're the driver?",
+		"Ha. No. Check your phone and try again.",
 	},
 
 	-- the dropoff collector (v0.4 skimming: Jobs/Skim). `open` and `wary` greet the player at the
 	-- handover (wary: the collector counts every unit, a warning sign); the rest are the beats of
 	-- their reaction once the cargo is down
 	Collector = {
+		-- a syndicate's own collectors greet the player their way (mixed in with `open`)
+		syndicate = {
+			saltline = {
+				"Ahoy! Set it on the dock there, nice and gentle.",
+				"Right on the tide. Let's have a look at her.",
+			},
+			marlow = {
+				"The family thanks you. Now, let's count.",
+				"Set it down. Mr. Marlow likes an exact count.",
+			},
+			ridgeback = {
+				"Well look who made it. Drop it there, partner.",
+				"Didn't crash it? Color me impressed. Set it down.",
+			},
+		},
 		open = {
 			"Set it down there. That all of it?",
 			"Right on time. Let's see what you brought.",
@@ -142,6 +184,8 @@ return {
 			"Count's good. Pleasure doing business.",
 			"All there. Off you go.",
 			"That's the lot. Don't hang around.",
+			"Every last one. You'll go far, kid.",
+			"Perfect count. Same time next week?",
 		},
 		letGo = {
 			"...Fine. Get out of here.",
@@ -151,6 +195,7 @@ return {
 			"This is light. They'll hear about it.",
 			"You think we can't count? You'll be hearing from us.",
 			"Short. Big mistake, friend. Big mistake.",
+			"Somebody's got sticky fingers. I'll be making a call.",
 		},
 	},
 }

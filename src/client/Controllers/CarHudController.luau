@@ -45,7 +45,7 @@ local function buildDial(parent: Instance): Frame
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(DIAL_SIZE, DIAL_SIZE),
 		Parent = parent,
-	}, { Theme.corner(DIAL_SIZE // 2), Theme.stroke(0.8) })
+	}, { Theme.corner(DIAL_SIZE // 2), Theme.ink() })
 
 	for mph = 0, DIAL_MAX_MPH, 5 do
 		local major = mph % 20 == 0

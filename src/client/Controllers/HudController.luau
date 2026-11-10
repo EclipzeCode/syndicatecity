@@ -153,23 +153,30 @@ function HudController.init()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- status panel: heat, and the tail and wanted strips while police are on you
+	-- status panel, bottom centre just above the backpack hotbar: heat, and the tail and wanted
+	-- strips while police are on you (it grows upwards)
 	local status = Theme.panel({
 		Name = "Status",
-		Size = UDim2.fromOffset(220, 0),
+		Size = UDim2.fromOffset(280, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.fromOffset(16, 16),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -80),
 		Parent = gui,
 	})
-	local statusStroke = status:FindFirstChildOfClass("UIStroke") :: UIStroke
-	Theme.padding(14, 12).Parent = status
-	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = status })
+	local statusStroke = status:FindFirstChild("Ink") :: UIStroke
+	Theme.padding(14, 10).Parent = status
+	Theme.new("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		Padding = UDim.new(0, 8),
+		Parent = status,
+	})
 
-	local heatRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 2, Parent = status })
+	local heatRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 5, Parent = status })
 	-- hot goods hold heat up; the caption says why it won't go down
-	local heatCaption = Theme.caption("Heat", { Size = UDim2.new(0.75, 0, 0, 14), Parent = heatRow })
-	local heatValue = Theme.caption("", { Size = UDim2.new(0.5, 0, 0, 14), Position = UDim2.fromScale(0.5, 0), TextXAlignment = Enum.TextXAlignment.Right, Parent = heatRow })
-	local _, heatFill = Theme.bar({ Size = UDim2.new(1, 0, 0, 8), Position = UDim2.fromOffset(0, 18), Parent = heatRow }, C.HeatLow)
+	local heatCaption = Theme.label({ Text = "HEAT", Font = F.Display, TextSize = 16, TextColor3 = C.HeatLow, Size = UDim2.new(0.75, 0, 0, 16), Parent = heatRow })
+	local heatValue = Theme.label({ Font = F.Display, TextSize = 16, Size = UDim2.new(0.5, 0, 0, 16), Position = UDim2.fromScale(0.5, 0), TextXAlignment = Enum.TextXAlignment.Right, Parent = heatRow })
+	local _, heatFill = Theme.bar({ Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 19), Parent = heatRow }, C.HeatLow)
 
 	-- a police car is tailing you: a quiet blue chip, no numbers
 	local tailRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 3, Visible = false, Parent = status })
@@ -194,7 +201,7 @@ function HudController.init()
 	Theme.caption("Bust", { Size = UDim2.new(0, 40, 0, 14), Position = UDim2.fromOffset(0, 28), Parent = wantedRow })
 	local _, bustFill = Theme.bar({ Size = UDim2.new(1, -44, 0, 8), Position = UDim2.fromOffset(44, 31), Parent = wantedRow }, C.Police)
 
-	-- objective pill, top centre
+	-- objective pill, top centre (clear of the car's dashboard, which sits there only while driving)
 	objective = Theme.panel({
 		Name = "Objective",
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -242,9 +249,10 @@ function HudController.init()
 		wantedRow.Visible = wanted
 		tailRow.Visible = attention == "tailed" and not wanted
 		bustFill.Size = UDim2.fromScale(math.clamp(bust, 0, 1), 1)
-		-- the panel's outline is the subtle tell: blue while a patrol has an eye on you
-		statusStroke.Color = if wanted then C.Wanted elseif attention ~= "" then C.Police else C.Outline
-		statusStroke.Transparency = if wanted then 0.3 elseif attention == "tailed" then 0.35 elseif attention == "watched" then 0.65 else 0.9
+		-- the panel's outline is the tell: blue while a patrol has an eye on you, red when wanted
+		statusStroke.Color = if wanted then C.Wanted elseif attention ~= "" then C.Police else C.Ink
+		statusStroke.Thickness = if wanted or attention == "tailed" then 4 else Theme.InkThickness
+		heatCaption.TextColor3 = C.HeatLow:Lerp(C.HeatHigh, heatFraction)
 	end
 	for _, attribute in { "HotGoods", "Heat", "Wanted", "BustProgress", "PoliceAttention" } do
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)

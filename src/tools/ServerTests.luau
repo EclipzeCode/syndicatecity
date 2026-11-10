@@ -3139,6 +3139,15 @@ local function polishTests(services, player)
 	S.set(player, "scanner", true)
 	data.inventory.compartment = hadCompartment
 
+	-- the GPS's places, published for every client
+	local places = game:GetService("ReplicatedStorage"):FindFirstChild("GpsPlaces")
+	local kinds = {}
+	for _, value in (if places then places:GetChildren() else {}) do
+		kinds[value:GetAttribute("Kind")] = (kinds[value:GetAttribute("Kind")] or 0) + 1
+	end
+	check("the GPS knows the places worth driving to", places ~= nil and kinds.gas == 3 and kinds.bank == 1 and kinds.police == 1 and kinds.jail == 1
+		and (kinds.market or 0) >= 4 and kinds.dealer == 1 and kinds.garage == 1 and kinds.motel == 1, kinds.gas)
+
 	local I = services.ImpactService
 	check("a slow car doesn't hurt", I.damageFor(Config.Impact.KnockSpeed - 1) == 0)
 	check("a faster one hurts more, up to a limit", I.damageFor(60) > I.damageFor(30) and I.damageFor(1000) == Config.Impact.DamageMax)

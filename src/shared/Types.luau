@@ -78,6 +78,8 @@ export type GrudgeView = {
 -- the fence pays for one kept unit and whether kept units are hot, and the collector's opening
 -- line (`wary`: they've said they count every unit, a warning sign)
 export type HandoverView = {
+	-- the syndicate's colour, for the name plate
+	color: Color3?,
 	collector: string,
 	syndicate: string,
 	cargo: string,

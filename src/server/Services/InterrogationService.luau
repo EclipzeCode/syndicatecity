@@ -90,7 +90,48 @@ local OPENING = {
 	"Sit down. We've got a file on you, and it's not thin.",
 	"Long night ahead, unless you make it short.",
 	"You know why you're here. Let's not pretend.",
+	"Coffee? No? Fine. Let's talk about your driving.",
+	"Funny thing, your name keeps coming up.",
+	"I've got all night. Do you?",
 }
+
+-- what the detective says as the interview ends, by how it went
+local OUTCOME_LINES: { [string]: { string } } = {
+	confess = {
+		"Smart. The judge will hear you helped. Your friends will hear it too.",
+		"Good choice. Lighter sentence. Heavier conscience.",
+		"There it is. Was that so hard? Your employers might think so.",
+	},
+	silentSentenced = {
+		"Have it your way. You'll have plenty of quiet where you're going.",
+		"The silent type. The judge loves the silent type.",
+	},
+	silentFreed = {
+		"We can't hold you on this. Yet. Get out.",
+		"Lucky. The file's thin. Don't make me thicken it.",
+	},
+	dumbClean = {
+		"Fine. Nothing sticks. Get out.",
+		"Your story's a mess, but I can't prove it. Go.",
+	},
+	dumbLied = {
+		"That's on camera. You just lied to my face.",
+		"Wrong answer. We have photos. Lots of photos.",
+	},
+	dumbHeld = {
+		"Your story holds. For now. Don't let me see you again.",
+		"Huh. Checks out. Get lost before it doesn't.",
+	},
+	dumbFailed = {
+		"Nice try. Nobody's buying it.",
+		"I've heard better stories from my nephew. And he's six.",
+	},
+}
+
+local function outcomeLine(kind: string): string
+	local lines = OUTCOME_LINES[kind]
+	return lines[math.random(1, #lines)]
+end
 
 -- The default end of a sentence until the jail exists: noted in the save, then let out at the
 -- station.
@@ -215,13 +256,13 @@ local function choose(player: Player, session: Session, choice: string)
 	local sentence = Interrogation.sentence(session.strength, OPEN_AT, CFG)
 	if choice == "confess" then
 		settle(player, session, "confess", Interrogation.scaled(sentence, CFG.ConfessFactor, CFG), CFG.ConfessRepLoss, Config.Retaliation.ConfessBounty,
-			"Smart. The judge will hear you helped. Your friends will hear it too.")
+			outcomeLine("confess"))
 	elseif choice == "silent" then
 		local seconds = Interrogation.silent(session.strength, CFG)
 		if seconds then
-			settle(player, session, "silent", seconds, CFG.SilentRepGain, 0, "Have it your way. You'll have plenty of quiet where you're going.")
+			settle(player, session, "silent", seconds, CFG.SilentRepGain, 0, outcomeLine("silentSentenced"))
 		else
-			settle(player, session, "silent", 0, 0, 0, "We can't hold you on this. Yet. Get out.")
+			settle(player, session, "silent", 0, 0, 0, outcomeLine("silentFreed"))
 		end
 	elseif choice == "dumb" then
 		session.claims = Interrogation.claims(EvidenceService.pieces(player), rng, CFG)
@@ -230,7 +271,7 @@ local function choose(player: Player, session: Session, choice: string)
 		session.stage = "claim"
 		session.deadline = os.clock() + CFG.DecideSeconds
 		if #session.claims == 0 then
-			settle(player, session, "dumb", 0, 0, 0, "Fine. Nothing sticks. Get out.")
+			settle(player, session, "dumb", 0, 0, 0, outcomeLine("dumbClean"))
 		end
 	end
 end
@@ -239,15 +280,15 @@ end
 local function endGame(player: Player, session: Session, lied: boolean, roll: number?)
 	local sentence = Interrogation.sentence(session.strength, OPEN_AT, CFG)
 	if lied then
-		settle(player, session, "dumb", Interrogation.scaled(sentence, CFG.LieFactor, CFG), 0, 0, "That's on camera. You just lied to my face.")
+		settle(player, session, "dumb", Interrogation.scaled(sentence, CFG.LieFactor, CFG), 0, 0, outcomeLine("dumbLied"))
 		return
 	end
 	local data = PlayerDataService.get(player)
 	local chance = Interrogation.walkChance(session.points, session.strength, OPEN_AT, if data then data.convictions else 0, CFG)
 	if (roll or rng:NextNumber()) < chance then
-		settle(player, session, "dumb", 0, 0, 0, "Your story holds. For now. Don't let me see you again.")
+		settle(player, session, "dumb", 0, 0, 0, outcomeLine("dumbHeld"))
 	else
-		settle(player, session, "dumb", Interrogation.scaled(sentence, CFG.DumbFactor, CFG), 0, 0, "Nice try. Nobody's buying it.")
+		settle(player, session, "dumb", Interrogation.scaled(sentence, CFG.DumbFactor, CFG), 0, 0, outcomeLine("dumbFailed"))
 	end
 end
 

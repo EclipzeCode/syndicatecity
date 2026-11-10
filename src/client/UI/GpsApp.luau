@@ -5,6 +5,11 @@
 -- PhoneController builds it into a page and sets the destination from the active contract.
 -- With a police scanner from the black market, the server also sends every patrol car's position
 -- and state ("ScannerUpdate"), drawn as coloured dots.
+--
+-- Places: the spots worth knowing (fuel, the bank, police, black-market vendors, the dealership,
+-- the garage, the motel, the jail; the server publishes them as ReplicatedStorage.GpsPlaces) show
+-- as pins, and the Places button lists them by distance: picking one routes there instead of the
+-- job until the player arrives or clears it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -65,6 +70,19 @@ local PATROL_COLORS: { [string]: Color3 } = {
 }
 -- the scanner goes quiet (dots cleared) when no update has come for this long
 local SCANNER_STALE_SECONDS = 2
+-- each kind of place: its pin's symbol, colour and what the list calls it
+local PLACE_STYLE: { [string]: { glyph: string, color: Color3, label: string } } = {
+	gas = { glyph = "⛽", color = Color3.fromRGB(255, 176, 60), label = "Fuel" },
+	bank = { glyph = "$", color = C.Cash, label = "Bank" },
+	police = { glyph = "★", color = C.Police, label = "Police" },
+	jail = { glyph = "▦", color = Color3.fromRGB(120, 130, 160), label = "Jail" },
+	market = { glyph = "◆", color = Color3.fromRGB(176, 120, 255), label = "Black market" },
+	dealer = { glyph = "⚑", color = Color3.fromRGB(80, 200, 220), label = "Dealership" },
+	garage = { glyph = "⚙", color = Color3.fromRGB(200, 200, 210), label = "Garage" },
+	motel = { glyph = "⌂", color = Color3.fromRGB(255, 120, 150), label = "Motel" },
+}
+-- a chosen place counts as reached this close (studs)
+local ARRIVE_DISTANCE = 40
 
 type Area = { name: string, kind: string, position: Vector3, size: Vector2, yaw: number }
 type GraphNode = { id: string, position: Vector3, links: { string }, kinds: { string } }
@@ -76,6 +94,14 @@ local mapBuilt = false
 local destination: Vector3? = nil
 local destinationName = ""
 local routeColor = C.Dropoff
+-- the job's destination (PhoneController), and a place the player picked, which wins while set
+type Target = { position: Vector3, name: string, color: Color3 }
+local jobTarget: Target? = nil
+local chosenTarget: Target? = nil
+type Place = { name: string, kind: string, position: Vector3 }
+local places: { Place } = {}
+local placePins: { Frame } = {}
+local arrivedUntil = 0
 local route: { Vector3 } = {}
 local routeTimer = math.huge
 
@@ -87,6 +113,10 @@ local world: Frame
 local roadLayer: Frame
 local routeLayer: Frame
 local patrolLayer: Frame
+local placeLayer: Frame
+local placesPanel: Frame
+local placesList: ScrollingFrame
+local placesButton: TextButton
 local patrolDots: { Frame } = {}
 local patrols: { { position: Vector3, state: string } } = {}
 local lastScan = -math.huge
@@ -217,6 +247,41 @@ local function buildMap()
 	end)
 	for _, edge in edgeList do
 		segment(roadLayer, nodes[edge.a].position, nodes[edge.b].position, ROAD_WIDTH[edge.kind], MAP_COLORS[edge.kind])
+	end
+	-- the places worth knowing, as pins (they turn to stay upright: see update)
+	local published = ReplicatedStorage:FindFirstChild("GpsPlaces")
+	table.clear(places)
+	if published then
+		for _, value in published:GetChildren() do
+			local kind = value:GetAttribute("Kind")
+			if value:IsA("Vector3Value") and typeof(kind) == "string" and PLACE_STYLE[kind] then
+				table.insert(places, { name = value.Name, kind = kind, position = value.Value })
+			end
+		end
+	end
+	for _, place in places do
+		local style = PLACE_STYLE[place.kind]
+		local pinFrame = Theme.new("Frame", {
+			Name = place.name,
+			BackgroundColor3 = style.color,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = toMap(place.position),
+			Size = UDim2.fromOffset(34, 34),
+			ZIndex = 2,
+			Parent = placeLayer,
+		}, { Theme.corner(17), Theme.new("UIStroke", { Color = Color3.fromRGB(20, 22, 30), Thickness = 3 }) })
+		Theme.label({
+			Text = style.glyph,
+			Font = F.Heavy,
+			TextSize = 20,
+			TextColor3 = Color3.fromRGB(20, 22, 30),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 2,
+			Parent = pinFrame,
+		})
+		table.insert(placePins, pinFrame)
 	end
 	for _, label in labels do
 		Theme.label({
@@ -367,11 +432,13 @@ end
 -- Public
 ---------------------------------------------------------------------------------------------------
 
--- Where to route to (nil clears it). `color` matches the job stage: pickup amber, dropoff cyan.
-function GpsApp.setDestination(position: Vector3?, name: string?, color: Color3?)
+-- Routes to whichever target counts now: a place the player picked, else the job's.
+local function applyTarget()
+	local target = chosenTarget or jobTarget
+	local position = if target then target.position else nil
 	destination = position
-	destinationName = name or ""
-	routeColor = color or C.Dropoff
+	destinationName = if target then target.name else ""
+	routeColor = if target then target.color else C.Dropoff
 	routeTimer = math.huge
 	route = {}
 	if routeLayer then
@@ -387,6 +454,87 @@ function GpsApp.setDestination(position: Vector3?, name: string?, color: Color3?
 	if turnChip then
 		turnChip.BackgroundColor3 = routeColor
 	end
+	if placesButton then
+		placesButton.Text = if chosenTarget then "Clear" else "Places"
+	end
+end
+
+-- The job's destination (nil clears it). `color` matches the job stage: pickup amber, dropoff
+-- cyan. A place the player picked still comes first until they get there or clear it.
+function GpsApp.setDestination(position: Vector3?, name: string?, color: Color3?)
+	jobTarget = if position then { position = position, name = name or "", color = color or C.Dropoff } else nil
+	applyTarget()
+end
+
+-- Routes to a place (from the Places list), or back to the job with nil.
+function GpsApp.choosePlace(place: Place?)
+	if place then
+		local style = PLACE_STYLE[place.kind]
+		chosenTarget = { position = place.position, name = place.name, color = if style then style.color else C.Dropoff }
+	else
+		chosenTarget = nil
+	end
+	applyTarget()
+end
+
+-- The places the GPS knows about (tests and the Places list).
+function GpsApp.places(): { Place }
+	return places
+end
+
+local function closePlaces()
+	if placesPanel then
+		placesPanel.Visible = false
+	end
+end
+
+-- The Places list: every place, nearest first, with how far it is; picking one routes there.
+local function openPlaces()
+	if not placesPanel then
+		return
+	end
+	for _, child in placesList:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local here = if root then root.Position else Vector3.zero
+	local sorted = table.clone(places)
+	table.sort(sorted, function(a, b)
+		return (a.position - here).Magnitude < (b.position - here).Magnitude
+	end)
+	if #sorted == 0 then
+		Theme.label({ Text = "No places on the map yet.", TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 30), Parent = placesList })
+	end
+	for i, place in sorted do
+		local style = PLACE_STYLE[place.kind]
+		local row = Theme.button({
+			Name = place.name,
+			Text = "",
+			LayoutOrder = i,
+			BackgroundColor3 = Theme.Phone.Card,
+			Size = UDim2.new(1, 0, 0, 48),
+			Parent = placesList,
+		})
+		local badge = Theme.new("Frame", {
+			BackgroundColor3 = style.color,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(32, 32),
+			Position = UDim2.fromOffset(8, 8),
+			Parent = row,
+		}, { Theme.corner(16) })
+		Theme.label({ Text = style.glyph, Font = F.Heavy, TextSize = 17, TextColor3 = Color3.fromRGB(20, 22, 30), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = badge })
+		Theme.label({ Text = place.name, Font = F.Bold, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -110, 0, 18), Position = UDim2.fromOffset(48, 7), Parent = row })
+		Theme.label({ Text = style.label, TextSize = 11, TextColor3 = C.TextDim, Size = UDim2.new(1, -110, 0, 14), Position = UDim2.fromOffset(48, 26), Parent = row })
+		Theme.label({ Text = Theme.distance((place.position - here).Magnitude), Font = F.Bold, TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(56, 48), Position = UDim2.new(1, -64, 0, 0), Parent = row })
+		row.Activated:Connect(function()
+			GpsApp.choosePlace(place)
+			closePlaces()
+		end)
+	end
+	placesPanel.Visible = true
 end
 
 -- Patrol cars from the police scanner (server: MarketService); an empty list clears them.
@@ -459,6 +607,7 @@ function GpsApp.build(page: Frame)
 	world = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = pivot })
 	roadLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	placeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	patrolLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	pin = Theme.new("Frame", {
 		Visible = false,
@@ -511,6 +660,29 @@ function GpsApp.build(page: Frame)
 		Parent = mapView,
 	})
 	Theme.corner(10).Parent = scannerChip
+	-- Places, in the map's top right: pick somewhere to go (or clear the place picked, back to
+	-- the job)
+	placesButton = Theme.button({
+		Name = "PlacesButton",
+		Text = "Places",
+		TextSize = 13,
+		BackgroundColor3 = C.Accent,
+		TextColor3 = C.OnAccent,
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.fromOffset(66, 28),
+		Position = UDim2.new(1, -8, 0, 8),
+		ZIndex = 6,
+		Parent = mapView,
+	})
+	placesButton.Activated:Connect(function()
+		if chosenTarget then
+			GpsApp.choosePlace(nil)
+		elseif placesPanel.Visible then
+			closePlaces()
+		else
+			openPlaces()
+		end
+	end)
 	Remotes.event("ScannerUpdate").OnClientEvent:Connect(function(list: unknown)
 		if typeof(list) == "table" then
 			GpsApp.setPatrols(list :: any)
@@ -559,6 +731,32 @@ function GpsApp.build(page: Frame)
 	Theme.caption("mph", { Size = UDim2.fromOffset(56, 12), Position = UDim2.fromOffset(57, 42), Parent = info })
 	remainingLabel = Theme.label({ Font = F.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -124, 0, 20), Position = UDim2.fromOffset(112, 12), Parent = info })
 	destLabel = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -124, 0, 16), Position = UDim2.fromOffset(112, 36), Parent = info })
+
+	-- the Places list, over the map
+	placesPanel = Theme.new("Frame", {
+		Name = "PlacesPanel",
+		Visible = false,
+		BackgroundColor3 = Theme.Phone.Screen,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 1, -72),
+		Position = UDim2.fromOffset(0, 72),
+		ZIndex = 10,
+		Parent = page,
+	}, { Theme.corner(14) })
+	Theme.label({ Text = "Places", Font = F.Bold, TextSize = 18, ZIndex = 10, Size = UDim2.new(1, -80, 0, 30), Position = UDim2.fromOffset(4, 0), Parent = placesPanel })
+	placesList = Theme.new("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Size = UDim2.new(1, 0, 1, -36),
+		Position = UDim2.fromOffset(0, 34),
+		ZIndex = 10,
+		Parent = placesPanel,
+	})
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = placesList })
 end
 
 -- Called every frame while the GPS page is showing.
@@ -590,6 +788,17 @@ function GpsApp.update(dt: number)
 	local heading = math.deg(math.atan2(look.X, -look.Z))
 	pivot.Rotation = -heading
 	world.Position = UDim2.fromOffset(-position.X * SCALE, -position.Z * SCALE)
+	-- place pins stay upright and the same size whatever the zoom
+	for _, pinFrame in placePins do
+		pinFrame.Rotation = heading
+		pinFrame.Size = UDim2.fromOffset(18 / zoom.Scale, 18 / zoom.Scale)
+	end
+	-- got to the place the player picked: back to the job
+	if chosenTarget and flatDistance(position, chosenTarget.position) <= ARRIVE_DISTANCE then
+		chosenTarget = nil
+		arrivedUntil = os.clock() + 3
+		applyTarget()
+	end
 	local targetZoom = if seat then ZOOM_DRIVING + (ZOOM_ON_FOOT - ZOOM_DRIVING) * (1 - math.clamp(speed / 80, 0, 1)) else ZOOM_ON_FOOT
 	zoom.Scale += (targetZoom - zoom.Scale) * math.min(1, dt * 2)
 	-- the N badge rides the map edge on the north side: screen up turned by the map's rotation
@@ -631,8 +840,9 @@ function GpsApp.update(dt: number)
 	-- route and directions
 	local target = destination
 	if not target then
-		turnTitle.Text = "No destination"
-		turnSub.Text = "Take a contract to get directions"
+		local arrived = os.clock() < arrivedUntil
+		turnTitle.Text = if arrived then "You've arrived" else "No destination"
+		turnSub.Text = if arrived then "Pick another place, or take a contract" else "Tap Places, or take a contract"
 		turnArrow.Rotation = 0
 		turnChip.BackgroundColor3 = C.TextDim
 		remainingLabel.Text = ""

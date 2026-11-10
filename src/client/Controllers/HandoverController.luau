@@ -28,7 +28,7 @@ local handOver = Remotes.func("HandOverCargo")
 local HandoverController = {}
 
 local panel: Frame
-local nameLabel: TextLabel
+local setPlate: (name: string, caption: string?, color: Color3?) -> ()
 local lineLabel: TextLabel
 local countLabel: TextLabel
 local keepLabel: TextLabel
@@ -96,8 +96,8 @@ local function open(v: Types.HandoverView)
 	isOpen = true
 	sent = false
 	handed = v.units
-	nameLabel.Text = `{string.upper(v.collector)} · {string.upper(v.syndicate)}`
-	lineLabel.Text = `"{v.line}"`
+	setPlate(v.collector, `Collecting for {v.syndicate}`, v.color or C.Dropoff)
+	Theme.typewrite(lineLabel, `"{v.line}"`)
 	lineLabel.TextColor3 = C.Text
 	warnLabel.Visible = v.wary
 	controls.Visible = true
@@ -106,7 +106,7 @@ local function open(v: Types.HandoverView)
 	paint()
 	panel.Visible = true
 	panel.Position = UDim2.new(0.5, 0, 1, 40)
-	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, -84) }):Play()
+	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, -160) }):Play()
 	if UserInputService.GamepadEnabled then
 		GuiService.SelectedObject = submit
 	end
@@ -144,7 +144,7 @@ local function beat(kind: string, line: string)
 	if not isOpen then
 		return
 	end
-	lineLabel.Text = `"{line}"`
+	Theme.typewrite(lineLabel, `"{line}"`)
 	lineLabel.TextColor3 = BEAT_COLORS[kind] or C.Text
 end
 
@@ -178,8 +178,9 @@ local function build()
 	Theme.padding(16, 14).Parent = panel
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = panel })
 
-	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1, Parent = panel })
-	nameLabel = Theme.caption("", { TextColor3 = C.Dropoff, Size = UDim2.new(1, -70, 1, 0), Parent = head })
+	local head, set = Theme.namePlate(panel)
+	setPlate = set
+	head.LayoutOrder = 1
 	local leave = Theme.new("TextButton", {
 		Text = "Leave",
 		Font = F.Bold,
@@ -187,7 +188,7 @@ local function build()
 		TextColor3 = C.TextDim,
 		BackgroundTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(0, 70, 1, 0),
+		Size = UDim2.new(0, 70, 0, 20),
 		Position = UDim2.new(1, -70, 0, 0),
 		Parent = head,
 	})
@@ -199,8 +200,9 @@ local function build()
 
 	lineLabel = Theme.label({
 		Font = F.Bold,
-		TextSize = 17,
+		TextSize = 18,
 		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 22),
 		LayoutOrder = 2,
@@ -245,8 +247,17 @@ local function build()
 		end
 	end)
 
-	submit = Theme.button({ Name = "HandOver", Text = "", TextSize = 16, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 5, Selectable = true, Parent = panel })
-	Theme.stroke(0.9).Parent = submit
+	submit = Theme.button({
+		Name = "HandOver",
+		Text = "",
+		TextSize = 18,
+		BackgroundColor3 = C.Accent,
+		TextColor3 = C.OnAccent,
+		Size = UDim2.new(1, 0, 0, 44),
+		LayoutOrder = 5,
+		Selectable = true,
+		Parent = panel,
+	})
 	submit.Activated:Connect(function()
 		task.spawn(send)
 	end)

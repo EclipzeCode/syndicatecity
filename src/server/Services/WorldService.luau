@@ -1,6 +1,11 @@
 --!strict
 -- Day/night cycle. Street lights (tagged "StreetLight" by MapBuilder) switch on after dusk, and so
 -- do the headlights of AI cars (police and traffic, registered with autoHeadlights).
+--
+-- Also the GPS's places: the spots worth driving to (fuel, the bank, police, black-market
+-- vendors, the dealership and garage, the motel, the jail), found from the map's tags and
+-- published as ReplicatedStorage.GpsPlaces (one Vector3Value each, Name = what the GPS calls it,
+-- Kind attribute), since the parts themselves may not be streamed in on a client.
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -28,6 +33,137 @@ function WorldService.autoHeadlights(car: Model)
 	CarFactory.setHeadlights(car, WorldService.isNight())
 end
 
+-- Groups points closer than `radius` together; returns each group's middle.
+local function cluster(points: { Vector3 }, radius: number): { Vector3 }
+	local groups: { { Vector3 } } = {}
+	for _, p in points do
+		local home
+		for _, g in groups do
+			if (g[1] - p).Magnitude <= radius then
+				home = g
+				break
+			end
+		end
+		if home then
+			table.insert(home, p)
+		else
+			table.insert(groups, { p })
+		end
+	end
+	local out = {}
+	for _, g in groups do
+		local sum = Vector3.zero
+		for _, p in g do
+			sum += p
+		end
+		table.insert(out, sum / #g)
+	end
+	return out
+end
+
+local function tagged(tag: string): { BasePart }
+	local out = {}
+	for _, p in CollectionService:GetTagged(tag) do
+		if p:IsA("BasePart") then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+-- The name of the job point (pickup or dropoff) nearest `position` within `range`, if any.
+local function nearbyPointName(position: Vector3, range: number): string?
+	local best, bestName = range, nil
+	for _, tag in { Config.Tags.Pickup, Config.Tags.Dropoff } do
+		for _, p in tagged(tag) do
+			local d = (p.Position - position).Magnitude
+			if d < best then
+				best, bestName = d, p.Name
+			end
+		end
+	end
+	return bestName
+end
+
+-- The name of the town (the GPS's place labels: Syndicate City, Pinehaven) nearest `position`.
+local function townName(position: Vector3): string?
+	local map = workspace:FindFirstChild("Map")
+	local areas = map and map:FindFirstChild("GpsAreas")
+	local best, bestName = math.huge, nil
+	for _, value in (if areas then areas:GetChildren() else {}) do
+		local text = value:GetAttribute("Text")
+		if value:IsA("Vector3Value") and value:GetAttribute("Kind") == "label" and typeof(text) == "string" then
+			local d = (value.Value - position).Magnitude
+			if d < best then
+				best, bestName = d, text
+			end
+		end
+	end
+	return bestName
+end
+
+-- Builds ReplicatedStorage.GpsPlaces from the map's tags. Returns how many places it found.
+function WorldService.publishPlaces(): number
+	local old = ReplicatedStorage:FindFirstChild("GpsPlaces")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "GpsPlaces"
+	local count = 0
+	local function add(name: string, kind: string, position: Vector3)
+		local value = Instance.new("Vector3Value")
+		value.Name = name
+		value.Value = position
+		value:SetAttribute("Kind", kind)
+		value.Parent = folder
+		count += 1
+	end
+	local T = Config.Tags
+	local pumps = {}
+	for _, p in tagged(T.FuelPump) do
+		table.insert(pumps, p.Position)
+	end
+	for i, middle in cluster(pumps, 90) do
+		local town = townName(middle)
+		add(nearbyPointName(middle, 160) or (if town then `{town} Gas` else `Gas pumps {i}`), "gas", middle)
+	end
+	for _, p in tagged(T.Bank) do
+		add(p.Name, "bank", p.Position)
+	end
+	for _, p in tagged(T.PoliceRelease) do
+		add("Police station", "police", p.Position)
+	end
+	for _, p in tagged(T.JailRelease) do
+		add("Pinehaven jail", "jail", p.Position)
+	end
+	for _, p in tagged(T.Vendor) do
+		add(p.Name, "market", p.Position)
+	end
+	for _, p in tagged(T.Dealer) do
+		add(p.Name, "dealer", p.Position)
+	end
+	for _, p in tagged(T.ChopShop) do
+		add(p.Name, "garage", p.Position)
+	end
+	-- the motel's car bays (the dealership's own bays are the dealership)
+	local bays = {}
+	for _, p in tagged(T.CarSpawn) do
+		local nearDealer = false
+		for _, dealer in tagged(T.Dealer) do
+			nearDealer = nearDealer or (dealer.Position - p.Position).Magnitude < 150
+		end
+		if not nearDealer then
+			table.insert(bays, p.Position)
+		end
+	end
+	for _, middle in cluster(bays, 120) do
+		add("Motel", "motel", middle)
+	end
+	folder.Parent = ReplicatedStorage
+	return count
+end
+
 local function setStreetLights(on: boolean)
 	for _, lamp in CollectionService:GetTagged("StreetLight") do
 		local light = lamp:FindFirstChildWhichIsA("Light")
@@ -46,6 +182,7 @@ local function setStreetLights(on: boolean)
 end
 
 function WorldService.init()
+	WorldService.publishPlaces()
 	Lighting.ClockTime = Config.DayNight.StartClockTime
 	local hoursPerSecond = 24 / (Config.DayNight.CycleMinutes * 60)
 	local lightsOn = isNight(Lighting.ClockTime)

@@ -874,50 +874,12 @@ local function buildStatusBar(screen: Frame)
 	}, { Theme.corner(11) })
 end
 
--- An app's icon glyph, drawn from plain shapes inside `holder` (20 x 18): the apps that have
--- their own module draw theirs; Contracts is a list and GPS a map marker.
-local function drawAppIcon(holder: Frame, app: string): { GuiObject }
-	if app == "market" then
-		return MarketApp.drawIcon(holder)
-	elseif app == "bank" then
-		return BankApp.drawIcon(holder)
-	elseif app == "insider" then
-		return InsiderApp.drawIcon(holder)
-	elseif app == "settings" then
-		return SettingsApp.drawIcon(holder)
-	end
-	local shapes: { GuiObject } = {}
-	local function shape(size: UDim2, position: UDim2, radius: number): Frame
-		local frame = Theme.new("Frame", {
-			BorderSizePixel = 0,
-			Size = size,
-			Position = position,
-			Parent = holder,
-		}, { Theme.corner(radius) })
-		table.insert(shapes, frame)
-		return frame
-	end
-	if app == "contracts" then
-		for row = 0, 2 do
-			shape(UDim2.fromOffset(3, 3), UDim2.fromOffset(1, 2 + row * 6), 2)
-			shape(UDim2.fromOffset(13, 3), UDim2.fromOffset(6, 2 + row * 6), 1)
-		end
-	else
-		local ring = shape(UDim2.fromOffset(12, 12), UDim2.fromOffset(4, 1), 6)
-		ring.BackgroundTransparency = 1
-		Theme.new("UIStroke", { Thickness = 2, Parent = ring })
-		shape(UDim2.fromOffset(4, 4), UDim2.fromOffset(8, 5), 2)
-		local tip = shape(UDim2.fromOffset(5, 5), UDim2.fromOffset(7.5, 11), 1)
-		tip.Rotation = 45
-	end
-	return shapes
-end
-
 -- The Contracts app: header, the job in progress, and the list of offers.
 local function buildContracts(page: Frame)
 	local header = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 48), Position = UDim2.fromOffset(14, 4), Parent = page })
 	Theme.label({ Text = "Contracts", Font = F.Bold, TextSize = 24, Size = UDim2.new(1, -80, 0, 28), Parent = header })
-	statusLabel = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, -80, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
+	-- (truncated, so a long line never runs under the case-band chip beside it)
+	statusLabel = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -80, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
 	local refresh = Theme.button({
 		Text = "Refresh",
 		TextSize = 13,
@@ -942,11 +904,13 @@ local function buildContracts(page: Frame)
 		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		BackgroundTransparency = 0.82,
-		Size = UDim2.fromOffset(72, 16),
+		Size = UDim2.fromOffset(76, 16),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 30),
 		Parent = header,
 	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 10, Parent = caseChip })
+	caseChip.TextScaled = true
 	Theme.corner(8).Parent = caseChip
 	local function showCase()
 		local shown = player:GetAttribute("CaseBand") :: string?
@@ -998,22 +962,23 @@ end
 -- The home screen's apps: two on the grid under the wallet widget, the everyday four in the dock.
 -- Each icon is a rounded tile in its colour, lit a little from the top, with its glyph in white.
 local HOME_APPS = {
-	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
-	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 147) },
+	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210), glyph = "🕵️" },
+	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160), glyph = "⚙️" },
 }
 local DOCK_APPS = {
-	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(255, 159, 10) },
-	{ id = "market", name = "Market", color = Color3.fromRGB(120, 86, 200) },
-	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 176, 96) },
-	{ id = "gps", name = "GPS", color = Color3.fromRGB(255, 69, 58) },
+	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(255, 159, 10), glyph = "📋" },
+	{ id = "market", name = "Market", color = Color3.fromRGB(150, 96, 230), glyph = "🛒" },
+	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 190, 96), glyph = "🏦" },
+	{ id = "gps", name = "GPS", color = Color3.fromRGB(255, 69, 58), glyph = "🗺️" },
 }
 
 local ICON_SIZE = 50
 local PRESS = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- An app icon in `parent`: the tile, its glyph, and (on the grid, not in the dock) its name
--- underneath. Pressing it dips the tile a little; letting go opens the app.
-local function appIcon(parent: Instance, app: { id: string, name: string, color: Color3 }, order: number, named: boolean)
+-- An app icon in `parent`: a glossy squircle tile in the app's colour with an ink outline, its
+-- emoji glyph, and (on the grid, not in the dock) its name underneath. Pressing it dips the tile a
+-- little; letting go opens the app.
+local function appIcon(parent: Instance, app: { id: string, name: string, color: Color3, glyph: string }, order: number, named: boolean)
 	local cell = Theme.new("TextButton", {
 		Text = "",
 		AutoButtonColor = false,
@@ -1028,24 +993,29 @@ local function appIcon(parent: Instance, app: { id: string, name: string, color:
 		Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
 		Parent = cell,
 	}, {
-		Theme.corner(12),
-		Theme.new("UIGradient", { Color = ColorSequence.new(app.color:Lerp(Color3.new(1, 1, 1), 0.18), app.color:Lerp(Color3.new(0, 0, 0), 0.08)), Rotation = 90 }),
+		Theme.corner(14),
+		Theme.ink(2.5),
+		Theme.new("UIGradient", { Color = ColorSequence.new(app.color:Lerp(Color3.new(1, 1, 1), 0.28), app.color:Lerp(Color3.new(0, 0, 0), 0.12)), Rotation = 90 }),
 	})
 	local press = Theme.new("UIScale", { Parent = tile })
-	local holder = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(20, 18),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+	-- the gloss: a soft white band across the top half
+	Theme.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.78,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -8, 0.42, 0),
+		Position = UDim2.fromOffset(4, 3),
 		Parent = tile,
-	}, { Theme.new("UIScale", { Scale = 1.4 }) })
-	for _, shape in drawAppIcon(holder, app.id) do
-		shape.BackgroundColor3 = Color3.new(1, 1, 1)
-		local ring = shape:FindFirstChildOfClass("UIStroke")
-		if ring then
-			ring.Color = Color3.new(1, 1, 1)
-		end
-	end
+	}, { Theme.corner(11) })
+	Theme.label({
+		Name = "Glyph",
+		Text = app.glyph,
+		TextSize = 28,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.None,
+		Size = UDim2.fromScale(1, 1),
+		Parent = tile,
+	})
 	if named then
 		table.insert(homeLabels, Theme.label({
 			Text = app.name,
@@ -1203,7 +1173,7 @@ function PhoneController.init()
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -16, 1, -16),
 		Parent = gui,
-	}, { Theme.corner(), Theme.stroke() })
+	}, { Theme.corner(), Theme.ink() })
 	Theme.label({ Text = "Phone", Font = F.Bold, Size = UDim2.new(1, -56, 1, 0), Position = UDim2.fromOffset(16, 0), Parent = button })
 	local key = Theme.new("Frame", {
 		BackgroundColor3 = C.PanelRaised,
@@ -1212,7 +1182,7 @@ function PhoneController.init()
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Parent = button,
-	}, { Theme.corner(6), Theme.stroke(0.8) })
+	}, { Theme.corner(8), Theme.ink(2) })
 	Theme.label({ Text = "P", Font = F.Mono, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = key })
 	button.Activated:Connect(PhoneController.toggle)
 
@@ -1228,6 +1198,15 @@ function PhoneController.init()
 		Parent = gui,
 	}, { Theme.corner(38), Theme.padding(4) })
 	deviceEdge = Theme.new("UIStroke", { Color = P.Edge, Thickness = 1.5, Parent = phone })
+	-- the cartoon outline around the whole handset
+	Theme.new("Frame", {
+		Name = "InkOutline",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 8, 1, 8),
+		Position = UDim2.fromOffset(-4, -4),
+		ZIndex = 0,
+		Parent = phone,
+	}, { Theme.corner(40), Theme.ink(3) })
 	-- volume rocker and power key on the frame's edges
 	for _, key in { { -10, 98, 40 }, { -10, 146, 40 }, { PHONE_SIZE.X - 4, 116, 56 } } do
 		table.insert(sideKeys, Theme.new("Frame", {

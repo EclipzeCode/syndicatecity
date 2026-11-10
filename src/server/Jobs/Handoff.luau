@@ -204,10 +204,14 @@ local function onTalk(player: Player, pickupName: string)
 			contact.model:PivotTo(CFrame.lookAt(from, look))
 		end
 	end
+	local syndicate = Syndicates.get(job.syndicateId or "")
 	dialogueEvent:FireClient(player, "open", {
 		contact = contact.name,
 		line = job.line,
 		options = job.options,
+		-- who they speak for: the name plate's colour and caption
+		syndicate = if syndicate then syndicate.name else nil,
+		color = if syndicate then syndicate.color else nil,
 	})
 end
 
@@ -330,7 +334,11 @@ function Handoff.prepare(player: Player, contract: Types.Contract, nervous: bool
 		contractId = contract.id,
 		pickupName = contract.pickupName,
 		syndicateId = contract.syndicateId,
-		line = pickLine(if nervous then ContactLines.Nervous[question.answer] or question.lines else question.lines),
+		line = pickLine(if nervous
+			then ContactLines.Nervous[question.answer] or question.lines
+			elseif question.answer == "passcode" and ContactLines.SyndicateOpeners[contract.syndicateId or ""] and rng:NextNumber() < 0.5
+			then ContactLines.SyndicateOpeners[contract.syndicateId or ""]
+			else question.lines),
 		options = options,
 		correct = table.find(options, answer) :: number,
 	}

@@ -151,7 +151,10 @@ render = function(view: View?)
 		camera.CFrame = view.camera
 	end
 	showCards(view.cards)
-	quote.Text = `“{view.line}”`
+	if quote:GetAttribute("Said") ~= view.line then
+		quote:SetAttribute("Said", view.line)
+		Theme.typewrite(quote, `“{view.line}”`)
+	end
 	clearButtons()
 	if view.stage == "choose" then
 		caption.Text = `INTERVIEW ROOM · {view.cards} {if view.cards == 1 then "thing" else "things"} on the table`
@@ -190,6 +193,10 @@ function InterrogationController.init()
 	})
 	Theme.padding(18).Parent = panel
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = panel })
+	-- the detective's name plate
+	local plate, setPlate = Theme.namePlate(panel)
+	plate.LayoutOrder = 0
+	setPlate("Detective Hale", "Interview room", C.Police)
 	caption = Theme.label({ Font = F.Bold, TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Size = UDim2.new(1, 0, 0, 16), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 1, Parent = panel })
 	cardRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2, Parent = panel })
 	Theme.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = cardRow })

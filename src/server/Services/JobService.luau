@@ -552,6 +552,7 @@ local function onDropoff(player: Player, part: BasePart)
 	local hot = Skim.isHot(contract.risk)
 	local units = unitsOf(contract)
 	local view: Types.HandoverView = {
+		color = if syndicate then syndicate.color else nil,
 		collector = Collectors.nameAt(part.Name),
 		syndicate = contract.syndicate,
 		cargo = contract.cargo or "Cargo",
@@ -559,7 +560,11 @@ local function onDropoff(player: Player, part: BasePart)
 		minHanded = math.min(Config.Skim.MinHanded, units),
 		unitOffer = if good then Goods.offer(good, if hot then "hot" else "clean", 0) else 0,
 		hot = hot,
-		line = pick(if wary then ContactLines.Collector.wary else ContactLines.Collector.open),
+		line = pick(if wary
+			then ContactLines.Collector.wary
+			elseif ContactLines.Collector.syndicate[contract.syndicateId or ""] and rng:NextNumber() < 0.5
+			then ContactLines.Collector.syndicate[contract.syndicateId or ""]
+			else ContactLines.Collector.open),
 		wary = wary,
 	}
 	collectorDialogue:FireClient(player, "open", view)
