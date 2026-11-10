@@ -45,6 +45,9 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	-- the jail (JailService): going in, and getting out through the drain
 	jailed = { title = "JAILED", kind = "police" },
 	escaped = { title = "ESCAPED", kind = "danger" },
+	-- v0.4 retaliation: a hit squad or bounty hunters coming, and catching up (RetaliationService)
+	squad = { title = "THEY'RE COMING", kind = "danger" },
+	squadCaught = { title = "CAUGHT", kind = "danger" },
 }
 
 -- Quieter server notices.
@@ -64,6 +67,12 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	orderCollected = { kind = "cash", title = "Order collected" },
 	-- out of jail, or the search for an escapee called off (JailService)
 	free = { kind = "info", title = "Free" },
+	-- v0.4: a syndicate's grudge moving up the ladder, a rival's thanks, a squad shaken off
+	-- (RetaliationService), and a bribe offered (PoliceService)
+	grudge = { kind = "danger", title = "Word from the street" },
+	rival = { kind = "cash", title = "A friend of a friend" },
+	squadLost = { kind = "info", title = "Lost them" },
+	bribe = { kind = "police", title = "Bribe" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).

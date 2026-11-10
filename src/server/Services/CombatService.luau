@@ -26,6 +26,10 @@ local copHitListeners: { (car: Model, shooter: Player) -> () } = {}
 -- every shot a player fires: where from, and what it hit (witnesses, security cameras)
 local shotListeners: { (player: Player, origin: Vector3, result: RaycastResult?) -> () } = {}
 local knockoutHandler: ((player: Player) -> boolean)? = nil
+-- other knockout handlers (the hit squads), asked when the police one doesn't claim it
+local extraKnockoutHandlers: { (player: Player) -> boolean } = {}
+-- every car a player's shot hits (hit squads: RetaliationService)
+local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
 
 local shotFired = Remotes.event("ShotFired")
 local notice = Remotes.event("Notice")
@@ -201,6 +205,11 @@ local function onFire(player: Player, target: unknown)
 					task.spawn(listener, car, player)
 				end
 			end
+			if car and car:GetAttribute("VehicleType") then
+				for _, listener in carHitListeners do
+					task.spawn(listener, car, player)
+				end
+			end
 		end
 	end
 
@@ -218,15 +227,21 @@ end
 
 -- Police shots at a wanted player on foot. Misses still show a tracer so it reads as a warning.
 function CombatService.policeShoot(origin: Vector3, player: Player)
+	CombatService.npcShoot(origin, player, Config.Police.ShootAccuracy, Config.Police.ShootDamage)
+end
+
+-- A shot from an NPC (police, a hit squad) at a player on foot, stylised like every other shot.
+-- Returns whether it hit them.
+function CombatService.npcShoot(origin: Vector3, player: Player, baseAccuracy: number, damage: number): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not root or not humanoid or humanoid.Health <= 0 then
-		return
+		return false
 	end
 	-- moving targets are harder to hit
 	local speed = root.AssemblyLinearVelocity.Magnitude
-	local accuracy = Config.Police.ShootAccuracy * (if speed > 10 then 0.6 else 1)
+	local accuracy = baseAccuracy * (if speed > 10 then 0.6 else 1)
 	local hit = math.random() < accuracy
 	local aim = root.Position
 	if not hit then
@@ -241,11 +256,30 @@ function CombatService.policeShoot(origin: Vector3, player: Player)
 	local hitPosition = if result then result.Position else origin + direction
 	local hitCharacter = false
 	if hit and result and result.Instance:IsDescendantOf(character :: Model) then
-		humanoid:TakeDamage(Config.Police.ShootDamage)
+		humanoid:TakeDamage(damage)
 		hitCharacter = true
 	end
 	local hitKind = if result and not hitCharacter and vehicleOf(result.Instance) then "car" else nil
 	shotFired:FireAllClients(origin, hitPosition, hitCharacter, nil, hitKind)
+	return hitCharacter
+end
+
+-- Runs `listener` whenever a player's shot hits a car (any car; police cars also go to onCopHit).
+function CombatService.onCarHit(listener: (car: Model, shooter: Player) -> ())
+	table.insert(carHitListeners, listener)
+end
+
+-- As if `shooter` had shot `car` (tells the car-hit listeners). Tests only.
+function CombatService.debugCarHit(car: Model, shooter: Player)
+	for _, listener in carHitListeners do
+		listener(car, shooter)
+	end
+end
+
+-- Adds a knockout handler asked after the police one: true claims the knockout (its own notice
+-- instead of the usual one).
+function CombatService.addKnockoutHandler(handler: (player: Player) -> boolean)
+	table.insert(extraKnockoutHandlers, handler)
 end
 
 -- Runs `listener` for every shot a player fires, with the muzzle's position and what the bullet
@@ -273,6 +307,12 @@ local function onCharacter(player: Player, character: Model)
 	end
 	humanoid.Died:Connect(function()
 		local handled = knockoutHandler ~= nil and knockoutHandler(player)
+		for _, extra in extraKnockoutHandlers do
+			if handled then
+				break
+			end
+			handled = extra(player)
+		end
 		if not handled then
 			notice:FireClient(player, "ko", "Knocked out! You'll wake up at the motel.")
 		end

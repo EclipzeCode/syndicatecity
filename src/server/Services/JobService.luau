@@ -49,6 +49,7 @@ local Payments = require(script.Parent.Parent.Jobs.Payments)
 local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
 local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
+local RetaliationService = require(script.Parent.RetaliationService)
 local VehicleService = require(script.Parent.VehicleService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local WitnessService = require(script.Parent.WitnessService)
@@ -321,6 +322,10 @@ local function setDebt(player: Player, syndicateId: string, amount: number)
 end
 
 local function canTake(player: Player, contract: Contract): boolean
+	-- banned for good, or a bounty on the player's head: no work from them (v0.4)
+	if RetaliationService.blocks(player, contract.syndicateId or "") then
+		return false
+	end
 	return Reputation.canTake(ReputationService.get(player, contract.syndicateId or ""), contract.tier)
 end
 
@@ -632,7 +637,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 				units = kept,
 				value = (if good then good.value else 0) * kept,
 				caught = noticed,
-			}, units)
+			})
 		end
 	end
 
@@ -685,6 +690,10 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		local change = if noticed
 			then ReputationService.add(player, contract.syndicateId or "", Reputation.lossFor(vengefulness, "skimmed"))
 			else ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
+		-- the syndicate's grudge climbs, and its rivals hear about it (RetaliationService)
+		if noticed and contract.syndicateId then
+			RetaliationService.caught(player, contract.syndicateId, kept / units, (if good then good.value else 0) * kept)
+		end
 		if kept > 0 then
 			Analytics.event(player, "skim", kept, { contract.syndicateId or "", if noticed then "caught" else "unnoticed", contract.tier or "" })
 		end
@@ -876,6 +885,9 @@ function JobService.init()
 		for _, contract in board do
 			local copy = table.clone(contract)
 			copy.locked = not canTake(player, contract)
+			if copy.locked and RetaliationService.blocks(player, contract.syndicateId or "") then
+				copy.blocked = if RetaliationService.bountyOf(player, contract.syndicateId or "") > 0 then "bounty" else "banned"
+			end
 			table.insert(view, copy)
 		end
 		return view

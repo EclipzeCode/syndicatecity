@@ -20,7 +20,7 @@ local interrogate = Remotes.func("Interrogate")
 
 local InterrogationController = {}
 
-type Outcome = { choice: string, released: boolean, seconds: number, rep: number, debt: number, syndicate: string?, line: string }
+type Outcome = { choice: string, released: boolean, seconds: number, rep: number, debt: number, bounty: number?, syndicate: string?, line: string }
 type View = {
 	stage: string,
 	line: string,
@@ -126,6 +126,9 @@ local function outcomeText(outcome: Outcome): string
 	end
 	if outcome.syndicate and outcome.debt > 0 then
 		table.insert(parts, `You owe {outcome.syndicate} {Theme.money(outcome.debt)}.`)
+	end
+	if outcome.syndicate and (outcome.bounty or 0) > 0 then
+		table.insert(parts, `{outcome.syndicate} put a {Theme.money(outcome.bounty or 0)} bounty on you.`)
 	end
 	return table.concat(parts, " ")
 end

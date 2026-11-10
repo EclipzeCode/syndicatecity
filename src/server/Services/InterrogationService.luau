@@ -34,6 +34,7 @@ local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local PoliceService = require(script.Parent.PoliceService)
 local ReputationService = require(script.Parent.ReputationService)
+local RetaliationService = require(script.Parent.RetaliationService)
 
 local CFG = Config.Interrogation
 local OPEN_AT = Config.Evidence.Bands[Warrant.bandIndex(Config.Evidence.Bands, Config.Warrant.InterrogateFrom)].Min
@@ -46,6 +47,8 @@ export type Outcome = {
 	-- reputation change and new debt with the syndicate they worked for
 	rep: number,
 	debt: number,
+	-- the bounty the syndicate has on the player now (a confession is snitching; v0.4)
+	bounty: number,
 	syndicate: string?,
 	line: string,
 }
@@ -169,16 +172,18 @@ local function viewOf(session: Session): View
 end
 
 -- Settles the interview: saves the sentence (or lets them walk), applies what the syndicate
--- thinks of it, and shows the player the result.
-local function settle(player: Player, session: Session, choice: string, seconds: number, repDelta: number, debt: number, line: string)
+-- thinks of it (a confession is snitching: `bounty` from them, v0.4), and shows the player the
+-- result.
+local function settle(player: Player, session: Session, choice: string, seconds: number, repDelta: number, bounty: number, line: string)
 	local data = PlayerDataService.get(player)
 	local rep = 0
 	local syndicate = session.syndicateId and Syndicates.get(session.syndicateId)
 	if syndicate and repDelta ~= 0 then
 		rep = ReputationService.add(player, syndicate.id, repDelta)
 	end
-	if syndicate and debt > 0 and data then
-		data.debts[syndicate.id] = (data.debts[syndicate.id] or 0) + debt
+	local onHead = 0
+	if syndicate and bounty > 0 then
+		onHead = RetaliationService.snitched(player, syndicate.id, bounty)
 	end
 	if seconds > 0 then
 		if data then
@@ -197,7 +202,8 @@ local function settle(player: Player, session: Session, choice: string, seconds:
 		released = seconds <= 0,
 		seconds = seconds,
 		rep = rep,
-		debt = if syndicate then debt else 0,
+		debt = 0,
+		bounty = onHead,
 		syndicate = if syndicate then syndicate.name else nil,
 		line = line,
 	}
@@ -208,7 +214,7 @@ end
 local function choose(player: Player, session: Session, choice: string)
 	local sentence = Interrogation.sentence(session.strength, OPEN_AT, CFG)
 	if choice == "confess" then
-		settle(player, session, "confess", Interrogation.scaled(sentence, CFG.ConfessFactor, CFG), CFG.ConfessRepLoss, CFG.ConfessDebt,
+		settle(player, session, "confess", Interrogation.scaled(sentence, CFG.ConfessFactor, CFG), CFG.ConfessRepLoss, Config.Retaliation.ConfessBounty,
 			"Smart. The judge will hear you helped. Your friends will hear it too.")
 	elseif choice == "silent" then
 		local seconds = Interrogation.silent(session.strength, CFG)

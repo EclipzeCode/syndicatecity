@@ -16,6 +16,10 @@
 -- description of the car the player was last seen in during the chase, or of the player
 -- themselves if they were on foot (EvidenceService).
 --
+-- Bribes (v0.4): a patrol that's tailing or chasing a player carries an "Offer a bribe" prompt
+-- (Police/Bribe). Bent cops look bored and mostly take it; straight ones look alert and mostly
+-- don't, and a refused bribe makes things worse.
+--
 -- Warrants: a player whose file has reached the warrant band is recognised by any patrol that
 -- gets a good enough look at them (or at a car on file; Police/Warrant), and that patrol moves in
 -- to arrest them at once, heat or no heat. An arrest with an open case or worse isn't settled
@@ -33,6 +37,7 @@ local Analytics = require(script.Parent.Parent.Analytics)
 local Driver = require(script.Parent.Parent.Navigation.Driver)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
 local Suspicion = require(script.Parent.Parent.Police.Suspicion)
+local Bribe = require(script.Parent.Parent.Police.Bribe)
 local Warrant = require(script.Parent.Parent.Police.Warrant)
 local CombatService = require(script.Parent.CombatService)
 local HeatService = require(script.Parent.HeatService)
@@ -93,6 +98,11 @@ type Cop = {
 	disabledUntil: number,
 	lastShot: number,
 	sees: boolean,
+	-- v0.4 bribes: whether this cop is bent, the prompt on the car, and the players who've tried
+	-- this encounter already
+	bent: boolean,
+	bribePrompt: ProximityPrompt,
+	bribed: { [Player]: boolean },
 }
 
 local PoliceService = {}
@@ -121,6 +131,9 @@ local actionEvent = Remotes.event("CharacterAction")
 
 -- how long the player is held for the arrest animation before being released
 local ARREST_SECONDS = 2.5
+
+-- (defined with the bribes, below)
+local refreshBribePrompt: (cop: Cop) -> ()
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
@@ -166,6 +179,17 @@ local function spawnCop(spot: Driver.Spawn?, beat: string?): Cop?
 	smoke.Enabled = false
 	smoke.Parent = chassis
 
+	local bent = rng:NextNumber() < Config.Bribe.BentChance
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "BribePrompt"
+	prompt.ActionText = "Offer a bribe"
+	prompt.ObjectText = Bribe.demeanor(bent)
+	prompt.HoldDuration = 1
+	prompt.MaxActivationDistance = Config.Bribe.Reach
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = false
+	prompt.Parent = chassis
+
 	local cop: Cop = {
 		car = car,
 		chassis = chassis,
@@ -182,7 +206,13 @@ local function spawnCop(spot: Driver.Spawn?, beat: string?): Cop?
 		disabledUntil = 0,
 		lastShot = 0,
 		sees = false,
+		bent = bent,
+		bribePrompt = prompt,
+		bribed = {},
 	}
+	prompt.Triggered:Connect(function(player)
+		PoliceService.offerBribe(cop, player)
+	end)
 	setState(cop, "Patrolling")
 	table.insert(cops, cop)
 	return cop
@@ -793,6 +823,82 @@ local function updateBust(player: Player, dt: number)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Bribes
+---------------------------------------------------------------------------------------------------
+
+-- The player a patrol is dealing with right now (tailing or chasing), or nil.
+local function encounterOf(cop: Cop): (Player?, boolean)
+	if cop.state == "Pursuing" and cop.target then
+		return cop.target, true
+	elseif cop.state == "Investigating" and cop.watch then
+		return cop.watch, false
+	end
+	return nil, false
+end
+
+-- Shows the bribe prompt on a patrol that's dealing with someone who hasn't tried yet, with the
+-- price for them.
+refreshBribePrompt = function(cop: Cop)
+	local player, pursuing = encounterOf(cop)
+	local open = player ~= nil and not cop.bribed[player] and cop.disabledUntil <= os.clock()
+	if open and player then
+		cop.bribePrompt.ActionText = `Offer a bribe ({"$" .. Bribe.price(HeatService.getHeat(player), pursuing)})`
+	end
+	if cop.bribePrompt.Enabled ~= open then
+		cop.bribePrompt.Enabled = open
+	end
+	if not player then
+		table.clear(cop.bribed)
+	end
+end
+
+-- `player` offers `cop` a bribe. `force` decides whether it's taken (tests); otherwise it's a
+-- roll on the cop's honesty. Returns "taken", "refused", or why it couldn't be offered.
+function PoliceService.offerBribe(cop: Cop, player: Player, force: boolean?): string
+	local subject, pursuing = encounterOf(cop)
+	if subject ~= player or cop.bribed[player] or player:GetAttribute("Jailed") then
+		return "not now"
+	end
+	local root = rootOf(player)
+	if not root or (root.Position - cop.chassis.Position).Magnitude > Config.Bribe.Reach + 8 then
+		return "too far"
+	end
+	local price = Bribe.price(HeatService.getHeat(player), pursuing)
+	if EconomyService.balance(player, "dirty") < price then
+		notice:FireClient(player, "bribe", `You don't have ${price} on you.`)
+		return "broke"
+	end
+	cop.bribed[player] = true
+	cop.bribePrompt.Enabled = false
+	local taken = if force ~= nil then force else rng:NextNumber() < Bribe.acceptChance(cop.bent, pursuing)
+	if taken then
+		EconomyService.spend(player, "dirty", price, "bribe")
+		if pursuing then
+			-- not an escape: they let you go
+			busting[player] = true
+			HeatService.clear(player)
+			busting[player] = nil
+		else
+			HeatService.clear(player)
+			endEncounter(cop, "Returning")
+		end
+		cop.ignoreUntil[player] = os.clock() + DETECT.CooldownSeconds * 2
+		notice:FireClient(player, "bribe", `The officer pockets ${price} and looks the other way.`)
+	else
+		HeatService.add(player, Config.Bribe.RefusedHeat)
+		local car = VehicleService.getOccupiedCar(player)
+		EvidenceService.record(player, "bribe", Config.Evidence.Strength.Bribe, EvidenceService.sight(player, car, true))
+		if not pursuing then
+			startPursuit(cop, player)
+			HeatService.raiseTo(player, Config.Heat.WantedThreshold + 5)
+		end
+		notice:FireClient(player, "bribe", "\"That's bribery.\" You've made it worse.")
+	end
+	Analytics.event(player, "Bribe", price, { if taken then "taken" else "refused", if pursuing then "chase" else "tail", if cop.bent then "bent" else "straight" })
+	return if taken then "taken" else "refused"
+end
+
+---------------------------------------------------------------------------------------------------
 -- Upkeep
 ---------------------------------------------------------------------------------------------------
 
@@ -861,6 +967,7 @@ local function update(dt: number)
 		if updateDisabled(cop, now) then
 			continue
 		end
+		refreshBribePrompt(cop)
 		local target = cop.target
 		if cop.state == "Pursuing" and target and target.Parent then
 			chase(cop, target, dt, now)
@@ -1045,6 +1152,52 @@ function PoliceService.debugRam(player: Player, strength: number): Model?
 		return best.car
 	end
 	return nil
+end
+
+-- Puts the patrol nearest the player onto them (tailing, or chasing if `pursuing`), bent or
+-- straight, and has the player offer it a bribe that's `taken` or not. Returns the outcome and
+-- the patrol's car.
+function PoliceService.debugBribe(player: Player, pursuing: boolean, taken: boolean): (string, Model?)
+	local root = rootOf(player)
+	if not root then
+		return "no player", nil
+	end
+	local best, bestDistance = nil, math.huge
+	for _, cop in cops do
+		local distance = (cop.chassis.Position - root.Position).Magnitude
+		if cop.disabledUntil <= os.clock() and distance < bestDistance then
+			best, bestDistance = cop, distance
+		end
+	end
+	local cop = best :: Cop?
+	if not cop then
+		return "no cop", nil
+	end
+	cop.bribed[player] = nil
+	cop.ignoreUntil[player] = nil
+	-- park it right next to the player for the offer
+	cop.car:PivotTo(CFrame.new(root.Position + Vector3.new(10, 2, 0)))
+	if pursuing then
+		startPursuit(cop, player)
+		HeatService.raiseTo(player, Config.Heat.WantedThreshold + 5)
+	else
+		cop.watch = player
+		cop.suspicion = DETECT.InvestigateThreshold
+		cop.lastSeen = os.clock()
+		setState(cop, "Investigating")
+	end
+	refreshBribePrompt(cop)
+	return PoliceService.offerBribe(cop, player, taken), cop.car
+end
+
+-- The bribe prompt on a patrol car: whether it's showing, its text, and what the cop's like.
+function PoliceService.debugBribePrompt(car: Model): (boolean, string, boolean)
+	for _, cop in cops do
+		if cop.car == car then
+			return cop.bribePrompt.Enabled, cop.bribePrompt.ActionText, cop.bent
+		end
+	end
+	return false, "", false
 end
 
 -- Studio test hook: as if the police had never met `player`: pursuits called off, observations

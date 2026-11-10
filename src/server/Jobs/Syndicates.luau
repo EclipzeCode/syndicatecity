@@ -7,6 +7,7 @@
 --   generosity      multiplier on the tier's payout range
 --   vengefulness    how hard reputation drops when a job for them goes wrong
 --   policePriority  multiplier on the tier's cargo risk (how much police notice the crate)
+-- `rivals` are the syndicates it's at odds with: they like hearing it was skimmed (v0.4).
 -- Each pickup point belongs to one syndicate, so where a job starts says who it's for.
 
 export type Voice = {
@@ -25,6 +26,7 @@ export type Syndicate = {
 	generosity: number,
 	vengefulness: number,
 	policePriority: number,
+	rivals: { string },
 	contactNames: { string },
 	-- the contact's clothes
 	jacket: Color3,
@@ -43,6 +45,7 @@ local LIST: { Syndicate } = {
 		generosity = 0.85,
 		vengefulness = 0.2,
 		policePriority = 0.85,
+		rivals = { "ridgeback" },
 		contactNames = { "Gus", "Marina", "Old Pete", "Shelly" },
 		jacket = Color3.fromRGB(40, 78, 96),
 		voice = {
@@ -68,6 +71,7 @@ local LIST: { Syndicate } = {
 		generosity = 1.15,
 		vengefulness = 0.9,
 		policePriority = 1,
+		rivals = { "ridgeback" },
 		contactNames = { "Vincent", "Nadia", "Sal", "Teresa" },
 		jacket = Color3.fromRGB(70, 30, 38),
 		voice = {
@@ -93,6 +97,7 @@ local LIST: { Syndicate } = {
 		generosity = 1.4,
 		vengefulness = 0.5,
 		policePriority = 1.3,
+		rivals = { "marlow", "saltline" },
 		contactNames = { "Dusty", "Jolene", "Cutter", "Boone" },
 		jacket = Color3.fromRGB(86, 74, 44),
 		voice = {

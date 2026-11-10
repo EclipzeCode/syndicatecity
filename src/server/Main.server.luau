@@ -14,6 +14,7 @@ local SettingsService = require(Services.SettingsService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
 local CombatService = require(Services.CombatService)
+local RetaliationService = require(Services.RetaliationService)
 local PoliceService = require(Services.PoliceService)
 local TrafficService = require(Services.TrafficService)
 local WitnessService = require(Services.WitnessService)
@@ -40,6 +41,7 @@ DealershipService.init()
 VehicleService.init()
 JobService.init()
 CombatService.init()
+RetaliationService.init()
 PoliceService.init()
 InterrogationService.init()
 JailService.init()
@@ -51,7 +53,8 @@ MarketService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
--- contract and opens its pickup contact's dialogue; Invoke("evidence", 60) adds evidence.
+-- contract and opens its pickup contact's dialogue; Invoke("evidence", 60) adds evidence;
+-- Invoke("grudge", 110) sets the Marlow Family's grudge (v0.4 retaliation).
 if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
@@ -68,6 +71,8 @@ if game:GetService("RunService"):IsStudio() then
 				EconomyService = EconomyService,
 				ReputationService = ReputationService,
 				ProgressionService = ProgressionService,
+				RetaliationService = RetaliationService,
+				CombatService = CombatService,
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,
 				WitnessService = WitnessService,
@@ -100,6 +105,9 @@ if game:GetService("RunService"):IsStudio() then
 				else
 					EvidenceService.add(player, { kind = "debug", strength = value or 30 })
 				end
+			elseif command == "grudge" then
+				-- Invoke("grudge", 110): the Marlow Family's grudge at that score (Config.Retaliation.Levels)
+				RetaliationService.debugSetScore(player, "marlow", value or 110)
 			elseif command == "cash" then
 				EconomyService.grant(player, "dirty", value or 1000, "debug")
 			end

@@ -31,6 +31,9 @@ export type Contract = {
 	units: number?,
 	-- set only in the copy sent to one player: they don't have the reputation for it yet
 	locked: boolean?,
+	-- with `locked`: the syndicate won't work with them at all ("banned"), or not until their
+	-- bounty is paid ("bounty") (v0.4)
+	blocked: string?,
 }
 
 -- Sent only to the player who accepted the contract, with the "accepted" update.
@@ -55,6 +58,20 @@ export type ContractDetails = {
 	-- collector noticed (then only the units handed over were paid for)
 	skimmed: number?,
 	caught: boolean?,
+}
+
+-- What a syndicate holds against the player (v0.4 retaliation), for the phone: how far up the
+-- ladder they are ("warning" | "fine" | "squad" | "bounty" | "banned"), any bounty, and whether
+-- their car is out hunting the player right now
+export type GrudgeView = {
+	syndicateId: string,
+	syndicate: string,
+	color: Color3,
+	level: number,
+	stage: string,
+	bounty: number,
+	banned: boolean,
+	hunting: boolean,
 }
 
 -- What the dropoff handover shows (v0.4 skimming): the collector, the cargo and its units, what

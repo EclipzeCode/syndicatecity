@@ -45,6 +45,8 @@ local F = Theme.Fonts
 local P = Theme.Phone
 
 local getContracts = Remotes.func("GetContracts")
+local getGrudges = Remotes.func("GetGrudges")
+local settleBounty = Remotes.func("SettleBounty")
 local acceptContract = Remotes.func("AcceptContract")
 local contractUpdated = Remotes.event("ContractUpdated")
 
@@ -259,7 +261,10 @@ local function contractCard(contract: Types.Contract, index: number)
 	local busy = activeContract ~= nil or locked
 	local accept = Theme.button({
 		LayoutOrder = 6,
-		Text = if locked
+		Text = if contract.blocked == "banned"
+			then "They won't work with you any more"
+			elseif contract.blocked == "bounty" then "Pay off their bounty first"
+			elseif locked
 			then `Needs {contract.minReputation or 0} rep · you have {reputationWith(contract.syndicateId)}`
 			elseif busy then "Finish your current job first"
 			else "Accept",
@@ -316,8 +321,77 @@ local function refreshActiveCard()
 	end
 end
 
-local function render(contracts: { Types.Contract })
+-- what each step of a syndicate's grudge looks like on the phone (v0.4)
+local GRUDGE_TEXT: { [string]: string } = {
+	warning = "Warned you. They counted.",
+	fine = "Fined you. It comes out of your payouts.",
+	squad = "Sending a crew after you.",
+	bounty = "There's a bounty on you.",
+	banned = "Done with you for good.",
+}
+
+-- A syndicate that holds something against the player, at the top of the list: how bad it is,
+-- and a button to pay off a bounty.
+local function grudgeCard(view: Types.GrudgeView, order: number)
+	local card = Theme.new("Frame", {
+		LayoutOrder = order,
+		BackgroundColor3 = C.Danger:Lerp(P.Card, 0.82),
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = list,
+	}, { Theme.corner(14), Theme.padding(12, 10) })
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = card })
+	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 1, Parent = card })
+	Theme.new("Frame", {
+		BackgroundColor3 = view.color,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(8, 8),
+		Position = UDim2.fromOffset(0, 5),
+		Parent = head,
+	}, { Theme.corner(4) })
+	Theme.caption(view.syndicate, { Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(14, 0), TextColor3 = C.Danger, Parent = head })
+	local stage = if view.banned then "banned" elseif view.bounty > 0 then "bounty" else view.stage
+	local text = GRUDGE_TEXT[stage] or ""
+	if view.hunting then
+		text ..= " Their car is out looking for you."
+	end
+	Theme.label({
+		Text = text,
+		TextSize = 12,
+		TextColor3 = C.Text,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 14),
+		LayoutOrder = 2,
+		Parent = card,
+	})
+	if view.bounty > 0 then
+		local pay = Theme.button({
+			LayoutOrder = 3,
+			Text = `Pay off the {Theme.money(view.bounty)} bounty`,
+			Size = UDim2.new(1, 0, 0, 32),
+			BackgroundColor3 = P.Accent,
+			TextColor3 = P.OnAccent,
+			Parent = card,
+		})
+		pay.Activated:Connect(function()
+			pay.Text = "Paying…"
+			local ok, err = settleBounty:InvokeServer(view.syndicateId)
+			reload()
+			if not ok then
+				statusLabel.Text = err or "Couldn't pay it off"
+				statusLabel.TextColor3 = C.Danger
+			end
+		end)
+	end
+end
+
+local function render(contracts: { Types.Contract }, grudges: { Types.GrudgeView }?)
 	clearList()
+	for i, view in grudges or {} do
+		grudgeCard(view, -100 + i)
+	end
 	refreshActiveCard()
 	statusLabel.TextColor3 = C.TextDim
 	-- the jobs you can take first, the ones you're still working towards after
@@ -351,8 +425,11 @@ reload = function()
 	local ok, contracts = pcall(function()
 		return getContracts:InvokeServer()
 	end)
+	local _, grudges = pcall(function()
+		return getGrudges:InvokeServer()
+	end)
 	if ok then
-		render(contracts :: { Types.Contract })
+		render(contracts :: { Types.Contract }, if typeof(grudges) == "table" then grudges else nil)
 	else
 		statusLabel.Text = "No signal. Try again."
 		statusLabel.TextColor3 = C.Danger
@@ -1341,6 +1418,12 @@ function PhoneController.init()
 	end)
 
 	contractUpdated.OnClientEvent:Connect(onContractUpdated)
+	-- a syndicate's grudge changed (v0.4 retaliation): the cards at the top of Contracts are stale
+	Remotes.event("Notice").OnClientEvent:Connect(function(kind: string)
+		if (kind == "grudge" or kind == "squad" or kind == "squadCaught" or kind == "squadLost") and isOpen and currentApp == "contracts" then
+			task.spawn(reload)
+		end
+	end)
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)

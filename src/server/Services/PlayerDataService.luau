@@ -37,6 +37,8 @@ export type Grudge = {
 	skims: { Skim },
 	bounty: number,
 	banned: boolean,
+	-- os.time() the last hit squad or bounty hunters went after the player (nil: never)
+	squadAt: number?,
 }
 -- the player's crash pad: the place rented ("" for none; a CrashPad tag's name), when the rent
 -- runs out (os.time()), the dirty cash ever paid in rent (it leaves a trail), and the stash that

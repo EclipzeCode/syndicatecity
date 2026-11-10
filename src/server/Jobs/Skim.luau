@@ -5,7 +5,7 @@
 -- has skimmed from them lately, and how much they trust the player (Config.Skim).
 --
 -- A noticed skim is paid only for what was handed over, costs reputation, and raises that
--- syndicate's grudge (the save's Data.grudges; v0.4 M2 turns grudge levels into retaliation).
+-- syndicate's grudge (the save's Data.grudges; Jobs/Retaliation says what it leads to).
 -- The collector always reacts before the outcome lands: a count, a pause, a recount, a look.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +22,7 @@ export type Grudge = {
 	skims: { Skim },
 	bounty: number,
 	banned: boolean,
+	squadAt: number?,
 }
 -- one moment of the collector's reaction: what they do and for how long. "count" and "pause"
 -- come first; "fine" and "letGo" end a handover that went unnoticed, "caught" one that didn't
@@ -91,18 +92,12 @@ function Skim.payFor(amount: number, handed: number, units: number, noticed: boo
 	return math.floor(amount * math.clamp(handed / units, 0, 1))
 end
 
--- Writes a skim into the syndicate's grudge record (a caught one raises the grudge), keeping the
--- last KeepSkims. Returns the record.
-function Skim.record(grudge: Grudge, skim: Skim, units: number): Grudge
+-- Writes a skim into the syndicate's grudge record, keeping the last KeepSkims (what a caught one
+-- does to the grudge is Jobs/Retaliation's business). Returns the record.
+function Skim.record(grudge: Grudge, skim: Skim): Grudge
 	table.insert(grudge.skims, skim)
 	while #grudge.skims > CFG.KeepSkims do
 		table.remove(grudge.skims, 1)
-	end
-	if skim.caught then
-		local share = if units > 0 then math.clamp(skim.units / units, 0, 1) else 1
-		grudge.level = math.min(grudge.level + 1, CFG.MaxLevel)
-		grudge.score += CFG.GrudgeScore + CFG.GrudgePerFraction * share
-		grudge.at = skim.at
 	end
 	return grudge
 end

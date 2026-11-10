@@ -471,11 +471,10 @@ local Config = {
 		-- street value of one unit of each tier's cargo
 		UnitValue = { Routine = 115, Standard = 140, ["High-value"] = 185 },
 		-- a caught skim: paid only for the units handed over, reputation lost (ReasonScale
-		-- skimmed), and the syndicate's grudge goes up a level (MaxLevel at most; v0.4 M2 says what
-		-- each level does) and its score by GrudgeScore + GrudgePerFraction x the share kept
+		-- skimmed), and the syndicate's grudge score goes up by (GrudgeScore + GrudgePerFraction x
+		-- the share kept) x (0.5 + vengefulness) (Config.Retaliation says what it leads to)
 		GrudgeScore = 10,
 		GrudgePerFraction = 40,
-		MaxLevel = 5,
 		-- skims remembered per syndicate (the grudge record)
 		KeepSkims = 10,
 		-- the collector's reaction before a skim's outcome lands, seconds per beat
@@ -552,7 +551,7 @@ local Config = {
 	-- with an open case turns into. A detective sits the player down with the file and they
 	-- choose:
 	--   Confess: ConfessFactor of the sentence, but the syndicate they were working for hears
-	--     about it (ConfessRepLoss reputation, ConfessDebt owed to it).
+	--     about it (ConfessRepLoss reputation, and a bounty: Config.Retaliation.ConfessBounty).
 	--   Play dumb: the detective puts Claims claims to them, some from the file and some bluffs
 	--     (at least one of each when the file allows). Denying a real one is a lie that fails it
 	--     (LieFactor of the sentence). Calling a bluff is +1, owning up to a bluff -1. Then a
@@ -571,7 +570,6 @@ local Config = {
 		MaxAt = 160,
 		ConfessFactor = 0.6,
 		ConfessRepLoss = -10,
-		ConfessDebt = 1200,
 		Claims = 4,
 		LieFactor = 1.25,
 		DumbFactor = 0.85,
@@ -676,6 +674,8 @@ local Config = {
 			InformantBaseChance = 0.05,
 			-- getting away from a chase: the police have a description of the car (or of you)
 			Escape = 16,
+			-- offering a cop a bribe that they turned down (v0.4)
+			Bribe = 18,
 			-- a flagged bank deposit: Deposit, plus DepositPerThousand per $1,000 deposited, up to
 			-- MaxDeposit
 			Deposit = 6,
@@ -755,6 +755,79 @@ local Config = {
 		-- every syndicate, and anyone who had already worked a job starts at least at this rank
 		-- (they've been driving car-trunk jobs, which are Runner's)
 		VeteranRank = "runner",
+	},
+
+	-- v0.4 retaliation for caught skims (server: Jobs/Retaliation, Services/RetaliationService).
+	-- Each syndicate keeps a grudge score per player (Data.grudges). Reaching each of Levels
+	-- climbs the ladder: 1 a warning call, 2 a fine (owed like any debt, taken from later
+	-- payouts), 3 an armed hit-squad car (it comes back every SquadCooldown while the grudge is
+	-- this high), 4 a bounty (hunters come for it until it's paid off or collected), 5 banned for
+	-- good. The score fades, halving every HalfLifeHours x (0.4 + vengefulness), so vengeful
+	-- syndicates both climb faster (Config.Skim) and forgive more slowly. A ban never lifts.
+	Retaliation = {
+		Levels = { 10, 35, 70, 110, 160 },
+		HalfLifeHours = 3,
+		-- the fine: FineMultiplier x the street value of what was kept (FineMin at least)
+		FineMultiplier = 3,
+		FineMin = 300,
+		-- the bounty: BountyMultiplier x the street value of what was kept (BountyMin at least)
+		BountyMultiplier = 6,
+		BountyMin = 1500,
+		-- confessing to the police (InterrogationService) puts a bounty this big on the player,
+		-- from the syndicate they were working for, and lifts its grudge to the bounty level
+		ConfessBounty = 1200,
+		-- a syndicate's rivals each pay RivalShare x the street value kept, RivalChance of the
+		-- time, when a skim on it comes out (and like the player RivalRep more)
+		RivalChance = 0.5,
+		RivalShare = 0.6,
+		RivalRep = 2,
+		-- the hit squad (and bounty hunters): a car in the syndicate's colours. It comes out
+		-- SquadFirstDelay seconds after the phone call that warns of it, then every SquadCooldown
+		-- while the grudge stays high; it gives up after SquadMaxSeconds, once it has lost sight
+		-- of the player for SquadLoseSeconds beyond SquadLoseDistance studs, or when its car
+		-- takes SquadHealth hits. It shoots (stylised, like the police) only at players on foot.
+		-- Sitting still within CatchDistance for CatchSeconds, or being knocked out by it, is
+		-- being caught: a hit squad takes RobShare of the player's dirty cash, hunters the bounty
+		-- (dirty cash first, then the bank). Either way the grudge drops below the squad level.
+		SquadFirstDelay = 20,
+		SquadCooldown = 600,
+		SquadMaxSeconds = 150,
+		SquadLoseSeconds = 10,
+		SquadLoseDistance = 260,
+		SquadHealth = 6,
+		SquadSpeed = 0.95,
+		SquadSightRange = 220,
+		ShootRange = 70,
+		ShootInterval = 1.4,
+		ShootAccuracy = 0.35,
+		ShootDamage = 20,
+		CatchDistance = 18,
+		CatchSeconds = 3,
+		CatchMaxSpeed = 10,
+		RobShare = 0.4,
+		-- the squad was the one that knocked the player out if it hit them this recently
+		KnockoutSeconds = 4,
+	},
+
+	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing
+	-- the player, or chasing them, can be offered a bribe in person (a prompt on the car, within
+	-- Reach studs). The price is Base + PerHeat x heat, PursuitScale x that in a chase. Bent cops
+	-- (BentChance of patrols) take it BentAccept of the time, straight ones StraightAccept, less
+	-- PursuitPenalty in a chase. The tell: a bent cop "looks bored", a straight one "looks
+	-- alert". Taken: heat is wiped and the patrol lets the player go. Refused: the money stays,
+	-- heat goes up RefusedHeat, the attempt goes on file (Evidence.Strength.Bribe), and a tail
+	-- turns into a chase. One offer per patrol per encounter.
+	Bribe = {
+		Reach = 16,
+		Base = 300,
+		PerHeat = 15,
+		PursuitScale = 2,
+		BentChance = 0.35,
+		BentAccept = 0.85,
+		StraightAccept = 0.15,
+		PursuitPenalty = 0.2,
+		RefusedHeat = 30,
+		RoundTo = 50,
 	},
 
 	-- CollectionService tags placed on parts in the map

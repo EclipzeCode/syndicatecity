@@ -26,6 +26,8 @@ local Pricing = require(ServerScriptService.Server.Market.Pricing)
 local Evidence = require(ServerScriptService.Server.Police.Evidence)
 local Progression = require(ServerScriptService.Server.Jobs.Progression)
 local Skim = require(ServerScriptService.Server.Jobs.Skim)
+local Retaliation = require(ServerScriptService.Server.Jobs.Retaliation)
+local Bribe = require(ServerScriptService.Server.Police.Bribe)
 
 local results = {}
 local failures = 0
@@ -1627,11 +1629,16 @@ local function interrogationTests(services, player)
 	Interrogator.debugSetSyndicate(player, "saltline")
 	local repBefore = Rep.get(player, "saltline")
 	local debtBefore = data.debts.saltline or 0
+	local bountyBefore = data.grudges.saltline and data.grudges.saltline.bounty or 0
 	view = Interrogator.act(player, "choose", "confess")
 	local expected = Interrogation.scaled(Interrogation.sentence(100, openAt, I), I.ConfessFactor, I)
 	check("a confession earns a lighter sentence", view and view.outcome and view.outcome.seconds == expected and not view.outcome.released, view and view.outcome and view.outcome.seconds)
 	check("the syndicate hears of it", Rep.get(player, "saltline") < repBefore or repBefore + I.ConfessRepLoss < -50)
-	check("and wants paying for the trouble", (data.debts.saltline or 0) == debtBefore + I.ConfessDebt)
+	check("and puts a bounty on the snitch", data.grudges.saltline and data.grudges.saltline.bounty >= bountyBefore + Config.Retaliation.ConfessBounty
+		and view.outcome.bounty == data.grudges.saltline.bounty, data.grudges.saltline and data.grudges.saltline.bounty)
+	check("not a debt any more", (data.debts.saltline or 0) == debtBefore)
+	-- (the bounty would send hunters and block saltline jobs for the rest of the tests)
+	data.grudges.saltline = nil
 	check("the sentence is on record", data.sentence == saved.sentence + expected and data.convictions == saved.convictions + 1)
 	check("and the case is closed", Ev.total(player) == 0)
 	close()
@@ -1760,7 +1767,7 @@ local function v03BalanceTests()
 	check("a first offence: playing it sharp beats confessing", dumbTime(openAt + 10, 0) < confessTime(openAt + 10), `{dumbTime(openAt + 10, 0)} vs {confessTime(openAt + 10)}`)
 	check("a strong case and a record: confessing beats playing dumb", confessTime(strong) < dumbTime(strong, 3), `{confessTime(strong)} vs {dumbTime(strong, 3)}`)
 	check("silence on a strong case is the longest stay", (Interrogation.silent(strong, I) :: number) >= confessTime(strong) and (Interrogation.silent(strong, I) :: number) >= dumbTime(strong, 3))
-	check("a confession's debt is about a Standard job's pay", I.ConfessDebt >= Config.Jobs.Tiers[2].Payout[1] and I.ConfessDebt <= Config.Jobs.Tiers[2].Payout[2])
+	check("a confession's bounty is about a Standard job's pay", Config.Retaliation.ConfessBounty >= Config.Jobs.Tiers[2].Payout[1] and Config.Retaliation.ConfessBounty <= Config.Jobs.Tiers[2].Payout[2])
 
 	-- the ways out, against what jobs pay
 	local function average(tier: number): number
@@ -2729,14 +2736,11 @@ local function skimRuleTests()
 	check("a noticed one only for what was handed over", Skim.payFor(1000, 4, 6, true) == 666)
 	local now = os.time()
 	local g = Skim.newGrudge()
-	Skim.record(g, { at = now, units = 1, value = 100, caught = false }, 6)
-	check("an unnoticed skim is remembered but raises no grudge", #g.skims == 1 and g.level == 0 and g.score == 0)
-	Skim.record(g, { at = now, units = 3, value = 300, caught = true }, 6)
-	check("a caught skim raises the grudge", g.level == 1 and g.score == S.GrudgeScore + S.GrudgePerFraction * 0.5 and g.at == now, g.score)
+	Skim.record(g, { at = now, units = 1, value = 100, caught = false })
+	check("a skim is remembered (the grudge itself is Retaliation's)", #g.skims == 1 and g.level == 0 and g.score == 0)
 	for _ = 1, 20 do
-		Skim.record(g, { at = now, units = 1, value = 100, caught = true }, 6)
+		Skim.record(g, { at = now, units = 1, value = 100, caught = true })
 	end
-	check("the grudge tops out", g.level == S.MaxLevel)
 	check("only the last skims are kept", #g.skims == S.KeepSkims)
 	check("recent skims are counted in the window", Skim.recent({ { at = now - 10 }, { at = now - S.RecentSeconds - 5 } } :: any, now, S.RecentSeconds) == 1 and Skim.recent(nil, now, 60) == 0)
 	local function kinds(beats)
@@ -2784,6 +2788,8 @@ local function skimTests(services, player)
 	data.grudges = {}
 	Jobs.debugFail(player)
 	Heat.clear(player)
+	-- a rival's bonus would muddle the payout checks (the retaliation tests cover it)
+	services.RetaliationService.debugSetRivalChance(0)
 
 	for _, contract in Jobs.debugBoard() do
 		local tier
@@ -2824,7 +2830,11 @@ local function skimTests(services, player)
 	-- an unnoticed skim: paid in full, the units kept are goods, remembered but no grudge
 	Rep.add(player, "marlow", 20 - Rep.get(player, "marlow"))
 	local cash = Economy.balance(player, "dirty")
-	local skimsBefore = #Analytics.debugRecent("skim")
+	local function lastSkim()
+		local events = Analytics.debugRecent("skim")
+		return events[#events]
+	end
+	local skimBefore = lastSkim()
 	local result = Jobs.debugHandOver(player, units - 2, false)
 	check("an unnoticed skim is delivered", result and result.kept == 2 and not result.noticed and Jobs.debugActive(player) == nil)
 	check("and paid in full", Economy.balance(player, "dirty") == cash + contract.payout, Economy.balance(player, "dirty") - cash)
@@ -2834,7 +2844,7 @@ local function skimTests(services, player)
 	check("the syndicate remembers the skim", grudge and #grudge.skims == 1 and grudge.skims[1].units == 2 and not grudge.skims[1].caught)
 	check("but holds no grudge yet", grudge and grudge.level == 0)
 	check("reputation still goes up", Rep.get(player, "marlow") > 20)
-	check("the skim is logged", #Analytics.debugRecent("skim") == skimsBefore + 1)
+	check("the skim is logged", lastSkim() ~= skimBefore and lastSkim().value == 2 and lastSkim().fields[2] == "unnoticed")
 	task.wait(3)
 
 	-- the next skim is likelier to be noticed (they've seen it before)
@@ -2888,8 +2898,218 @@ local function skimTests(services, player)
 	end
 	GoodsService.take(player, "none", 0)
 	Heat.clear(player)
+	services.RetaliationService.debugSetRivalChance(nil)
 	-- the collectors linger a while after a skim; later tests expect empty dropoffs
 	Collectors.debugDismissIdle()
+end
+
+-- v0.4 M2: the retaliation ladder and police bribes (pure).
+local function retaliationRuleTests()
+	local R = Config.Retaliation
+	local L = R.Levels
+	check("the ladder climbs", #L == 5 and L[1] < L[2] and L[2] < L[3] and L[3] < L[4] and L[4] < L[5])
+	check("no grudge, no level", Retaliation.levelFor(0) == 0 and Retaliation.levelFor(L[1] - 1) == 0)
+	check("each threshold is its step", Retaliation.levelFor(L[1]) == Retaliation.WARNING and Retaliation.levelFor(L[3]) == Retaliation.SQUAD and Retaliation.levelFor(L[5] + 1000) == Retaliation.BANNED)
+	check("dropping below a step", Retaliation.levelFor(Retaliation.below(Retaliation.SQUAD)) == Retaliation.FINE)
+	check("vengeful syndicates forgive more slowly", Retaliation.halfLife(0.9) > Retaliation.halfLife(0.2))
+	check("a grudge halves over its half-life", math.abs(Retaliation.fade(80, Retaliation.halfLife(0.5), 0.5) - 40) < 0.01)
+	check("and wears away to nothing", Retaliation.fade(10, Retaliation.halfLife(0.5) * 20, 0.5) == 0 and Retaliation.fade(10, 0, 0.5) == 10)
+	check("vengeful syndicates climb faster", Retaliation.caughtScore(0.2, 0.9) > Retaliation.caughtScore(0.2, 0.2))
+	check("greed climbs faster", Retaliation.caughtScore(0.5, 0.5) > Retaliation.caughtScore(0.1, 0.5))
+	check("one careful skim caught by Saltline is just a warning", Retaliation.levelFor(Retaliation.caughtScore(1 / 6, 0.2)) == Retaliation.WARNING)
+	check("one greedy skim caught by the Marlows is a fine at once", Retaliation.levelFor(Retaliation.caughtScore(0.5, 0.9)) == Retaliation.FINE)
+	check("fines and bounties have a floor", Retaliation.fine(0) == R.FineMin and Retaliation.bounty(0) == R.BountyMin)
+	check("a bounty costs more than a fine", Retaliation.bounty(1000) > Retaliation.fine(1000))
+	check("rivals pay a share", Retaliation.rivalBonus(1000) == math.floor(1000 * R.RivalShare / 10 + 0.5) * 10)
+	local function list(t)
+		return table.concat(t, ",")
+	end
+	check("the steps climbed", list(Retaliation.steps(0, 3)) == "1,2,3" and list(Retaliation.steps(2, 4)) == "3,4" and #Retaliation.steps(3, 1) == 0)
+	local now = os.time()
+	local g = { level = 0, score = 0, at = now, skims = {}, bounty = 0, banned = false }
+	check("no grudge, no squad", Retaliation.squadDue(g, now) == nil and not Retaliation.blocks(g))
+	g.score = L[3]
+	check("a squad at the squad level", Retaliation.squadDue(g, now) == "squad")
+	g.squadAt = now - 5
+	check("but not again so soon", Retaliation.squadDue(g, now) == nil and Retaliation.squadDue(g, now + R.SquadCooldown) == "squad")
+	g.bounty = 2000
+	check("hunters while a bounty's open", Retaliation.squadDue(g, now + R.SquadCooldown) == "bounty" and Retaliation.blocks(g))
+	g.bounty, g.score, g.banned = 0, 0, true
+	check("a ban blocks work but sends nobody once it's cooled", Retaliation.blocks(g) and Retaliation.squadDue(g, now + R.SquadCooldown) == nil)
+	check("no grudge record blocks nothing", not Retaliation.blocks(nil))
+	local h = { level = 0, score = 80, at = now - Retaliation.halfLife(0.5), skims = {}, bounty = 0, banned = false }
+	check("update fades a grudge for the time since", math.abs(Retaliation.update(h, now, 0.5) - Retaliation.levelFor(40)) == 0 and math.abs(h.score - 40) < 0.5 and h.at == now, h.score)
+	local rivalsOk = true
+	for _, syndicate in Syndicates.List do
+		rivalsOk = rivalsOk and #syndicate.rivals > 0
+		for _, rivalId in syndicate.rivals do
+			rivalsOk = rivalsOk and rivalId ~= syndicate.id and Syndicates.get(rivalId) ~= nil
+		end
+	end
+	check("every syndicate has rivals", rivalsOk)
+
+	local B = Config.Bribe
+	check("a bribe costs more the hotter you are", Bribe.price(60, false) > Bribe.price(10, false))
+	check("and more in a chase", Bribe.price(30, true) > Bribe.price(30, false))
+	check("prices are round", Bribe.price(37, false) % B.RoundTo == 0 and Bribe.price(0, false) >= B.RoundTo)
+	check("bent cops take it more often", Bribe.acceptChance(true, false) > Bribe.acceptChance(false, false))
+	check("nobody likes a bribe mid-chase", Bribe.acceptChance(true, true) < Bribe.acceptChance(true, false))
+	check("odds stay odds", Bribe.acceptChance(false, true) >= 0 and Bribe.acceptChance(true, false) <= 1)
+	check("you can tell a bent cop", Bribe.demeanor(true) ~= Bribe.demeanor(false))
+end
+
+-- v0.4 M2: the ladder on a live player: a warning, a fine, a bounty, hit squads escaped and
+-- caught, hunters, a ban, fading, and rivals.
+local function retaliationTests(services, player)
+	local R, Economy, Jobs, Rep = services.RetaliationService, services.EconomyService, services.JobService, services.ReputationService
+	local L = Config.Retaliation.Levels
+	local data = services.PlayerDataService.get(player)
+	local saved = { grudges = data.grudges, debt = data.debts.marlow, saltDebt = data.debts.saltline, dirty = Economy.balance(player, "dirty"), clean = Economy.balance(player, "clean"), rep = Rep.get(player, "ridgeback") }
+	data.grudges = {}
+	data.debts.marlow = nil
+	Jobs.debugFail(player)
+	local function setCash(currency, amount)
+		Economy.take(player, currency, Economy.balance(player, currency), "test")
+		if amount > 0 then
+			Economy.grant(player, currency, amount, "test")
+		end
+	end
+
+	R.debugSetScore(player, "marlow", L[1])
+	local g = R.debugGrudge(player, "marlow")
+	check("a little grudge is a warning call", g and g.level == Retaliation.WARNING and (data.debts.marlow or 0) == 0)
+	R.debugSetScore(player, "marlow", L[2], 300)
+	check("then a fine, owed like a debt", g.level == Retaliation.FINE and data.debts.marlow == Retaliation.fine(300), data.debts.marlow)
+	R.debugSetScore(player, "marlow", L[4], 300)
+	check("straight on up to a bounty", g.level == Retaliation.BOUNTY and g.bounty == Retaliation.bounty(300), g.bounty)
+	check("and the squad's due soon after the call", g.squadAt and Retaliation.squadDue(g, os.time() + Config.Retaliation.SquadFirstDelay) == "bounty")
+	local contract = Jobs.debugBoardWithTerms("disclosed", "marlow")
+	check("no work from them while there's a bounty", contract and not Jobs.debugCanTake(player, contract) and R.blocks(player, "marlow"))
+	local view = R.view(player)
+	check("the phone shows it", #view == 1 and view[1].syndicateId == "marlow" and view[1].bounty == g.bounty and view[1].stage == "bounty")
+	setCash("dirty", 0)
+	check("paying it off needs the cash", not R.settle(player, "marlow") and g.bounty > 0)
+	setCash("dirty", g.bounty + 100)
+	check("paying it off", R.settle(player, "marlow") and g.bounty == 0 and Economy.balance(player, "dirty") == 100)
+	check("calls off the grudge to below the squad", g.level < Retaliation.SQUAD and not R.blocks(player, "marlow")
+		and Jobs.debugCanTake(player, contract) == Reputation.canTake(Rep.get(player, "marlow"), contract.tier))
+	check("bad settle requests are refused", not R.settle(player, 42) and not R.settle(player, "saltline"))
+
+	-- a hit squad: shot out
+	R.debugSetScore(player, "marlow", L[3] + 1, 300)
+	local car = R.debugDispatch(player, "marlow", "squad")
+	check("a hit squad comes out", car ~= nil and car:GetAttribute("HitSquad") == "marlow" and player:GetAttribute("HuntedBy") == "marlow")
+	check("one squad at a time", R.debugDispatch(player, "marlow", "squad") == nil)
+	if car then
+		for _ = 1, Config.Retaliation.SquadHealth do
+			services.CombatService.debugCarHit(car, player)
+		end
+	end
+	check("shooting out their car ends it", waitFor(2, function()
+		return R.debugSquad(player) == nil
+	end) and player:GetAttribute("HuntedBy") == nil)
+
+	-- a hit squad: caught
+	setCash("dirty", 1000)
+	R.debugDispatch(player, "marlow", "squad")
+	R.debugCatch(player)
+	check("caught by the squad: they take a share of the cash", Economy.balance(player, "dirty") == 1000 - math.floor(1000 * Config.Retaliation.RobShare), Economy.balance(player, "dirty"))
+	check("and call it settled", R.debugSquad(player) == nil and g.level < Retaliation.SQUAD and g.score <= Retaliation.below(Retaliation.SQUAD))
+	check("for a while", Retaliation.squadDue(g, os.time()) == nil)
+
+	-- bounty hunters collect
+	R.debugSetScore(player, "marlow", L[4], 300)
+	local bounty = g.bounty
+	setCash("dirty", 500)
+	setCash("clean", bounty)
+	R.debugDispatch(player, "marlow", "bounty")
+	R.debugCatch(player)
+	check("hunters collect the bounty, cash first, then the bank", g.bounty == 0 and Economy.balance(player, "dirty") == 0 and Economy.balance(player, "clean") == 500, Economy.balance(player, "clean"))
+
+	-- a ban
+	R.debugSetScore(player, "marlow", L[5])
+	check("too far, and they're done with you", g.banned and g.level == Retaliation.BANNED and R.blocks(player, "marlow"))
+	R.debugSetScore(player, "marlow", 0)
+	check("for good", g.banned and g.level == Retaliation.BANNED and R.blocks(player, "marlow"))
+	contract = Jobs.debugBoardWithTerms("disclosed", "marlow")
+	check("no more work from them", contract and not Jobs.debugCanTake(player, contract))
+
+	-- fading
+	R.debugSetScore(player, "saltline", 60)
+	local s = R.debugGrudge(player, "saltline")
+	s.at = os.time() - Retaliation.halfLife(Syndicates.get("saltline").vengefulness)
+	R.debugTick()
+	check("grudges fade with time", math.abs(s.score - 30) < 1 and s.level == Retaliation.levelFor(s.score), s.score)
+
+	-- rivals
+	R.debugSetRivalChance(1)
+	setCash("dirty", 0)
+	local repBefore = Rep.get(player, "ridgeback")
+	R.caught(player, "marlow", 0.2, 500)
+	check("a rival pays when a skim on its enemy comes out", Economy.balance(player, "dirty") == Retaliation.rivalBonus(500) and Rep.get(player, "ridgeback") == repBefore + Config.Retaliation.RivalRep, Economy.balance(player, "dirty"))
+	R.debugSetRivalChance(0)
+	R.caught(player, "marlow", 0.2, 500)
+	check("but not always", Economy.balance(player, "dirty") == Retaliation.rivalBonus(500))
+	R.debugSetRivalChance(nil)
+
+	-- put things back
+	R.debugEndSquad(player)
+	data.grudges = saved.grudges
+	data.debts.marlow = saved.debt
+	data.debts.saltline = saved.saltDebt
+	setCash("dirty", saved.dirty)
+	setCash("clean", saved.clean)
+	Rep.add(player, "ridgeback", saved.rep - Rep.get(player, "ridgeback"))
+end
+
+-- v0.4 M2: bribing a patrol that's tailing or chasing the player.
+local function bribeTests(services, player)
+	local Police, Heat, Economy, Ev = services.PoliceService, services.HeatService, services.EconomyService, services.EvidenceService
+	local savedDirty = Economy.balance(player, "dirty")
+	Economy.grant(player, "dirty", 20000, "test")
+	Police.debugReset(player)
+	Heat.clear(player)
+	Ev.debugClear(player)
+
+	Heat.add(player, 20)
+	local price = Bribe.price(Heat.getHeat(player), false)
+	local cash = Economy.balance(player, "dirty")
+	local outcome, car = Police.debugBribe(player, false, true)
+	check("a tailing cop takes the money", outcome == "taken", outcome)
+	check("for the asking price", Economy.balance(player, "dirty") == cash - price, cash - Economy.balance(player, "dirty"))
+	check("and forgets they saw you", Heat.getHeat(player) < 1 and not Heat.isWanted(player))
+	check("no second offer this encounter", car and not (Police.debugBribePrompt(car)))
+	Police.debugReset(player)
+	Heat.clear(player)
+
+	Heat.add(player, 20)
+	cash = Economy.balance(player, "dirty")
+	outcome = Police.debugBribe(player, false, false)
+	check("a straight cop turns it down", outcome == "refused", outcome)
+	check("you keep your money", Economy.balance(player, "dirty") == cash)
+	check("but now it's a chase", Heat.isWanted(player))
+	check("and it's on file", #piecesOf(services, player, "bribe") == 1)
+	Police.debugReset(player)
+	Heat.clear(player)
+	Ev.debugClear(player)
+
+	cash = Economy.balance(player, "dirty")
+	outcome = Police.debugBribe(player, true, true)
+	check("a chasing cop can be bought too", outcome == "taken" and not Heat.isWanted(player), outcome)
+	check("at chase prices", cash - Economy.balance(player, "dirty") >= Bribe.price(0, true))
+	check("and it isn't an escape on file", #piecesOf(services, player, "escape") == 0)
+	Police.debugReset(player)
+	Heat.clear(player)
+
+	Economy.take(player, "dirty", Economy.balance(player, "dirty"), "test")
+	Heat.add(player, 10)
+	outcome = Police.debugBribe(player, false, true)
+	check("no cash, no bribe", outcome == "broke", outcome)
+
+	Police.debugReset(player)
+	Heat.clear(player)
+	Ev.debugClear(player)
+	Economy.grant(player, "dirty", savedDirty, "test")
 end
 
 -- v0.4 M0: Street Rep and ranks (pure).
@@ -3001,6 +3221,8 @@ return function(services, mode: string?)
 	failures = 0
 	-- the testers' bankroll would top up the saves the tests reload; off while they run
 	services.PlayerDataService.debugPauseBankroll(true)
+	-- hit squads going out on their own would get in the way of the live tests
+	services.RetaliationService.debugPauseDispatch(true)
 	suspicionTests()
 	reputationRuleTests()
 	paymentRuleTests()
@@ -3020,14 +3242,26 @@ return function(services, mode: string?)
 	progressionRuleTests()
 	progressionMigrationTests(services)
 	skimRuleTests()
+	retaliationRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
+		-- debts a previous run left behind (the jail's breakout deal) would stop upfront jobs
+		local data = services.PlayerDataService.get(player)
+		if data then
+			table.clear(data.debts)
+		end
 		local ok, err = pcall(progressionTests, services, player)
 		check("progression tests ran", ok, err)
 		ok, err = pcall(skimTests, services, player)
 		check("skim tests ran", ok, err)
 		services.JobService.debugFail(player)
+		ok, err = pcall(retaliationTests, services, player)
+		check("retaliation tests ran", ok, err)
+		services.RetaliationService.debugEndSquad(player)
+		ok, err = pcall(bribeTests, services, player)
+		check("bribe tests ran", ok, err)
+		services.PoliceService.debugReset(player)
 		ok, err = pcall(handoffTests, services, player)
 		check("handoff tests ran", ok, err)
 		ok, err = pcall(policeTests, services, player)
@@ -3089,6 +3323,7 @@ return function(services, mode: string?)
 		table.insert(results, "SKIP  live tests (start a playtest first)")
 	end
 	services.PlayerDataService.debugPauseBankroll(false)
+	services.RetaliationService.debugPauseDispatch(false)
 	table.insert(results, `{failures} failure(s)`)
 	return table.concat(results, "\n")
 end
