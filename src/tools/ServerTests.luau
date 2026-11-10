@@ -24,6 +24,7 @@ local BankRules = require(ReplicatedStorage.Shared.BankRules)
 local Items = require(ServerScriptService.Server.Market.Items)
 local Pricing = require(ServerScriptService.Server.Market.Pricing)
 local Evidence = require(ServerScriptService.Server.Police.Evidence)
+local Progression = require(ServerScriptService.Server.Jobs.Progression)
 
 local results = {}
 local failures = 0
@@ -2708,6 +2709,107 @@ local function marketTests(services, player)
 	Heat.clear(player)
 end
 
+-- v0.4 M0: Street Rep and ranks (pure).
+local function progressionRuleTests()
+	local R = Config.Progression.Ranks
+	check("newcomers are couriers", Progression.rankFor(0).Id == "courier")
+	check("ranks are in rising order", (function()
+		for i = 2, #R do
+			if R[i].StreetRep <= R[i - 1].StreetRep then
+				return false
+			end
+		end
+		return true
+	end)())
+	check("each threshold reaches its rank", Progression.rankFor(R[3].StreetRep).Id == R[3].Id and Progression.rankFor(R[3].StreetRep - 1).Id == R[2].Id)
+	check("the top rank is the ceiling", Progression.rankFor(10 ^ 9).Id == R[#R].Id and Progression.nextRank(R[#R].Id) == nil)
+	check("a rank once reached is kept", Progression.current(0, "hauler").Id == "hauler")
+	check("Street Rep can still lift a kept rank", Progression.current(R[4].StreetRep, "runner").Id == R[4].Id)
+	check("unknown ranks fall back to courier", Progression.higher(nil, "nonsense") == "courier" and Progression.index("nonsense") == 0)
+	check("rank comparisons", Progression.atLeast("hauler", "runner") and not Progression.atLeast("runner", "hauler"))
+	check("bigger jobs earn more Street Rep", Progression.gainFor("High-value") > Progression.gainFor("Standard") and Progression.gainFor("Standard") > Progression.gainFor("Routine"))
+	check("Street Rep never goes negative", Progression.clamp(-20) == 0)
+	check("old reputation seeds Street Rep (losses don't count)", Progression.seed({ saltline = 20, marlow = -10, ridgeback = 5 }) == 25)
+end
+
+-- v0.4 M0: old saves move to the new format without losing anything.
+local function progressionMigrationTests(services)
+	local Data = services.PlayerDataService
+	local function oldSave(reputation, runs)
+		return {
+			schema = 3,
+			dirtyCash = 1234,
+			cleanCash = 5678,
+			inventory = { plates = 2 },
+			goods = { ["watch:hot"] = 1 },
+			reputation = reputation,
+			debts = { marlow = 300 },
+			deposits = {},
+			evidence = {},
+			evidenceAt = os.time(),
+			runs = runs,
+			convictions = 0,
+			streetRep = 0,
+			rank = "courier",
+		}
+	end
+	local veteran = oldSave({ saltline = 20, marlow = 12, ridgeback = -6 }, {})
+	Data.debugMigrate(veteran)
+	check("a veteran's save is brought up to date", veteran.schema >= 4)
+	check("their Street Rep starts from their reputation", veteran.streetRep == 32, veteran.streetRep)
+	check("and they keep doing car jobs", Progression.atLeast(veteran.rank, Config.Progression.VeteranRank), veteran.rank)
+	check("nothing else is lost", veteran.dirtyCash == 1234 and veteran.cleanCash == 5678 and veteran.inventory.plates == 2
+		and veteran.goods["watch:hot"] == 1 and veteran.debts.marlow == 300 and veteran.reputation.ridgeback == -6)
+	local driver = oldSave({}, { { at = os.time() } })
+	Data.debugMigrate(driver)
+	check("someone with runs but no reputation is a veteran too", driver.rank == Config.Progression.VeteranRank and driver.streetRep == 0)
+	local fresh = oldSave({}, {})
+	Data.debugMigrate(fresh)
+	check("an untouched old save starts as a courier", fresh.rank == "courier" and fresh.streetRep == 0)
+	local big = oldSave({ saltline = 100, marlow = 100, ridgeback = 100 }, {})
+	Data.debugMigrate(big)
+	check("a big reputation can start higher than Runner", big.rank == Progression.rankFor(300).Id, big.rank)
+	local again = big.streetRep
+	Data.debugMigrate(big)
+	check("migrating twice changes nothing", big.streetRep == again and big.rank == Progression.rankFor(300).Id)
+end
+
+-- v0.4 M0: the new save fields on a live player, Street Rep and promotions, and that it all
+-- survives a rejoin.
+local function progressionTests(services, player)
+	local Data = services.PlayerDataService
+	local P = services.ProgressionService
+	local data = Data.get(player)
+	local savedRep, savedRank = data.streetRep, data.rank
+	check("a fresh save has the v0.4 fields", type(data.grudges) == "table" and type(data.perks) == "table"
+		and type(data.vendorTrust) == "table" and data.crashPad and data.crashPad.place == "" and data.crashPad.stash.dirty == 0
+		and data.lieutenant == "")
+	P.debugSet(player, 0, "courier")
+	check("attributes show Street Rep and rank", player:GetAttribute("StreetRep") == 0 and player:GetAttribute("Rank") == "courier")
+	local runner = Config.Progression.Ranks[2]
+	local gained, promoted = P.add(player, runner.StreetRep - 1)
+	check("Street Rep adds up", gained == runner.StreetRep - 1 and promoted == nil and P.rank(player).Id == "courier")
+	gained, promoted = P.add(player, 1)
+	check("reaching a threshold promotes", promoted ~= nil and promoted.Id == runner.Id and player:GetAttribute("Rank") == runner.Id)
+	gained, promoted = P.add(player, -1000)
+	check("losing Street Rep keeps the rank", P.streetRep(player) == 0 and P.rank(player).Id == runner.Id and promoted == nil and gained == -runner.StreetRep)
+	check("hasRank", P.hasRank(player, "courier") and P.hasRank(player, "runner") and not P.hasRank(player, "hauler"))
+	P.add(player, 7)
+	data = Data.get(player)
+	data.grudges.marlow = { level = 1, score = 12, at = os.time(), skims = { { at = os.time(), units = 2, value = 300, caught = true } }, bounty = 0, banned = false }
+	data.vendorTrust.TestVendor = { orders = 3, shorted = 1, duds = 0, noShows = 0, at = os.time() }
+	data.perks.ghost = true
+	data = Data.debugReload(player)
+	check("Street Rep and rank survive a rejoin", data and data.streetRep == 7 and data.rank == runner.Id and player:GetAttribute("StreetRep") == 7)
+	check("grudges, vendor history and perks survive a rejoin", data and data.grudges.marlow and data.grudges.marlow.skims[1].units == 2
+		and data.vendorTrust.TestVendor.shorted == 1 and data.perks.ghost == true)
+	-- put the save back as it was
+	data.grudges.marlow = nil
+	data.vendorTrust.TestVendor = nil
+	data.perks.ghost = nil
+	P.debugSet(player, savedRep, savedRank)
+end
+
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -2732,10 +2834,14 @@ return function(services, mode: string?)
 	jailRuleTests()
 	v03BalanceTests()
 	bankrollTests(services)
+	progressionRuleTests()
+	progressionMigrationTests(services)
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
-		local ok, err = pcall(handoffTests, services, player)
+		local ok, err = pcall(progressionTests, services, player)
+		check("progression tests ran", ok, err)
+		ok, err = pcall(handoffTests, services, player)
 		check("handoff tests ran", ok, err)
 		ok, err = pcall(policeTests, services, player)
 		check("police tests ran", ok, err)

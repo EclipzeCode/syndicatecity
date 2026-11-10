@@ -690,6 +690,28 @@ local Config = {
 		},
 	},
 
+	-- v0.4 solo progression (server: Jobs/Progression, Services/ProgressionService). Street Rep is
+	-- one score earned from every job for anyone; reaching a rank's StreetRep unlocks its job
+	-- sizes for good (a rank, once reached, is never taken away). Mirrored to the player
+	-- attributes StreetRep and Rank.
+	Progression = {
+		-- in order. Vehicle is what that rank's own jobs are carried in
+		Ranks = {
+			{ Id = "courier", Name = "Courier", StreetRep = 0, Vehicle = "backpack" },
+			{ Id = "runner", Name = "Runner", StreetRep = 30, Vehicle = "car" },
+			{ Id = "hauler", Name = "Hauler", StreetRep = 150, Vehicle = "van" },
+			{ Id = "captain", Name = "Captain", StreetRep = 400, Vehicle = "boat" },
+			{ Id = "kingpin", Name = "Kingpin", StreetRep = 900, Vehicle = "plane" },
+		},
+		-- per completed job, by tier (M4 adds the rank job sizes)
+		Gain = { Routine = 3, Standard = 5, ["High-value"] = 8 },
+		Max = 100_000,
+		-- saves from before v0.4: Street Rep starts at the sum of their positive reputation with
+		-- every syndicate, and anyone who had already worked a job starts at least at this rank
+		-- (they've been driving car-trunk jobs, which are Runner's)
+		VeteranRank = "runner",
+	},
+
 	-- CollectionService tags placed on parts in the map
 	Tags = {
 		Pickup = "PickupPoint",

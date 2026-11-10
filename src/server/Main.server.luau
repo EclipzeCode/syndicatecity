@@ -6,6 +6,7 @@ local Services = script.Parent.Services
 local PlayerDataService = require(Services.PlayerDataService)
 local EconomyService = require(Services.EconomyService)
 local ReputationService = require(Services.ReputationService)
+local ProgressionService = require(Services.ProgressionService)
 local HeatService = require(Services.HeatService)
 local EvidenceService = require(Services.EvidenceService)
 local InsiderService = require(Services.InsiderService)
@@ -28,6 +29,7 @@ local DealershipService = require(Services.DealershipService)
 PlayerDataService.init()
 EconomyService.init()
 ReputationService.init()
+ProgressionService.init()
 HeatService.init()
 EvidenceService.init()
 InsiderService.init()
@@ -65,6 +67,7 @@ if game:GetService("RunService"):IsStudio() then
 				PlayerDataService = PlayerDataService,
 				EconomyService = EconomyService,
 				ReputationService = ReputationService,
+				ProgressionService = ProgressionService,
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,
 				WitnessService = WitnessService,

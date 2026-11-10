@@ -15,14 +15,47 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
+local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
 -- adding to TEMPLATE (Reconcile fills them in).
-local SCHEMA = 3
+local SCHEMA = 4
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
 -- `count` of item `item`, waiting with the vendor at `vendor` (a VendorSpot part's name)
 export type Order = { item: string, count: number, vendor: string, at: number }
+-- one skim from a syndicate's cargo: when (os.time()), how many units were kept back, what they
+-- were worth, and whether the collector noticed
+export type Skim = { at: number, units: number, value: number, caught: boolean }
+-- a syndicate's grudge against the player: how far up the retaliation ladder they are (0: no
+-- grudge), the grudge score that fades over time, when it was last touched (os.time()), recent
+-- skims (oldest first, capped), the bounty on the player's head, and whether they're banned for good
+export type Grudge = {
+	level: number,
+	score: number,
+	at: number,
+	skims: { Skim },
+	bounty: number,
+	banned: boolean,
+}
+-- the player's crash pad: the place rented ("" for none; a CrashPad tag's name), when the rent
+-- runs out (os.time()), the dirty cash ever paid in rent (it leaves a trail), and the stash that
+-- survives arrest
+export type CrashPad = {
+	place: string,
+	paidUntil: number,
+	dirtyRent: number,
+	stash: { dirty: number, items: { [string]: number }, goods: { [string]: number } },
+}
+-- the player's own history with one black-market vendor: orders collected, and how many came up
+-- short, were duds, or weren't there at all; `at` is the last order's os.time()
+export type VendorRecord = {
+	orders: number,
+	shorted: number,
+	duds: number,
+	noShows: number,
+	at: number,
+}
 
 export type Data = {
 	schema: number,
@@ -70,6 +103,20 @@ export type Data = {
 	-- whether this account's one-time testers' bankroll has been paid into it (live servers only;
 	-- Config.Debug.TestBankroll)
 	bankrollGranted: boolean,
+	-- v0.4 solo progression (ProgressionService): Street Rep from every job, and the highest
+	-- smuggler rank ever reached (a Config.Progression.Ranks id; ranks are never taken away)
+	streetRep: number,
+	rank: string,
+	-- syndicate id -> what that syndicate holds against the player for skimming (v0.4 M1-M2)
+	grudges: { [string]: Grudge },
+	-- the rented motel room or apartment the player spawns at, with its stash (v0.4 M5)
+	crashPad: CrashPad,
+	-- perk id -> true for the perks the player has earned (v0.4 M5), and the syndicate they've
+	-- sworn to as a lieutenant ("" for none)
+	perks: { [string]: boolean },
+	lieutenant: string,
+	-- VendorSpot name -> how the player's orders with that vendor have gone (v0.4 M3)
+	vendorTrust: { [string]: VendorRecord },
 }
 
 local TEMPLATE: Data = {
@@ -95,6 +142,13 @@ local TEMPLATE: Data = {
 	convictions = 0,
 	escaped = 0,
 	bankrollGranted = false,
+	streetRep = 0,
+	rank = "courier",
+	grudges = {},
+	crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } },
+	perks = {},
+	lieutenant = "",
+	vendorTrust = {},
 }
 
 type Profile = {
@@ -140,6 +194,21 @@ local function migrate(data: Data)
 	if data.schema < 3 and data.phone then
 		-- v0.3: the phone's default wallpaper and case changed (White and Black, now first)
 		PhoneStyles.migrate(data.phone)
+	end
+	if data.schema < 4 then
+		-- v0.4: Street Rep starts from the reputation already earned, and anyone who had worked a
+		-- job before keeps doing car jobs (Runner) instead of starting over on foot
+		-- (Reconcile has filled in any missing fields on a real save; the tests' saves may lack them)
+		local reputation = data.reputation or {}
+		local worked = #(data.runs or {}) > 0 or (data.convictions or 0) > 0
+		for _, score in reputation do
+			worked = worked or score ~= 0
+		end
+		data.streetRep = math.max(data.streetRep or 0, Progression.seed(reputation))
+		if worked then
+			data.rank = Progression.higher(data.rank, Config.Progression.VeteranRank)
+		end
+		data.rank = Progression.current(data.streetRep, data.rank).Id
 	end
 	data.schema = SCHEMA
 end
