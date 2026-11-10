@@ -29,6 +29,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Driver = require(script.Parent.Parent.Navigation.Driver)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
 local Suspicion = require(script.Parent.Parent.Police.Suspicion)
@@ -362,12 +363,14 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	local handler = caseHandler
 	local _, band = EvidenceService.band(player)
 	if handler and (player:GetAttribute("Escaped") ~= nil or (INTERROGATE_BAND > 0 and band >= INTERROGATE_BAND)) then
+		Analytics.event(player, "Arrest", 1, { if player:GetAttribute("Escaped") ~= nil then "recapture" else "interview" })
 		handler(player, knockedOut == true)
 		return
 	end
 	-- only carried (dirty) cash is at risk; the bank is safe
 	local fine = EconomyService.take(player, "dirty", math.floor(EconomyService.balance(player, "dirty") * POLICE.BustFinePercent), "bustFine")
 	notice:FireClient(player, "busted", `BUSTED! Fined ${fine}. Your car was impounded.`)
+	Analytics.event(player, "Arrest", 1, { "fine" })
 
 	if knockedOut then
 		releaseOnSpawn[player] = true

@@ -339,7 +339,7 @@ This doc's short-term **heat** is now a full state machine, further than planned
 - Suspicion builds from speeding in view of a patrol, carrying visible cargo, ramming a patrol car, or blocking one
 - Wanted players are chased and can be busted as before; headlights switch on only at night
 
-Long-term **evidence**, investigation files and arrest/interrogation (confess, play dumb, stay silent) aren't built — still planned for v0.3.
+Long-term **evidence**, investigation files and arrest/interrogation (confess, play dumb, stay silent) weren't part of v0.1; they came in v0.3 (see below).
 
 ### Traffic
 
@@ -428,11 +428,102 @@ A balance test simulates what each kind of terms pays for every syndicate, count
 
 The test suite grew to about 340 checks, covering saves and rejoins, reputation, payments and scams, the market, the fence, the bank, the dealership and the balance simulation. It still runs twice in a row before each change ships.
 
+## v0.3 — what's built
+
+v0.3, the Evidence update, is built and playable. What players do now leaves a trail: an investigation file that outlasts the job, that the police act on, and that can end in an interview room and a jail cell in a second city. Playtesting along the way also brought fuel, in-person black-market pickups, a dealership with car mods, and a proper phone.
+
+### The investigation file
+
+Each player's file is saved with them. Every piece of evidence has a kind, a strength, a time and what it points at (a car, a place, a job, a route). Pieces fade with a 20-minute half-life while the player is online and a 4-hour half-life while they're away, and the file keeps its 40 strongest. Its total puts it in a band:
+
+| Band | From | What it means |
+| --- | --- | --- |
+| Quiet | 0 | Nothing |
+| Noticed | 20 | Nothing yet |
+| Open case | 50 | An arrest goes to an interview room instead of a fine |
+| Warrant | 100 | Patrols recognise the player and arrest them on sight |
+
+Players can't see their own file. A bent cop hired from the phone's Inside app ($1,500 for 20 minutes) shows the band and the three strongest leads in words, and can make a lead disappear for a price, with a chance of being found out (the lead stays and the bribe goes on file).
+
+### Where evidence comes from
+
+| Source | Strength | Notes |
+| --- | --- | --- |
+| Dropped cargo | 30 | Left in the world for 3 minutes when its carrier goes down; picking it up takes it off the file |
+| An abandoned car | 14 (+12 damaged) | A car used on a job or in a chase, left behind, replaced, or still around when the owner leaves |
+| An escaped chase | 16 | A description of the car, or of the player on foot |
+| A witness | 7 | Traffic drivers, contacts, collectors and shop staff report shootings and hit-and-runs after a delay |
+| A camera | 9 | Fixed at the bank, the gas station, downtown junctions, the docks gate and Pinehaven, plus roaming ones; they record players up to something |
+| An informant | 6 | A contact or collector who talks, more likely for dishonest syndicates |
+| Habits | 3 a run | The same car, pickup or dropoff again within 30 minutes |
+| A flagged bank deposit | 6 to 18 | The v0.2 bank's flags now go into the file |
+| A jailbreak | 110 | A warrant on its own |
+
+Fake plates halve what's recorded about the car, and a disguise cuts what witnesses can say about the player's face to about a third.
+
+### Destroying evidence
+
+- A jerry can ($600) burns the player's own car and every piece of evidence about it, at the cost of heat and anyone nearby witnessing the fire.
+- A burner phone ($900) wipes what witnesses and contacts said, the run history, and contacts who haven't talked yet.
+- Shooting out a camera destroys what it recorded of the shooter in the last 10 minutes.
+
+### Warrants, arrest and interrogation
+
+With a warrant out, any free patrol that gets a clear look starts to recognise the player: at a glance on foot, more slowly in disguise or behind glass, and by the car if it's on file. Three seconds of a clear look and that patrol moves in, whatever the player's heat.
+
+An arrest with an open case or worse takes the player to one of four interview rooms under the downtown station, with a detective across the table and the file face down on it:
+
+| Choice | Outcome |
+| --- | --- |
+| Confess | 60% of the sentence. The syndicate they last worked for loses 10 reputation with them and wants $1,200 for the trouble |
+| Play dumb | Four claims, some from the file and some bluffs that read the same. Denying a real one is a lie (25% more time). Calling a bluff earns credit. Then the odds, better with credit and worse with more evidence and convictions, decide: walk free, or 85% of the sentence |
+| Stay silent | A case under 80 can't hold them. Anything stronger gets the maximum, and the syndicate respects it (+6 reputation) |
+
+Sentences run from 2 to 6 minutes of online time by case strength, and close the case. Walking free halves the file, and the patrols leave the player alone for a minute.
+
+### Jail in Pinehaven
+
+Pinehaven is the second city, a small town in the western pines with its own police station, a gas station, a black-market vendor, cameras, patrols and Pinehaven Motors. Sentences are served in the walled yard behind its station:
+
+- The clock only runs while the player is online, and it's saved: leaving and rejoining puts them back in the yard.
+- Going in costs all the dirty cash they carry. The cargo and the car went with the arrest.
+- Nothing works from a cell: contracts, the bank, the market, the dealer, the bent cop and weapons are all refused.
+- **The drain.** A loose grate in the back corner is the one way out. There's about a one-in-three chance the watchtower sees it (another minute). Getting out leaves the player wanted, with a jailbreak on file, still owing the time. If they stay free for 15 minutes online the search is called off and the time forgotten; caught before then, they're back inside with the time doubled (up to 12 minutes).
+- **A breakout.** A syndicate the player stands well with (40 reputation or more) calls with an offer: a fee from the bank ($12 a second left, at least $1,000), or one and a half times that owed to the syndicate. A breakout leaves them clean.
+
+### Cars, fuel and the black market
+
+- Player cars burn fuel with distance and fill up at pumps for dirty cash; fuel is saved per car type.
+- Black-market orders are paid for on the phone but collected in person from a vendor (four around the island and one in Pinehaven), who won't deal with the police on you.
+- Pinehaven Motors sells cars and paint in person. The garage behind it fits a boost mod ($2,500 dirty, per car type): a few seconds of extra speed for a share of the tank.
+- Contracts need real distance between pickup and dropoff.
+
+### The phone
+
+The phone is now a smartphone: a home screen of app icons (Contracts, Market, Bank, Inside, GPS, Settings) with a wallet widget showing cash and bank, apps that open full screen, and a Settings app for the wallpaper, case colour and ringtone. Money left the HUD for the wallet widget and the Bank app.
+
+### Balance
+
+A balance simulation in the test suite works through expected values for a steady hour of work, a job every four minutes:
+
+- A player with one car and no precautions reaches an open case around the sixth job and is close to a warrant by the end of the hour. Rotating three cars with fake plates and a disguise stays under an open case all hour. This set the same-car habit at 3 a run (it was 5, which got a one-car player a warrant in about half an hour).
+- A single slip, such as an escaped chase plus a dropped crate, isn't a case on its own; a night away takes a warrant below an open case.
+- In the interview, silence wins against a weak case, a sharp game of playing dumb beats confessing on a first offence, and confessing wins for a strong case with a record.
+- A breakout from the longest sentence costs about two high-value jobs, buying time out costs more per second than a job earns, and the bent cop buries a camera sighting for about a Routine job's pay.
+
+### Analytics
+
+Besides the economy events from v0.2, the game logs custom analytics events for each step of the police side: case band changes, arrests (fine, interview or recapture), interview choices and sentences, going to jail, escapes, breakouts, time served, the bent cop, and black-market items used. They're there to tune these numbers from real play.
+
+### Testing
+
+The test suite grew to about 690 checks: the evidence rules and every source, destroying evidence, warrants, the interview, the jail, the vendors, fuel, the dealer and boost, the phone settings, Pinehaven's layout and the balance simulation. It still runs twice in a row before each change ships. The developer's own account gets a large bankroll to try things out (`Config.Debug.TestBankroll`).
+
 ## Not yet built from this doc
 
-- Skimming at the handoff, and syndicate retaliation beyond reputation
+- Skimming at the handoff, and syndicate retaliation beyond reputation (including a bounty on players who confess)
 - Trusted and scammer black-market vendors (orders are collected in person from a vendor now; some vendors should be reliable and some should short you or not show)
-- Evidence, investigation files, arrest and interrogation (flagged deposits are already recorded for it)
+- Bribing police to lower heat
 - Laundering through front businesses, stashes and hideouts
 - Solo progression beyond per-syndicate reputation: Street Rep, smuggler rank, crash pads, perks
 - Stings and police-player contracts
@@ -442,7 +533,7 @@ The test suite grew to about 340 checks, covering saves and rejoins, reputation,
 
 &#91;embedded content: roadmap · 3 phases, 9 releases\]
 
-v0.1 and v0.2 are built and playable — see "v0.1 — what's built" and "v0.2 — what's built" above. v0.3 (evidence, arrest and interrogation) is next.
+v0.1, v0.2 and v0.3 are built and playable — see the "what's built" sections above. v0.4 is next.
 
 ## Open questions
 
@@ -450,5 +541,5 @@ v0.1 and v0.2 are built and playable — see "v0.1 — what's built" and "v0.2 �
 - [ ] Inactivity window that triggers succession (14 days proposed)
 - [ ] Cash threshold for two-key approval
 - [x] Bank deposit suspicion threshold and decay rate — $5,000 or 4 deposits per rolling 30 minutes, and any single deposit of $3,000 or more (v0.2; to tune from analytics)
-- [ ] Jail sentence lengths in real time
+- [x] Jail sentence lengths in real time — 2 to 6 minutes of online time by case strength, doubled (up to 12) for a recaptured escapee (v0.3; to tune from analytics)
 - [ ] Do NPC syndicates compete with player syndicates for the same contracts in v1?

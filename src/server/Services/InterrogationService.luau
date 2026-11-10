@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
 local Interrogation = require(script.Parent.Parent.Police.Interrogation)
@@ -201,6 +202,7 @@ local function settle(player: Player, session: Session, choice: string, seconds:
 		line = line,
 	}
 	session.deadline = os.clock() + 30
+	Analytics.event(player, "Interrogation", seconds, { choice, if seconds <= 0 then "walked" else "sentenced" })
 end
 
 local function choose(player: Player, session: Session, choice: string)

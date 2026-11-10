@@ -1692,6 +1692,96 @@ local function jailRuleTests()
 	check("the clock reads minutes and seconds", Jail.clock(185) == "3:05" and Jail.clock(-4) == "0:00")
 end
 
+-- v0.3 balance (pure, expected values rather than dice, so it never flakes). The questions:
+-- how fast does a file build up, careless and careful; which interview choice pays when; and
+-- do the ways out of trouble (breakout, escape, the insider) cost about what a job pays?
+local function v03BalanceTests()
+	local Evidence = require(ServerScriptService.Server.Police.Evidence)
+	local Interrogation = require(ServerScriptService.Server.Police.Interrogation)
+	local Jail = require(ServerScriptService.Server.Police.Jail)
+	local E, S = Config.Evidence, Config.Evidence.Strength
+	local I, J = Config.Interrogation, Config.Jail
+	local openAt, warrantAt = E.Bands[3].Min, E.Bands[4].Min
+
+	-- An hour of steady work: a job every four minutes. Each job, half the time a camera sees
+	-- the car and three times in ten a witness sees the player; driving a car used on a job in
+	-- the last ReuseWindow adds SameCar per earlier run. `cars`: how many cars they rotate.
+	-- Returns the file's strength after each job.
+	local function session(cars: number, plates: boolean, disguise: boolean): { number }
+		local cycle, jobs = 240, 15
+		local plateCut = if plates then E.FakePlatesFactor else 1
+		local faceCut = if disguise then E.DisguiseFactor else 1
+		local file, runs, after = 0, {}, {}
+		for job = 1, jobs do
+			local now = job * cycle
+			file = Evidence.fade(file, cycle, E.OnlineHalfLife)
+			local car = job % cars
+			local repeats = 0
+			for _, run in runs do
+				repeats += if run.car == car and now - run.at <= S.ReuseWindow then 1 else 0
+			end
+			table.insert(runs, { car = car, at = now })
+			file += math.min(repeats, S.MaxRepeats) * S.SameCar * plateCut + 0.5 * S.Camera * plateCut + 0.3 * S.Witness * faceCut
+			table.insert(after, file)
+		end
+		return after
+	end
+	local function firstJobOver(after: { number }, line: number): number
+		for job, file in after do
+			if file >= line then
+				return job
+			end
+		end
+		return math.huge
+	end
+	local careless = session(1, false, false)
+	local careful = session(3, true, true)
+	check("one car and no precautions: an open case, but not before the fifth job", firstJobOver(careless, openAt) >= 5 and firstJobOver(careless, openAt) <= 8, firstJobOver(careless, openAt))
+	check("and close to a warrant by the end of an hour", careless[#careless] >= warrantAt * 0.85, careless[#careless])
+	check("three cars, fake plates and a disguise: an hour without an open case", careful[#careful] < openAt, careful[#careful])
+	check("one slip (a chase got away from and a dropped crate) isn't a case on its own", S.Escape + S.DroppedCargo < openAt)
+	check("a night away takes a warrant down below an open case", Evidence.fade(warrantAt * 1.5, 8 * 3600, E.OfflineHalfLife) < openAt)
+	check("lying low online for twenty minutes halves the file", math.abs(Evidence.fade(80, 20 * 60, E.OnlineHalfLife) - 40) < 0.01)
+
+	-- the interview: expected seconds inside for each choice. A sharp player playing dumb
+	-- calls every bluff (half the claims) and owns up to the real ones.
+	local function dumbTime(strength: number, convictions: number): number
+		local points = I.Claims - math.floor(I.Claims / 2)
+		local walk = Interrogation.walkChance(points, strength, openAt, convictions, I)
+		return (1 - walk) * Interrogation.scaled(Interrogation.sentence(strength, openAt, I), I.DumbFactor, I)
+	end
+	local function confessTime(strength: number): number
+		return Interrogation.scaled(Interrogation.sentence(strength, openAt, I), I.ConfessFactor, I)
+	end
+	local weak, strong = I.SilentReleaseBelow - 10, I.MaxAt
+	check("a weak case: silence walks, every time", Interrogation.silent(weak, I) == nil and confessTime(weak) > 0)
+	check("a first offence: playing it sharp beats confessing", dumbTime(openAt + 10, 0) < confessTime(openAt + 10), `{dumbTime(openAt + 10, 0)} vs {confessTime(openAt + 10)}`)
+	check("a strong case and a record: confessing beats playing dumb", confessTime(strong) < dumbTime(strong, 3), `{confessTime(strong)} vs {dumbTime(strong, 3)}`)
+	check("silence on a strong case is the longest stay", (Interrogation.silent(strong, I) :: number) >= confessTime(strong) and (Interrogation.silent(strong, I) :: number) >= dumbTime(strong, 3))
+	check("a confession's debt is about a Standard job's pay", I.ConfessDebt >= Config.Jobs.Tiers[2].Payout[1] and I.ConfessDebt <= Config.Jobs.Tiers[2].Payout[2])
+
+	-- the ways out, against what jobs pay
+	local function average(tier: number): number
+		local pay = Config.Jobs.Tiers[tier].Payout
+		return (pay[1] + pay[2]) / 2
+	end
+	local longest = Jail.offer({ x = J.BreakoutRep }, I.MaxSeconds, J)
+	check("breaking out of the longest sentence costs one and a half to three high-value jobs", longest ~= nil and longest.fee >= 1.5 * average(3) and longest.fee <= 3 * average(3), longest and longest.fee)
+	local shortest = Jail.offer({ x = J.BreakoutRep }, I.MinSeconds, J)
+	check("the shortest costs between a Standard and a high-value job", shortest ~= nil and shortest.fee >= average(2) and shortest.fee <= average(3), shortest and shortest.fee)
+	-- a job takes about four minutes start to finish, so this is pay per second of work
+	check("buying time out costs more than working through it would earn", J.BreakoutFeePerSecond > average(3) / 240)
+	check("a recapture can't go past twice the longest sentence", J.RecaptureMaxSeconds == 2 * I.MaxSeconds)
+	check("a jailbreak is a warrant on its own", J.EscapeEvidence >= warrantAt)
+	check("but not by the time the search is called off", Evidence.fade(J.EscapeEvidence, J.EscapeClearSeconds, E.OnlineHalfLife) < warrantAt)
+	check("most escapes get past the tower", J.EscapeCaughtChance < 0.5)
+	local function killPrice(strength: number): number
+		return math.floor((Config.Insider.KillBase + Config.Insider.KillPerStrength * strength) / 10 + 0.5) * 10
+	end
+	check("the insider makes a camera lead go away for about a Routine job", killPrice(S.Camera) >= Config.Jobs.Tiers[1].Payout[1] and killPrice(S.Camera) <= average(2), killPrice(S.Camera))
+	check("and the strongest lead for less than a high-value job pays", killPrice(S.DroppedCargo) < average(3), killPrice(S.DroppedCargo))
+end
+
 -- The jail, live: a sentence from the interview room is served in Pinehaven's yard; nothing
 -- works from a cell; the drain and a syndicate's call get the player out early; an escapee
 -- caught again is back in with double the time.
@@ -1838,6 +1928,20 @@ local function jailTests(services, player)
 		waited += task.wait(0.2)
 	end
 	check("rejoining with time owed puts them back in the yard", Jail.isJailed(player) and data.sentence > 0 and data.sentence <= 90)
+
+	-- all of that went to analytics
+	local Analytics = require(ServerScriptService.Server.Analytics)
+	local function logged(name: string, field: string?): boolean
+		for _, event in Analytics.debugRecent(name) do
+			if event.player == player and (field == nil or event.fields[1] == field) then
+				return true
+			end
+		end
+		return false
+	end
+	check("arrests are logged, by how they ended", logged("Arrest", "interview") and logged("Arrest", "recapture"))
+	check("so is the interview", logged("Interrogation", "silent"))
+	check("and the jail: going in, escapes, breakouts", logged("Jailed") and logged("JailEscape", "caught") and logged("JailEscape", "out") and logged("JailBreakout", "fee") and logged("JailBreakout", "debt") and logged("JailBreakout", "declined") and logged("JailServed"))
 
 	Jail.debugReset(player)
 	data.dirtyCash, data.cleanCash, data.convictions = saved.dirty, saved.clean, saved.convictions
@@ -2626,6 +2730,7 @@ return function(services, mode: string?)
 	pinehavenTests(services)
 	interrogationRuleTests()
 	jailRuleTests()
+	v03BalanceTests()
 	bankrollTests(services)
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then

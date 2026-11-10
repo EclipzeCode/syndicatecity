@@ -638,7 +638,7 @@ local Config = {
 			MaxDeposit = 18,
 			-- each earlier run in ReuseWindow seconds with the same car (model and paint), and with
 			-- the same pickup or dropoff (twice that for both), up to MaxRepeats runs counted
-			SameCar = 5,
+			SameCar = 3,
 			SamePlace = 3,
 			ReuseWindow = 30 * 60,
 			MaxRepeats = 3,

@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
 local Jail = require(script.Parent.Parent.Police.Jail)
 local EconomyService = require(script.Parent.EconomyService)
@@ -177,6 +178,7 @@ function JailService.jail(player: Player, knockedOut: boolean?, line: string?)
 		stretch[player] = (stretch[player] or 0) + 1
 		called[player] = nil
 		offers[player] = nil
+		Analytics.event(player, "Jailed", data.sentence)
 	end
 	HeatService.clear(player)
 	local taken = EconomyService.take(player, "dirty", EconomyService.balance(player, "dirty"), "confiscated")
@@ -213,6 +215,7 @@ function JailService.release(player: Player, how: "served" | "breakout")
 	else
 		moveTo(player, TAGS.JailRelease)
 		notice:FireClient(player, "free", "You've done your time. Stay out of trouble.")
+		Analytics.event(player, "JailServed")
 	end
 	PoliceService.grace(player, Config.Interrogation.GraceSeconds)
 end
@@ -228,6 +231,7 @@ function JailService.escape(player: Player, roll: number?): (boolean, string)
 		placeInYard(player)
 		setAttributes(player)
 		notice:FireClient(player, "jailed", `The tower saw you at the drain. {Jail.clock(CFG.EscapeCaughtPenalty)} more.`)
+		Analytics.event(player, "JailEscape", 1, { "caught" })
 		return false, "caught"
 	end
 	inmates[player] = nil
@@ -238,6 +242,7 @@ function JailService.escape(player: Player, roll: number?): (boolean, string)
 	HeatService.raiseTo(player, CFG.EscapeHeat)
 	setAttributes(player)
 	push(player)
+	Analytics.event(player, "JailEscape", 1, { "out" })
 	notice:FireClient(player, "escaped", `You're out, and every cop is looking for you. Lie low for {Jail.clock(CFG.EscapeClearSeconds)}.`)
 	return true, "out"
 end
@@ -265,6 +270,7 @@ function JailService.breakout(player: Player, how: unknown): (boolean, string?)
 	if how == "decline" then
 		offers[player] = nil
 		push(player)
+		Analytics.event(player, "JailBreakout", 0, { "declined" })
 		return true, nil
 	elseif how == "fee" then
 		if not EconomyService.spend(player, "clean", offer.fee, "breakout") then
@@ -275,6 +281,7 @@ function JailService.breakout(player: Player, how: unknown): (boolean, string?)
 	else
 		return false, "Bad request"
 	end
+	Analytics.event(player, "JailBreakout", if how == "fee" then offer.fee else offer.debt, { how :: string })
 	JailService.release(player, "breakout")
 	return true, nil
 end

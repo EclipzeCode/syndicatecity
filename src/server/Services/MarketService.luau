@@ -31,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local Items = require(script.Parent.Parent.Market.Items)
 local Goods = require(script.Parent.Parent.Market.Goods)
@@ -427,6 +428,7 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 	lastUse[player] = now
 	local count = data.inventory[item.id] - 1
 	data.inventory[item.id] = if count > 0 then count else nil
+	Analytics.event(player, "ItemUsed", 1, { item.id })
 	return true, nil
 end
 

@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 
@@ -99,6 +100,7 @@ local function refresh(player: Player, quiet: boolean?)
 			notice:FireClient(player, "caseBand", text)
 		end
 	end
+	Analytics.event(player, "CaseBand", index, { name })
 	for _, listener in bandListeners do
 		task.spawn(listener, player, name, index, previous)
 	end

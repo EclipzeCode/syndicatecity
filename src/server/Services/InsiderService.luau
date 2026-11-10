@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 local EconomyService = require(script.Parent.EconomyService)
 local EvidenceService = require(script.Parent.EvidenceService)
@@ -118,6 +119,7 @@ function InsiderService.hire(player: Player): (boolean, string?)
 	data.insiderUntil = os.time() + INSIDER.RetainerSeconds
 	wasHired[player] = true
 	EvidenceService.showBand(player)
+	Analytics.event(player, "InsiderHired", INSIDER.HirePrice)
 	return true, nil
 end
 
@@ -144,7 +146,8 @@ function InsiderService.kill(player: Player, id: unknown, roll: number?): (boole
 		return false, "That lead's gone already"
 	end
 	local piece = target :: Evidence.Piece
-	if not EconomyService.spend(player, "dirty", InsiderService.killPrice(piece.strength), "insider") then
+	local price = InsiderService.killPrice(piece.strength)
+	if not EconomyService.spend(player, "dirty", price, "insider") then
 		return false, "Not enough dirty cash"
 	end
 	local caughtChance = INSIDER.CaughtChance + INSIDER.CaughtPerStrength * piece.strength
@@ -153,11 +156,13 @@ function InsiderService.kill(player: Player, id: unknown, roll: number?): (boole
 		wasHired[player] = nil
 		EvidenceService.add(player, { kind = "bribery", strength = INSIDER.Bribery })
 		EvidenceService.showBand(player)
+		Analytics.event(player, "LeadKilled", price, { "caught" })
 		return true, "caught"
 	end
 	EvidenceService.remove(player, function(p)
 		return leadId(p) == id
 	end)
+	Analytics.event(player, "LeadKilled", price, { "gone" })
 	return true, "gone"
 end
 

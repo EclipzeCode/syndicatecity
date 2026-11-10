@@ -1,0 +1,62 @@
+--!strict
+-- Custom analytics events, for balancing the police side of the game from real play (Roblox's
+-- AnalyticsService custom events; money already goes to its economy events through
+-- EconomyService). Each event has a name, a number and up to three text fields:
+--   CaseBand          the file moved into another band: value = band (1 Quiet .. 4 Warrant), field = its name
+--   Arrest            value 1; field = how it ended: "fine", "interview" or "recapture"
+--   Interrogation     value = sentence in seconds (0 when they walk); fields = choice, "walked" / "sentenced"
+--   Jailed            value = seconds to serve
+--   JailEscape        value 1; field = "caught" or "out"
+--   JailBreakout      value = what it cost; field = "fee" or "debt" (or "declined", value 0)
+--   JailServed        value 1
+--   InsiderHired      value = what it cost
+--   LeadKilled        value = what it cost; field = "gone" or "caught"
+--   ItemUsed          value 1; field = the item (fake plates, disguise, jerry can, burner)
+-- Every event also goes on a short list kept here, so tests can see what was logged.
+
+local AnalyticsService = game:GetService("AnalyticsService")
+
+export type Event = { player: Player, name: string, value: number, fields: { string } }
+
+local Analytics = {}
+
+local RECENT_SIZE = 100
+local recent: { Event } = {}
+
+local FIELD_KEYS = {
+	Enum.AnalyticsCustomFieldKeys.CustomField01.Name,
+	Enum.AnalyticsCustomFieldKeys.CustomField02.Name,
+	Enum.AnalyticsCustomFieldKeys.CustomField03.Name,
+}
+
+function Analytics.event(player: Player, name: string, value: number?, fields: { string }?)
+	local event: Event = { player = player, name = name, value = value or 1, fields = fields or {} }
+	table.insert(recent, event)
+	if #recent > RECENT_SIZE then
+		table.remove(recent, 1)
+	end
+	local custom: { [string]: string } = {}
+	for i, field in event.fields do
+		if FIELD_KEYS[i] then
+			custom[FIELD_KEYS[i]] = field
+		end
+	end
+	-- never let analytics get in the way of the game
+	task.spawn(pcall, function()
+		AnalyticsService:LogCustomEvent(player, name, event.value, custom)
+	end)
+end
+
+-- The events logged so far (the last RECENT_SIZE), newest last; only those named `name` if
+-- given. Tests only.
+function Analytics.debugRecent(name: string?): { Event }
+	local out = {}
+	for _, event in recent do
+		if not name or event.name == name then
+			table.insert(out, event)
+		end
+	end
+	return out
+end
+
+return Analytics
