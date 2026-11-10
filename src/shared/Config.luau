@@ -809,6 +809,26 @@ local Config = {
 		KnockoutSeconds = 4,
 	},
 
+	-- People hit by cars (server: ImpactService, client: ActionController "Knockdown"). A car
+	-- going at least KnockSpeed studs/s that runs into someone on foot (within Reach studs of its
+	-- footprint) knocks them down for DownSeconds: they're thrown Launch x the car's speed along
+	-- its way and Lift up, and take DamageMin + DamagePerSpeed per stud/s over KnockSpeed
+	-- (DamageMax at most). They can't be knocked down again for ImmuneSeconds. A player driving
+	-- gets DriverHeat, and witnesses report it. Checked every Interval seconds.
+	Impact = {
+		KnockSpeed = 22,
+		Reach = 1.5,
+		DownSeconds = 1.8,
+		Launch = 0.55,
+		Lift = 26,
+		DamageMin = 8,
+		DamagePerSpeed = 0.5,
+		DamageMax = 45,
+		ImmuneSeconds = 2.5,
+		DriverHeat = 12,
+		Interval = 0.1,
+	},
+
 	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing
 	-- the player, or chasing them, can be offered a bribe in person (a prompt on the car, within
 	-- Reach studs). The price is Base + PerHeat x heat, PursuitScale x that in a chase. Bent cops

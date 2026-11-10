@@ -26,11 +26,12 @@ PhoneStyles.Cases = {
 	{ name = "Teal", body = Color3.fromRGB(64, 170, 180), edge = Color3.fromRGB(40, 124, 132) },
 } :: { Case }
 
--- The settings a player has, and the defaults.
-export type Settings = { wallpaper: number, case: number, ringtone: boolean }
+-- The settings a player has, and the defaults. `scanner` and `compartment` switch the black
+-- market's police scanner (patrols on the GPS) and hidden compartment off without selling them.
+export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean }
 
 function PhoneStyles.defaults(): Settings
-	return { wallpaper = 1, case = 1, ringtone = true }
+	return { wallpaper = 1, case = 1, ringtone = true, scanner = true, compartment = true }
 end
 
 -- Whether a wallpaper is light enough that text on it should be dark (the home screen's labels

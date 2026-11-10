@@ -50,6 +50,7 @@ local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
 local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local RetaliationService = require(script.Parent.RetaliationService)
+local ProgressionService = require(script.Parent.ProgressionService)
 local VehicleService = require(script.Parent.VehicleService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local WitnessService = require(script.Parent.WitnessService)
@@ -697,6 +698,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		if kept > 0 then
 			Analytics.event(player, "skim", kept, { contract.syndicateId or "", if noticed then "caught" else "unnoticed", contract.tier or "" })
 		end
+		ProgressionService.contractDone(player)
 		notify(player, "delivered", contract, {
 			reputation = change,
 			paid = paid,

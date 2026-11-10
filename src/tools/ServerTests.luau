@@ -3112,6 +3112,68 @@ local function bribeTests(services, player)
 	Economy.grant(player, "dirty", savedDirty, "test")
 end
 
+-- Polish before v0.4 M3: the leaderboard, the gear switches in Settings, and cars knocking
+-- people down.
+local function polishTests(services, player)
+	local data = services.PlayerDataService.get(player)
+	local stats = player:FindFirstChild("leaderstats")
+	check("the leaderboard shows rank and contracts", stats ~= nil and stats:FindFirstChild("Rank") ~= nil and stats:FindFirstChild("Contracts") ~= nil)
+	if stats then
+		local rank = Progression.get(data.rank)
+		check("with the rank's name", rank ~= nil and stats.Rank.Value == rank.Name, stats.Rank.Value)
+		local before = data.contractsDone
+		services.ProgressionService.contractDone(player)
+		check("a delivered contract counts", data.contractsDone == before + 1 and stats.Contracts.Value == before + 1)
+		data.contractsDone = before
+		stats.Contracts.Value = before
+	end
+
+	local S = services.SettingsService
+	check("gear switches start on", S.enabled(player, "scanner") and S.enabled(player, "compartment"))
+	check("switches only take on or off", not S.set(player, "scanner", "no") and not S.set(player, "volume", true))
+	local hadCompartment = data.inventory.compartment
+	data.inventory.compartment = 1
+	check("switching the compartment off", S.set(player, "compartment", false) and not S.enabled(player, "compartment") and not services.MarketService.debugCovered(player))
+	check("and the scanner", S.set(player, "scanner", false) and not S.enabled(player, "scanner"))
+	S.set(player, "compartment", true)
+	S.set(player, "scanner", true)
+	data.inventory.compartment = hadCompartment
+
+	local I = services.ImpactService
+	check("a slow car doesn't hurt", I.damageFor(Config.Impact.KnockSpeed - 1) == 0)
+	check("a faster one hurts more, up to a limit", I.damageFor(60) > I.damageFor(30) and I.damageFor(1000) == Config.Impact.DamageMax)
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	local root = rootOf(player)
+	I.debugReset(player)
+	humanoid.Health = humanoid.MaxHealth
+	-- a car coming at the player from just behind (held in place, so only its speed counts: a
+	-- real one would shove the player off somewhere if the check missed)
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+	local car = services.VehicleService.spawn("Sedan", Color3.new(0.5, 0.5, 0.5), CFrame.lookAt(root.Position - look * 5, root.Position))
+	local chassis = car.PrimaryPart
+	for _, p in car:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = true
+			p.CanCollide = false
+		end
+	end
+	local knocked = waitFor(1, function()
+		if chassis.Parent then
+			chassis.AssemblyLinearVelocity = look * 40
+		end
+		return humanoid.Health < humanoid.MaxHealth
+	end)
+	check("a car running into someone knocks them down", knocked and humanoid.Health <= humanoid.MaxHealth - Config.Impact.DamageMin, humanoid.Health)
+	local after = humanoid.Health
+	task.wait(0.3)
+	check("once, not every frame", humanoid.Health == after)
+	car:Destroy()
+	I.debugReset(player)
+	humanoid.Health = humanoid.MaxHealth
+	task.wait(Config.Impact.DownSeconds + 0.3)
+end
+
 -- v0.4 M0: Street Rep and ranks (pure).
 local function progressionRuleTests()
 	local R = Config.Progression.Ranks
@@ -3253,6 +3315,8 @@ return function(services, mode: string?)
 		end
 		local ok, err = pcall(progressionTests, services, player)
 		check("progression tests ran", ok, err)
+		ok, err = pcall(polishTests, services, player)
+		check("polish tests ran", ok, err)
 		ok, err = pcall(skimTests, services, player)
 		check("skim tests ran", ok, err)
 		services.JobService.debugFail(player)

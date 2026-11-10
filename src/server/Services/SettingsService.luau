@@ -1,5 +1,6 @@
 --!strict
--- The phone's settings (wallpaper, case, ringtone; Shared/PhoneStyles), saved in the player's
+-- The phone's settings (wallpaper, case, ringtone, and switches for the scanner and the hidden
+-- compartment; Shared/PhoneStyles), saved in the player's
 -- profile under `phone`. The client asks for them when the phone is built and changes one at a
 -- time; every change is checked here.
 
@@ -10,6 +11,12 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 
 local SettingsService = {}
+
+-- Whether the player has `key` ("scanner", "compartment") switched on (on unless they turned it off).
+function SettingsService.enabled(player: Player, key: string): boolean
+	local data = PlayerDataService.get(player)
+	return not data or (data.phone :: any)[key] ~= false
+end
 
 function SettingsService.get(player: Player): PhoneStyles.Settings
 	local data = PlayerDataService.get(player)
@@ -29,8 +36,8 @@ function SettingsService.set(player: Player, key: unknown, value: unknown): bool
 		data.phone.wallpaper = value :: number
 	elseif key == "case" and whole(value, #PhoneStyles.Cases) then
 		data.phone.case = value :: number
-	elseif key == "ringtone" and typeof(value) == "boolean" then
-		data.phone.ringtone = value
+	elseif (key == "ringtone" or key == "scanner" or key == "compartment") and typeof(value) == "boolean" then
+		(data.phone :: any)[key] = value
 	else
 		return false
 	end

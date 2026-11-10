@@ -2331,6 +2331,32 @@ local function buildIndustrial(map: Instance)
 	flush(industrial, map)
 end
 
+-- The canopy over the rest stop's pumps (FUEL_PUMPS at x -1972 and -1928, z 585): a roof on two
+-- pillars between them, high enough for a van.
+local function restStopCanopy(parent: Instance)
+	local center = Vector3.new(-1950, ROAD_TOP, 585)
+	part(parent, {
+		Name = "Canopy",
+		Size = Vector3.new(70, 2, 30),
+		Position = center + Vector3.new(0, 17.6, 0),
+		Color = Palette.PoliceWhite,
+	})
+	part(parent, {
+		Name = "CanopyTrim",
+		Size = Vector3.new(70.4, 1.2, 30.4),
+		Position = center + Vector3.new(0, 16.4, 0),
+		Color = Palette.Containers[1],
+	})
+	for _, dz in { -9, 9 } do
+		part(parent, {
+			Name = "Pillar",
+			Size = Vector3.new(2, 16, 2),
+			Position = center + Vector3.new(0, 8, dz),
+			Color = Palette.Sidewalk,
+		})
+	end
+end
+
 local function buildSouthStrip(map: Instance)
 	local south = Instance.new("Folder")
 	south.Name = "SouthStrip"
@@ -2565,6 +2591,8 @@ local function buildSouthStrip(map: Instance)
 	})
 	restLot:SetAttribute("NeedsDriveway", true)
 	building(south, Vector3.new(-1950, ROAD_TOP, 630), Vector3.new(40, 14, 20), Palette.Buildings[5], Vector3.new(0, 0, -1))
+	-- a canopy over the two pumps (Services), like the gas station's
+	restStopCanopy(south)
 	flush(south, map)
 end
 
@@ -2805,7 +2833,17 @@ local function buildOutskirts(map: Instance)
 		Color = Palette.Asphalt,
 		CastShadow = false,
 	})
-	runway:SetAttribute("NeedsDriveway", true)
+	-- the way in: a taxiway from the farm road's corner junction straight down onto the runway
+	-- (an automatic driveway only clipped the runway's far corner)
+	local taxiway = part(outskirts, {
+		Name = "Taxiway",
+		Size = Vector3.new(30, 0.4, 106),
+		Position = Vector3.new(1700, ROAD_TOP - 0.12, 1366),
+		Color = Palette.Asphalt,
+		CastShadow = false,
+	})
+	taxiway:SetAttribute("Surface", "asphalt")
+	runway:SetAttribute("Surface", "asphalt")
 	for i = 0, 14 do
 		part(outskirts, {
 			Name = "RunwayDash",
@@ -3052,6 +3090,7 @@ local GPS_AREAS: { [string]: string } = {
 	GasLot = "lot",
 	RestStopLot = "lot",
 	Runway = "lot",
+	Taxiway = "lot",
 	Field = "field",
 	Quay = "quay",
 	Pier = "pier",

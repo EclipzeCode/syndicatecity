@@ -109,6 +109,8 @@ export type Data = {
 	-- smuggler rank ever reached (a Config.Progression.Ranks id; ranks are never taken away)
 	streetRep: number,
 	rank: string,
+	-- contracts delivered, ever (the leaderboard)
+	contractsDone: number,
 	-- syndicate id -> what that syndicate holds against the player for skimming (v0.4 M1-M2)
 	grudges: { [string]: Grudge },
 	-- the rented motel room or apartment the player spawns at, with its stash (v0.4 M5)
@@ -146,6 +148,7 @@ local TEMPLATE: Data = {
 	bankrollGranted = false,
 	streetRep = 0,
 	rank = "courier",
+	contractsDone = 0,
 	grudges = {},
 	crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } },
 	perks = {},

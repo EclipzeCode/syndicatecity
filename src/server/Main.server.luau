@@ -15,6 +15,7 @@ local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
 local CombatService = require(Services.CombatService)
 local RetaliationService = require(Services.RetaliationService)
+local ImpactService = require(Services.ImpactService)
 local PoliceService = require(Services.PoliceService)
 local TrafficService = require(Services.TrafficService)
 local WitnessService = require(Services.WitnessService)
@@ -42,6 +43,7 @@ VehicleService.init()
 JobService.init()
 CombatService.init()
 RetaliationService.init()
+ImpactService.init()
 PoliceService.init()
 InterrogationService.init()
 JailService.init()
@@ -72,6 +74,7 @@ if game:GetService("RunService"):IsStudio() then
 				ReputationService = ReputationService,
 				ProgressionService = ProgressionService,
 				RetaliationService = RetaliationService,
+				ImpactService = ImpactService,
 				CombatService = CombatService,
 				PoliceService = PoliceService,
 				TrafficService = TrafficService,

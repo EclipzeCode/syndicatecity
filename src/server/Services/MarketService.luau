@@ -42,6 +42,7 @@ local EvidenceService = require(script.Parent.EvidenceService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local SettingsService = require(script.Parent.SettingsService)
 local VehicleService = require(script.Parent.VehicleService)
 local WitnessService = require(script.Parent.WitnessService)
 
@@ -480,7 +481,7 @@ end
 
 -- The hidden compartment covers cargo while the player drives the car it's fitted to.
 local function compartmentCovers(player: Player): boolean
-	if owned(player, "compartment") < 1 then
+	if owned(player, "compartment") < 1 or not SettingsService.enabled(player, "compartment") then
 		return false
 	end
 	local car = VehicleService.getPlayerCar(player)
@@ -597,12 +598,17 @@ function MarketService.init()
 			local blips: { PatrolBlip }? = nil
 			for _, player in Players:GetPlayers() do
 				if owned(player, "scanner") > 0 then
-					blips = blips or patrolBlips()
-					scannerUpdate:FireClient(player, blips)
+					-- switched off in Settings: an empty feed clears the GPS
+					if SettingsService.enabled(player, "scanner") then
+						blips = blips or patrolBlips()
+						scannerUpdate:FireClient(player, blips)
+					else
+						scannerUpdate:FireClient(player, {})
+					end
 				end
 				local car = VehicleService.getPlayerCar(player)
 				if car then
-					local fitted = owned(player, "compartment") > 0
+					local fitted = owned(player, "compartment") > 0 and SettingsService.enabled(player, "compartment")
 					if car:GetAttribute("HiddenCompartment") ~= fitted then
 						car:SetAttribute("HiddenCompartment", fitted)
 					end

@@ -1,7 +1,7 @@
 --!strict
 -- Character animations played from code: loading and unloading cargo (handed over by the contact
--- and taken by the collector, who animate too), NPCs waving hello, being arrested and firing the
--- pistol. They pose the R15 joints directly (their Transform) instead of using uploaded
+-- and taken by the collector, who animate too), NPCs waving hello, being arrested, being knocked
+-- down by a car, and firing the pistol. They pose the R15 joints directly (their Transform) instead of using uploaded
 -- Animation assets, so they need nothing from the Roblox asset pipeline. The joints may be Motor6Ds
 -- or AnimationConstraints depending on the avatar; both have a Transform.
 --
@@ -810,6 +810,32 @@ local function arrest(character: Model, info: { duration: number })
 	end
 end
 
+-- Hit by a car (ImpactService): the player's own client throws the character (it owns its
+-- physics), lets it tumble with the controls off, then stands it back up.
+local function knockdown(character: Model, info: any)
+	if not isMine(character) then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not root then
+		return
+	end
+	local duration = if typeof(info) == "table" and typeof(info.duration) == "number" then info.duration else 1.8
+	humanoid.PlatformStand = true
+	if typeof(info) == "table" and typeof(info.velocity) == "Vector3" then
+		root.AssemblyLinearVelocity = info.velocity
+		root.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-4, 4), math.random(-8, 8))
+	end
+	lockControls(duration)
+	task.delay(duration, function()
+		if humanoid.Parent and humanoid.Health > 0 then
+			humanoid.PlatformStand = false
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end)
+end
+
 local function onAction(character: Model?, action: string, info: any)
 	if not character or not character.Parent then
 		return
@@ -820,6 +846,8 @@ local function onAction(character: Model?, action: string, info: any)
 		unloadCargo(character, info)
 	elseif action == "Arrest" then
 		arrest(character, info)
+	elseif action == "Knockdown" then
+		knockdown(character, info)
 	end
 end
 

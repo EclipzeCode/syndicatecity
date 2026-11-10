@@ -2,15 +2,49 @@
 -- Each player's Street Rep and smuggler rank (v0.4), kept in their save (PlayerDataService) and
 -- mirrored to the StreetRep and Rank player attributes for the phone. The rules are in
 -- Jobs/Progression; Config.Progression has the numbers.
+--
+-- Also the leaderboard: each player's leaderstats show their rank and how many contracts
+-- they've delivered (Data.contractsDone).
 
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 local ProgressionService = {}
 
+local function leaderstats(player: Player): (StringValue, IntValue)
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then
+		stats = Instance.new("Folder")
+		stats.Name = "leaderstats"
+		local rank = Instance.new("StringValue")
+		rank.Name = "Rank"
+		rank.Parent = stats
+		local contracts = Instance.new("IntValue")
+		contracts.Name = "Contracts"
+		contracts.Parent = stats
+		stats.Parent = player
+	end
+	return (stats :: Instance):FindFirstChild("Rank") :: StringValue, (stats :: Instance):FindFirstChild("Contracts") :: IntValue
+end
+
 local function mirror(player: Player, streetRep: number, rank: string)
 	player:SetAttribute("StreetRep", streetRep)
 	player:SetAttribute("Rank", rank)
+	local rankValue = leaderstats(player)
+	local info = Progression.get(rank)
+	rankValue.Value = if info then info.Name else rank
+end
+
+-- Counts a delivered contract (the leaderboard). Returns the new total.
+function ProgressionService.contractDone(player: Player): number
+	local data = PlayerDataService.get(player)
+	if not data then
+		return 0
+	end
+	data.contractsDone += 1
+	local _, contracts = leaderstats(player)
+	contracts.Value = data.contractsDone
+	return data.contractsDone
 end
 
 function ProgressionService.streetRep(player: Player): number
@@ -59,6 +93,8 @@ function ProgressionService.init()
 	PlayerDataService.onLoaded(function(player, data)
 		data.rank = Progression.current(data.streetRep, data.rank).Id
 		mirror(player, data.streetRep, data.rank)
+		local _, contracts = leaderstats(player)
+		contracts.Value = data.contractsDone
 	end)
 end
 

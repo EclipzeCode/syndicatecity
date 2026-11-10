@@ -1,6 +1,7 @@
 --!strict
--- The phone's Settings app: pick a wallpaper and a case colour (Shared/PhoneStyles) and turn the
--- ringtone on or off with a sliding switch. Each change is sent to the server (SettingsService),
+-- The phone's Settings app: pick a wallpaper and a case colour (Shared/PhoneStyles), and sliding
+-- switches for the ringtone and for black-market gear the player may want off for a while (the
+-- police scanner's blips on the GPS, the hidden compartment). Each change is sent to the server (SettingsService),
 -- which saves it, and handed to PhoneController to show straight away.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,8 +23,8 @@ local settings: PhoneStyles.Settings = PhoneStyles.defaults()
 local onChange: (PhoneStyles.Settings) -> () = function() end
 local wallpaperRings: { UIStroke } = {}
 local caseRings: { UIStroke } = {}
-local ringtoneButton: TextButton
-local ringtoneKnob: Frame
+-- each on/off setting's switch and its knob
+local switches: { [string]: { button: TextButton, knob: Frame } } = {}
 -- the switch's colour when it's on
 local SWITCH_ON = Color3.fromRGB(48, 209, 88)
 
@@ -35,11 +36,14 @@ local function paint()
 	for i, ring in caseRings do
 		ring.Transparency = if i == settings.case then 0 else 1
 	end
-	-- the switch slides its knob across and fills in green when on
+	-- each switch slides its knob across and fills in green when on
 	local quick = TweenInfo.new(0.2, Enum.EasingStyle.Quint)
-	TweenService:Create(ringtoneButton, quick, { BackgroundColor3 = if settings.ringtone then SWITCH_ON else P.Hairline }):Play()
-	TweenService:Create(ringtoneKnob, quick, { Position = UDim2.new(if settings.ringtone then 1 else 0, if settings.ringtone then -2 else 2, 0.5, 0) }):Play()
-	ringtoneKnob.AnchorPoint = Vector2.new(if settings.ringtone then 1 else 0, 0.5)
+	for key, switch in switches do
+		local on = (settings :: any)[key] ~= false
+		TweenService:Create(switch.button, quick, { BackgroundColor3 = if on then SWITCH_ON else P.Hairline }):Play()
+		TweenService:Create(switch.knob, quick, { Position = UDim2.new(if on then 1 else 0, if on then -2 else 2, 0.5, 0) }):Play()
+		switch.knob.AnchorPoint = Vector2.new(if on then 1 else 0, 0.5)
+	end
 end
 
 local function change(key: string, value: any)
@@ -103,11 +107,43 @@ local function swatches(parent: Frame, colors: { { Color3 } }, pick: (number) ->
 	return rings
 end
 
+-- A row with a label and an on/off switch for `key`, at `y` in `parent`.
+local function switchRow(parent: Frame, label: string, key: string, y: number)
+	Theme.label({ Text = label, TextSize = 13, Size = UDim2.new(1, -60, 0, 20), Position = UDim2.fromOffset(0, y + 4), Parent = parent })
+	local button = Theme.new("TextButton", {
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundColor3 = SWITCH_ON,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(46, 28),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, y),
+		Parent = parent,
+	}, { Theme.corner(14) })
+	local knob = Theme.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(24, 24),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -2, 0.5, 0),
+		Parent = button,
+	}, { Theme.corner(12) })
+	button.Activated:Connect(function()
+		change(key, (settings :: any)[key] == false)
+	end)
+	switches[key] = { button = button, knob = knob }
+end
+
 function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 	onChange = changed
 	Theme.label({ Text = "Settings", Font = F.Bold, TextSize = 24, Size = UDim2.new(1, -28, 0, 28), Position = UDim2.fromOffset(14, 4), Parent = page })
-	local list = Theme.new("Frame", {
+	local list = Theme.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
 		Size = UDim2.new(1, -28, 1, -48),
 		Position = UDim2.fromOffset(14, 44),
 		Parent = page,
@@ -131,28 +167,13 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 
 	local ring = section(list, "Ringtone", 3)
 	ring.Size = UDim2.new(1, 0, 0, 60)
-	Theme.label({ Text = "Ring for notifications", TextSize = 13, Size = UDim2.new(1, -70, 0, 20), Position = UDim2.fromOffset(0, 18), Parent = ring })
-	ringtoneButton = Theme.new("TextButton", {
-		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = SWITCH_ON,
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(46, 28),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 10),
-		Parent = ring,
-	}, { Theme.corner(14) })
-	ringtoneKnob = Theme.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(24, 24),
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -2, 0.5, 0),
-		Parent = ringtoneButton,
-	}, { Theme.corner(12) })
-	ringtoneButton.Activated:Connect(function()
-		change("ringtone", not settings.ringtone)
-	end)
+	switchRow(ring, "Ring for notifications", "ringtone", 16)
+
+	-- black-market gear, for when the player would rather do without it for a while
+	local gear = section(list, "Gear", 4)
+	gear.Size = UDim2.new(1, 0, 0, 96)
+	switchRow(gear, "Police scanner on the GPS", "scanner", 16)
+	switchRow(gear, "Hidden compartment", "compartment", 52)
 	paint()
 end
 
