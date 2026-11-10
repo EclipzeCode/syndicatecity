@@ -25,6 +25,7 @@ local Items = require(ServerScriptService.Server.Market.Items)
 local Pricing = require(ServerScriptService.Server.Market.Pricing)
 local Evidence = require(ServerScriptService.Server.Police.Evidence)
 local Progression = require(ServerScriptService.Server.Jobs.Progression)
+local Skim = require(ServerScriptService.Server.Jobs.Skim)
 
 local results = {}
 local failures = 0
@@ -2709,6 +2710,188 @@ local function marketTests(services, player)
 	Heat.clear(player)
 end
 
+-- v0.4 M1: skimming at the handover (pure).
+local function skimRuleTests()
+	local S = Config.Skim
+	check("keeping nothing is never noticed", Skim.noticeChance(0, 6, 0.9, 3, 0) == 0)
+	check("keeping more is likelier to be noticed", Skim.noticeChance(3, 6, 0.5, 0, 0) > Skim.noticeChance(1, 6, 0.5, 0, 0))
+	check("vengeful syndicates watch closer", Skim.noticeChance(1, 6, 0.9, 0, 0) > Skim.noticeChance(1, 6, 0.2, 0, 0))
+	check("skimming again soon is likelier to be noticed", Skim.noticeChance(1, 6, 0.5, 2, 0) > Skim.noticeChance(1, 6, 0.5, 0, 0))
+	check("trust makes it less likely", Skim.noticeChance(1, 6, 0.5, 0, 80) < Skim.noticeChance(1, 6, 0.5, 0, 0))
+	check("distrust doesn't make it likelier", Skim.noticeChance(1, 6, 0.5, 0, -40) == Skim.noticeChance(1, 6, 0.5, 0, 0))
+	check("never certain", Skim.noticeChance(5, 6, 1, 20, -50) == S.MaxChance)
+	check("a careful skim from a forgiving crew is a fair bet", Skim.noticeChance(1, 6, 0.2, 0, 0) < 0.2, Skim.noticeChance(1, 6, 0.2, 0, 0))
+	check("a greedy skim from the Marlows is a bad one", Skim.noticeChance(3, 6, 0.9, 0, 0) > 0.6, Skim.noticeChance(3, 6, 0.9, 0, 0))
+	check("risky cargo kept back is hot", Skim.isHot(1.3) and Skim.isHot(S.HotRisk) and not Skim.isHot(0.8) and not Skim.isHot(nil))
+	check("handover requests are checked", Skim.handed(3, 6) == 3 and Skim.handed(6, 6) == 6 and Skim.handed(0, 6) == nil
+		and Skim.handed(7, 6) == nil and Skim.handed(2.5, 6) == nil and Skim.handed("3", 6) == nil and Skim.handed(0 / 0, 6) == nil)
+	check("an unnoticed skim is paid in full", Skim.payFor(1000, 4, 6, false) == 1000)
+	check("a noticed one only for what was handed over", Skim.payFor(1000, 4, 6, true) == 666)
+	local now = os.time()
+	local g = Skim.newGrudge()
+	Skim.record(g, { at = now, units = 1, value = 100, caught = false }, 6)
+	check("an unnoticed skim is remembered but raises no grudge", #g.skims == 1 and g.level == 0 and g.score == 0)
+	Skim.record(g, { at = now, units = 3, value = 300, caught = true }, 6)
+	check("a caught skim raises the grudge", g.level == 1 and g.score == S.GrudgeScore + S.GrudgePerFraction * 0.5 and g.at == now, g.score)
+	for _ = 1, 20 do
+		Skim.record(g, { at = now, units = 1, value = 100, caught = true }, 6)
+	end
+	check("the grudge tops out", g.level == S.MaxLevel)
+	check("only the last skims are kept", #g.skims == S.KeepSkims)
+	check("recent skims are counted in the window", Skim.recent({ { at = now - 10 }, { at = now - S.RecentSeconds - 5 } } :: any, now, S.RecentSeconds) == 1 and Skim.recent(nil, now, 60) == 0)
+	local function kinds(beats)
+		local out = {}
+		for _, b in beats do
+			table.insert(out, b.kind)
+		end
+		return table.concat(out, ",")
+	end
+	check("a full handover is a quick count", kinds(Skim.beats(0, false, 0, 0)) == "fine")
+	check("a noticed skim: a pause, a recount, a look", kinds(Skim.beats(2, true, 0.5, 0.9)) == "pause,recount,caught")
+	check("an unnoticed one is mostly a plain count", kinds(Skim.beats(2, false, 0.5, 0.99)) == "count,fine")
+	check("but now and then a nervy pause first", kinds(Skim.beats(2, false, 0.5, 0)) == "pause,letGo")
+	check("the collector takes a moment before a caught skim lands", Skim.duration(Skim.beats(2, true, 0.5, 0)) == S.PauseSeconds + S.RecountSeconds + S.LookSeconds)
+	check("wary collectors", Skim.isWary(0.9, 0) and Skim.isWary(0.2, 1) and not Skim.isWary(0.2, 0))
+	-- the goods kept units become
+	local everyCargo = true
+	for _, tier in Config.Jobs.Tiers do
+		check(`{tier.Name} cargo comes in units`, tier.Units and tier.Units[1] >= 2 and tier.Units[2] >= tier.Units[1])
+		for _, cargo in tier.Cargo do
+			local good = Goods.forCargo(cargo)
+			everyCargo = everyCargo and good ~= nil and good.value == S.UnitValue[tier.Name] and Goods.get(good.id) == good
+		end
+	end
+	check("every cargo has a kind of goods for the fence", everyCargo)
+	check("cargo goods round-trip as hot", select(2, Goods.parse(Goods.key(Goods.forCargo("Cigarettes").id, "hot"))) == "hot")
+	local paysCargo = false
+	for value = 100, 8000, 150 do
+		local good = Goods.pickPayment(value)
+		paysCargo = paysCargo or table.find(Goods.Cargo, good) ~= nil
+	end
+	check("items jobs never pay in cargo", not paysCargo)
+	check("bigger cargo is worth more a unit", S.UnitValue["High-value"] > S.UnitValue.Standard and S.UnitValue.Standard > S.UnitValue.Routine)
+end
+
+-- v0.4 M1: skimming at a live dropoff: the units kept become goods, the grudge remembers, and a
+-- caught skim is paid short and costs reputation.
+local function skimTests(services, player)
+	local Jobs, Economy, Rep, GoodsService, Heat = services.JobService, services.EconomyService, services.ReputationService, services.GoodsService, services.HeatService
+	local Analytics = require(ServerScriptService.Server.Analytics)
+	local data = services.PlayerDataService.get(player)
+	local savedGoods = table.clone(data.goods)
+	local savedGrudges = data.grudges
+	local savedRep = Rep.get(player, "marlow")
+	data.grudges = {}
+	Jobs.debugFail(player)
+	Heat.clear(player)
+
+	for _, contract in Jobs.debugBoard() do
+		local tier
+		for _, t in Config.Jobs.Tiers do
+			if t.Name == contract.tier then
+				tier = t
+			end
+		end
+		check(`board jobs come in units ({contract.tier})`, tier and contract.units and contract.units >= tier.Units[1] and contract.units <= tier.Units[2], contract.units)
+	end
+
+	local function startJob()
+		local contract = Jobs.debugBoardWithTerms("disclosed", "marlow")
+		Jobs.debugSetDebt(player, "marlow", 0)
+		Jobs.debugAccept(player, contract.id)
+		Jobs.debugSetScam(player, false)
+		Jobs.debugLoad(player)
+		for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+			if part.Name == contract.dropoffName then
+				teleport(player, part.Position)
+			end
+		end
+		task.wait(0.2)
+		return contract
+	end
+	local function goodsKey(contract)
+		local good = Goods.forCargo(contract.cargo)
+		return Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean")
+	end
+
+	-- bad answers at the handover change nothing
+	local contract = startJob()
+	local units = contract.units
+	local bad = Jobs.debugAnswerHandover(player, 0) or Jobs.debugAnswerHandover(player, units + 1)
+		or Jobs.debugAnswerHandover(player, 1.5) or Jobs.debugAnswerHandover(player, "all")
+	check("bad handover answers are refused", not bad and Jobs.debugActive(player) ~= nil)
+
+	-- an unnoticed skim: paid in full, the units kept are goods, remembered but no grudge
+	Rep.add(player, "marlow", 20 - Rep.get(player, "marlow"))
+	local cash = Economy.balance(player, "dirty")
+	local skimsBefore = #Analytics.debugRecent("skim")
+	local result = Jobs.debugHandOver(player, units - 2, false)
+	check("an unnoticed skim is delivered", result and result.kept == 2 and not result.noticed and Jobs.debugActive(player) == nil)
+	check("and paid in full", Economy.balance(player, "dirty") == cash + contract.payout, Economy.balance(player, "dirty") - cash)
+	check("the units kept are goods for the fence", GoodsService.count(player, goodsKey(contract)) == 2, goodsKey(contract))
+	check("hot ones show on the HUD", not Skim.isHot(contract.risk) or player:GetAttribute("HotGoods") >= 2)
+	local grudge = data.grudges.marlow
+	check("the syndicate remembers the skim", grudge and #grudge.skims == 1 and grudge.skims[1].units == 2 and not grudge.skims[1].caught)
+	check("but holds no grudge yet", grudge and grudge.level == 0)
+	check("reputation still goes up", Rep.get(player, "marlow") > 20)
+	check("the skim is logged", #Analytics.debugRecent("skim") == skimsBefore + 1)
+	task.wait(3)
+
+	-- the next skim is likelier to be noticed (they've seen it before)
+	contract = startJob()
+	units = contract.units
+	local rep = Rep.get(player, "marlow")
+	local fresh = Skim.noticeChance(1, units, Syndicates.get("marlow").vengefulness, 0, rep)
+	cash = Economy.balance(player, "dirty")
+	result = Jobs.debugHandOver(player, units - 1, true)
+	check("skimming again is likelier to be noticed", result and result.chance > fresh, result and result.chance)
+	check("a caught skim is paid only for what was handed over", Economy.balance(player, "dirty") == cash + math.floor(contract.payout * (units - 1) / units), Economy.balance(player, "dirty") - cash)
+	check("and costs reputation", Rep.get(player, "marlow") < rep)
+	grudge = data.grudges.marlow
+	check("and raises the grudge", grudge and grudge.level == 1 and grudge.score > 0 and grudge.skims[2].caught)
+	check("the kept unit is still theirs", GoodsService.count(player, goodsKey(contract)) >= 1)
+	task.wait(3)
+
+	-- a full handover through the real answer path: paid at once, nothing kept
+	contract = startJob()
+	cash = Economy.balance(player, "dirty")
+	check("a full handover is accepted", Jobs.debugAnswerHandover(player, contract.units))
+	check("and paid at once", Jobs.debugActive(player) == nil and Economy.balance(player, "dirty") == cash + contract.payout and not Jobs.debugPendingSkim(player))
+	check("it isn't a skim", #data.grudges.marlow.skims == 2)
+	task.wait(3)
+
+	-- a live caught skim: the collector reacts before the outcome lands
+	contract = startJob()
+	rep = Rep.get(player, "marlow")
+	result = Jobs.debugHandOver(player, contract.units - 1, true, true)
+	check("a skim waits on the collector's reaction", result and Jobs.debugPendingSkim(player) and Rep.get(player, "marlow") == rep)
+	local marks = {}
+	local landed = waitFor(Skim.duration(result.beats) + Config.Skim.MaxWaitForCrate + 3, function()
+		local mark = Collectors.debugMark(contract.dropoffName)
+		if mark and mark ~= "" then
+			marks[mark] = true
+		end
+		return not Jobs.debugPendingSkim(player)
+	end)
+	check("then lands", landed and Rep.get(player, "marlow") < rep)
+	check("the collector recounts and looks before it does", marks["?"] and marks["!"], next(marks))
+	check("and their mark clears afterwards", Collectors.debugMark(contract.dropoffName) == "" or Collectors.debugMark(contract.dropoffName) == nil)
+	task.wait(3)
+
+	-- put things back
+	Jobs.debugSetDebt(player, "marlow", 0)
+	Rep.add(player, "marlow", savedRep - Rep.get(player, "marlow"))
+	data.grudges = savedGrudges
+	table.clear(data.goods)
+	for key, n in savedGoods do
+		data.goods[key] = n
+	end
+	GoodsService.take(player, "none", 0)
+	Heat.clear(player)
+	-- the collectors linger a while after a skim; later tests expect empty dropoffs
+	Collectors.debugDismissIdle()
+end
+
 -- v0.4 M0: Street Rep and ranks (pure).
 local function progressionRuleTests()
 	local R = Config.Progression.Ranks
@@ -2836,11 +3019,15 @@ return function(services, mode: string?)
 	bankrollTests(services)
 	progressionRuleTests()
 	progressionMigrationTests(services)
+	skimRuleTests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
 		local ok, err = pcall(progressionTests, services, player)
 		check("progression tests ran", ok, err)
+		ok, err = pcall(skimTests, services, player)
+		check("skim tests ran", ok, err)
+		services.JobService.debugFail(player)
 		ok, err = pcall(handoffTests, services, player)
 		check("handoff tests ran", ok, err)
 		ok, err = pcall(policeTests, services, player)

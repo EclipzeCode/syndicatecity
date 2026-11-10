@@ -27,6 +27,8 @@ export type Contract = {
 	routeSeconds: number?,
 	-- reputation with the syndicate needed to take it (Config.Jobs.Tiers MinReputation)
 	minReputation: number?,
+	-- how many units the cargo is (v0.4: some can be kept back at the dropoff)
+	units: number?,
 	-- set only in the copy sent to one player: they don't have the reputation for it yet
 	locked: boolean?,
 }
@@ -49,6 +51,25 @@ export type ContractDetails = {
 	-- many of them are hot
 	goods: number?,
 	hot: number?,
+	-- v0.4 skimming, with "delivered": units of the cargo the player kept back, and whether the
+	-- collector noticed (then only the units handed over were paid for)
+	skimmed: number?,
+	caught: boolean?,
+}
+
+-- What the dropoff handover shows (v0.4 skimming): the collector, the cargo and its units, what
+-- the fence pays for one kept unit and whether kept units are hot, and the collector's opening
+-- line (`wary`: they've said they count every unit, a warning sign)
+export type HandoverView = {
+	collector: string,
+	syndicate: string,
+	cargo: string,
+	units: number,
+	minHanded: number,
+	unitOffer: number,
+	hot: boolean,
+	line: string,
+	wary: boolean,
 }
 
 -- "accepted" | "pickedUp" | "delivered" | "failed" | "busted"

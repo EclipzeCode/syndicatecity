@@ -48,6 +48,8 @@ local Config = {
 				Payout = { 400, 750 },
 				Risk = 0.8,
 				Weight = 3,
+				-- how many units the cargo is (v0.4: the player can skim some at the dropoff)
+				Units = { 4, 6 },
 				Cargo = { "Cigarettes", "Bootleg DVDs", "Knockoff sneakers", "Untaxed perfume" },
 			},
 			{
@@ -57,6 +59,7 @@ local Config = {
 				Payout = { 750, 1350 },
 				Risk = 1,
 				Weight = 4,
+				Units = { 6, 9 },
 				Cargo = { "Stolen electronics", "Counterfeit watches", "Car parts", "Unlicensed fireworks" },
 			},
 			{
@@ -66,6 +69,7 @@ local Config = {
 				Payout = { 1400, 2300 },
 				Risk = 1.5,
 				Weight = 2,
+				Units = { 8, 12 },
 				Cargo = { "Forged paintings", "Uncut gems", "Rare whiskey", "Prototype chips" },
 			},
 		},
@@ -444,7 +448,48 @@ local Config = {
 		Gain = { Routine = 3, Standard = 5, ["High-value"] = 8 },
 		-- a job gone wrong costs FailLoss x ReasonScale x (0.5 + the syndicate's vengefulness)
 		FailLoss = 6,
-		ReasonScale = { failed = 1, busted = 0.6, abandoned = 1.5 },
+		ReasonScale = { failed = 1, busted = 0.6, abandoned = 1.5, skimmed = 2 },
+	},
+
+	-- v0.4 skimming at the dropoff (server: Jobs/Skim, JobService; client: HandoverController).
+	-- The player hands the collector some of the cargo's units and keeps the rest as goods for
+	-- the fence (Market/Goods: one kind per cargo, worth UnitValue each by tier).
+	Skim = {
+		-- at least this many units must be handed over (keeping it all is walking off with it)
+		MinHanded = 1,
+		-- the chance the collector notices: (Base + PerFraction x the share kept) x (0.5 + the
+		-- syndicate's vengefulness), x (1 + PerRecent for each skim from them in the last
+		-- RecentSeconds), x (1 - TrustRelief x reputation / Reputation.Max), at most MaxChance
+		Base = 0.08,
+		PerFraction = 0.9,
+		PerRecent = 0.35,
+		RecentSeconds = 2 * 3600,
+		TrustRelief = 0.45,
+		MaxChance = 0.95,
+		-- kept units are hot when the cargo's risk (tier risk x police priority) is at least this
+		HotRisk = 1,
+		-- street value of one unit of each tier's cargo
+		UnitValue = { Routine = 115, Standard = 140, ["High-value"] = 185 },
+		-- a caught skim: paid only for the units handed over, reputation lost (ReasonScale
+		-- skimmed), and the syndicate's grudge goes up a level (MaxLevel at most; v0.4 M2 says what
+		-- each level does) and its score by GrudgeScore + GrudgePerFraction x the share kept
+		GrudgeScore = 10,
+		GrudgePerFraction = 40,
+		MaxLevel = 5,
+		-- skims remembered per syndicate (the grudge record)
+		KeepSkims = 10,
+		-- the collector's reaction before a skim's outcome lands, seconds per beat
+		CountSeconds = 1.2,
+		PauseSeconds = 1.6,
+		RecountSeconds = 2.2,
+		LookSeconds = 1.8,
+		-- an unnoticed skim still gets a nervy pause this share of the noticing chance
+		FalsePauseScale = 0.6,
+		-- the collector reacts once the crate is down, or after this many seconds if it never is
+		MaxWaitForCrate = 10,
+		-- the collector "counts every unit" (a warning shown at the handover) when the syndicate's
+		-- vengefulness is at least this, or the player has skimmed from them recently
+		WaryVengefulness = 0.7,
 	},
 
 	-- The black market on the phone (server: Services/MarketService, catalog in Market/Items,

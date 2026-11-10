@@ -666,18 +666,23 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			local paid = (details and details.paid) or 0
 			local repaid = details and details.repaid
 			local debtText = if repaid then ` · {Theme.money(repaid)} went to your debt` else ""
-			if details and details.scammed then
+			-- v0.4 skimming: units kept back at the handover
+			local skimmed = details and details.skimmed
+			local skimText = if skimmed then ` · kept {skimmed}× {contract.cargo or "cargo"} for the fence` else ""
+			if details and details.caught then
+				HudController.notify("danger", "Caught skimming", `{contract.syndicate} paid {Theme.money(paid)}, only for what you handed over{debtText}. They'll remember this.{repText(change, contract.syndicate)}`, 8, true)
+			elseif details and details.scammed then
 				local promised = if contract.terms == "undisclosed" then "" else ` of the {Theme.money(contract.payout)} promised`
 				HudController.notify("danger", `Stiffed: {Theme.money(paid)}`, `{contract.syndicate} paid {Theme.money(paid)}{promised}{debtText}`, 7, true)
 			elseif contract.terms == "upfront" then
-				HudController.notify("dropoff", "Delivered", `Already paid upfront{debtText}{repText(change, contract.syndicate)}`, 5)
+				HudController.notify("dropoff", "Delivered", `Already paid upfront{debtText}{skimText}{repText(change, contract.syndicate)}`, 5)
 			elseif contract.terms == "items" then
 				local count = (details and details.goods) or 0
 				local hot = (details and details.hot) or 0
 				local hotText = if hot > 0 then ` · {hot} {if hot == 1 then "is" else "are"} hot, keep your head down` else ""
-				HudController.notify("cash", `Paid in goods`, `{count}× {contract.goodsName or "goods"}{hotText}. Sell to the fence in Market.{repText(change, contract.syndicate)}`, 7, true)
+				HudController.notify("cash", `Paid in goods`, `{count}× {contract.goodsName or "goods"}{hotText}. Sell to the fence in Market.{skimText}{repText(change, contract.syndicate)}`, 7, true)
 			else
-				HudController.notify("cash", `+{Theme.money(paid)}`, `Delivered · {contract.syndicate} paid up{debtText}{repText(change, contract.syndicate)}`, 5, true)
+				HudController.notify("cash", `+{Theme.money(paid)}`, `Delivered · {contract.syndicate} paid up{debtText}{skimText}{repText(change, contract.syndicate)}`, 5, true)
 			end
 		elseif status == "failed" or status == "busted" then
 			local debt = details and details.debt

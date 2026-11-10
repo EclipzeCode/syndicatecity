@@ -1,5 +1,6 @@
 --!strict
--- Stolen goods: what jobs on "items" terms pay with, and what the fence buys (pure, so ServerTests
+-- Stolen goods: what jobs on "items" terms pay with, cargo units skimmed at a dropoff (v0.4), and
+-- what the fence buys (pure, so ServerTests
 -- can check it; numbers in Config.Fence). Goods sit in the player's save under `goods`, one count
 -- per key:
 --   "<id>"       clean
@@ -28,16 +29,49 @@ export type Good = {
 
 local Goods = {}
 
-Goods.List = {
+-- what jobs on "items" terms pay with
+Goods.Payments = {
 	{ id = "watch", name = "Gold watch", value = 900, icon = "W", color = Color3.fromRGB(240, 196, 64) },
 	{ id = "laptops", name = "Laptops", value = 1600, icon = "L", color = Color3.fromRGB(150, 170, 200) },
 	{ id = "jewellery", name = "Jewellery", value = 2200, icon = "J", color = Color3.fromRGB(110, 210, 220) },
 	{ id = "painting", name = "Painting", value = 3500, icon = "P", color = Color3.fromRGB(220, 120, 90) },
 } :: { Good }
 
+-- one kind per cargo in Config.Jobs.Tiers, for units skimmed off a job (Config.Skim.UnitValue)
+local function slug(name: string): string
+	return (string.gsub(string.lower(name), "[^%w]+", "_"))
+end
+
+Goods.Cargo = {} :: { Good }
+local byCargo: { [string]: Good } = {}
+for _, tier in Config.Jobs.Tiers do
+	for _, cargo in tier.Cargo do
+		local good = {
+			id = slug(cargo),
+			name = cargo,
+			value = Config.Skim.UnitValue[tier.Name] or Config.Skim.UnitValue.Routine,
+			icon = string.upper(string.sub(cargo, 1, 1)),
+			color = Color3.fromRGB(196, 170, 120),
+		}
+		table.insert(Goods.Cargo, good)
+		byCargo[cargo] = good
+	end
+end
+
+-- every kind of goods there is, payments first (the fence lists them in this order)
+Goods.List = table.clone(Goods.Payments)
+for _, good in Goods.Cargo do
+	table.insert(Goods.List, good)
+end
+
 local byId: { [string]: Good } = {}
 for _, good in Goods.List do
 	byId[good.id] = good
+end
+
+-- The goods kind for units of a job's cargo (`cargo` as in Config.Jobs.Tiers), or nil.
+function Goods.forCargo(cargo: string?): Good?
+	return if cargo then byCargo[cargo] else nil
 end
 
 function Goods.get(id: unknown): Good?
@@ -60,9 +94,9 @@ end
 -- The goods a job pays with when it promises `value` worth: the kind and count (MaxUnits at most)
 -- that come closest to the promise, fewer units on a tie.
 function Goods.pickPayment(value: number): (Good, number)
-	local best, bestCount, bestMiss = Goods.List[1], 1, math.huge
+	local best, bestCount, bestMiss = Goods.Payments[1], 1, math.huge
 	for count = 1, FENCE.MaxUnits do
-		for _, good in Goods.List do
+		for _, good in Goods.Payments do
 			local miss = math.abs(good.value * count - value)
 			if miss < bestMiss then
 				best, bestCount, bestMiss = good, count, miss

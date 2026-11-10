@@ -9,6 +9,7 @@ local FUNCTIONS = {
 	"GetContracts", -- () -> { Contract }
 	"AcceptContract", -- (contractId: string) -> (ok: boolean, err: string?)
 	"AnswerContact", -- (choice: number) -> { ok: boolean, line: string, done: boolean }?  pickup contact dialogue
+	"HandOverCargo", -- (units: number) -> boolean  at the dropoff: hand the collector that many units (keep the rest)
 	-- the black market (server: MarketService)
 	"GetMarket", -- () -> MarketView
 	"BuyItem", -- (itemId: string, quantity: number?, maxTotal: number?) -> (ok: boolean, err: string?)
@@ -44,6 +45,8 @@ local EVENTS = {
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)
 	"CloseContact", -- client -> server: () the player closed the contact dialogue
+	-- server -> client: ("open", HandoverView) | ("beat", { kind, line }) | ("close") the dropoff handover (v0.4)
+	"CollectorDialogue",
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS
 	"Boost", -- client -> server: () the driver hits the boost (a car with the mod)
 	"Interrogation", -- server -> client: (view: InterrogationView?) the interview starts, moves on, or ends (nil)

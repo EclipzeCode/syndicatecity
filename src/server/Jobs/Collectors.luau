@@ -5,6 +5,8 @@
 --
 -- Like the pickup contact (Jobs/Handoff), the prompt is shown only to players whose cargo is
 -- headed here (ContactController); JobService checks everything again when it's triggered.
+-- The prompt opens the handover (JobService): the player picks how many of the cargo's units to
+-- hand over, and the collector reacts (react) before the outcome lands (v0.4 skimming).
 -- Later the collector will ask for a word too, and the player decides whether to trust them.
 
 local CollectionService = game:GetService("CollectionService")
@@ -25,6 +27,9 @@ type Collector = {
 	model: Model,
 	root: BasePart,
 	users: { [Player]: boolean },
+	name: string,
+	-- the mark over their head while they react ("" for none)
+	reaction: TextLabel,
 }
 
 local Collectors = {}
@@ -78,7 +83,26 @@ local function build(dropoff: BasePart): Collector
 		onDeliver(player, dropoff)
 	end)
 
-	return { model = model, root = root, users = {} }
+	-- a reaction mark ("...", "?", "!") above the name tag, seen by everyone nearby
+	local mark = Instance.new("BillboardGui")
+	mark.Name = "CollectorReaction"
+	mark.Size = UDim2.fromOffset(60, 44)
+	mark.StudsOffsetWorldSpace = Vector3.new(0, 4.4, 0)
+	mark.MaxDistance = 160
+	mark.LightInfluence = 0
+	mark.Parent = head
+	local reaction = Instance.new("TextLabel")
+	reaction.Name = "Mark"
+	reaction.Size = UDim2.fromScale(1, 1)
+	reaction.BackgroundTransparency = 1
+	reaction.Text = ""
+	reaction.Font = Enum.Font.GothamBlack
+	reaction.TextScaled = true
+	reaction.TextColor3 = Color3.new(1, 1, 1)
+	reaction.TextStrokeTransparency = 0.2
+	reaction.Parent = mark
+
+	return { model = model, root = root, users = {}, name = name, reaction = reaction }
 end
 
 -- Sends a collector to `dropoffName` for `player`'s cargo (one collector per dropoff, shared).
@@ -119,6 +143,47 @@ end
 function Collectors.modelAt(dropoffName: string): Model?
 	local collector = collectors[dropoffName]
 	return if collector then collector.model else nil
+end
+
+-- The name of the collector waiting at `dropoffName`, or "Collector" if none is there.
+function Collectors.nameAt(dropoffName: string): string
+	local collector = collectors[dropoffName]
+	return if collector then collector.name else "Collector"
+end
+
+-- The collector at `dropoffName` reacts: shows `mark` over their head ("" clears it, in
+-- `color`) and, given `lookAt`, turns to face it.
+function Collectors.react(dropoffName: string, mark: string, color: Color3?, lookAt: Vector3?)
+	local collector = collectors[dropoffName]
+	if not collector then
+		return
+	end
+	collector.reaction.Text = mark
+	collector.reaction.TextColor3 = color or Color3.new(1, 1, 1)
+	if lookAt then
+		local position = collector.root.Position
+		local flat = Vector3.new(lookAt.X, position.Y, lookAt.Z)
+		if (flat - position).Magnitude > 0.5 then
+			collector.model:PivotTo(CFrame.lookAt(position, flat) * collector.root.CFrame:ToObjectSpace(collector.model:GetPivot()))
+		end
+	end
+end
+
+-- The mark currently over the collector's head at `dropoffName` (nil if none is there). Tests only.
+function Collectors.debugMark(dropoffName: string): string?
+	local collector = collectors[dropoffName]
+	return if collector then collector.reaction.Text else nil
+end
+
+-- Sends away every collector nobody is waiting on any more (rather than letting them linger).
+-- Tests only.
+function Collectors.debugDismissIdle()
+	for dropoffName, collector in collectors do
+		if next(collector.users) == nil then
+			collectors[dropoffName] = nil
+			collector.model:Destroy()
+		end
+	end
 end
 
 -- Studio test hook (the same).

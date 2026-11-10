@@ -109,4 +109,48 @@ return {
 		"Wrong word, friend. One more go.",
 		"Nope. You sure you're the driver?",
 	},
+
+	-- the dropoff collector (v0.4 skimming: Jobs/Skim). `open` and `wary` greet the player at the
+	-- handover (wary: the collector counts every unit, a warning sign); the rest are the beats of
+	-- their reaction once the cargo is down
+	Collector = {
+		open = {
+			"Set it down there. That all of it?",
+			"Right on time. Let's see what you brought.",
+			"Put it there and step back.",
+		},
+		wary = {
+			"I count every unit. Every single one.",
+			"Set it down. Slowly. I'll be counting.",
+			"Last driver came up short. Don't be the last driver.",
+		},
+		count = {
+			"One, two, three...",
+			"Let's see here...",
+		},
+		pause = {
+			"...",
+			"Hm.",
+			"Wait.",
+		},
+		recount = {
+			"Hold on. Let me count that again.",
+			"That's not right. Again, from the top.",
+			"Funny. I make it less than it should be.",
+		},
+		fine = {
+			"Count's good. Pleasure doing business.",
+			"All there. Off you go.",
+			"That's the lot. Don't hang around.",
+		},
+		letGo = {
+			"...Fine. Get out of here.",
+			"Must be tired. It's fine. Go.",
+		},
+		caught = {
+			"This is light. They'll hear about it.",
+			"You think we can't count? You'll be hearing from us.",
+			"Short. Big mistake, friend. Big mistake.",
+		},
+	},
 }

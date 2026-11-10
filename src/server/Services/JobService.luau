@@ -37,6 +37,8 @@ local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
 local Collectors = require(script.Parent.Parent.Jobs.Collectors)
 local Handoff = require(script.Parent.Parent.Jobs.Handoff)
+local Skim = require(script.Parent.Parent.Jobs.Skim)
+local Analytics = require(script.Parent.Parent.Analytics)
 local HeatService = require(script.Parent.HeatService)
 local EconomyService = require(script.Parent.EconomyService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -84,9 +86,13 @@ local routesByTier: { [string]: { Route } } = {}
 local rng = Random.new()
 -- see addCargoCover
 local cargoCovers: { (Player) -> boolean } = {}
+-- skims whose outcome hasn't landed yet (the collector is still reacting): settled early if the
+-- player leaves
+local pendingSettles: { [Player]: () -> () } = {}
 
 local contractUpdated = Remotes.event("ContractUpdated")
 local notice = Remotes.event("Notice")
+local collectorDialogue = Remotes.event("CollectorDialogue")
 
 local function notify(player: Player, status: Types.JobStatus, contract: Contract?, details: Types.ContractDetails?)
 	contractUpdated:FireClient(player, status, contract, details)
@@ -243,6 +249,7 @@ local function generateContract(): Contract?
 		risk = tier.Risk * syndicate.policePriority,
 		routeSeconds = math.floor(route.seconds + 0.5),
 		minReputation = tier.MinReputation,
+		units = rng:NextInteger(tier.Units[1], tier.Units[2]),
 	}
 end
 
@@ -508,65 +515,239 @@ local function goodsFor(contract: Contract): Goods.Good?
 	return nil
 end
 
+type HandoverResult = { kept: number, noticed: boolean, chance: number, beats: { Skim.Beat } }
+
+local function pick(lines: { string }): string
+	return lines[rng:NextInteger(1, #lines)]
+end
+
+local function unitsOf(contract: Contract): number
+	return math.max(1, contract.units or 1)
+end
+
+-- How many times the player has skimmed from this syndicate lately (caught or not).
+local function recentSkims(player: Player, syndicateId: string?): number
+	local data = PlayerDataService.get(player)
+	local grudge = data and data.grudges[syndicateId or ""]
+	return Skim.recent(grudge and grudge.skims, os.time(), Config.Skim.RecentSeconds)
+end
+
+-- The collector's prompt: opens the handover, where the player picks how many of the cargo's
+-- units to hand over (HandOverCargo answers it).
 local function onDropoff(player: Player, part: BasePart)
 	local job = activeJobs[player]
 	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
 		return
 	end
+	local contract = job.contract
+	local syndicate = Syndicates.get(contract.syndicateId or "")
+	local wary = Skim.isWary(if syndicate then syndicate.vengefulness else 0.5, recentSkims(player, contract.syndicateId))
+	local good = Goods.forCargo(contract.cargo)
+	local hot = Skim.isHot(contract.risk)
+	local units = unitsOf(contract)
+	local view: Types.HandoverView = {
+		collector = Collectors.nameAt(part.Name),
+		syndicate = contract.syndicate,
+		cargo = contract.cargo or "Cargo",
+		units = units,
+		minHanded = math.min(Config.Skim.MinHanded, units),
+		unitOffer = if good then Goods.offer(good, if hot then "hot" else "clean", 0) else 0,
+		hot = hot,
+		line = pick(if wary then ContactLines.Collector.wary else ContactLines.Collector.open),
+		wary = wary,
+	}
+	collectorDialogue:FireClient(player, "open", view)
+end
+
+-- the mark over the collector's head for each beat of their reaction, and its colour
+local BEAT_MARKS: { [string]: { mark: string, color: Color3 } } = {
+	pause = { mark = "...", color = Color3.fromRGB(235, 235, 235) },
+	recount = { mark = "?", color = Color3.fromRGB(255, 214, 92) },
+	caught = { mark = "!", color = Color3.fromRGB(255, 92, 92) },
+}
+
+-- Plays the collector's reaction for `player` at `dropoffName` (the mark over their head, a look,
+-- and each line on the player's handover panel), then calls `done`.
+local function playReaction(player: Player, dropoffName: string, beats: { Skim.Beat }, done: () -> ())
+	for _, beat in beats do
+		local mark = BEAT_MARKS[beat.kind]
+		local character = player.Character
+		local lookAt = if beat.kind == "caught" and character then character:GetPivot().Position else nil
+		Collectors.react(dropoffName, if mark then mark.mark else "", if mark then mark.color else nil, lookAt)
+		if player.Parent == Players then
+			collectorDialogue:FireClient(player, "beat", { kind = beat.kind, line = pick(ContactLines.Collector[beat.kind]) })
+		end
+		task.wait(beat.seconds)
+	end
+	Collectors.react(dropoffName, "")
+	done()
+	if player.Parent == Players then
+		collectorDialogue:FireClient(player, "close")
+	end
+end
+
+-- Hands `handed` of the cargo's units to the collector at `part` and keeps the rest. Whether the
+-- collector notices a skim is rolled here (`forceNoticed` decides it instead, for the tests).
+-- A full handover is settled at once; a skim is settled once the collector's reaction has
+-- played out (at once if `instant`, or if the player leaves first). Returns what happened, or
+-- nil if the handover wasn't valid.
+local function deliver(player: Player, part: BasePart, handed: number, forceNoticed: boolean?, instant: boolean?): HandoverResult?
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
+		return nil
+	end
+	local contract, secret = job.contract, job.secret
+	local units = unitsOf(contract)
+	handed = math.clamp(handed, math.min(Config.Skim.MinHanded, units), units)
+	local kept = units - handed
 	activeJobs[player] = nil
 	local car = carNear(player, part.Position)
 	if car then
-		VehicleService.markUsed(car, job.contract.id)
+		VehicleService.markUsed(car, contract.id)
 	end
 	mayInform(player, job, part.Name, car)
-	-- the collector stays to take the crate and set it down, then a moment more
+
+	-- does the collector notice? (how much is missing, how vengeful they are, how often this
+	-- player has done it lately, and how much they trust them)
+	local syndicate = Syndicates.get(contract.syndicateId or "")
+	local vengefulness = if syndicate then syndicate.vengefulness else 0.5
+	local recent = recentSkims(player, contract.syndicateId)
+	local chance = Skim.noticeChance(kept, units, vengefulness, recent, ReputationService.get(player, contract.syndicateId or ""))
+	local noticed = kept > 0 and (if forceNoticed ~= nil then forceNoticed else rng:NextNumber() < chance)
+	local beats = Skim.beats(kept, noticed, chance, rng:NextNumber())
+
+	-- the units kept back are the player's now: goods for the fence, hot if this cargo draws
+	-- the police; and the syndicate's grudge record remembers the skim either way
+	local good = Goods.forCargo(contract.cargo)
+	local hot = Skim.isHot(contract.risk)
+	local data = PlayerDataService.get(player)
+	if kept > 0 then
+		if good then
+			GoodsService.add(player, Goods.key(good.id, if hot then "hot" else "clean"), kept)
+		end
+		if data and contract.syndicateId then
+			local grudge = data.grudges[contract.syndicateId] or Skim.newGrudge()
+			data.grudges[contract.syndicateId] = Skim.record(grudge, {
+				at = os.time(),
+				units = kept,
+				value = (if good then good.value else 0) * kept,
+				caught = noticed,
+			}, units)
+		end
+	end
+
+	-- the collector stays to take the crate, react and set it down, then a moment more
 	local collector = Collectors.modelAt(part.Name)
-	Collectors.release(player, Config.Jobs.Contact.LingerSeconds + 8)
+	local reacting = if kept > 0 then Skim.duration(beats) else 0
+	Collectors.release(player, Config.Jobs.Contact.LingerSeconds + 8 + reacting)
+
+	local terms = (contract.terms or "disclosed") :: Payments.Terms
+	local settled = false
+	local function settle()
+		if settled then
+			return
+		end
+		settled = true
+		pendingSettles[player] = nil
+		local amount = Skim.payFor(Payments.onDelivery(secret.base, contract.payout, terms, secret.scam, rng), handed, units, noticed)
+		-- what the player owes this syndicate comes out of its payouts first
+		local debt = debtTo(player, contract.syndicateId)
+		local paid, repaid = Payments.settle(amount, debt)
+		if repaid > 0 then
+			setDebt(player, contract.syndicateId or "", debt - repaid)
+		end
+		-- a caught skim of a paid-upfront job: they want the kept share of that money back
+		if noticed and job.paidUpfront > 0 and contract.syndicateId then
+			setDebt(player, contract.syndicateId, debtTo(player, contract.syndicateId) + math.floor(job.paidUpfront * kept / units))
+		end
+		if paid > 0 then
+			EconomyService.grant(player, "dirty", paid, "payout")
+		end
+		-- goods: some may be hot (more often from syndicates the police watch), a scam's are fakes;
+		-- a caught skim pays only the share handed over
+		local goodsGiven, hotGiven = 0, 0
+		if terms == "items" then
+			local payment = goodsFor(contract)
+			local count = contract.goodsCount or 1
+			if noticed then
+				count = math.floor(count * handed / units)
+			end
+			if payment and count > 0 then
+				local hotChance = Config.Fence.HotChance * (if syndicate then syndicate.policePriority else 1)
+				for _, variant in Goods.variants(rng, count, secret.scam, hotChance) do
+					if GoodsService.add(player, Goods.key(payment.id, variant), 1) then
+						goodsGiven += 1
+						hotGiven += if variant == "hot" then 1 else 0
+					end
+				end
+			end
+		end
+		local change = if noticed
+			then ReputationService.add(player, contract.syndicateId or "", Reputation.lossFor(vengefulness, "skimmed"))
+			else ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
+		if kept > 0 then
+			Analytics.event(player, "skim", kept, { contract.syndicateId or "", if noticed then "caught" else "unnoticed", contract.tier or "" })
+		end
+		notify(player, "delivered", contract, {
+			reputation = change,
+			paid = paid,
+			repaid = if repaid > 0 then repaid else nil,
+			-- a goods scam only shows at the fence
+			scammed = (secret.scam and terms ~= "items") or nil,
+			goods = if goodsGiven > 0 then goodsGiven else nil,
+			hot = if hotGiven > 0 then hotGiven else nil,
+			skimmed = if kept > 0 then kept else nil,
+			caught = if noticed then true else nil,
+		})
+	end
+
+	-- once the crate is down, the collector reacts (a full handover is already paid: just a
+	-- quick count on the panel)
+	local reacted = false
+	local function onDown()
+		if reacted then
+			return
+		end
+		reacted = true
+		task.spawn(playReaction, player, part.Name, beats, settle)
+	end
+
 	-- the crate stays in the boot until the player has walked round to take it out
 	player:SetAttribute("HasCargo", false)
 	CargoMoves.unload(player, part.Position, function()
 		player:SetAttribute("CargoInBoot", false)
 	end, function()
 		cargoSound(player, "CargoUnload")
+		onDown()
 	end, collector)
-	-- TODO(v0.2 M4): item payments
-	local contract, secret = job.contract, job.secret
-	local terms = (contract.terms or "disclosed") :: Payments.Terms
-	local amount = Payments.onDelivery(secret.base, contract.payout, terms, secret.scam, rng)
-	-- what the player owes this syndicate comes out of its payouts first
-	local debt = debtTo(player, contract.syndicateId)
-	local kept, repaid = Payments.settle(amount, debt)
-	if repaid > 0 then
-		setDebt(player, contract.syndicateId or "", debt - repaid)
+
+	if kept == 0 or instant then
+		settle()
+	else
+		-- settled when the reaction ends, or straight away if the player leaves before that
+		pendingSettles[player] = settle
 	end
-	if kept > 0 then
-		EconomyService.grant(player, "dirty", kept, "payout")
+	-- in case the crate never gets put down (the player drove off with the boot open)
+	task.delay(Config.Skim.MaxWaitForCrate, onDown)
+	return { kept = kept, noticed = noticed, chance = chance, beats = beats }
+end
+
+-- The player's answer at the handover: how many units to hand over.
+local function onHandOver(player: Player, request: unknown): boolean
+	local job = activeJobs[player]
+	if not job or not job.hasCargo then
+		return false
 	end
-	-- goods: some may be hot (more often from syndicates the police watch), a scam's are fakes
-	local goodsGiven, hotGiven = 0, 0
-	if terms == "items" then
-		local good = goodsFor(contract)
-		local syndicate = Syndicates.get(contract.syndicateId or "")
-		if good then
-			local hotChance = Config.Fence.HotChance * (if syndicate then syndicate.policePriority else 1)
-			for _, variant in Goods.variants(rng, contract.goodsCount or 1, secret.scam, hotChance) do
-				if GoodsService.add(player, Goods.key(good.id, variant), 1) then
-					goodsGiven += 1
-					hotGiven += if variant == "hot" then 1 else 0
-				end
-			end
+	local handed = Skim.handed(request, unitsOf(job.contract))
+	if not handed then
+		return false
+	end
+	for _, part in dropoffs do
+		if part.Name == job.contract.dropoffName then
+			return deliver(player, part, handed) ~= nil
 		end
 	end
-	local change = ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
-	notify(player, "delivered", contract, {
-		reputation = change,
-		paid = kept,
-		repaid = if repaid > 0 then repaid else nil,
-		-- a goods scam only shows at the fence
-		scammed = (secret.scam and terms ~= "items") or nil,
-		goods = if goodsGiven > 0 then goodsGiven else nil,
-		hot = if hotGiven > 0 then hotGiven else nil,
-	})
+	return false
 end
 
 -- Picks a dropped crate back up: the job carries on, and the drop is off the police file.
@@ -702,6 +883,7 @@ function JobService.init()
 	Remotes.func("AcceptContract").OnServerInvoke = function(player: Player, contractId: unknown)
 		return onAccept(player, contractId)
 	end
+	Remotes.func("HandOverCargo").OnServerInvoke = onHandOver
 
 	Players.PlayerAdded:Connect(watchCharacter)
 	for _, player in Players:GetPlayers() do
@@ -709,6 +891,10 @@ function JobService.init()
 	end
 	-- leaving with the cargo is walking off with the syndicate's goods (and any upfront pay)
 	PlayerDataService.onLeaving(function(player)
+		local settle = pendingSettles[player]
+		if settle then
+			settle()
+		end
 		local job = activeJobs[player]
 		if job then
 			repLoss(player, job, "abandoned")
@@ -833,7 +1019,37 @@ function JobService.debugBoard(): { Contract }
 	return board
 end
 
+-- Hands the whole cargo over at once (no handover panel), as if the player had kept nothing.
 function JobService.debugDropoff(player: Player)
+	local job = activeJobs[player]
+	if not job then
+		return
+	end
+	for _, part in dropoffs do
+		if part.Name == job.contract.dropoffName then
+			deliver(player, part, unitsOf(job.contract))
+		end
+	end
+end
+
+-- Hands `handed` units over and keeps the rest; `noticed` decides whether the collector notices
+-- (nil: rolled). Settled at once, unless `live` (then after the collector's reaction, as in
+-- play). Returns what happened.
+function JobService.debugHandOver(player: Player, handed: number, noticed: boolean?, live: boolean?): HandoverResult?
+	local job = activeJobs[player]
+	if not job then
+		return nil
+	end
+	for _, part in dropoffs do
+		if part.Name == job.contract.dropoffName then
+			return deliver(player, part, handed, noticed, not live)
+		end
+	end
+	return nil
+end
+
+-- Opens the handover panel for the player, as the collector's prompt does. Tests only.
+function JobService.debugOpenHandover(player: Player)
 	local job = activeJobs[player]
 	if not job then
 		return
@@ -843,6 +1059,16 @@ function JobService.debugDropoff(player: Player)
 			onDropoff(player, part)
 		end
 	end
+end
+
+-- As if the player had answered the handover with `request` (validated like the real remote).
+function JobService.debugAnswerHandover(player: Player, request: unknown): boolean
+	return onHandOver(player, request)
+end
+
+-- Whether a skim's outcome is still waiting on the collector's reaction. Tests only.
+function JobService.debugPendingSkim(player: Player): boolean
+	return pendingSettles[player] ~= nil
 end
 
 function JobService.debugLoad(player: Player)
