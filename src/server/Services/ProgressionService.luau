@@ -6,10 +6,16 @@
 -- Also the leaderboard: each player's leaderstats show their rank and how many contracts
 -- they've delivered (Data.contractsDone).
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 local ProgressionService = {}
+
+-- the tests switch the testers' rank off while they reload saves
+local testerRankPaused = false
 
 local function leaderstats(player: Player): (StringValue, IntValue)
 	local stats = player:FindFirstChild("leaderstats")
@@ -79,6 +85,11 @@ function ProgressionService.add(player: Player, delta: number): (number, Progres
 	return data.streetRep - before, promoted
 end
 
+-- Switches the testers' rank (Config.Debug.TesterRank) off or back on. Tests only.
+function ProgressionService.debugPauseTesterRank(paused: boolean)
+	testerRankPaused = paused
+end
+
 -- Puts the player back to `streetRep` and `rank` exactly, demotions included. Tests only.
 function ProgressionService.debugSet(player: Player, streetRep: number, rank: string)
 	local data = PlayerDataService.get(player)
@@ -92,6 +103,11 @@ end
 function ProgressionService.init()
 	PlayerDataService.onLoaded(function(player, data)
 		data.rank = Progression.current(data.streetRep, data.rank).Id
+		-- testers start high enough to try every job size (Config.Debug.TesterRank)
+		local testers = Config.Debug.TestBankroll.UserIds
+		if Config.Debug.TesterRank and not testerRankPaused and table.find(testers, player.UserId) then
+			data.rank = Progression.higher(data.rank, Config.Debug.TesterRank)
+		end
 		mirror(player, data.streetRep, data.rank)
 		local _, contracts = leaderstats(player)
 		contracts.Value = data.contractsDone

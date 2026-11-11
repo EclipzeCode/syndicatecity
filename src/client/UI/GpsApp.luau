@@ -119,6 +119,9 @@ local patrolLayer: Frame
 local placeLayer: Frame
 local placesPanel: Frame
 local placesList: ScrollingFrame
+-- the Places list's distance labels, kept current while it's open (GpsApp.update)
+local placeDistances: { { label: TextLabel, position: Vector3 } } = {}
+local placesTick = 0
 local placesButton: TextButton
 local patrolDots: { Frame } = {}
 local patrols: { { position: Vector3, state: string } } = {}
@@ -501,6 +504,7 @@ local function openPlaces()
 			child:Destroy()
 		end
 	end
+	table.clear(placeDistances)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local here = if root then root.Position else Vector3.zero
@@ -529,9 +533,12 @@ local function openPlaces()
 			Parent = row,
 		}, { Theme.corner(16) })
 		Theme.label({ Text = style.glyph, Font = F.Heavy, TextSize = 17, TextColor3 = Color3.fromRGB(20, 22, 30), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = badge })
-		Theme.label({ Text = place.name, Font = F.Bold, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -110, 0, 18), Position = UDim2.fromOffset(48, 7), Parent = row })
+		-- (a long name shrinks to fit rather than trailing off)
+		local nameLabel = Theme.label({ Text = place.name, Font = F.Bold, TextScaled = true, TextTruncate = Enum.TextTruncate.None, Size = UDim2.new(1, -110, 0, 18), Position = UDim2.fromOffset(48, 7), Parent = row })
+		Theme.new("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 8, Parent = nameLabel })
 		Theme.label({ Text = style.label, TextSize = 11, TextColor3 = C.TextDim, Size = UDim2.new(1, -110, 0, 14), Position = UDim2.fromOffset(48, 26), Parent = row })
-		Theme.label({ Text = Theme.distance((place.position - here).Magnitude), Font = F.Bold, TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(56, 48), Position = UDim2.new(1, -64, 0, 0), Parent = row })
+		local distanceLabel = Theme.label({ Text = Theme.distance((place.position - here).Magnitude), Font = F.Bold, TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(56, 48), Position = UDim2.new(1, -64, 0, 0), Parent = row })
+		table.insert(placeDistances, { label = distanceLabel, position = place.position })
 		row.Activated:Connect(function()
 			GpsApp.choosePlace(place)
 			closePlaces()
@@ -747,6 +754,20 @@ function GpsApp.build(page: Frame)
 		Parent = page,
 	}, { Theme.corner(14) })
 	Theme.label({ Text = "Places", Font = F.Bold, TextSize = 18, ZIndex = 10, Size = UDim2.new(1, -80, 0, 30), Position = UDim2.fromOffset(4, 0), Parent = placesPanel })
+	-- back to the map (the list covers the Places button)
+	local back = Theme.button({
+		Name = "PlacesBack",
+		Text = "Back",
+		TextSize = 13,
+		BackgroundColor3 = C.Accent,
+		TextColor3 = C.OnAccent,
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.fromOffset(66, 26),
+		Position = UDim2.new(1, -4, 0, 2),
+		ZIndex = 11,
+		Parent = placesPanel,
+	})
+	back.Activated:Connect(closePlaces)
 	placesList = Theme.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -764,6 +785,17 @@ end
 
 -- Called every frame while the GPS page is showing.
 function GpsApp.update(dt: number)
+	-- the Places list's distances follow the player
+	placesTick += dt
+	if placesTick >= 0.5 and placesPanel and placesPanel.Visible then
+		placesTick = 0
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			for _, live in placeDistances do
+				live.label.Text = Theme.distance((live.position - root.Position).Magnitude)
+			end
+		end
+	end
 	if not mapBuilt then
 		buildMap()
 		if not mapBuilt then

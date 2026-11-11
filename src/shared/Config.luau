@@ -1056,6 +1056,9 @@ local Config = {
 			Amount = 1_000_000_000,
 			UserIds = { 2067822536 },
 		},
+		-- The testers' accounts (TestBankroll.UserIds) hold at least this rank, so every job size
+		-- can be tried. Ranks are never taken away, so in a live server it sticks.
+		TesterRank = "kingpin",
 	},
 }
 

@@ -166,7 +166,11 @@ end
 -- Contract list
 ---------------------------------------------------------------------------------------------------
 
+-- distance labels on the contract cards, kept current as the player moves (see init)
+local liveDistances: { { label: TextLabel, position: Vector3 } } = {}
+
 local function clearList()
+	table.clear(liveDistances)
 	for _, child in list:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
@@ -176,8 +180,16 @@ end
 
 local reload: () -> ()
 
-local function routeRow(parent: Instance, order: number, color: Color3, verb: string, name: string, distance: string)
-	local row = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = order, Parent = parent })
+-- A pickup or delivery line on a card. Long place names wrap onto a second line. Returns the
+-- distance label.
+local function routeRow(parent: Instance, order: number, color: Color3, verb: string, name: string, distance: string): TextLabel
+	local row = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 18),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = order,
+		Parent = parent,
+	})
 	Theme.new("Frame", {
 		BackgroundColor3 = color,
 		BorderSizePixel = 0,
@@ -189,17 +201,19 @@ local function routeRow(parent: Instance, order: number, color: Color3, verb: st
 		Text = `<font color="#969CAA">{verb}</font>  {name}`,
 		RichText = true,
 		TextSize = 14,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.new(1, -70, 1, 0),
+		TextTruncate = Enum.TextTruncate.None,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, -70, 0, 18),
 		Position = UDim2.fromOffset(16, 0),
 		Parent = row,
 	})
-	Theme.label({
+	return Theme.label({
 		Text = distance,
 		TextSize = 12,
 		TextColor3 = C.TextDim,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(0, 60, 1, 0),
+		Size = UDim2.new(0, 60, 0, 18),
 		Position = UDim2.new(1, -60, 0, 0),
 		Parent = row,
 	})
@@ -218,7 +232,13 @@ local function contractCard(contract: Types.Contract, index: number)
 	}, { Theme.corner(14), Theme.padding(12, 10) })
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = card })
 
-	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 1, Parent = card })
+	local head = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 24),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 1,
+		Parent = card,
+	})
 	-- who it's for, in their colour
 	Theme.new("Frame", {
 		BackgroundColor3 = contract.syndicateColor or C.TextDim,
@@ -228,9 +248,11 @@ local function contractCard(contract: Types.Contract, index: number)
 		Parent = head,
 	}, { Theme.corner(4) })
 	Theme.caption(contract.syndicate, {
-		Size = UDim2.new(1, -106, 1, 0),
+		Size = UDim2.new(1, -106, 0, 24),
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Position = UDim2.fromOffset(14, 0),
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextTruncate = Enum.TextTruncate.None,
+		TextWrapped = true,
 		Parent = head,
 	})
 	Theme.label({
@@ -239,7 +261,7 @@ local function contractCard(contract: Types.Contract, index: number)
 		TextSize = 19,
 		TextColor3 = C.Cash,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(0, 90, 1, 0),
+		Size = UDim2.new(0, 90, 0, 24),
 		Position = UDim2.new(1, -90, 0, 0),
 		Parent = head,
 	})
@@ -253,7 +275,9 @@ local function contractCard(contract: Types.Contract, index: number)
 			RichText = true,
 			TextSize = 12,
 			TextColor3 = C.TextDim,
-			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextTruncate = Enum.TextTruncate.None,
+			TextWrapped = true,
+			AutomaticSize = Enum.AutomaticSize.Y,
 			Size = UDim2.new(1, 0, 0, 14),
 			LayoutOrder = 2,
 			Parent = card,
@@ -275,7 +299,10 @@ local function contractCard(contract: Types.Contract, index: number)
 		LayoutOrder = 3,
 		Parent = card,
 	})
-	routeRow(card, 4, C.Pickup, "Pick up", contract.pickupName, distanceTo(pickup))
+	local pickupDistance = routeRow(card, 4, C.Pickup, "Pick up", contract.pickupName, distanceTo(pickup))
+	if pickup then
+		table.insert(liveDistances, { label = pickupDistance, position = pickup })
+	end
 	local route = if pickup and dropoff then Theme.distance((dropoff - pickup).Magnitude) else ""
 	routeRow(card, 5, C.Dropoff, "Deliver", contract.dropoffName, route)
 
@@ -286,11 +313,16 @@ local function contractCard(contract: Types.Contract, index: number)
 		Text = if contract.blocked == "banned"
 			then "They won't work with you any more"
 			elseif contract.blocked == "bounty" then "Pay off their bounty first"
-			elseif contract.needsRank then `Needs {rankName(contract.rank)} rank · you're a {rankName(player:GetAttribute("Rank") :: string?)}`
+			elseif contract.needsRank then `Needs {rankName(contract.rank)} rank\nYou're a {rankName(player:GetAttribute("Rank") :: string?)}`
 			elseif locked
-			then `Needs {contract.minReputation or 0} rep · you have {reputationWith(contract.syndicateId)}`
+			then `Needs {contract.minReputation or 0} rep with them\nYou have {reputationWith(contract.syndicateId)}`
 			elseif busy then "Finish your current job first"
 			else "Accept",
+		-- locked reasons wrap onto two lines rather than running out of the button
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		TextSize = if busy then 13 else 14,
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = if busy then P.Hairline else P.Accent,
 		TextColor3 = if busy then C.TextDim else P.OnAccent,
@@ -298,6 +330,7 @@ local function contractCard(contract: Types.Contract, index: number)
 		Active = not busy,
 		Parent = card,
 	})
+	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = accept })
 	accept.Activated:Connect(function()
 		if activeContract or locked then
 			return
@@ -923,10 +956,10 @@ local function buildContracts(page: Frame)
 	local refresh = Theme.button({
 		Text = "Refresh",
 		TextSize = 13,
-		TextColor3 = P.Accent,
-		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.fromOffset(68, 28),
+		TextColor3 = P.OnAccent,
+		BackgroundColor3 = P.Accent,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromOffset(76, 26),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 0),
 		Parent = header,
@@ -966,7 +999,9 @@ local function buildContracts(page: Frame)
 
 	-- v0.4: the player's rank and how far it is to the next (StreetRep and Rank attributes)
 	local rankRow = Theme.new("Frame", { Name = "Rank", BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 26), Position = UDim2.fromOffset(14, 54), Parent = page })
-	local rankLabel = Theme.label({ Font = F.Bold, TextSize = 13, Size = UDim2.new(1, 0, 0, 14), Parent = rankRow })
+	-- (shrinks to fit rather than trailing off)
+	local rankLabel = Theme.label({ Font = F.Bold, TextScaled = true, TextTruncate = Enum.TextTruncate.None, Size = UDim2.new(1, 0, 0, 14), Parent = rankRow })
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8, Parent = rankLabel })
 	local rankTrack = Theme.new("Frame", {
 		BackgroundColor3 = C.Track,
 		BorderSizePixel = 0,
@@ -991,7 +1026,7 @@ local function buildContracts(page: Frame)
 			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} / {nextRank.StreetRep} Street Rep to {nextRank.Name}`
 			rankFill.Size = UDim2.fromScale(math.clamp((rep - from) / math.max(1, nextRank.StreetRep - from), 0, 1), 1)
 		else
-			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} Street Rep · top of the ladder`
+			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} Street Rep · top rank`
 			rankFill.Size = UDim2.fromScale(1, 1)
 		end
 	end
@@ -1439,6 +1474,9 @@ function PhoneController.init()
 		clockLabel.Text = string.format("%02d:%02d", minutes // 60, minutes % 60)
 		if currentApp == "contracts" then
 			refreshActiveCard()
+			for _, live in liveDistances do
+				live.label.Text = distanceTo(live.position)
+			end
 			-- the board turns over every Config.Jobs.RefreshSeconds; don't let an open phone go stale
 			if os.clock() - lastReload > 20 then
 				task.spawn(reload)
