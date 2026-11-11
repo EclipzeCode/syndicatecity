@@ -11,6 +11,8 @@
 
 local Config = require(script.Parent.Config)
 local Types = require(script.Parent.Types)
+local BoatPhysics = require(script.Parent.BoatPhysics)
+local PlanePhysics = require(script.Parent.PlanePhysics)
 
 local OFFROAD = Config.Vehicles.Offroad
 
@@ -23,6 +25,7 @@ export type Input = {
 	steer: number, -- -1 (left) .. 1 (right)
 	parked: boolean?, -- strong brake when nobody is driving
 	handbrake: boolean?, -- strong brake while held (Space)
+	pitch: number?, -- planes: -1 (dive) .. 1 (climb)
 }
 
 -- Coasting slows the car like engine braking plus drag, studs/s² (constant + per stud/s), so a
@@ -189,6 +192,18 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 	end
 
 	return grounded
+end
+
+-- Steps any vehicle by its kind: cars here, boats in BoatPhysics and planes in PlanePhysics
+-- (v0.4).
+function VehiclePhysics.stepAny(car: Model, chassis: BasePart, tuning: Tuning, input: Input, dt: number)
+	if tuning.Kind == "boat" then
+		BoatPhysics.step(car, chassis, tuning, input, dt)
+	elseif tuning.Kind == "plane" then
+		PlanePhysics.step(car, chassis, tuning, input, dt)
+	else
+		VehiclePhysics.step(car, chassis, tuning, input, dt)
+	end
 end
 
 return VehiclePhysics

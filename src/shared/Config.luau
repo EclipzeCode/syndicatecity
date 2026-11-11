@@ -22,9 +22,96 @@ local Config = {
 	},
 
 	Jobs = {
-		BoardSize = 8,
+		BoardSize = 10,
 		-- jobs anyone can take (MinReputation 0) the board always keeps, so newcomers have work
 		MinStarterJobs = 3,
+		-- v0.4 job sizes (server: Jobs/JobKinds). Every contract is one kind, and only players
+		-- holding its Rank (Config.Progression) can take it. Vehicle: the contact only loads the
+		-- cargo into one of these parked close by (nil: anything, even on foot). Points: which
+		-- pickups and dropoffs it runs between ("road" points, or ones whose Kind attribute is
+		-- "boat" or "plane"). Tiers: the only tiers it comes in (nil: any). The scales multiply
+		-- the tier's payout, units, police risk and Street Rep. The board keeps MinOnBoard of each
+		-- kind it has routes for, then fills by Weight.
+		Kinds = {
+			{
+				Id = "backpack",
+				Name = "Backpack",
+				Rank = "courier",
+				Points = "road",
+				Tiers = { "Routine" },
+				PayScale = 0.55,
+				UnitScale = 0.5,
+				RiskScale = 0.5,
+				RepScale = 1,
+				Weight = 3,
+				MinOnBoard = 3,
+			},
+			{
+				Id = "car",
+				Name = "Car",
+				Rank = "runner",
+				Points = "road",
+				PayScale = 1,
+				UnitScale = 1,
+				RiskScale = 1,
+				RepScale = 1,
+				Weight = 4,
+				MinOnBoard = 3,
+			},
+			{
+				Id = "van",
+				Name = "Van",
+				Rank = "hauler",
+				Vehicle = "Van",
+				Points = "road",
+				Tiers = { "Standard", "High-value" },
+				PayScale = 1.7,
+				UnitScale = 1.8,
+				RiskScale = 1.25,
+				RepScale = 1.6,
+				Weight = 2,
+				MinOnBoard = 1,
+			},
+			{
+				Id = "boat",
+				Name = "Boat",
+				Rank = "captain",
+				Vehicle = "Boat",
+				Points = "boat",
+				PayScale = 2.4,
+				UnitScale = 2.5,
+				RiskScale = 1.1,
+				RepScale = 2.2,
+				Weight = 1,
+				MinOnBoard = 1,
+			},
+			{
+				Id = "plane",
+				Name = "Plane drop",
+				Rank = "kingpin",
+				Vehicle = "Plane",
+				Points = "plane",
+				PayScale = 3.5,
+				UnitScale = 3,
+				RiskScale = 0.7,
+				RepScale = 3,
+				Weight = 1,
+				MinOnBoard = 1,
+			},
+		},
+		-- boat and plane routes have no roads: their time is the straight line at these speeds
+		-- (the plane's is slow to allow for taxiing, taking off and lining up the drop)
+		WaterRouteSpeed = 60,
+		AirRouteSpeed = 40,
+		-- plane drops (Kingpin): the crate is let go over the drop zone (the "DropCargo" remote,
+		-- key G) and parachutes down. It counts if the plane is within DropRadius studs of the
+		-- zone (flat distance) and no more than MaxDropHeight above it; otherwise the crate is
+		-- lost. It takes FallSeconds to come down.
+		Drop = {
+			Radius = 110,
+			MaxHeight = 450,
+			FallSeconds = 4,
+		},
 		RefreshSeconds = 60,
 		-- dropoff reach; pickups are handed over by a contact (see Contact)
 		InteractDistance = 20,
@@ -122,7 +209,7 @@ local Config = {
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
-			TankStuds = { Sedan = 40500, Van = 33750 },
+			TankStuds = { Sedan = 40500, Van = 33750, Boat = 45000, Plane = 90000 },
 			MinStart = 20,
 			PricePerPercent = 1,
 			PumpReach = 26,
@@ -161,6 +248,52 @@ local Config = {
 				Brake = 90,
 				TurnRate = 1.7,
 				Grip = 9,
+			},
+			-- v0.4 Captain's boat (shared/BoatPhysics): floats on the water (Config.Vehicles.Water
+			-- SurfaceY) at Draft, and runs aground off it. Not sold: any Captain takes one from a
+			-- marina (Rank). The wheel fields are unused.
+			Boat = {
+				Kind = "boat",
+				Rank = "captain",
+				Size = Vector3.new(8, 2.2, 20),
+				CabinHeight = 2.4,
+				RideHeight = 0,
+				SpringTravel = 1,
+				WheelRadius = 1,
+				Draft = 0.9,
+				MaxSpeed = 95,
+				ReverseSpeed = 25,
+				Acceleration = 34,
+				Brake = 50,
+				TurnRate = 1.5,
+				Grip = 4,
+			},
+			-- v0.4 Kingpin's plane (shared/PlanePhysics), flown by the player: W/S set the
+			-- throttle, A/D bank, Space/E climbs and Shift/Q dives, G drops the cargo. It lifts
+			-- off the ground past TakeoffSpeed, and below StallSpeed in the air it sinks. Not
+			-- sold: any Kingpin takes one at the airstrip (Rank).
+			Plane = {
+				Kind = "plane",
+				Rank = "kingpin",
+				Size = Vector3.new(6, 4.5, 30),
+				CabinHeight = 0,
+				RideHeight = 2.6,
+				SpringTravel = 1,
+				WheelRadius = 1,
+				MaxSpeed = 170,
+				ReverseSpeed = 0,
+				Acceleration = 26,
+				Brake = 45,
+				TurnRate = 0.75,
+				TaxiTurnRate = 1.1,
+				Grip = 6,
+				TakeoffSpeed = 85,
+				StallSpeed = 60,
+				ClimbRate = 45,
+				SinkRate = 40,
+				MaxAltitude = 700,
+				-- a sudden loss of this much speed (studs/s, in half a second) is a crash
+				CrashSpeedLoss = 55,
 			},
 			Police = {
 				Size = Vector3.new(7.4, 2.4, 15.5),
@@ -748,7 +881,8 @@ local Config = {
 			{ Id = "captain", Name = "Captain", StreetRep = 400, Vehicle = "boat" },
 			{ Id = "kingpin", Name = "Kingpin", StreetRep = 900, Vehicle = "plane" },
 		},
-		-- per completed job, by tier (M4 adds the rank job sizes)
+		-- per job delivered without a caught skim, by tier (times its kind's RepScale,
+		-- Config.Jobs.Kinds)
 		Gain = { Routine = 3, Standard = 5, ["High-value"] = 8 },
 		Max = 100_000,
 		-- saves from before v0.4: Street Rep starts at the sum of their positive reputation with

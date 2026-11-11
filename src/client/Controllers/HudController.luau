@@ -48,6 +48,8 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	-- v0.4 retaliation: a hit squad or bounty hunters coming, and catching up (RetaliationService)
 	squad = { title = "THEY'RE COMING", kind = "danger" },
 	squadCaught = { title = "CAUGHT", kind = "danger" },
+	-- v0.4: a new smuggler rank (JobService)
+	promoted = { title = "PROMOTED", kind = "cash" },
 }
 
 -- Quieter server notices.

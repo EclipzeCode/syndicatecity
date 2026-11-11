@@ -22,6 +22,13 @@
 -- file until the crate is recovered. Each pickup also notes the run (EvidenceService.noteRun:
 -- the same car or places again is a pattern) and marks the car as used, and the contact and the
 -- collector may talk to the police later (WitnessService.informant).
+--
+-- v0.4 job sizes and ranks (Jobs/JobKinds, Config.Jobs.Kinds): every contract is a kind that
+-- needs a rank. A Courier's backpack is worn (no car needed), a Runner's crate goes in a car
+-- boot, a Hauler's load only fits a van, a Captain's runs between docks by boat and a Kingpin's
+-- is flown from the airstrip and dropped by parachute over a drop zone ("DropCargo"). Boat and
+-- plane points are pickups and dropoffs with a Kind attribute; their routes have no roads.
+-- Every job delivered without a caught skim earns Street Rep (ProgressionService).
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -51,6 +58,8 @@ local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local RetaliationService = require(script.Parent.RetaliationService)
 local ProgressionService = require(script.Parent.ProgressionService)
+local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
+local Progression = require(script.Parent.Parent.Jobs.Progression)
 local VehicleService = require(script.Parent.VehicleService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local WitnessService = require(script.Parent.WitnessService)
@@ -76,6 +85,8 @@ type ActiveJob = {
 	passcode: string,
 	impostor: string?,
 	talkingTo: ("real" | "impostor")?,
+	-- v0.4 plane drops: the crate is on its way down
+	dropping: boolean?,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -91,6 +102,8 @@ local lastSyndicate: { [Player]: string } = {}
 local pickups: { BasePart } = {}
 local dropoffs: { BasePart } = {}
 local routesByTier: { [string]: { Route } } = {}
+-- v0.4 boat and plane routes (no roads), by points group ("boat", "plane") and tier
+local openRoutes: { [string]: { [string]: { Route } } } = {}
 local rng = Random.new()
 -- see addCargoCover
 local cargoCovers: { (Player) -> boolean } = {}
@@ -102,6 +115,13 @@ local asks: { [Player]: { [string]: { number } } } = {}
 -- the tests decide whether the next pickup gets an impostor, or switch them off for a while
 local impostorOverride: { [Player]: boolean } = {}
 local impostorsPaused = false
+
+-- what the pickup contact says when the job's vehicle isn't there (v0.4)
+local VEHICLE_REFUSALS: { [string]: string } = {
+	Van = "That lot won't fit in a car boot. Come back with a van.",
+	Boat = "This goes out by water. Bring a boat round to the dock.",
+	Plane = "It flies out tonight. Get a plane on the runway first.",
+}
 
 local contractUpdated = Remotes.event("ContractUpdated")
 local notice = Remotes.event("Notice")
@@ -143,8 +163,37 @@ end
 local function sortRoutes()
 	local hasGraph = RoadGraph.load()
 	table.clear(routesByTier)
+	table.clear(openRoutes)
+	-- boats and planes go straight: pair each group's own points
 	for _, pickup in pickups do
+		local points = JobKinds.pointsOf(pickup)
+		if points == "road" then
+			continue
+		end
 		for _, dropoff in dropoffs do
+			local distance = (dropoff.Position - pickup.Position).Magnitude
+			if JobKinds.pointsOf(dropoff) ~= points or distance < Config.Jobs.MinRouteDistance then
+				continue
+			end
+			local seconds = JobKinds.openRouteSeconds(points, distance)
+			for _, tier in Config.Jobs.Tiers do
+				if seconds <= tier.MaxSeconds then
+					openRoutes[points] = openRoutes[points] or {}
+					openRoutes[points][tier.Name] = openRoutes[points][tier.Name] or {}
+					table.insert(openRoutes[points][tier.Name], { pickup = pickup, dropoff = dropoff, seconds = seconds })
+					break
+				end
+			end
+		end
+	end
+	for _, pickup in pickups do
+		if JobKinds.pointsOf(pickup) ~= "road" then
+			continue
+		end
+		for _, dropoff in dropoffs do
+			if JobKinds.pointsOf(dropoff) ~= "road" then
+				continue
+			end
 			local seconds = if hasGraph
 				then RoadGraph.routeTime(pickup.Position, dropoff.Position, Config.Jobs.RouteSpeeds)
 				else (dropoff.Position - pickup.Position).Magnitude / Config.Jobs.RouteSpeeds.street
@@ -165,23 +214,46 @@ local function sortRoutes()
 	end
 end
 
-local function pickTier(): Tier?
-	-- a tier missing from the board goes first, so there's always a short and a long option;
-	-- then starter jobs, until there are enough for players with no reputation yet
+-- The routes a kind of job can run in a tier.
+local function routesFor(kind: JobKinds.Kind, tierName: string): { Route }?
+	if not JobKinds.hasTier(kind, tierName) then
+		return nil
+	end
+	local list = if kind.Points == "road" then routesByTier[tierName] else (openRoutes[kind.Points] or {})[tierName]
+	return if list and #list > 0 then list else nil
+end
+
+-- Which kinds have any routes at all.
+local function availableKinds(): { [string]: boolean }
+	local available = {}
+	for _, kind in Config.Jobs.Kinds do
+		for _, tier in Config.Jobs.Tiers do
+			if routesFor(kind, tier.Name) then
+				available[kind.Id] = true
+			end
+		end
+	end
+	return available
+end
+
+local function pickTier(kind: JobKinds.Kind): Tier?
+	-- a tier this kind is missing from the board goes first, so there's always a short and a
+	-- long option; then starter jobs, until there are enough for players with no reputation yet
 	local onBoard: { [string]: boolean } = {}
 	local starters = 0
 	for _, contract in board do
-		if contract.tier then
+		if contract.tier and JobKinds.of(contract.kind).Id == kind.Id then
 			onBoard[contract.tier] = true
 		end
 		if (contract.minReputation or 0) <= 0 then
 			starters += 1
 		end
 	end
-	local needStarter = starters < Config.Jobs.MinStarterJobs
+	-- (starter work is the first rank's: newcomers are Couriers)
+	local needStarter = kind.Rank == Config.Progression.Ranks[1].Id and starters < Config.Jobs.MinStarterJobs
 	local available, total = {}, 0
 	for _, tier in Config.Jobs.Tiers do
-		if routesByTier[tier.Name] and #routesByTier[tier.Name] > 0 then
+		if routesFor(kind, tier.Name) then
 			if not onBoard[tier.Name] or (needStarter and tier.MinReputation <= 0) then
 				return tier
 			end
@@ -199,16 +271,32 @@ local function pickTier(): Tier?
 	return available[1]
 end
 
-local function generateContract(): Contract?
-	local tier = pickTier()
+-- Deals a new contract (of `forceKind`, a Config.Jobs.Kinds id, if given; tests), or nil if
+-- there are no routes for it.
+local function generateContract(forceKind: string?): Contract?
+	local kind
+	if forceKind then
+		kind = JobKinds.get(forceKind)
+	else
+		local counts: { [string]: number } = {}
+		for _, contract in board do
+			local id = JobKinds.of(contract.kind).Id
+			counts[id] = (counts[id] or 0) + 1
+		end
+		kind = JobKinds.pick(counts, availableKinds(), rng:NextNumber())
+	end
+	if not kind then
+		return nil
+	end
+	local tier = pickTier(kind)
 	if not tier then
 		return nil
 	end
-	local routes = routesByTier[tier.Name]
+	local routes = routesFor(kind, tier.Name) :: { Route }
 	local route = routes[rng:NextInteger(1, #routes)]
 	-- the pickup's owner; points nobody claims go to anyone
 	local syndicate = Syndicates.forPickup(route.pickup.Name) or Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
-	local base = Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity)
+	local base = JobKinds.payout(kind, Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity))
 
 	local terms = Payments.pickTerms(rng, false)
 	local scam = rng:NextNumber() < Payments.scamChance(syndicate.honesty, 0, terms)
@@ -259,10 +347,12 @@ local function generateContract(): Contract?
 		goodsCount = goodsCount,
 		tier = tier.Name,
 		cargo = tier.Cargo[rng:NextInteger(1, #tier.Cargo)],
-		risk = tier.Risk * syndicate.policePriority,
+		risk = JobKinds.risk(kind, tier.Risk) * syndicate.policePriority,
 		routeSeconds = math.floor(route.seconds + 0.5),
 		minReputation = tier.MinReputation,
-		units = rng:NextInteger(tier.Units[1], tier.Units[2]),
+		units = JobKinds.units(kind, rng:NextInteger(tier.Units[1], tier.Units[2])),
+		kind = kind.Id,
+		rank = kind.Rank,
 	}
 end
 
@@ -284,10 +374,55 @@ local function isWithinReach(player: Player, part: BasePart): boolean
 		and (root.Position - part.Position).Magnitude <= Config.Jobs.InteractDistance
 end
 
+-- v0.4 Courier jobs: the cargo rides in a backpack on the player's back (CargoOnBack).
+local function wearBackpack(player: Player, worn: boolean)
+	local character = player.Character
+	local old = character and character:FindFirstChild("CargoBackpack")
+	if old then
+		old:Destroy()
+	end
+	player:SetAttribute("CargoOnBack", worn)
+	local torso = character and (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
+	if not worn or not character or not torso then
+		return
+	end
+	local pack = Instance.new("Part")
+	pack.Name = "CargoBackpack"
+	pack.Size = Vector3.new(1.8, 2, 0.9)
+	pack.Color = Color3.fromRGB(122, 88, 56)
+	pack.Material = Enum.Material.Fabric
+	pack.CanCollide = false
+	pack.CanQuery = false
+	pack.CanTouch = false
+	pack.Massless = true
+	pack.CFrame = torso.CFrame * CFrame.new(0, 0, torso.Size.Z / 2 + 0.45)
+	local flap = Instance.new("Part")
+	flap.Name = "Flap"
+	flap.Size = Vector3.new(1.85, 0.7, 0.95)
+	flap.Color = Color3.fromRGB(92, 64, 40)
+	flap.Material = Enum.Material.Fabric
+	flap.CanCollide = false
+	flap.CanQuery = false
+	flap.CanTouch = false
+	flap.Massless = true
+	flap.CFrame = pack.CFrame * CFrame.new(0, 0.7, 0)
+	for _, p in { pack, flap } do
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = torso
+		weld.Part1 = p
+		weld.Parent = p
+	end
+	flap.Parent = pack
+	pack.Parent = character
+end
+
 local function setCargo(player: Player, value: boolean)
 	player:SetAttribute("HasCargo", value)
 	if not value then
 		player:SetAttribute("CargoInBoot", false)
+		if player:GetAttribute("CargoOnBack") then
+			wearBackpack(player, false)
+		end
 	end
 end
 
@@ -338,6 +473,10 @@ local function canTake(player: Player, contract: Contract): boolean
 	if RetaliationService.blocks(player, contract.syndicateId or "") then
 		return false
 	end
+	-- the job's size needs a rank (v0.4)
+	if not JobKinds.allows(ProgressionService.rank(player).Id, contract.kind) then
+		return false
+	end
 	return Reputation.canTake(ReputationService.get(player, contract.syndicateId or ""), contract.tier)
 end
 
@@ -368,7 +507,7 @@ local function owe(player: Player, job: ActiveJob): number
 	return total
 end
 
-local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?)
+local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?)
 	local job = activeJobs[player]
 	if not job then
 		return
@@ -383,7 +522,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 		job.dropped = nil
 	end
 	setCargo(player, false)
-	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor })
+	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor, missed = missed })
 end
 
 -- Arrest: the police confiscate the cargo and the contract is over.
@@ -404,7 +543,7 @@ end
 -- How much police attention the player's cargo draws (0 when they aren't carrying any).
 function JobService.getCargoRisk(player: Player): number
 	local job = activeJobs[player]
-	if not job or not job.hasCargo then
+	if not job or not job.hasCargo or job.dropping then
 		return 0
 	end
 	for _, cover in cargoCovers do
@@ -437,6 +576,11 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 	end
 	for index, contract in board do
 		if contract.id == contractId then
+			if not bypassReputation and not JobKinds.allows(ProgressionService.rank(player).Id, contract.kind) then
+				local kind = JobKinds.of(contract.kind)
+				local needed = Progression.get(kind.Rank)
+				return false, `{kind.Name} jobs are for {if needed then needed.Name else kind.Rank}s. You're a {ProgressionService.rank(player).Name}.`
+			end
 			if not (bypassReputation or canTake(player, contract)) then
 				return false, `{contract.syndicate} doesn't trust you with that yet`
 			end
@@ -487,11 +631,31 @@ local function mayInform(player: Player, job: ActiveJob, place: string, car: Mod
 	WitnessService.informant(player, if syndicate then syndicate.honesty else 0.5, place, job.contract.id, car)
 end
 
+-- Why the contact won't load the cargo now: the job needs a van, boat or plane parked close by
+-- and there isn't one (v0.4). Nil when they will.
+local function refusal(player: Player, contractId: string): string?
+	local job = activeJobs[player]
+	if not job or job.contract.id ~= contractId then
+		return nil
+	end
+	local vehicle = JobKinds.vehicle(JobKinds.of(job.contract.kind))
+	if not vehicle then
+		return nil
+	end
+	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
+	local car = carNear(player, pickupAt)
+	if car and car:GetAttribute("VehicleType") == vehicle then
+		return nil
+	end
+	return VEHICLE_REFUSALS[vehicle] or `Bring a {string.lower(vehicle)}.`
+end
+
 local function loadCargo(player: Player, contractId: string): boolean
-	if not canPickUp(player, contractId) then
+	if not canPickUp(player, contractId) or refusal(player, contractId) then
 		return false
 	end
 	local job = activeJobs[player] :: ActiveJob
+	local kind = JobKinds.of(job.contract.kind)
 	job.hasCargo = true
 	setCargo(player, true)
 	-- the contact hands the crate over, so look them up before they're let go
@@ -500,7 +664,8 @@ local function loadCargo(player: Player, contractId: string): boolean
 	-- now and then someone else is waiting at the dropoff (v0.4 code words)
 	local override = impostorOverride[player]
 	impostorOverride[player] = nil
-	local impostor = if override ~= nil then override else not impostorsPaused and rng:NextNumber() < Config.CodeWords.ImpostorChance
+	-- (nobody can check a code word from the air: plane drops never have one)
+	local impostor = if override ~= nil then override else not impostorsPaused and kind.Id ~= "plane" and rng:NextNumber() < Config.CodeWords.ImpostorChance
 	job.impostor = if impostor then Collectors.impostorName(job.contract.dropoffName) else nil
 	Collectors.expect(player, job.contract.dropoffName, job.impostor)
 	-- the car the cargo goes into is now part of the job, and so is this run
@@ -520,6 +685,12 @@ local function loadCargo(player: Player, contractId: string): boolean
 		collector = Collectors.nameFor(job.contract.dropoffName),
 		passcode = job.passcode,
 	})
+	if kind.Id == "backpack" then
+		-- a Courier's cargo goes straight on their back
+		wearBackpack(player, true)
+		cargoSound(player, "CargoLoad")
+		return true
+	end
 	local root = player.Character and player.Character:GetPivot().Position or Vector3.zero
 	CargoMoves.load(player, pointNamed(pickups, job.contract.pickupName) or root, function()
 		-- the job may have ended while the crate was on its way
@@ -626,9 +797,9 @@ end
 -- A full handover is settled at once; a skim is settled once the collector's reaction has
 -- played out (at once if `instant`, or if the player leaves first). Returns what happened, or
 -- nil if the handover wasn't valid.
-local function deliver(player: Player, part: BasePart, handed: number, forceNoticed: boolean?, instant: boolean?): HandoverResult?
+local function deliver(player: Player, part: BasePart, handed: number, forceNoticed: boolean?, instant: boolean?, airDrop: boolean?): HandoverResult?
 	local job = activeJobs[player]
-	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
+	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not (airDrop or isWithinReach(player, part)) then
 		return nil
 	end
 	local contract, secret = job.contract, job.secret
@@ -736,6 +907,22 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		local change = if noticed
 			then ReputationService.add(player, contract.syndicateId or "", Reputation.lossFor(vengefulness, "skimmed"))
 			else ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
+		-- Street Rep for a clean job, by its tier and size (v0.4)
+		local streetRep, promoted = 0, nil
+		if not noticed then
+			streetRep, promoted = ProgressionService.add(player, JobKinds.streetRep(JobKinds.of(contract.kind), contract.tier))
+		end
+		if promoted and player.Parent == Players then
+			local unlocked = {}
+			for _, kind in Config.Jobs.Kinds do
+				if kind.Rank == promoted.Id then
+					table.insert(unlocked, string.lower(kind.Name))
+				end
+			end
+			local what = if #unlocked > 0 then ` {table.concat(unlocked, " and ")} jobs are open to you.` else ""
+			notice:FireClient(player, "promoted", `You're a {promoted.Name} now.{what}`)
+			Analytics.event(player, "promoted", 1, { promoted.Id })
+		end
 		-- the syndicate's grudge climbs, and its rivals hear about it (RetaliationService)
 		if noticed and contract.syndicateId then
 			RetaliationService.caught(player, contract.syndicateId, kept / units, (if good then good.value else 0) * kept)
@@ -754,6 +941,8 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			hot = if hotGiven > 0 then hotGiven else nil,
 			skimmed = if kept > 0 then kept else nil,
 			caught = if noticed then true else nil,
+			streetRep = if streetRep > 0 then streetRep else nil,
+			promoted = if promoted then promoted.Name else nil,
 		})
 	end
 
@@ -768,14 +957,23 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		task.spawn(playReaction, player, part.Name, beats, settle)
 	end
 
-	-- the crate stays in the boot until the player has walked round to take it out
+	-- the crate stays in the boot until the player has walked round to take it out (a backpack
+	-- comes straight off; a plane's crate has already landed)
 	player:SetAttribute("HasCargo", false)
-	CargoMoves.unload(player, part.Position, function()
-		player:SetAttribute("CargoInBoot", false)
-	end, function()
+	if airDrop then
+		onDown()
+	elseif player:GetAttribute("CargoOnBack") then
+		wearBackpack(player, false)
 		cargoSound(player, "CargoUnload")
 		onDown()
-	end, collector)
+	else
+		CargoMoves.unload(player, part.Position, function()
+			player:SetAttribute("CargoInBoot", false)
+		end, function()
+			cargoSound(player, "CargoUnload")
+			onDown()
+		end, collector)
+	end
 
 	if kept == 0 or instant then
 		settle()
@@ -896,6 +1094,9 @@ local function recoverCargo(player: Player, job: ActiveJob)
 	crate:Destroy()
 	job.hasCargo = true
 	setCargo(player, true)
+	if JobKinds.of(job.contract.kind).Id == "backpack" then
+		wearBackpack(player, true)
+	end
 	-- straight into the boot when the car is right there; otherwise it's carried
 	local car = VehicleService.getPlayerCar(player)
 	local chassis = car and car.PrimaryPart
@@ -959,6 +1160,105 @@ local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
 	end)
 end
 
+-- A parachuting crate, falling from `from` to `to` over Config.Jobs.Drop.FallSeconds (only to
+-- look at: the job is decided by where it was let go).
+local function parachute(from: Vector3, to: Vector3)
+	local crate = Instance.new("Part")
+	crate.Name = "AirDrop"
+	crate.Size = Config.Jobs.CargoMoves.CrateSize
+	crate.Color = Color3.fromRGB(150, 108, 64)
+	crate.Material = Enum.Material.WoodPlanks
+	crate.Anchored = true
+	crate.CanCollide = false
+	crate.CanQuery = false
+	local canopy = Instance.new("Part")
+	canopy.Name = "Canopy"
+	canopy.Shape = Enum.PartType.Ball
+	canopy.Size = Vector3.new(10, 4, 10)
+	canopy.Color = Color3.fromRGB(240, 96, 64)
+	canopy.Anchored = true
+	canopy.CanCollide = false
+	canopy.CanQuery = false
+	local seconds = Config.Jobs.Drop.FallSeconds
+	local started = os.clock()
+	crate.CFrame = CFrame.new(from)
+	canopy.CFrame = CFrame.new(from + Vector3.new(0, 7, 0))
+	crate.Parent = workspace
+	canopy.Parent = crate
+	task.spawn(function()
+		while crate.Parent do
+			local t = math.min(1, (os.clock() - started) / seconds)
+			local at = from:Lerp(to, t)
+			crate.CFrame = CFrame.new(at)
+			canopy.CFrame = CFrame.new(at + Vector3.new(0, 7, 0))
+			if t >= 1 then
+				break
+			end
+			task.wait()
+		end
+		canopy:Destroy()
+		task.delay(6, function()
+			crate:Destroy()
+		end)
+	end)
+end
+
+-- Lets the plane's crate go at `from` (v0.4 plane drops). Over the drop zone it parachutes down
+-- to the collector and the job is delivered; anywhere else it's lost. Returns whether it was
+-- on target, or nil if there was nothing to drop.
+local function dropFrom(player: Player, from: Vector3): boolean?
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or job.dropping or JobKinds.of(job.contract.kind).Id ~= "plane" then
+		return nil
+	end
+	local zone
+	for _, part in dropoffs do
+		if part.Name == job.contract.dropoffName then
+			zone = part
+		end
+	end
+	if not zone then
+		return nil
+	end
+	job.dropping = true
+	player:SetAttribute("CargoInBoot", false)
+	local hits, off = JobKinds.dropHits(from, zone.Position)
+	local landing
+	if hits then
+		landing = zone.Position + Vector3.new(rng:NextNumber(-6, 6), Config.Jobs.CargoMoves.CrateSize.Y / 2, rng:NextNumber(-6, 6))
+	else
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { workspace:FindFirstChild("Vehicles") :: Instance }
+		local ground = workspace:Raycast(from, Vector3.new(0, -2000, 0), params)
+		landing = if ground then ground.Position + Vector3.new(0, 1, 0) else from - Vector3.new(0, 200, 0)
+	end
+	parachute(from, landing)
+	Analytics.event(player, "airDrop", math.floor(off), { if hits then "hit" else "missed" })
+	task.delay(Config.Jobs.Drop.FallSeconds, function()
+		if activeJobs[player] ~= job then
+			return
+		end
+		if hits then
+			deliver(player, zone, unitsOf(job.contract), false, true, true)
+		else
+			notice:FireClient(player, "info", `The drop missed {job.contract.dropoffName} by {math.floor(off)}m. The cargo's lost.`)
+			failJob(player, "failed", nil, true)
+		end
+	end)
+	return hits
+end
+
+-- The pilot's "DropCargo" request: only from the seat of their own plane.
+local function onDropCargo(player: Player)
+	local plane = VehicleService.getOccupiedCar(player)
+	local chassis = plane and plane.PrimaryPart
+	if not plane or not chassis or plane ~= VehicleService.getPlayerCar(player) or plane:GetAttribute("VehicleType") ~= "Plane" then
+		return
+	end
+	dropFrom(player, chassis.Position - Vector3.new(0, chassis.Size.Y, 0))
+end
+
 local function watchCharacter(player: Player)
 	local function onCharacter(character: Model)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -994,7 +1294,8 @@ function JobService.init()
 		table.insert(syndicateIds, syndicate.id)
 	end
 	Avatars.init(syndicateIds)
-	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo })
+	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo, refuse = refusal })
+	Remotes.event("DropCargo").OnServerEvent:Connect(onDropCargo)
 	Collectors.init(dropoffs, onDropoff)
 	-- cargo in a car that goes in the water is gone
 	VehicleService.onCarSank(function(owner)
@@ -1011,6 +1312,7 @@ function JobService.init()
 		for _, contract in board do
 			local copy = table.clone(contract)
 			copy.locked = not canTake(player, contract)
+			copy.needsRank = not JobKinds.allows(ProgressionService.rank(player).Id, contract.kind) or nil
 			if copy.locked and RetaliationService.blocks(player, contract.syndicateId or "") then
 				copy.blocked = if RetaliationService.bountyOf(player, contract.syndicateId or "") > 0 then "bounty" else "banned"
 			end
@@ -1064,10 +1366,46 @@ function JobService.init()
 	end)
 end
 
+-- The board's car jobs (the pre-v0.4 kind the older tests drive): at least four of them, in
+-- every tier.
+local function carBoard(): { Contract }
+	refillBoard()
+	local cars = {}
+	local tiers: { [string]: boolean } = {}
+	for _, contract in board do
+		if JobKinds.of(contract.kind).Id == "car" then
+			table.insert(cars, contract)
+			tiers[contract.tier or ""] = true
+		end
+	end
+	local function missingTier(): boolean
+		for _, tier in Config.Jobs.Tiers do
+			if not tiers[tier.Name] then
+				return true
+			end
+		end
+		return false
+	end
+	for _ = 1, 10 do
+		if #cars >= 4 and not missingTier() then
+			break
+		end
+		-- (a car job deals a tier the board's car jobs are missing first)
+		local fresh = generateContract("car")
+		if not fresh then
+			break
+		end
+		table.insert(board, fresh)
+		table.insert(cars, fresh)
+		tiers[fresh.tier or ""] = true
+	end
+	return cars
+end
+
 -- Studio test hooks (see Tools.ServerTests). debugAccept skips the reputation check unless
 -- `respectReputation` is set.
 function JobService.debugAccept(player: Player, contractId: string?, respectReputation: boolean?): (boolean, string?)
-	return onAccept(player, contractId or (board[1] and board[1].id), not respectReputation)
+	return onAccept(player, contractId or (carBoard()[1] and carBoard()[1].id), not respectReputation)
 end
 
 -- Forces the player's current job to be (or not be) a scam.
@@ -1089,9 +1427,8 @@ end
 -- A contract on the board with the given terms; if there's none, the last one is switched to
 -- them (tests). `syndicateId` narrows it to one syndicate.
 function JobService.debugBoardWithTerms(terms: string, syndicateId: string?): Contract?
-	refillBoard()
 	local pick
-	for _, contract in board do
+	for _, contract in carBoard() do
 		if not syndicateId or contract.syndicateId == syndicateId then
 			if contract.terms == terms then
 				return contract
@@ -1102,7 +1439,7 @@ function JobService.debugBoardWithTerms(terms: string, syndicateId: string?): Co
 	-- none from that syndicate on the board: deal new ones until one is
 	if not pick and syndicateId then
 		for _ = 1, 60 do
-			local fresh = generateContract()
+			local fresh = generateContract("car")
 			if fresh and fresh.syndicateId == syndicateId then
 				table.insert(board, fresh)
 				pick = fresh
@@ -1155,9 +1492,79 @@ function JobService.debugRoutes(): { [string]: { { pickup: string, dropoff: stri
 	return view
 end
 
+-- The board's car jobs (see carBoard); debugFullBoard has every kind.
 function JobService.debugBoard(): { Contract }
+	return carBoard()
+end
+
+-- (topped up to each kind's MinOnBoard, which the tests' extra car jobs can crowd out)
+function JobService.debugFullBoard(): { Contract }
 	refillBoard()
+	local available = availableKinds()
+	for _, kind in Config.Jobs.Kinds do
+		local count = 0
+		for _, contract in board do
+			count += if JobKinds.of(contract.kind).Id == kind.Id then 1 else 0
+		end
+		for _ = count + 1, if available[kind.Id] then kind.MinOnBoard else 0 do
+			local fresh = generateContract(kind.Id)
+			if fresh then
+				table.insert(board, fresh)
+			end
+		end
+	end
 	return board
+end
+
+-- A contract of `kindId` on the board (dealt fresh if there's none), optionally from one
+-- syndicate. Tests.
+function JobService.debugBoardKind(kindId: string, syndicateId: string?): Contract?
+	refillBoard()
+	for _, contract in board do
+		if JobKinds.of(contract.kind).Id == kindId and (not syndicateId or contract.syndicateId == syndicateId) then
+			return contract
+		end
+	end
+	for _ = 1, 60 do
+		local fresh = generateContract(kindId)
+		if not fresh then
+			return nil
+		end
+		if not syndicateId or fresh.syndicateId == syndicateId then
+			table.insert(board, fresh)
+			return fresh
+		end
+		secrets[fresh.id] = nil
+	end
+	return nil
+end
+
+-- The boat and plane routes, like debugRoutes.
+function JobService.debugOpenRoutes(points: string): { [string]: { { pickup: string, dropoff: string, seconds: number } } }
+	local view = {}
+	for tier, routes in openRoutes[points] or {} do
+		view[tier] = {}
+		for _, route in routes do
+			table.insert(view[tier], { pickup = route.pickup.Name, dropoff = route.dropoff.Name, seconds = route.seconds })
+		end
+	end
+	return view
+end
+
+-- What the pickup contact says if they won't load the player's cargo now (nil: they will).
+function JobService.debugRefusal(player: Player): string?
+	local job = activeJobs[player]
+	return if job then refusal(player, job.contract.id) else nil
+end
+
+-- Lets the player's plane crate go at `from` (no plane needed). Returns whether it was on target.
+function JobService.debugAirDrop(player: Player, from: Vector3): boolean?
+	return dropFrom(player, from)
+end
+
+-- The pilot's DropCargo request, as the remote sends it.
+function JobService.debugDropCargo(player: Player)
+	onDropCargo(player)
 end
 
 -- Hands the whole cargo over at once (no handover panel), as if the player had kept nothing.

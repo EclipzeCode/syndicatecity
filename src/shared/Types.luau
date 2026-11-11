@@ -29,6 +29,12 @@ export type Contract = {
 	minReputation: number?,
 	-- how many units the cargo is (v0.4: some can be kept back at the dropoff)
 	units: number?,
+	-- v0.4 job size (Config.Jobs.Kinds Id: "backpack", "car", "van", "boat", "plane") and the
+	-- rank it needs (a Config.Progression.Ranks Id)
+	kind: string?,
+	rank: string?,
+	-- set only in the copy sent to one player: they don't hold the rank for it yet
+	needsRank: boolean?,
 	-- set only in the copy sent to one player: they don't have the reputation for it yet
 	locked: boolean?,
 	-- with `locked`: the syndicate won't work with them at all ("banned"), or not until their
@@ -62,6 +68,11 @@ export type ContractDetails = {
 	-- collector noticed (then only the units handed over were paid for)
 	skimmed: number?,
 	caught: boolean?,
+	-- v0.4 ranks, with "delivered": Street Rep earned, and the rank's name if it reached a new one
+	streetRep: number?,
+	promoted: string?,
+	-- v0.4 plane drops, with "failed": the crate missed the drop zone
+	missed: boolean?,
 }
 
 -- What a syndicate holds against the player (v0.4 retaliation), for the phone: how far up the
@@ -110,6 +121,18 @@ export type VehicleTuning = {
 	Brake: number,
 	TurnRate: number,
 	Grip: number,
+	-- v0.4: "boat" or "plane" (nil: a car), the rank needed to take one out, and the boat's and
+	-- plane's own numbers (Config.Vehicles.Types)
+	Kind: string?,
+	Rank: string?,
+	Draft: number?,
+	TaxiTurnRate: number?,
+	TakeoffSpeed: number?,
+	StallSpeed: number?,
+	ClimbRate: number?,
+	SinkRate: number?,
+	MaxAltitude: number?,
+	CrashSpeedLoss: number?,
 }
 
 return {}

@@ -32,6 +32,9 @@ export type Api = {
 	canPickUp: (player: Player, contractId: string) -> boolean,
 	-- loads the cargo for that contract; false if the contract moved on in the meantime
 	loadCargo: (player: Player, contractId: string) -> boolean,
+	-- v0.4: why the contact won't load it here and now (the job needs a van, a boat or a plane
+	-- and the player didn't bring one), as the contact says it; nil when they will
+	refuse: ((player: Player, contractId: string) -> string?)?,
 }
 
 -- One player's pickup: the question their contact will ask and the right answer.
@@ -192,6 +195,11 @@ local function onTalk(player: Player, pickupName: string)
 		return
 	end
 	if not api.canPickUp(player, job.contractId) or not withinReach(player, contact, 2) then
+		return
+	end
+	local refusal = api.refuse and api.refuse(player, job.contractId)
+	if refusal then
+		Remotes.event("Notice"):FireClient(player, "info", `{contact.name}: "{refusal}"`)
 		return
 	end
 	sessions[player] = { contractId = job.contractId, pickupName = pickupName, lastAnswer = 0 }

@@ -170,9 +170,226 @@ local function weldedPart(model: Model, chassis: BasePart, props: { [string]: an
 	return p
 end
 
+-- The parts every vehicle has: the model, its chassis (the PrimaryPart), a driver VehicleSeat
+-- and a passenger Seat at the given offsets, and the CargoCrate (hidden until loaded).
+local function frame(vehicleType: string, cframe: CFrame, chassisColor: Color3, seats: { CFrame }, crate: CFrame): (Model, Part)
+	local tuning = Config.Vehicles.Types[vehicleType]
+	local model = Instance.new("Model")
+	model.Name = vehicleType
+	model:SetAttribute("VehicleType", vehicleType)
+	local chassis = Instance.new("Part")
+	chassis.Name = "Chassis"
+	chassis.Size = tuning.Size
+	chassis.CFrame = cframe
+	chassis.Color = chassisColor
+	chassis.Material = Enum.Material.SmoothPlastic
+	chassis.TopSurface = Enum.SurfaceType.Smooth
+	chassis.BottomSurface = Enum.SurfaceType.Smooth
+	chassis.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.2, 0, 1, 1)
+	chassis.CollisionGroup = "Vehicles"
+	chassis.Parent = model
+	model.PrimaryPart = chassis
+	for i, offset in seats do
+		local seat: BasePart = if i == 1 then Instance.new("VehicleSeat") else Instance.new("Seat")
+		seat.Name = if i == 1 then "DriverSeat" else "PassengerSeat"
+		seat.Size = Vector3.new(2, 0.4, 2)
+		seat.CFrame = chassis.CFrame * offset
+		seat.Transparency = 1
+		seat.CanCollide = false
+		seat.CanTouch = false
+		seat.Massless = true
+		if seat:IsA("VehicleSeat") then
+			seat.HeadsUpDisplay = false
+			seat.MaxSpeed = 0
+			seat.Torque = 0
+		end
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = chassis
+		weld.Part1 = seat
+		weld.Parent = seat
+		seat.Parent = model
+	end
+	weldedPart(model, chassis, {
+		Name = "CargoCrate",
+		Size = Vector3.new(3.4, 2.2, 3),
+		CFrame = crate,
+		Color = Palette.Wood,
+		Transparency = 1,
+	})
+	return model, chassis
+end
+
+local HULL_WHITE = Color3.fromRGB(240, 238, 230)
+
+-- v0.4 Captain's boat: a white hull with a raked bow, a stripe in the owner's colour, a console
+-- and windscreen, and an outboard at the stern. The crate rides on the aft deck.
+local function buildBoat(color: Color3, cframe: CFrame): Model
+	local size: Vector3 = Config.Vehicles.Types.Boat.Size
+	local half = size / 2
+	local model, chassis = frame("Boat", cframe, HULL_WHITE, {
+		CFrame.new(-1.3, half.Y + 0.2, -1),
+		CFrame.new(1.3, half.Y + 0.2, -1),
+	}, CFrame.new(0, half.Y + 1.1, half.Z - 4))
+	-- the bow: a wedge turned over, so the bottom rises to the point
+	local bow = Instance.new("WedgePart")
+	bow.Name = "Bow"
+	bow.Size = Vector3.new(size.X, size.Y, 6)
+	bow.Color = HULL_WHITE
+	bow.Material = Enum.Material.SmoothPlastic
+	bow.CanCollide = true
+	bow.CollisionGroup = "Vehicles"
+	bow.Massless = true
+	bow.CFrame = chassis.CFrame * CFrame.new(0, 0, -half.Z - 3) * CFrame.Angles(0, 0, math.pi)
+	local bowWeld = Instance.new("WeldConstraint")
+	bowWeld.Part0 = chassis
+	bowWeld.Part1 = bow
+	bowWeld.Parent = bow
+	bow.Parent = model
+	for _, x in { -1, 1 } do
+		weldedPart(model, chassis, {
+			Name = "Stripe",
+			Size = Vector3.new(0.2, 0.7, size.Z - 1),
+			CFrame = CFrame.new(x * (half.X + 0.05), half.Y - 0.6, 0.5),
+			Color = color,
+		})
+		weldedPart(model, chassis, {
+			Name = "Gunwale",
+			Size = Vector3.new(0.5, 0.6, size.Z - 2),
+			CFrame = CFrame.new(x * (half.X - 0.25), half.Y + 0.3, 0.5),
+			Color = color:Lerp(Color3.new(1, 1, 1), 0.2),
+		})
+	end
+	weldedPart(model, chassis, {
+		Name = "Console",
+		Size = Vector3.new(size.X - 2, 1.4, 1.6),
+		CFrame = CFrame.new(0, half.Y + 0.7, -3.2),
+		Color = color,
+	})
+	weldedPart(model, chassis, {
+		Name = "Windows",
+		Size = Vector3.new(size.X - 2, 1.4, 0.25),
+		CFrame = CFrame.new(0, half.Y + 2, -3.7) * CFrame.Angles(math.rad(-25), 0, 0),
+		Color = Palette.Glass,
+		Transparency = 0.35,
+	})
+	weldedPart(model, chassis, {
+		Name = "Outboard",
+		Size = Vector3.new(1.6, 3, 1.6),
+		CFrame = CFrame.new(0, half.Y - 0.3, half.Z + 0.8),
+		Color = TIRE,
+	})
+	weldedPart(model, chassis, {
+		Name = "OutboardCowl",
+		Size = Vector3.new(1.8, 1.2, 2),
+		CFrame = CFrame.new(0, half.Y + 1.4, half.Z + 0.8),
+		Color = color,
+	})
+	local lamp = weldedPart(model, chassis, {
+		Name = "Headlight",
+		Size = Vector3.new(1, 0.5, 0.3),
+		CFrame = CFrame.new(0, half.Y + 1.5, -3.9),
+		Color = Color3.fromRGB(255, 244, 214),
+		Material = Enum.Material.Neon,
+	})
+	addHeadlightBeam(lamp)
+	CarFactory.setHeadlights(model, false)
+	return model
+end
+
+-- v0.4 Kingpin's plane: a fuselage in the owner's colour with a canopy, wings, a tail and a
+-- propeller, on fixed gear (visual: the plane rides on raycasts like a car). The crate rides in
+-- the cabin behind the seats.
+local function buildPlane(color: Color3, cframe: CFrame): Model
+	local tuning = Config.Vehicles.Types.Plane
+	local size: Vector3 = tuning.Size
+	local half = size / 2
+	local model, chassis = frame("Plane", cframe, color, {
+		CFrame.new(0, half.Y - 2.2, -6),
+		CFrame.new(0, half.Y - 2.2, -2.5),
+	}, CFrame.new(0, -half.Y + 1.6, 4))
+	local light = color:Lerp(Color3.new(1, 1, 1), 0.55)
+	weldedPart(model, chassis, {
+		Name = "Windows",
+		Size = Vector3.new(size.X - 1.4, 2, 9),
+		CFrame = CFrame.new(0, half.Y + 0.7, -4.5),
+		Color = Palette.Glass,
+		Transparency = 0.3,
+		Reflectance = 0.2,
+	})
+	weldedPart(model, chassis, {
+		Name = "Nose",
+		Size = Vector3.new(size.X - 0.6, size.Y - 0.6, 3),
+		CFrame = CFrame.new(0, -0.1, -half.Z - 1.3),
+		Color = light,
+	})
+	weldedPart(model, chassis, {
+		Name = "Spinner",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(2, 2, 2),
+		CFrame = CFrame.new(0, -0.1, -half.Z - 3),
+		Color = Color3.fromRGB(220, 60, 60),
+	})
+	weldedPart(model, chassis, {
+		Name = "Propeller",
+		Size = Vector3.new(0.4, 9, 0.8),
+		CFrame = CFrame.new(0, -0.1, -half.Z - 3.4) * CFrame.Angles(0, 0, math.rad(20)),
+		Color = TRIM,
+	})
+	weldedPart(model, chassis, {
+		Name = "Wing",
+		Size = Vector3.new(46, 0.8, 8),
+		CFrame = CFrame.new(0, half.Y - 0.6, -3),
+		Color = light,
+	})
+	for _, x in { -1, 1 } do
+		weldedPart(model, chassis, {
+			Name = "WingTip",
+			Size = Vector3.new(2.5, 0.85, 8.05),
+			CFrame = CFrame.new(x * 22, half.Y - 0.6, -3),
+			Color = color,
+		})
+	end
+	weldedPart(model, chassis, {
+		Name = "Stabilizer",
+		Size = Vector3.new(16, 0.5, 4.5),
+		CFrame = CFrame.new(0, half.Y - 0.8, half.Z - 2.5),
+		Color = light,
+	})
+	weldedPart(model, chassis, {
+		Name = "TailFin",
+		Size = Vector3.new(0.6, 6, 5),
+		CFrame = CFrame.new(0, half.Y + 2.8, half.Z - 2.6),
+		Color = color,
+	})
+	-- fixed gear: the nose wheel and two mains under the wings
+	local gearY = -half.Y - tuning.RideHeight + 1
+	for _, spot in { Vector3.new(0, gearY, -half.Z + 3), Vector3.new(-4, gearY, -2), Vector3.new(4, gearY, -2) } do
+		weldedPart(model, chassis, {
+			Name = "GearStrut",
+			Size = Vector3.new(0.4, tuning.RideHeight, 0.4),
+			CFrame = CFrame.new(spot.X, -half.Y - tuning.RideHeight / 2 + 0.6, spot.Z),
+			Color = TRIM,
+		})
+		weldedPart(model, chassis, {
+			Name = "GearWheel",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.9, 2, 2),
+			CFrame = CFrame.new(spot),
+			Color = TIRE,
+		})
+	end
+	CarFactory.setHeadlights(model, false)
+	return model
+end
+
 function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): Model
 	local tuning = Config.Vehicles.Types[vehicleType]
 	assert(tuning, `unknown vehicle type {vehicleType}`)
+	if tuning.Kind == "boat" then
+		return buildBoat(color, cframe)
+	elseif tuning.Kind == "plane" then
+		return buildPlane(color, cframe)
+	end
 	local size: Vector3 = tuning.Size
 	local isVan = vehicleType == "Van"
 	local isPolice = vehicleType == "Police"

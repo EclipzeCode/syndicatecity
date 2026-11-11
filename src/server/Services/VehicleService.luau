@@ -15,6 +15,12 @@
 -- fire it from the driver's seat ("Boost" remote): a few seconds faster, for a chunk of fuel
 -- (Config.Dealership.Boost). The server sets BoostUntil (server time); the driver's client
 -- drives faster until then.
+--
+-- v0.4 boats and planes: a Captain takes a boat from a marina pad and a Kingpin a plane from the
+-- airstrip (pads whose VehicleType is Boat or Plane; the tuning's Rank, not the dealership,
+-- decides who may). Boats float (shared/BoatPhysics) and never flood; planes fly
+-- (shared/PlanePhysics), and one that loses Config CrashSpeedLoss of its speed in half a second
+-- has hit something: it's wrecked like a sunk car (everyone's put out, the cargo's lost).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -32,6 +38,8 @@ local DealershipService = require(script.Parent.DealershipService)
 local EconomyService = require(script.Parent.EconomyService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
+local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 local VehicleService = {}
 
@@ -56,6 +64,8 @@ local awaySince: { [Model]: number } = {}
 -- player cars: exact fuel left (the attribute is rounded) and where the chassis was last frame
 local fuelLeft: { [Model]: number } = {}
 local lastSpot: { [Model]: Vector3 } = {}
+-- planes: their speed a moment ago and when, for spotting crashes
+local planeSpeed: { [Model]: { at: number, speed: number } } = {}
 
 local notice = Remotes.event("Notice")
 
@@ -246,7 +256,8 @@ local function setupPlayerCar(player: Player, car: Model)
 	drive.ActionText = "Drive"
 	drive.ObjectText = `{player.DisplayName}'s {car.Name}`
 	drive.KeyboardKeyCode = Enum.KeyCode.F
-	drive.MaxActivationDistance = 12
+	-- a boat sits low beside the jetty
+	drive.MaxActivationDistance = if car:GetAttribute("VehicleType") == "Boat" then 18 else 12
 	drive.RequiresLineOfSight = false
 	drive.Parent = chassis
 	drive.Triggered:Connect(function(who)
@@ -270,6 +281,35 @@ local function setupPlayerCar(player: Player, car: Model)
 	updateCargoVisual(player)
 end
 
+-- Whether the player may take a `vehicleType` from a pad: boats and planes by rank, cars by
+-- owning one. Returns why not if they may not.
+function VehicleService.canTakeOut(player: Player, vehicleType: string): (boolean, string?)
+	local tuning = Config.Vehicles.Types[vehicleType]
+	if tuning and tuning.Rank then
+		if ProgressionService.hasRank(player, tuning.Rank) then
+			return true, nil
+		end
+		local needed = Progression.get(tuning.Rank)
+		return false, `Only a {if needed then needed.Name else tuning.Rank} takes a {string.lower(vehicleType)} out. You're a {ProgressionService.rank(player).Name}.`
+	end
+	-- cars that cost money have to be bought at the dealership first
+	if not DealershipService.owns(player, vehicleType) then
+		return false, `You don't own a {vehicleType}. Buy one at the dealership in your phone's Bank app.`
+	end
+	return true, nil
+end
+
+-- Where a fresh vehicle goes on its pad: a boat afloat on the water over it, anything else
+-- above it (and then set down in the bay).
+local function padSpot(pad: BasePart, vehicleType: string): (CFrame, BasePart?)
+	local tuning = Config.Vehicles.Types[vehicleType]
+	if tuning and tuning.Kind == "boat" then
+		local y = WATER.SurfaceY - (tuning.Draft or 1) + tuning.Size.Y / 2
+		return CFrame.new(pad.Position.X, y, pad.Position.Z) * pad.CFrame.Rotation, nil
+	end
+	return pad.CFrame * CFrame.new(0, 5, 0), pad
+end
+
 local function onSpawnPad(pad: BasePart)
 	local vehicleType = (pad:GetAttribute("VehicleType") :: string?) or "Sedan"
 	local prompt = Instance.new("ProximityPrompt")
@@ -284,17 +324,17 @@ local function onSpawnPad(pad: BasePart)
 		if lastSpawn[player] and now - lastSpawn[player] < Config.Vehicles.SpawnCooldown then
 			return
 		end
-		-- cars that cost money have to be bought at the dealership first
-		if not DealershipService.owns(player, vehicleType) then
-			Remotes.event("Notice"):FireClient(player, "info", `You don't own a {vehicleType}. Buy one at the dealership in your phone's Bank app.`)
+		local allowed, why = VehicleService.canTakeOut(player, vehicleType)
+		if not allowed then
+			Remotes.event("Notice"):FireClient(player, "info", why or "You can't take that out")
 			return
 		end
 		lastSpawn[player] = now
 		despawnPlayerCar(player, true)
 		local color = DealershipService.colorFor(player)
-		local cframe = pad.CFrame * CFrame.new(0, 5, 0)
-		-- set down on its wheels in the bay rather than dropped in from above
-		local car = VehicleService.spawn(vehicleType, color, cframe, pad)
+		-- set down on its wheels in the bay rather than dropped in from above (boats: afloat)
+		local cframe, bay = padSpot(pad, vehicleType)
+		local car = VehicleService.spawn(vehicleType, color, cframe, bay)
 		car.Name = vehicleType
 		car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
 		if DealershipService.hasMod(player, vehicleType, "boost") then
@@ -452,8 +492,9 @@ local function isFlooded(chassis: BasePart): boolean
 	return hit ~= nil and hit.Material == Enum.Material.Water
 end
 
--- Puts everyone in the car out on the water beside it, where they can swim.
-local function bailOut(car: Model, chassis: BasePart)
+-- Puts everyone in the car out on the water beside it, where they can swim (or, from a wrecked
+-- plane, on the ground beside it).
+local function bailOut(car: Model, chassis: BasePart, onLand: boolean?)
 	for _, seat in car:GetChildren() do
 		if not seat:IsA("Seat") and not seat:IsA("VehicleSeat") then
 			continue
@@ -468,20 +509,22 @@ local function bailOut(car: Model, chassis: BasePart)
 			humanoid.Sit = false
 			local side = if chassis.CFrame:PointToObjectSpace(seat.Position).X < 0 then -1 else 1
 			local beside = chassis.CFrame:PointToWorldSpace(Vector3.new(side * (chassis.Size.X / 2 + 3), 0, 0))
-			character:PivotTo(CFrame.new(beside.X, WATER.SurfaceY + 1, beside.Z))
+			local y = if onLand then chassis.Position.Y + 2 else WATER.SurfaceY + 1
+			character:PivotTo(CFrame.new(beside.X, y, beside.Z))
 		end
 	end
 end
 
 -- The car has gone under: from here the server moves it (see updateSinking), with nobody at the
--- wheel. The owner loses the car, and any cargo on board goes down with it.
-local function startSinking(car: Model, chassis: BasePart)
+-- wheel. The owner loses the car, and any cargo on board goes down with it. `wrecked`: a plane
+-- that crashed on land, which smokes where it stopped instead.
+local function startSinking(car: Model, chassis: BasePart, wrecked: boolean?)
 	local velocity = chassis.AssemblyLinearVelocity
 	local bed = workspace:Raycast(chassis.Position, Vector3.new(0, -300, 0), bedParams)
 	sinking[car] = {
 		since = os.clock(),
-		drift = Vector3.new(velocity.X, 0, velocity.Z),
-		floorY = (if bed then bed.Position.Y else chassis.Position.Y - 40) + chassis.Size.Y,
+		drift = if wrecked then Vector3.zero else Vector3.new(velocity.X, 0, velocity.Z),
+		floorY = if wrecked then chassis.Position.Y else (if bed then bed.Position.Y else chassis.Position.Y - 40) + chassis.Size.Y,
 	}
 	car:SetAttribute("Sinking", true)
 	CarFactory.setHeadlights(car, false)
@@ -502,16 +545,27 @@ local function startSinking(car: Model, chassis: BasePart)
 	bubbles.Speed = NumberRange.new(6, 12)
 	bubbles.SpreadAngle = Vector2.new(20, 20)
 	bubbles.EmissionDirection = Enum.NormalId.Top
+	if wrecked then
+		-- stylised: a puff of grey smoke, nothing worse
+		bubbles.Name = "Smoke"
+		bubbles.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		bubbles.Color = ColorSequence.new(Color3.fromRGB(120, 120, 128))
+		bubbles.Size = NumberSequence.new(3, 8)
+		bubbles.Speed = NumberRange.new(4, 8)
+		bubbles.Rate = 20
+	end
 	bubbles.Parent = chassis
 
 	task.delay(WATER.ExitSeconds, function()
 		if car.Parent then
-			bailOut(car, chassis)
+			bailOut(car, chassis, wrecked)
 		end
 	end)
+	local vehicleType = car:GetAttribute("VehicleType")
+	local again = if vehicleType == "Plane" then "the airstrip" elseif vehicleType == "Boat" then "the marina" else "the motel"
 	for player, owned in playerCars do
 		if owned == car then
-			notice:FireClient(player, "carSank", "Get another at the motel.")
+			notice:FireClient(player, "carSank", if wrecked then `The plane's wrecked. Get another at {again}.` else `Get another at {again}.`)
 			for _, listener in sankListeners do
 				task.spawn(listener, player)
 			end
@@ -538,7 +592,8 @@ end
 -- Flips cars that have been upside down for a few seconds, sinks ones that went in the water and
 -- removes ones that fell out of the world.
 local function checkCarHealth(car: Model, chassis: BasePart, now: number)
-	if isFlooded(chassis) then
+	-- boats float
+	if car:GetAttribute("VehicleType") ~= "Boat" and isFlooded(chassis) then
 		startSinking(car, chassis)
 		return
 	end
@@ -589,7 +644,19 @@ local function simulate(dt: number)
 		-- player-driven cars are simulated by their driver's client
 		if VehicleService.getDriver(car) == nil then
 			local input = aiInputs[car] or { throttle = 0, steer = 0, parked = true }
-			VehiclePhysics.step(car, chassis, tuning, input, dt)
+			VehiclePhysics.stepAny(car, chassis, tuning, input, dt)
+		end
+		-- a plane that suddenly loses a lot of speed has hit something
+		if tuning.Kind == "plane" then
+			local speed = chassis.AssemblyLinearVelocity.Magnitude
+			local before = planeSpeed[car]
+			if not before or now - before.at >= 0.5 then
+				planeSpeed[car] = { at = now, speed = speed }
+			end
+			if before and before.speed - speed > (tuning.CrashSpeedLoss or 55) then
+				startSinking(car, chassis, true)
+				continue
+			end
 		end
 		local ownerId = car:GetAttribute("OwnerUserId")
 		local owner = if typeof(ownerId) == "number" then Players:GetPlayerByUserId(ownerId) else nil
@@ -645,6 +712,7 @@ function VehicleService.init()
 		fuelLeft[instance :: Model] = nil
 		lastSpot[instance :: Model] = nil
 		lastBoost[instance :: Model] = nil
+		planeSpeed[instance :: Model] = nil
 	end)
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do

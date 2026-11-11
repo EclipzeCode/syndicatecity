@@ -149,6 +149,12 @@ function WorldService.publishPlaces(): number
 	-- the motel's car bays (the dealership's own bays are the dealership)
 	local bays = {}
 	for _, p in tagged(T.CarSpawn) do
+		-- v0.4 boat and plane pads are their own places
+		local vehicleType = p:GetAttribute("VehicleType")
+		if vehicleType == "Boat" or vehicleType == "Plane" then
+			add((p:GetAttribute("Lot") :: string?) or vehicleType, if vehicleType == "Boat" then "marina" else "airstrip", p.Position)
+			continue
+		end
 		local nearDealer = false
 		for _, dealer in tagged(T.Dealer) do
 			nearDealer = nearDealer or (dealer.Position - p.Position).Magnitude < 150

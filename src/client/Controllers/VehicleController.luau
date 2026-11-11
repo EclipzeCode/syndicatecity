@@ -3,6 +3,8 @@
 -- so impulses applied here move the car for everyone) and owns the in-car controls:
 --   Space  handbrake (driver)      L  headlights (driver)      F  get out (any seat)
 --   B      boost (driver, with the boost mod fitted)
+-- In a plane (v0.4) W/S move the throttle, A/D bank, Space or E climbs, Shift or Q dives and G
+-- drops the cargo over the drop zone; boats drive like cars.
 -- Those keys are only bound while seated, so on foot F still triggers the Drive prompt and
 -- Space still jumps.
 
@@ -19,6 +21,7 @@ local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 local player = Players.LocalPlayer
 local toggleHeadlights = Remotes.event("ToggleHeadlights")
 local boostEvent = Remotes.event("Boost")
+local dropEvent = Remotes.event("DropCargo")
 local BOOST = Config.Dealership.Boost
 
 local VehicleController = {}
@@ -28,6 +31,8 @@ local currentSeat: VehicleSeat? = nil
 -- any seat in a car (driver or passenger)
 local carSeat: BasePart? = nil
 local handbrakeHeld = false
+-- plane pitch keys held: climb and dive
+local climbHeld, diveHeld = false, false
 
 -- above the default jump binding, so Space brakes instead of bailing out of the car
 local PRIORITY = Enum.ContextActionPriority.High.Value
@@ -57,7 +62,18 @@ local function sink(_: string, _: Enum.UserInputState, _: InputObject): Enum.Con
 	return Enum.ContextActionResult.Sink
 end
 
-local function bindCarControls(isDriver: boolean)
+local function holdKey(set: (boolean) -> ())
+	return function(_: string, state: Enum.UserInputState, _: InputObject): Enum.ContextActionResult
+		if state == Enum.UserInputState.Begin then
+			set(true)
+		elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+			set(false)
+		end
+		return Enum.ContextActionResult.Sink
+	end
+end
+
+local function bindCarControls(isDriver: boolean, vehicleType: string?)
 	ContextActionService:BindActionAtPriority("CarExit", function(_, state)
 		if state == Enum.UserInputState.Begin then
 			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -67,7 +83,20 @@ local function bindCarControls(isDriver: boolean)
 		end
 		return Enum.ContextActionResult.Sink
 	end, false, PRIORITY, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
-	if isDriver then
+	if isDriver and vehicleType == "Plane" then
+		ContextActionService:BindActionAtPriority("PlaneClimb", holdKey(function(held)
+			climbHeld = held
+		end), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.E, Enum.KeyCode.ButtonR2)
+		ContextActionService:BindActionAtPriority("PlaneDive", holdKey(function(held)
+			diveHeld = held
+		end), false, PRIORITY, Enum.KeyCode.LeftShift, Enum.KeyCode.Q, Enum.KeyCode.ButtonL2)
+		ContextActionService:BindActionAtPriority("PlaneDrop", function(_, state)
+			if state == Enum.UserInputState.Begin then
+				dropEvent:FireServer()
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, PRIORITY, Enum.KeyCode.G, Enum.KeyCode.ButtonX)
+	elseif isDriver then
 		ContextActionService:BindActionAtPriority("CarHandbrake", function(_, state)
 			if state == Enum.UserInputState.Begin then
 				handbrakeHeld = true
@@ -96,10 +125,11 @@ local function bindCarControls(isDriver: boolean)
 end
 
 local function unbindCarControls()
-	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost" } do
+	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
 		ContextActionService:UnbindAction(name)
 	end
 	handbrakeHeld = false
+	climbHeld, diveHeld = false, false
 end
 
 -- The car's chassis if the local player is in its driver seat.
@@ -188,7 +218,7 @@ local function onCharacter(character: Model)
 			if seatPart:IsA("VehicleSeat") then
 				currentSeat = seatPart
 			end
-			bindCarControls(currentSeat ~= nil)
+			bindCarControls(currentSeat ~= nil, car:GetAttribute("VehicleType") :: string?)
 		end
 	end)
 	humanoid.Died:Connect(unbindCarControls)
@@ -220,10 +250,11 @@ function VehicleController.init()
 			-- an empty tank: the engine's dead, so no gas and no reverse (it still rolls and steers)
 			local fuel = car:GetAttribute("Fuel")
 			local empty = typeof(fuel) == "number" and fuel <= 0
-			VehiclePhysics.step(car, chassis, tuning, {
+			VehiclePhysics.stepAny(car, chassis, tuning, {
 				throttle = if empty then 0 else seat.ThrottleFloat,
 				steer = seat.SteerFloat,
 				handbrake = handbrakeHeld,
+				pitch = (if climbHeld then 1 else 0) - (if diveHeld then 1 else 0),
 			}, dt)
 		end
 	end)

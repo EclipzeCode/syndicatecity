@@ -101,6 +101,24 @@ local function reputationWith(syndicateId: string?): number
 	return (player:GetAttribute(`Rep_{syndicateId or ""}`) :: number?) or 0
 end
 
+-- v0.4 job sizes: how each kind reads on a contract card, and what the route time means
+local KIND_TEXT: { [string]: { label: string, travel: string, color: Color3 } } = {
+	backpack = { label = "BACKPACK", travel = "drive", color = C.Cash },
+	car = { label = "CAR", travel = "drive", color = C.Text },
+	van = { label = "VAN", travel = "drive", color = C.Dropoff },
+	boat = { label = "BOAT", travel = "by boat", color = Color3.fromRGB(80, 190, 230) },
+	plane = { label = "PLANE DROP", travel = "flight", color = C.Wanted },
+}
+
+local function rankName(rankId: string?): string
+	for _, rank in Config.Progression.Ranks do
+		if rank.Id == rankId then
+			return rank.Name
+		end
+	end
+	return rankId or "?"
+end
+
 local function repText(change: number?, syndicate: string): string
 	if not change or change == 0 then
 		return ""
@@ -227,9 +245,11 @@ local function contractCard(contract: Types.Contract, index: number)
 	})
 	if contract.tier then
 		local tierColor = TIER_COLORS[contract.tier] or C.TextDim
-		local drive = if contract.routeSeconds then ` · ~{contract.routeSeconds}s drive` else ""
+		local kind = KIND_TEXT[contract.kind or "car"] or KIND_TEXT.car
+		local drive = if contract.routeSeconds then ` · ~{contract.routeSeconds}s {kind.travel}` else ""
+		local units = if contract.units then `{contract.units}× ` else ""
 		Theme.label({
-			Text = `<font color="#{tierColor:ToHex()}">{string.upper(contract.tier)}</font>  {contract.cargo or "Cargo"}{drive}`,
+			Text = `<font color="#{kind.color:ToHex()}">{kind.label}</font> · <font color="#{tierColor:ToHex()}">{string.upper(contract.tier)}</font>  {units}{contract.cargo or "Cargo"}{drive}`,
 			RichText = true,
 			TextSize = 12,
 			TextColor3 = C.TextDim,
@@ -266,6 +286,7 @@ local function contractCard(contract: Types.Contract, index: number)
 		Text = if contract.blocked == "banned"
 			then "They won't work with you any more"
 			elseif contract.blocked == "bounty" then "Pay off their bounty first"
+			elseif contract.needsRank then `Needs {rankName(contract.rank)} rank · you're a {rankName(player:GetAttribute("Rank") :: string?)}`
 			elseif locked
 			then `Needs {contract.minReputation or 0} rep · you have {reputationWith(contract.syndicateId)}`
 			elseif busy then "Finish your current job first"
@@ -413,7 +434,7 @@ local function render(contracts: { Types.Contract }, grudges: { Types.GrudgeView
 		end
 	end
 	contracts = open
-	local lockedText = if lockedCount > 0 then ` · {lockedCount} need more rep` else ""
+	local lockedText = if lockedCount > 0 then ` · {lockedCount} locked` else ""
 	statusLabel.Text = if #contracts == 0 then "No contracts right now. Check back soon." else `{#contracts - lockedCount} {if #contracts - lockedCount == 1 then "job" else "jobs"} on offer{lockedText}`
 	for index, contract in contracts do
 		contractCard(contract, index)
@@ -737,6 +758,10 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		local paid = details and details.paid
 		if paid and paid > 0 then
 			HudController.notify("cash", `+{Theme.money(paid)} upfront`, `Cargo loaded · deliver to {contract.dropoffName}. Lose it and you owe them.`, 6, true)
+		elseif contract.kind == "plane" then
+			HudController.notify("dropoff", "Cargo loaded", `Fly over {contract.dropoffName} and press G to drop it. Low and close, or it's lost.`, 8)
+		elseif contract.kind == "backpack" then
+			HudController.notify("dropoff", "In your backpack", `Deliver to {contract.dropoffName}{who}. Anyone else is not with us.`, 7)
 		else
 			HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName}{who}. Anyone else is not with us.`, 7)
 		end
@@ -752,6 +777,11 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			-- v0.4 skimming: units kept back at the handover
 			local skimmed = details and details.skimmed
 			local skimText = if skimmed then ` · kept {skimmed}× {contract.cargo or "cargo"} for the fence` else ""
+			-- v0.4 Street Rep earned (a promotion gets its own notice)
+			local street = details and details.streetRep
+			if street then
+				skimText ..= ` · +{street} Street Rep`
+			end
 			if details and details.caught then
 				HudController.notify("danger", "Caught skimming", `{contract.syndicate} paid {Theme.money(paid)}, only for what you handed over{debtText}. They'll remember this.{repText(change, contract.syndicate)}`, 8, true)
 			elseif details and details.scammed then
@@ -770,7 +800,9 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		elseif status == "failed" or status == "busted" then
 			local debt = details and details.debt
 			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
-			if status == "failed" and details and details.impostor then
+			if status == "failed" and details and details.missed then
+				HudController.notify("danger", "Missed the drop", `The crate came down nowhere near {contract.dropoffName}. It's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
+			elseif status == "failed" and details and details.impostor then
 				HudController.notify("danger", "Wrong collector", `That wasn't {contract.syndicate}'s collector. The cargo's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
 			elseif status == "failed" then
 				HudController.notify("danger", "Job failed", `The cargo is gone.{owes}{repText(details and details.reputation, contract.syndicate)}`, 6)
@@ -932,13 +964,48 @@ local function buildContracts(page: Frame)
 	player:GetAttributeChangedSignal("CaseBand"):Connect(showCase)
 	showCase()
 
+	-- v0.4: the player's rank and how far it is to the next (StreetRep and Rank attributes)
+	local rankRow = Theme.new("Frame", { Name = "Rank", BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 26), Position = UDim2.fromOffset(14, 54), Parent = page })
+	local rankLabel = Theme.label({ Font = F.Bold, TextSize = 13, Size = UDim2.new(1, 0, 0, 14), Parent = rankRow })
+	local rankTrack = Theme.new("Frame", {
+		BackgroundColor3 = C.Track,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 6),
+		Position = UDim2.fromOffset(0, 18),
+		Parent = rankRow,
+	}, { Theme.corner(3) })
+	local rankFill = Theme.new("Frame", { BackgroundColor3 = P.Accent, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = rankTrack }, { Theme.corner(3) })
+	local function showRank()
+		local rep = (player:GetAttribute("StreetRep") :: number?) or 0
+		local held = player:GetAttribute("Rank") :: string?
+		local ranks = Config.Progression.Ranks
+		local index = 1
+		for i, rank in ranks do
+			if rank.Id == held then
+				index = i
+			end
+		end
+		local nextRank = ranks[index + 1]
+		if nextRank then
+			local from = ranks[index].StreetRep
+			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} / {nextRank.StreetRep} Street Rep to {nextRank.Name}`
+			rankFill.Size = UDim2.fromScale(math.clamp((rep - from) / math.max(1, nextRank.StreetRep - from), 0, 1), 1)
+		else
+			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} Street Rep · top of the ladder`
+			rankFill.Size = UDim2.fromScale(1, 1)
+		end
+	end
+	player:GetAttributeChangedSignal("StreetRep"):Connect(showRank)
+	player:GetAttributeChangedSignal("Rank"):Connect(showRank)
+	showRank()
+
 	activeCard = Theme.new("Frame", {
 		Name = "ActiveJob",
 		Visible = false,
 		BackgroundColor3 = P.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, -28, 0, 62),
-		Position = UDim2.fromOffset(14, 60),
+		Position = UDim2.fromOffset(14, 86),
 		Parent = page,
 	}, { Theme.corner(14), Theme.padding(12, 10) })
 	Theme.caption("Current job", { Size = UDim2.new(1, 0, 0, 12), Parent = activeCard })
@@ -948,8 +1015,8 @@ local function buildContracts(page: Frame)
 	list = Theme.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, -20, 1, -62),
-		Position = UDim2.fromOffset(14, 62),
+		Size = UDim2.new(1, -20, 1, -88),
+		Position = UDim2.fromOffset(14, 88),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 		ScrollBarThickness = 3,
@@ -961,7 +1028,7 @@ local function buildContracts(page: Frame)
 
 	-- the list sits below the active-job card while there is one
 	activeCard:GetPropertyChangedSignal("Visible"):Connect(function()
-		local top = if activeCard.Visible then 132 else 62
+		local top = if activeCard.Visible then 158 else 88
 		list.Position = UDim2.fromOffset(14, top)
 		list.Size = UDim2.new(1, -20, 1, -top)
 	end)

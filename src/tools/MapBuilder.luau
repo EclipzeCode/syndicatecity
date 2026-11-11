@@ -4287,6 +4287,202 @@ function MapBuilder.applyStreaming()
 end
 
 ---------------------------------------------------------------------------------------------------
+-- v0.4 waterways and the air: boat docks, marinas, the airstrip apron and drop zones
+---------------------------------------------------------------------------------------------------
+
+-- Boat job points sit on low docks just above the water (the boat pulls up alongside); plane
+-- points are the airstrip apron (pickup) and drop zones in open fields, each marked with a
+-- beacon that's easy to see from the air. Their pads are pickups and dropoffs like the road
+-- ones, with a Kind attribute so only boat and plane jobs use them (JobService).
+local DOCK_TOP = WATER_TOP + 2
+local WATER_POINTS = {
+	-- name, tag, the dock's centre and size, and where on it the contact or collector stands
+	{ name = "Mill Creek Landing", tag = "Pickup", district = "Outskirts", dock = Vector3.new(1112, 0, -2000), size = Vector2.new(24, 24), stand = Vector3.new(1120, 0, -2000) },
+	{ name = "Freighter Buoy", tag = "Pickup", district = "Docks", dock = Vector3.new(4300, 0, -1600), size = Vector2.new(14, 26), stand = Vector3.new(4304, 0, -1600) },
+	{ name = "Boathouse Pier", tag = "Dropoff", district = "Docks", dock = Vector3.new(3772, 0, -100), size = Vector2.new(12, 26), stand = Vector3.new(3775, 0, -100) },
+	{ name = "Riverside Wharf", tag = "Dropoff", district = "Industrial", dock = Vector3.new(1248, 0, 900), size = Vector2.new(24, 24), stand = Vector3.new(1240, 0, 900) },
+	{ name = "Southern Buoy", tag = "Dropoff", district = "Outskirts", dock = Vector3.new(2000, 0, 2850), size = Vector2.new(26, 14), stand = Vector3.new(2000, 0, 2846) },
+	{ name = "West Cove Buoy", tag = "Dropoff", district = "Outskirts", dock = Vector3.new(-4400, 0, -800), size = Vector2.new(14, 26), stand = Vector3.new(-4396, 0, -800) },
+}
+local AIR_POINTS = {
+	{ name = "Airstrip Apron", tag = "Pickup", district = "Outskirts", position = Vector3.new(1600, ROAD_TOP + 0.1, 1395) },
+	{ name = "Pine Ridge Clearing", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2000, GROUND_Y, -1300) },
+	{ name = "Farmland Field", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1500, GROUND_Y, 1500) },
+	{ name = "South Pasture", tag = "Dropoff", district = "Outskirts", position = Vector3.new(600, GROUND_Y, 1800) },
+}
+-- where Captains take a boat out: the pad over the water, and a jetty out to it from the bank
+local MARINAS = {
+	{ lot = "Riverside Marina", pad = Vector3.new(1180, -2, 700), jettyFrom = Vector3.new(1094, 0, 700), jettyTo = Vector3.new(1172, 0, 700), yaw = 0 },
+	{ lot = "Harbour Moorings", pad = Vector3.new(3495, -2, -330), jettyFrom = Vector3.new(3478, 0, -330), jettyTo = Vector3.new(3486, 0, -330), yaw = 0 },
+}
+
+local function jobPad(holder: Instance, name: string, tag: string, district: string, kind: string, position: Vector3)
+	local isPickup = tag == "Pickup"
+	local pad = part(holder, {
+		Name = name,
+		Size = Vector3.new(16, 0.3, 16),
+		Position = position + Vector3.new(0, 0.15, 0),
+		Color = if isPickup then Palette.Pickup else Palette.Dropoff,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	pad:SetAttribute("District", district)
+	pad:SetAttribute("Kind", kind)
+	CollectionService:AddTag(pad, if isPickup then Config.Tags.Pickup else Config.Tags.Dropoff)
+end
+
+-- A low wooden dock on pilings, its top DOCK_TOP.
+local function dock(parent: Instance, center: Vector3, size: Vector2)
+	part(parent, {
+		Name = "Dock",
+		Size = Vector3.new(size.X, 1, size.Y),
+		Position = Vector3.new(center.X, DOCK_TOP - 0.5, center.Z),
+		Color = Palette.Wood,
+	})
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			part(parent, {
+				Name = "Piling",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(10, 1.6, 1.6),
+				CFrame = CFrame.new(center.X + sx * (size.X / 2 - 1), DOCK_TOP - 3, center.Z + sz * (size.Y / 2 - 1)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Palette.Trunk,
+			})
+		end
+	end
+end
+
+-- Builds (or rebuilds) Workspace.Map.Waterways on an existing map; no random numbers. Also
+-- clears trees and rocks off the drop zones.
+function MapBuilder.buildWaterways(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "Build the map first")
+	local old = map:FindFirstChild("Waterways")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Waterways"
+	for _, def in WATER_POINTS do
+		local holder = Instance.new("Model")
+		holder.Name = def.name
+		holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		dock(holder, def.dock, def.size)
+		jobPad(holder, def.name, def.tag, def.district, "boat", Vector3.new(def.stand.X, DOCK_TOP, def.stand.Z))
+		-- a lamp post so the dock can be found from the water
+		part(holder, {
+			Name = "DockLamp",
+			Size = Vector3.new(0.6, 8, 0.6),
+			Position = Vector3.new(def.dock.X, DOCK_TOP + 4, def.dock.Z),
+			Color = Palette.Trunk,
+		})
+		part(holder, {
+			Name = "DockLight",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(1.6, 1.6, 1.6),
+			Position = Vector3.new(def.dock.X, DOCK_TOP + 8.6, def.dock.Z),
+			Color = if def.tag == "Pickup" then Palette.Pickup else Palette.Dropoff,
+			Material = Enum.Material.Neon,
+		})
+		holder.Parent = folder
+	end
+	for _, def in MARINAS do
+		local holder = Instance.new("Model")
+		holder.Name = def.lot
+		local length = (def.jettyTo - def.jettyFrom).Magnitude
+		local middle = (def.jettyFrom + def.jettyTo) / 2
+		part(holder, {
+			Name = "Jetty",
+			Size = Vector3.new(length, 1, 8),
+			CFrame = CFrame.lookAt(Vector3.new(middle.X, SIDEWALK_TOP - 0.5, middle.Z), Vector3.new(def.jettyTo.X, SIDEWALK_TOP - 0.5, def.jettyTo.Z)) * CFrame.Angles(0, math.rad(90), 0),
+			Color = Palette.Wood,
+		})
+		local pad = part(holder, {
+			Name = "BoatSpawn",
+			Size = Vector3.new(10, 0.2, 22),
+			CFrame = CFrame.new(def.pad) * CFrame.Angles(0, def.yaw, 0),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		pad:SetAttribute("VehicleType", "Boat")
+		pad:SetAttribute("Lot", def.lot)
+		CollectionService:AddTag(pad, Config.Tags.CarSpawn)
+		holder.Parent = folder
+	end
+	local nature: { BasePart } = {}
+	for _, d in map:GetDescendants() do
+		if d:IsA("BasePart") and NATURE_NAMES[d.Name] then
+			table.insert(nature, d)
+		end
+	end
+	for _, def in AIR_POINTS do
+		local holder = Instance.new("Model")
+		holder.Name = def.name
+		holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		jobPad(holder, def.name, def.tag, def.district, "plane", def.position)
+		if def.tag == "Pickup" then
+			part(holder, {
+				Name = "Apron",
+				Size = Vector3.new(60, 0.4, 40),
+				Position = def.position + Vector3.new(0, -0.3, 0),
+				Color = Palette.AsphaltLight,
+				CastShadow = false,
+			}):SetAttribute("Surface", "asphalt")
+			crateStack(holder, def.position + Vector3.new(14, 0, -8), 3)
+		else
+			-- the drop zone: an orange ring on the ground and a tall beam to aim for
+			part(holder, {
+				Name = "DropRing",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.2, 40, 40),
+				CFrame = CFrame.new(def.position + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Color3.fromRGB(255, 140, 60),
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			})
+			part(holder, {
+				Name = "DropBeam",
+				Size = Vector3.new(3, 400, 3),
+				Position = def.position + Vector3.new(0, 200, 0),
+				Color = Color3.fromRGB(255, 160, 80),
+				Material = Enum.Material.Neon,
+				Transparency = 0.55,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			})
+			for _, p in nature do
+				if p.Parent and (Vector3.new(p.Position.X, 0, p.Position.Z) - Vector3.new(def.position.X, 0, def.position.Z)).Magnitude < 50 then
+					p:Destroy()
+				end
+			end
+		end
+		holder.Parent = folder
+	end
+	-- the Kingpin's plane waits at the runway's west end, nose down the runway (+X)
+	local planePad = part(folder, {
+		Name = "PlaneSpawn",
+		Size = Vector3.new(12, 0.2, 30),
+		CFrame = CFrame.new(1530, ROAD_TOP + 0.1, 1450) * CFrame.Angles(0, -math.pi / 2, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	planePad:SetAttribute("VehicleType", "Plane")
+	planePad:SetAttribute("Lot", "Old Airstrip")
+	CollectionService:AddTag(planePad, Config.Tags.CarSpawn)
+	folder.Parent = map
+	return `Waterways built: {#WATER_POINTS} docks, {#MARINAS} marinas, {#AIR_POINTS} air points`
+end
+
+---------------------------------------------------------------------------------------------------
 
 function MapBuilder.build()
 	local old = workspace:FindFirstChild("Map")
@@ -4319,6 +4515,7 @@ function MapBuilder.build()
 	MapBuilder.buildSecurity()
 	MapBuilder.buildServices()
 	MapBuilder.buildInterview()
+	MapBuilder.buildWaterways()
 	MapBuilder.applyLighting()
 	MapBuilder.applyStreaming()
 

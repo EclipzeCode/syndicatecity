@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Theme = require(script.Parent.Parent.UI.Theme)
+local PlanePhysics = require(ReplicatedStorage.Shared.PlanePhysics)
 local VehicleController = require(script.Parent.VehicleController)
 
 local player = Players.LocalPlayer
@@ -227,7 +228,7 @@ function CarHudController.init()
 		Parent = top,
 	})
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = column })
-	Theme.caption("Gear", { Size = UDim2.new(1, 0, 0, 12), LayoutOrder = 1, Parent = column })
+	local gearCaption = Theme.caption("Gear", { Size = UDim2.new(1, 0, 0, 12), LayoutOrder = 1, Parent = column })
 	local gear = Theme.label({ Text = "P", Font = F.Heavy, TextSize = 30, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 2, Parent = column })
 	local lights = indicator(column, "LIGHTS", 3)
 	local brake = indicator(column, "BRAKE", 4)
@@ -253,9 +254,11 @@ function CarHudController.init()
 	})
 	local driverControls = { { "W S", "Gas / brake" }, { "A D", "Steer" }, { "Space", "Handbrake" }, { "L", "Lights" }, { "F", "Get out" }, { "P", "Phone" } }
 	local passengerControls = { { "F", "Get out" }, { "P", "Phone" } }
+	-- v0.4 the Kingpin's plane
+	local pilotControls = { { "W S", "Throttle" }, { "A D", "Bank" }, { "Space", "Climb" }, { "Shift", "Dive" }, { "G", "Drop cargo" }, { "F", "Get out" } }
 	local shownFor: string? = nil
-	local function showControls(isDriver: boolean, boost: boolean)
-		local key = `{isDriver}{boost}`
+	local function showControls(isDriver: boolean, boost: boolean, plane: boolean)
+		local key = `{isDriver}{boost}{plane}`
 		if shownFor == key then
 			return
 		end
@@ -265,8 +268,8 @@ function CarHudController.init()
 				child:Destroy()
 			end
 		end
-		local list = if isDriver then table.clone(driverControls) else passengerControls
-		if isDriver and boost then
+		local list = if isDriver and plane then pilotControls elseif isDriver then table.clone(driverControls) else passengerControls
+		if isDriver and boost and not plane then
 			table.insert(list, 5, { "B", "Boost" })
 		end
 		for i, pair in list do
@@ -284,7 +287,8 @@ function CarHudController.init()
 		end
 		panel.Visible = true
 		local hasBoost = state.car:GetAttribute("Boost") == true
-		showControls(state.isDriver, hasBoost)
+		local plane = state.car:GetAttribute("VehicleType") == "Plane"
+		showControls(state.isDriver, hasBoost, plane)
 		boostChip.Visible = hasBoost
 		if hasBoost then
 			local B = Config.Dealership.Boost
@@ -321,7 +325,17 @@ function CarHudController.init()
 			fuelText.TextColor3 = if low then C.Wanted else C.Text
 		end
 		setIndicator(lights, state.car:GetAttribute("Headlights") == true, C.Pickup)
-		setIndicator(brake, state.handbrake, C.Wanted)
+		if plane then
+			-- the plane: its height above the sea, and the throttle setting
+			gearCaption.Text = "ALT"
+			gear.Text = tostring(math.max(0, math.floor(chassis.Position.Y - Config.Vehicles.Water.SurfaceY)))
+			brake.Text = `THR {math.floor(PlanePhysics.throttle(state.car) * 100 + 0.5)}%`
+			setIndicator(brake, true, C.Pickup)
+		else
+			gearCaption.Text = "GEAR"
+			brake.Text = "BRAKE"
+			setIndicator(brake, state.handbrake, C.Wanted)
+		end
 		setIndicator(speeding, over, C.Wanted)
 	end)
 end

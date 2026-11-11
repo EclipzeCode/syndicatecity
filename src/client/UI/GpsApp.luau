@@ -80,6 +80,9 @@ local PLACE_STYLE: { [string]: { glyph: string, color: Color3, label: string } }
 	dealer = { glyph = "⚑", color = Color3.fromRGB(80, 200, 220), label = "Dealership" },
 	garage = { glyph = "⚙", color = Color3.fromRGB(200, 200, 210), label = "Garage" },
 	motel = { glyph = "⌂", color = Color3.fromRGB(255, 120, 150), label = "Motel" },
+	-- v0.4: where Captains take a boat out and Kingpins a plane
+	marina = { glyph = "⚓", color = Color3.fromRGB(80, 190, 230), label = "Marina" },
+	airstrip = { glyph = "✈", color = Color3.fromRGB(255, 92, 92), label = "Airstrip" },
 }
 -- a chosen place counts as reached this close (studs)
 local ARRIVE_DISTANCE = 40
