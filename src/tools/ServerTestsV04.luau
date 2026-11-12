@@ -10,6 +10,7 @@ local Progression = require(ServerScriptService.Server.Jobs.Progression)
 local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
 local JobKinds = require(ServerScriptService.Server.Jobs.JobKinds)
 local Crew = require(ServerScriptService.Server.Jobs.Crew)
+local Retaliation = require(ServerScriptService.Server.Jobs.Retaliation)
 
 return function(helpers)
 	local check, teleport, rootOf, waitFor = helpers.check, helpers.teleport, helpers.rootOf, helpers.waitFor
@@ -499,6 +500,15 @@ return function(helpers)
 		data.perks.fixer = nil
 		Jobs.debugBrokerReset(player)
 		check("only a Fixer brokers", not (Jobs.debugBroker(player, again.id)))
+		-- (v0.4 M6) and only work the Fixer's rank could do
+		data.perks.fixer = true
+		Jobs.debugBrokerReset(player)
+		local plane = Jobs.debugBoardKind("plane")
+		services.ProgressionService.debugSet(player, Config.Progression.Ranks[2].StreetRep, "runner")
+		brokered, text = Jobs.debugBroker(player, plane.id)
+		check("a Runner can't broker a plane drop", not brokered and typeof(text) == "string" and string.find(text, "Kingpin") ~= nil, text)
+		services.ProgressionService.debugSet(player, 900, "kingpin")
+		data.perks.fixer = nil
 
 		-- put it all back
 		Jobs.debugBrokerReset(player)
@@ -528,7 +538,56 @@ return function(helpers)
 		CrewS.checkPerks(player)
 	end
 
+	-- v0.4 M6: the balance the numbers are meant to keep (the simulation behind them is in the
+	-- design doc's v0.4 section).
+	local function balanceTests()
+		local K, P = JobKinds, Config.Progression.Ranks
+		local function jobsFor(fromRank, toRank, kind, tier)
+			local need = P[toRank].StreetRep - P[fromRank].StreetRep
+			return math.ceil(need / K.streetRep(K.get(kind) :: any, tier))
+		end
+		local toRunner = jobsFor(1, 2, "backpack", "Routine")
+		local toHauler = jobsFor(2, 3, "car", "High-value")
+		local toCaptain = jobsFor(3, 4, "van", "High-value")
+		local toKingpin = jobsFor(4, 5, "boat", "High-value")
+		check("a Courier is a Runner within a dozen backpack jobs", toRunner <= 12, toRunner)
+		check("each rank after takes more work than the last", toHauler < toCaptain and toCaptain < toKingpin, `{toHauler} {toCaptain} {toKingpin}`)
+		check("but no rank takes more than 40 of its best jobs", toKingpin <= 40, toKingpin)
+		-- money: every size pays more than the one below, and the top two aren't far apart
+		local last = 0
+		local rising = true
+		for _, kind in Config.Jobs.Kinds do
+			rising = rising and kind.PayScale > last
+			last = kind.PayScale
+		end
+		check("every job size pays more than the one below", rising)
+		check("a plane drop isn't worth far more than a boat run", K.get("plane").PayScale / K.get("boat").PayScale <= 1.25)
+		-- skims: one unit is a warning even for the most vengeful; greed is a fine from anyone
+		local mostVengeful, leastVengeful = 0, 1
+		for _, syndicate in require(ServerScriptService.Server.Jobs.Syndicates).List do
+			mostVengeful = math.max(mostVengeful, syndicate.vengefulness)
+			leastVengeful = math.min(leastVengeful, syndicate.vengefulness)
+		end
+		check("a small skim's first catch is only a warning", Retaliation.levelFor(Retaliation.caughtScore(1 / 5, mostVengeful)) == Retaliation.WARNING)
+		check("a greedy skim's first catch is at least a fine, from anyone", Retaliation.levelFor(Retaliation.caughtScore(0.9, leastVengeful)) >= Retaliation.FINE)
+		check("and the most vengeful send a crew", Retaliation.levelFor(Retaliation.caughtScore(0.8, mostVengeful)) >= Retaliation.SQUAD)
+		-- crash pads: a day's rent is a few jobs' pay, and cash rent is a risk, not a certainty
+		local CC = Config.Crew
+		local tiers = Config.Jobs.Tiers
+		local routine = (tiers[1].Payout[1] + tiers[1].Payout[2]) / 2
+		local high = (tiers[3].Payout[1] + tiers[3].Payout[2]) / 2
+		check("a motel room costs a handful of Courier jobs", CC.CrashPads.motel.Rent <= 5 * K.payout(K.get("backpack") :: any, routine))
+		check("an apartment a handful of Runner jobs", CC.CrashPads.apartment.Rent <= 5 * K.payout(K.get("car") :: any, high))
+		check("one cash rent on the apartment is under a 1-in-4 raid",
+			Crew.raidChance({ place = "apartment", paidUntil = 0, dirtyRent = CC.CrashPads.apartment.Rent, stash = { dirty = 0, items = {}, goods = {} } }) < 0.25)
+		-- perks and positions are a bonus, not a replacement for doing the work
+		local fixer = Crew.perk("fixer") :: any
+		check("a broker's cut is well under the job's pay", fixer.Cut <= 0.2 and fixer.CooldownSeconds >= 3 * fixer.BrokerSeconds)
+		check("a lieutenant's bonus is modest", CC.Lieutenant.PayBonus <= 0.25 and CC.Lieutenant.RivalRepFactor >= 0.5)
+	end
+
 	return {
+		balanceTests = balanceTests,
 		jobKindRuleTests = jobKindRuleTests,
 		jobKindTests = jobKindTests,
 		crewRuleTests = crewRuleTests,

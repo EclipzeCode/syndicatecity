@@ -209,6 +209,7 @@ function CrewService.stash(player: Player, action: unknown): (boolean, string)
 		units += count
 	end
 	pad.stash = { dirty = 0, items = {}, goods = {} }
+	Analytics.event(player, "stash", cash, { "take" })
 	return true, `Took {if cash > 0 then "$" .. cash else "no cash"} and {units} {if units == 1 then "thing" else "things"}.`
 end
 

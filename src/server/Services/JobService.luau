@@ -956,6 +956,13 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			Analytics.event(player, "skim", kept, { contract.syndicateId or "", if noticed then "caught" else "unnoticed", contract.tier or "" })
 		end
 		ProgressionService.contractDone(player)
+		-- every delivery, by size and tier (v0.4 M6: rank pacing and pay in the live game)
+		Analytics.event(player, "delivered", paid, {
+			JobKinds.of(contract.kind).Id,
+			contract.tier or "",
+			contract.syndicateId or "",
+			if noticed then "caught" elseif kept > 0 then "skimmed" else "clean",
+		})
 		notify(player, "delivered", contract, {
 			reputation = change,
 			paid = paid,
@@ -1209,6 +1216,12 @@ local function broker(player: Player, contractId: unknown): (boolean, string?)
 		if contract.id == contractId then
 			if RetaliationService.blocks(player, contract.syndicateId or "") then
 				return false, `{contract.syndicate} won't deal with you`
+			end
+			-- only work the player's rank could do: a crew won't take a plane job from a Runner
+			if not JobKinds.allows(ProgressionService.rank(player).Id, contract.kind) then
+				local kind = JobKinds.of(contract.kind)
+				local needed = Progression.get(kind.Rank)
+				return false, `{kind.Name} jobs are for {if needed then needed.Name else kind.Rank}s`
 			end
 			table.remove(board, index)
 			local secret = secrets[contract.id]

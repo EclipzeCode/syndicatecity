@@ -1,0 +1,159 @@
+"""v0.4 balance simulation (python tools/balance_v04.py, optionally with overrides such as
+'["pads"]["apartment"]=6000'): mirrors the formulas in Jobs/JobKinds, Jobs/Progression, Jobs/Skim,
+Jobs/Retaliation, Jobs/Crew and the numbers in shared/Config (copied below; keep in step)."""
+import sys
+
+CFG = dict(
+    tiers={  # name: (payout lo, hi, units lo, hi, minRep, typical route seconds by car)
+        "Routine": (400, 750, 4, 6, 0, 48),
+        "Standard": (750, 1350, 6, 9, 8, 80),
+        "High-value": (1400, 2300, 8, 12, 25, 130),
+    },
+    rep_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Reputation.Gain (syndicate rep)
+    street_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Progression.Gain
+    ranks=[("courier", 0), ("runner", 30), ("hauler", 150), ("captain", 400), ("kingpin", 900)],
+    kinds={  # id: rank, tiers allowed, PayScale, UnitScale, RepScale, time factor (route time multiplier)
+        "backpack": ("courier", ["Routine"], 0.55, 0.5, 1.0, 1.0),
+        "car": ("runner", None, 1.0, 1.0, 1.0, 1.0),
+        "van": ("hauler", ["Standard", "High-value"], 1.7, 1.8, 1.6, 1.15),
+        "boat": ("captain", None, 2.4, 2.5, 2.2, 1.1),
+        "plane": ("kingpin", None, 2.8, 3.0, 3.0, 0.8),
+    },
+    generosity=[0.85, 1.15, 1.4],
+    vengefulness={"saltline": 0.2, "marlow": 0.9, "ridgeback": 0.5},
+    police_priority={"saltline": 0.85, "marlow": 1.0, "ridgeback": 1.3},
+    tier_risk={"Routine": 0.8, "Standard": 1.0, "High-value": 1.5},
+    unit_value={"Routine": 115, "Standard": 140, "High-value": 185},
+    fence_cut=0.3, hot_scale=0.55,
+    skim=dict(base=0.08, per_fraction=0.9, trust_relief=0.45, max_chance=0.95, grudge=10, grudge_per=60),
+    rep_fail=6, rep_skimmed_scale=2,
+    retaliation=dict(levels=[10, 35, 70, 110, 160], fine_mult=3, fine_min=300, bounty_mult=6, bounty_min=1500, rob=0.4,
+                     half_life_h=3),
+    pads={"motel": 1500, "apartment": 7500},
+    raid_per_k=0.03, raid_max=0.6,
+    fixer_cut=0.15, broker_cooldown_s=300,
+    lt_bonus=0.2, lt_rival=0.5,
+    # seconds per job that aren't the route: getting to the pickup (about the route again for
+    # road jobs), the code word, loading and the handover
+    overhead_s=40,
+)
+
+for arg in sys.argv[1:]:
+    k, v = arg.split("=")
+    exec(f"CFG{k} = {v}")
+
+
+def payout(tier, kind):
+    lo, hi = CFG["tiers"][tier][0:2]
+    base = (lo + hi) / 2 * sum(CFG["generosity"]) / 3
+    scale = CFG["kinds"][kind][2]
+    return max(50, round(base * scale / 50) * 50)
+
+
+def units(tier, kind):
+    lo, hi = CFG["tiers"][tier][2:4]
+    return max(1, round((lo + hi) / 2 * CFG["kinds"][kind][3]))
+
+
+def minutes(tier, kind):
+    route = CFG["tiers"][tier][5] * CFG["kinds"][kind][5]
+    # to the pickup and on to the dropoff, plus the handoffs
+    return (2 * route + CFG["overhead_s"]) / 60
+
+
+def street(tier, kind):
+    return max(1, round(CFG["street_gain"][tier] * CFG["kinds"][kind][4]))
+
+
+def tiers_for(kind):
+    allowed = CFG["kinds"][kind][1]
+    return [t for t in CFG["tiers"] if allowed is None or t in allowed]
+
+
+def rank_index(rank):
+    return [r for r, _ in CFG["ranks"]].index(rank)
+
+
+print("== Jobs by size and tier ==")
+print(f"{'kind':9}{'tier':12}{'pay':>7}{'units':>6}{'min':>6}{'$/min':>8}{'SR':>4}{'SR/min':>8}")
+for kind in CFG["kinds"]:
+    for tier in tiers_for(kind):
+        p, m = payout(tier, kind), minutes(tier, kind)
+        print(f"{kind:9}{tier:12}{p:7d}{units(tier, kind):6d}{m:6.1f}{p / m:8.0f}{street(tier, kind):4d}{street(tier, kind) / m:8.2f}")
+
+print("\n== Rank pacing (best job the rank and syndicate reputation allow, one syndicate) ==")
+sr, syn_rep, t, cash = 0, 0, 0.0, 0
+rank = "courier"
+jobs = 0
+milestones = []
+while rank != "kingpin" and jobs < 2000:
+    best = None
+    for kind, spec in CFG["kinds"].items():
+        if rank_index(spec[0]) > rank_index(rank):
+            continue
+        for tier in tiers_for(kind):
+            if syn_rep < CFG["tiers"][tier][4]:
+                continue
+            rate = street(tier, kind) / minutes(tier, kind)
+            if not best or rate > best[0]:
+                best = (rate, kind, tier)
+    _, kind, tier = best
+    sr += street(tier, kind)
+    syn_rep = min(100, syn_rep + CFG["rep_gain"][tier])
+    t += minutes(tier, kind)
+    cash += payout(tier, kind)
+    jobs += 1
+    for r, need in CFG["ranks"]:
+        if sr >= need and rank_index(r) > rank_index(rank):
+            rank = r
+            milestones.append((r, jobs, t, cash, kind, tier))
+for r, j, tt, c, kind, tier in milestones:
+    print(f"{r:9} after {j:4d} jobs, {tt / 60:5.1f} h played, ${c:>9,} earned (last job: {kind} {tier})")
+
+print("\n== Skimming (first skim, reputation 20; the cost if caught) ==")
+S = CFG["skim"]
+print(f"{'synd':10}{'kept':>5}{'of':>4}{'notice':>8}{'gain':>7}{'pay lost':>9}{'rep lost':>9}{'grudge':>8}{'  first catch leads to'}")
+for syn, v in CFG["vengefulness"].items():
+    for tier in ["Routine", "High-value"]:
+        n = units(tier, "car")
+        for kept in [1, n // 3, n - 1]:
+            share = kept / n
+            p = min(S["max_chance"], (S["base"] + S["per_fraction"] * share) * (0.5 + v) * (1 - S["trust_relief"] * 20 / 100))
+            hot = CFG["tier_risk"][tier] * CFG["police_priority"][syn] >= 1
+            gain = kept * round(CFG["unit_value"][tier] * (1 - CFG["fence_cut"]) * (CFG["hot_scale"] if hot else 1))
+            lost = payout(tier, "car") * share
+            rep = CFG["rep_fail"] * CFG["rep_skimmed_scale"] * (0.5 + v)
+            score = (S["grudge"] + S["grudge_per"] * share) * (0.5 + v)
+            lv = sum(1 for L in CFG["retaliation"]["levels"] if score >= L)
+            what = ["nothing", "a warning", "a fine", "a hit squad", "a bounty", "a ban"][lv]
+            ev = gain - p * lost
+            print(f"{syn:10}{kept:5d}{n:4d}{p:8.0%}{gain:7d}{lost:9.0f}{rep:9.1f}{score:8.1f}  {what}; EV ${ev:+.0f} and {p * rep:.1f} rep")
+
+print("\n== Repeat skimming from one syndicate (rep 20, one unit of a Standard car job, every job, half-life ignored) ==")
+for syn, v in CFG["vengefulness"].items():
+    score, cash_gain, caught, n = 0.0, 0, 0, units("Standard", "car")
+    for i in range(10):
+        p = min(S["max_chance"], (S["base"] + S["per_fraction"] / n) * (0.5 + v) * (1 + 0.35 * i) * (1 - S["trust_relief"] * 0.2))
+        cash_gain += round(CFG["unit_value"]["Standard"] * 0.7) - p * payout("Standard", "car") / n
+        score += p * (S["grudge"] + S["grudge_per"] / n) * (0.5 + v)
+        caught += p
+    lv = sum(1 for L in CFG["retaliation"]["levels"] if score >= L)
+    print(f"{syn:10} ten skims: +${cash_gain:,.0f} expected, caught {caught:.1f} times, grudge {score:.0f} -> " +
+          ["nothing", "warning", "fine", "hit squad", "bounty", "ban"][lv])
+
+print("\n== Crash pads against income (an hour of the rank's best jobs) ==")
+for r in ["courier", "runner", "hauler", "captain"]:
+    best = max(((payout(t, k) / minutes(t, k), k, t) for k, s in CFG["kinds"].items() if rank_index(s[0]) <= rank_index(r) for t in tiers_for(k)))
+    hourly = best[0] * 60
+    print(f"{r:9} ~${hourly:8,.0f}/h ({best[1]} {best[2]}): motel a day = {CFG['pads']['motel'] / hourly * 60:4.1f} min of work, apartment = {CFG['pads']['apartment'] / hourly * 60:4.1f} min")
+for place, rent in CFG["pads"].items():
+    print(f"{place:9} paid in cash once: raid chance {min(CFG['raid_max'], rent / 1000 * CFG['raid_per_k']):.0%} per arrest; a week of cash rent: {min(CFG['raid_max'], 7 * rent / 1000 * CFG['raid_per_k']):.0%}")
+
+print("\n== Fixer and lieutenant ==")
+for kind in CFG["kinds"]:
+    best = max(payout(t, kind) for t in tiers_for(kind))
+    cut = best * CFG["fixer_cut"]
+    print(f"broker a {kind:8} job: ${cut:6,.0f}  -> ${cut * 3600 / CFG['broker_cooldown_s']:7,.0f}/h at most, passively")
+for kind in ["car", "boat"]:
+    p, m = payout("High-value", kind), minutes("High-value", kind)
+    print(f"lieutenant on {kind} High-value: +${p * CFG['lt_bonus']:,.0f} a job (+${p * CFG['lt_bonus'] / m * 60:,.0f}/h); other syndicates' rep x{CFG['lt_rival']}")

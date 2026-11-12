@@ -91,7 +91,9 @@ local Config = {
 				Rank = "kingpin",
 				Vehicle = "Plane",
 				Points = "plane",
-				PayScale = 3.5,
+				-- (v0.4 M6 balance: 2.8 keeps a Kingpin at about 1.5x a Captain's money per minute,
+				-- like the other rank steps; flights are short)
+				PayScale = 2.8,
 				UnitScale = 3,
 				RiskScale = 0.7,
 				RepScale = 3,
@@ -607,7 +609,9 @@ local Config = {
 		-- skimmed), and the syndicate's grudge score goes up by (GrudgeScore + GrudgePerFraction x
 		-- the share kept) x (0.5 + vengefulness) (Config.Retaliation says what it leads to)
 		GrudgeScore = 10,
-		GrudgePerFraction = 40,
+		-- (v0.4 M6 balance: 60, so keeping most of the cargo brings at least a fine on the first
+		-- catch from anyone, and a hit squad from the most vengeful; one unit stays a warning)
+		GrudgePerFraction = 60,
 		-- skims remembered per syndicate (the grudge record)
 		KeepSkims = 10,
 		-- the collector's reaction before a skim's outcome lands, seconds per beat
@@ -903,12 +907,13 @@ local Config = {
 		-- remembered, up to MaxRaidChance; a raid wipes the memory).
 		CrashPads = {
 			motel = { Name = "Sunset Motel room", Rent = 1500, StashCash = 25_000, StashSlots = 8 },
-			apartment = { Name = "Downtown apartment", Rent = 5000, StashCash = 150_000, StashSlots = 24 },
+			apartment = { Name = "Downtown apartment", Rent = 7500, StashCash = 150_000, StashSlots = 24 },
 		},
 		RentSeconds = 24 * 60 * 60,
 		-- how close to the door the stash can be used (studs)
 		StashReach = 14,
-		RaidChancePerThousand = 0.04,
+		-- (v0.4 M6 balance: one cash rent on the apartment is a 22.5% raid risk, the motel 4.5%)
+		RaidChancePerThousand = 0.03,
 		MaxRaidChance = 0.6,
 		-- Perks, earned for good once the player has Reputation with at least Syndicates
 		-- syndicates. Trusted Courier: scams are kept only ScamFactor as often. Ghost: evidence

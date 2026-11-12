@@ -519,13 +519,184 @@ Besides the economy events from v0.2, the game logs custom analytics events for 
 
 The test suite grew to about 690 checks: the evidence rules and every source, destroying evidence, warrants, the interview, the jail, the vendors, fuel, the dealer and boost, the phone settings, Pinehaven's layout and the balance simulation. It still runs twice in a row before each change ships. The developer's own account gets a large bankroll to try things out (`Config.Debug.TestBankroll`).
 
+## v0.4 — what's built
+
+v0.4, the Skimming and solo progression update, is built and playable. Players can now cheat the syndicates they work for, and the syndicates hit back. Every contract has a code word, and some collectors are impostors. Black-market vendors have reputations of their own. A solo career runs from a Courier with a backpack to a Kingpin flying plane drops, with a crash pad, perks and lieutenant positions along the way. Servers hold 8 players.
+
+### Skimming at the handoff
+
+Cargo now comes in units, and the dropoff is a conversation. The collector asks for the crate, and the player picks how many units to hand over on a slider (at least one). Units kept back go to the player as goods for the fence. They are hot when the cargo draws police attention.
+
+Whether the collector notices depends on four things: how much is missing, how vengeful the syndicate is, how often the player has skimmed from them in the last two hours, and how much they trust the player. A small skim is noticed about one time in five; keeping nearly everything is noticed almost every time.
+
+The collector's reaction plays out over a few seconds:
+
+- an honest handover gets a quick count;
+- a skim gets a pause and a recount;
+- a noticed skim ends with them turning to look at the player;
+- an unnoticed skim sometimes gets a nervous pause anyway.
+
+A caught skim pays only for the units handed over, and costs reputation. Collectors who say "they count every unit" are the warning sign.
+
+### Retaliation
+
+Each syndicate keeps a grudge score against the player. Every caught skim adds to it, more for a bigger share and more for a vengeful syndicate. The score fades with a 3-hour half-life, and the ladder climbs with it:
+
+| Score | Step | What happens |
+| --- | --- | --- |
+| 10 | Warning | A phone call |
+| 35 | Fine | Three times the street value kept (at least $300), taken out of their next payouts |
+| 70 | Hit squad | A car in the syndicate's colours comes looking for the player, every 10 minutes while the grudge holds. It can be outrun, lost or wrecked; being caught costs 40% of the dirty cash carried |
+| 110 | Bounty | Six times the value kept (at least $1,500). Bounty hunters come instead of the squad, and nobody in that syndicate gives the player work until it's paid off from the phone |
+| 160 | Banned | That syndicate is done with them for good |
+
+Other effects:
+
+- **Rivals.** When a skim on a syndicate comes out, each of its rivals pays the player a little half the time, and thinks better of them.
+- **Confessing.** Confessing in the interview room now puts a $1,200 bounty on the player from the syndicate they were working for.
+- **Gunfire.** Squads shoot only at players on foot, and it's stylised like the police's.
+
+### Bribes
+
+About a third of patrol cops are bent, and each cop's manner gives a hint: "looks bored" or "looks alert". A player close to a cop can offer a bribe. The price grows with the player's heat, and doubles in a pursuit.
+
+| Cop | Accepts | If accepted |
+| --- | --- | --- |
+| Bent | 85% of the time | Heat drops |
+| Straight | 15% of the time | Heat drops |
+
+A refused bribe adds heat and goes on the file as evidence (strength 18).
+
+### Code words and impostors
+
+When the cargo is loaded, the phone names the collector and repeats the code word. About one dropoff in seven has someone else waiting. An impostor gives three warning signs:
+
+- their name isn't the one on the phone;
+- they open pushy;
+- asked for the word, they get it wrong, dodge or stammer.
+
+| What the player does | What happens |
+| --- | --- |
+| Hands the cargo to an impostor | The cargo is lost, like a failed job |
+| Turns an impostor away | The impostor runs, the player gains a point of reputation, and the real collector arrives 8 seconds later |
+| Asks an honest collector for the word | Free twice in 30 minutes; after that, each ask costs a point of reputation |
+| Turns away a real collector | Costs 2 points of reputation |
+
+### Vendor trust
+
+Each black-market vendor has a hidden reliability, from the Alley off Sixth (very reliable) to the Old Mill lay-by (unreliable). A bad pickup can go three ways:
+
+- **Short:** part of the order is missing.
+- **Duds:** the items look real and count as owned, but do nothing when used.
+- **No-show:** the vendor isn't there, and the player tries again in 4 minutes.
+
+The Market app lists every vendor. Each one shows a street rumour, true about 80% of the time per server, and the player's own record with them. The player can send orders to any vendor.
+
+### Smuggler ranks and job sizes
+
+Every clean delivery earns Street Rep, more for bigger tiers and bigger jobs. Reaching a rank's threshold promotes the player for good. Each rank opens a size of job, and every contract on the board is one size:
+
+| Rank | Street Rep | Job size | Needs | Pay (x tier) |
+| --- | --- | --- | --- | --- |
+| Courier | 0 | Backpack: short Routine runs, worn on the back, half the police attention | Nothing | 0.55 |
+| Runner | 30 | Car boot, as before | Any car | 1 |
+| Hauler | 150 | Van: Standard and High-value only, bigger loads | A van at the pickup | 1.7 |
+| Captain | 400 | Boat: dock to dock on the river and out at sea | A boat alongside the dock | 2.4 |
+| Kingpin | 900 | Plane drop: flown from the airstrip, the crate dropped over a drop zone by parachute | A plane on the runway | 2.8 |
+
+- **Boats.** Boats float, drift through turns, run aground off the water, and fit under the river bridges. Any Captain takes one from Riverside Marina or Harbour Moorings.
+- **Planes.** The player flies the plane: throttle, bank, climb and dive. A plane that hits something hard is wrecked, and its cargo is lost. A drop counts within 110 studs of the zone's beacon and no more than 450 studs above it; anywhere else, the crate is lost.
+- **Saves from before v0.4.** Players who had already worked start at Runner or above.
+- **The phone.** The Contracts app shows the player's rank and progress, and labels each job's size and the rank it needs.
+
+### Crash pads
+
+A player can rent the Sunset Motel room ($1,500 a day) or the downtown apartment ($7,500 a day) from the phone's new Crew app. While it's rented, they spawn at its door. The door also keeps a stash of dirty cash, goods and black-market gear: $25,000 and 8 things at the motel, $150,000 and 24 things at the apartment. An arrest takes the cash on the player but not the stash.
+
+Rent can be paid from the bank or in cash. Cash rent leaves a trail: it goes on the file as evidence, and the landlord remembers it. Each arrest then has a 3% chance per $1,000 of cash rent remembered (up to 60%) of ending in a raid that empties the stash. A raid wipes the landlord's memory.
+
+### Perks
+
+Perks are earned for good from reputation with several syndicates:
+
+| Perk | Earned with | Effect |
+| --- | --- | --- |
+| Trusted Courier | 15 rep with 2 syndicates | Scams kept half as often |
+| Ghost | 30 rep with 2 syndicates | The evidence on the player fades faster (60% of the half-life) |
+| Neutral Ground | 20 rep with all 3 syndicates | A lieutenant can work for anyone without the reputation penalty |
+| Fixer | 45 rep with 2 syndicates | Broker a board job the player's rank could run to an NPC crew, for 15% of its worth 90 seconds later; one every 5 minutes |
+
+### Lieutenant positions
+
+A syndicate offers the player a lieutenant position once they have 60 reputation with it and are a Hauler or above. The offer appears in the Crew app.
+
+A lieutenant's own syndicate pays them 20% more and never scams them. Every other syndicate's work earns them half the reputation, unless they're on Neutral Ground. Quitting costs 15 reputation with the syndicate.
+
+### Polish
+
+- **Look.** A cartoon look across the whole UI. Phone apps have rounded icons, and text wraps instead of trailing off.
+- **Dialogue.** Contacts, collectors and the detective get name plates, a typewriter effect and more lines.
+- **GPS.** A Places list with directions to gas stations, the bank, the police station, vendors, the dealership, marinas, the airstrip and crash pads. Distances update as the player moves.
+- **Map fixes.** The airstrip has a taxiway, and the highway rest stop has a canopy.
+- **Leaderboard.** It shows rank and contracts delivered.
+- **Cars and pedestrians.** Cars knock down pedestrians.
+- **Gear switches.** The police scanner and hidden compartment can be switched off.
+
+### Balance
+
+A balance simulation (`tools/balance_v04.py`, run outside the game) mirrors the formulas behind jobs, ranks, skimming, retaliation and crash pads. Its findings are pinned as checks in the test suite.
+
+**Rank pacing.** It assumes the player always does the best job their rank and reputation allow, for one syndicate:
+
+| Rank | Reached after | Played |
+| --- | --- | --- |
+| Runner | 10 jobs | About 25 minutes |
+| Hauler | 25 jobs | About 1.5 hours |
+| Captain | 45 jobs | About 3.5 hours |
+| Kingpin | 73 jobs | About 6 hours |
+
+Each rank takes more work than the last, and none takes more than 40 of its best jobs.
+
+**Money per minute.** Each size pays about 1.5 times the one below. Plane drops were nearly twice a boat's, because flights are short, so the plane's pay scale went from 3.5 to 2.8.
+
+**Skimming.**
+
+- Skimming a unit or two is a small edge: tens to a couple of hundred dollars expected, and a few points of reputation.
+- Keeping most of the cargo loses money on average, because the goods are often hot and the pay is lost.
+- A first catch for greed used to be only a warning from the forgiving Saltline Crew. The grudge per share kept went from 40 to 60. Greed now brings at least a fine from anyone, and a hit squad from the Marlow Family. A one-unit skim is still only a warning.
+
+**Crash pads.**
+
+- A day's rent is a few minutes of work at the motel and a few jobs at the apartment, so the apartment went from $5,000 to $7,500.
+- Cash rent was a 20% raid risk per arrest after a single payment on the apartment. The raid chance went from 4% to 3% per $1,000, so it is now 22.5%.
+
+**Perks and positions.**
+
+- Brokering pays at most about $10,000 an hour, passively, against tens of thousands for doing the work.
+- Brokering is limited to jobs the player's rank could run. It wasn't, so a Fixer could have brokered plane drops long before Kingpin.
+- The lieutenant bonus adds about 20% to one syndicate's jobs.
+
+### Analytics
+
+New custom events cover v0.4:
+
+- every delivery, by size, tier, syndicate and whether it was skimmed;
+- skims and impostor handovers or spots;
+- vendor outcomes and duds;
+- retaliation steps, hit squads sent, escaped and caught, and bounties paid;
+- rival payouts and bribes;
+- promotions and plane drops;
+- rent, stash use and raids;
+- perks earned, lieutenant positions taken or quit, and brokered jobs.
+
+### Testing
+
+The test suite grew to about 1,030 checks, and still runs twice in a row before each change ships. The v0.4 checks moved to their own module, because Studio caps a script at 200,000 characters. The tester's account (`Config.Debug.TestBankroll`) also holds at least Kingpin rank (`Config.Debug.TesterRank`).
+
 ## Not yet built from this doc
 
-- Skimming at the handoff, and syndicate retaliation beyond reputation (including a bounty on players who confess)
-- Trusted and scammer black-market vendors (orders are collected in person from a vendor now; some vendors should be reliable and some should short you or not show)
-- Bribing police to lower heat
-- Laundering through front businesses, stashes and hideouts
-- Solo progression beyond per-syndicate reputation: Street Rep, smuggler rank, crash pads, perks
+- Laundering through front businesses, and stashes and hideouts beyond the crash pad
+- Player syndicates' formal recruitment offers (NPC syndicates' lieutenant positions are built)
 - Stings and police-player contracts
 - Everything under Player syndicates
 
@@ -533,7 +704,7 @@ The test suite grew to about 690 checks: the evidence rules and every source, de
 
 &#91;embedded content: roadmap · 3 phases, 9 releases\]
 
-v0.1, v0.2 and v0.3 are built and playable — see the "what's built" sections above. v0.4 is next.
+v0.1 to v0.4 are built and playable — see the "what's built" sections above. v0.5 is next.
 
 ## Open questions
 

@@ -3501,6 +3501,7 @@ end
 -- characters)
 local V04 = require(script.Parent.ServerTestsV04)({ check = check, teleport = teleport, rootOf = rootOf, waitFor = waitFor })
 local jobKindRuleTests, jobKindTests, crewRuleTests, crewTests = V04.jobKindRuleTests, V04.jobKindTests, V04.crewRuleTests, V04.crewTests
+local balanceV04Tests = V04.balanceTests
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -3537,6 +3538,7 @@ return function(services, mode: string?)
 	vendorRuleTests()
 	jobKindRuleTests()
 	crewRuleTests()
+	balanceV04Tests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
