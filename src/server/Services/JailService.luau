@@ -154,6 +154,14 @@ local function call(player: Player)
 	end
 end
 
+local jailedListeners: { (Player) -> any } = {}
+
+-- Calls `listener(player)` each time a player is put in jail (once per stretch). v0.4 M5: the
+-- crash pad raid (CrewService).
+function JailService.onJailed(listener: (Player) -> any)
+	table.insert(jailedListeners, listener)
+end
+
 -- Puts the player in the yard to serve what they owe (Data.sentence): their dirty cash is
 -- confiscated and their heat cleared. `knockedOut`: they're respawning, and are brought in once
 -- they have. `line`: what they're told, instead of the usual.
@@ -179,6 +187,9 @@ function JailService.jail(player: Player, knockedOut: boolean?, line: string?)
 		called[player] = nil
 		offers[player] = nil
 		Analytics.event(player, "Jailed", data.sentence)
+		for _, listener in jailedListeners do
+			task.spawn(listener, player)
+		end
 	end
 	HeatService.clear(player)
 	local taken = EconomyService.take(player, "dirty", EconomyService.balance(player, "dirty"), "confiscated")

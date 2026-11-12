@@ -37,6 +37,11 @@ local FUNCTIONS = {
 	"Interrogate", -- (action: "choose" | "answer" | "done", value: string) -> InterrogationView?
 	-- the jail (server: JailService): the view, or taking the syndicate's breakout offer
 	"Jail", -- (action: "view" | "breakout", how: "fee" | "debt" | "decline") -> JailView? | (ok: boolean, err: string?)
+	-- v0.4 M5 (server: CrewService): the crash pad, perks and lieutenant positions, and acting on them
+	"GetCrew", -- () -> CrewView
+	"CrewAction", -- ("rent", placeId, "clean" | "dirty") | ("accept" | "decline", syndicateId) | ("quit") -> (ok: boolean, err: string?)
+	-- v0.4 M5 Fixer perk (server: JobService): hand a board contract to an NPC crew for a cut
+	"BrokerContract", -- (contractId: string) -> (ok: boolean, err: string?)
 }
 
 local EVENTS = {

@@ -146,6 +146,10 @@ function WorldService.publishPlaces(): number
 	for _, p in tagged(T.ChopShop) do
 		add(p.Name, "garage", p.Position)
 	end
+	-- v0.4 M5: the crash pads' doors
+	for _, p in tagged(T.CrashPad) do
+		add((p:GetAttribute("DisplayName") :: string?) or p.Name, "pad", p.Position)
+	end
 	-- the motel's car bays (the dealership's own bays are the dealership)
 	local bays = {}
 	for _, p in tagged(T.CarSpawn) do

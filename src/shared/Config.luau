@@ -809,6 +809,8 @@ local Config = {
 			Escape = 16,
 			-- offering a cop a bribe that they turned down (v0.4)
 			Bribe = 18,
+			-- paying a crash pad's rent in dirty cash (v0.4 M5)
+			DirtyRent = 10,
 			-- a flagged bank deposit: Deposit, plus DepositPerThousand per $1,000 deposited, up to
 			-- MaxDeposit
 			Deposit = 6,
@@ -889,6 +891,47 @@ local Config = {
 		-- every syndicate, and anyone who had already worked a job starts at least at this rank
 		-- (they've been driving car-trunk jobs, which are Runner's)
 		VeteranRank = "runner",
+	},
+
+	-- v0.4 M5 solo life (server: Jobs/Crew, Services/CrewService; the phone's Crew app).
+	Crew = {
+		-- Crash pads: a room the player rents, spawns at, and keeps a small stash in (dirty cash,
+		-- goods and black-market gear) that an arrest doesn't touch. Rent lasts RentSeconds and
+		-- can be paid in clean or dirty cash. Dirty rent leaves a trail: evidence now
+		-- (Config.Evidence.Strength.DirtyRent), and the landlord remembers it, so an arrest can
+		-- end in a raid that empties the stash (RaidChancePerThousand per $1,000 of dirty rent
+		-- remembered, up to MaxRaidChance; a raid wipes the memory).
+		CrashPads = {
+			motel = { Name = "Sunset Motel room", Rent = 1500, StashCash = 25_000, StashSlots = 8 },
+			apartment = { Name = "Downtown apartment", Rent = 5000, StashCash = 150_000, StashSlots = 24 },
+		},
+		RentSeconds = 24 * 60 * 60,
+		-- how close to the door the stash can be used (studs)
+		StashReach = 14,
+		RaidChancePerThousand = 0.04,
+		MaxRaidChance = 0.6,
+		-- Perks, earned for good once the player has Reputation with at least Syndicates
+		-- syndicates. Trusted Courier: scams are kept only ScamFactor as often. Ghost: evidence
+		-- fades HalfLifeFactor times as slowly (so faster). Neutral Ground: a lieutenant's work
+		-- for other syndicates isn't penalised. Fixer: hand a board contract to an NPC crew and
+		-- take Cut of its worth after BrokerSeconds; one at a time, CooldownSeconds apart.
+		Perks = {
+			{ Id = "trusted", Name = "Trusted Courier", Reputation = 15, Syndicates = 2, ScamFactor = 0.5 },
+			{ Id = "ghost", Name = "Ghost", Reputation = 30, Syndicates = 2, HalfLifeFactor = 0.6 },
+			{ Id = "neutral", Name = "Neutral Ground", Reputation = 20, Syndicates = 3 },
+			{ Id = "fixer", Name = "Fixer", Reputation = 45, Syndicates = 2, Cut = 0.15, BrokerSeconds = 90, CooldownSeconds = 300 },
+		},
+		-- Lieutenant positions: a syndicate the player has Reputation with, at Rank or above,
+		-- offers one. Sworn in: its jobs pay PayBonus more and are never scams; work for anyone
+		-- else earns only RivalRepFactor of the usual reputation (unless Neutral Ground).
+		-- Quitting costs QuitRep with them.
+		Lieutenant = {
+			Reputation = 60,
+			Rank = "hauler",
+			PayBonus = 0.2,
+			RivalRepFactor = 0.5,
+			QuitRep = -15,
+		},
 	},
 
 	-- v0.4 retaliation for caught skims (server: Jobs/Retaliation, Services/RetaliationService).
@@ -1017,6 +1060,8 @@ local Config = {
 
 	-- CollectionService tags placed on parts in the map
 	Tags = {
+		-- the crash pads' doors (v0.4 M5; part Name = Config.Crew.CrashPads key)
+		CrashPad = "CrashPad",
 		Pickup = "PickupPoint",
 		Dropoff = "DropoffPoint",
 		Patrol = "PolicePatrol",

@@ -4483,6 +4483,83 @@ function MapBuilder.buildWaterways(): string
 end
 
 ---------------------------------------------------------------------------------------------------
+-- v0.4 M5 crash pads
+---------------------------------------------------------------------------------------------------
+
+-- The doors of the places a player can rent (CrewService): a motel room on the Sunset Motel's
+-- front and an apartment at the foot of a downtown tower. Each door is tagged CrashPad (Name =
+-- its Config.Crew.CrashPads key) and faces out: the player spawns in front of it, and its
+-- prompts work the stash.
+local CRASH_PADS = {
+	{ id = "motel", name = "Sunset Motel room", sign = "ROOM 7", position = Vector3.new(60, ROAD_TOP, 283.9), facing = Vector3.new(0, 0, -1), color = Color3.fromRGB(196, 92, 70) },
+	{ id = "apartment", name = "Downtown apartment", sign = "APARTMENTS", position = Vector3.new(-108, SIDEWALK_TOP, -26.1), facing = Vector3.new(0, 0, 1), color = Color3.fromRGB(70, 92, 150) },
+}
+
+-- Builds (or rebuilds) Workspace.Map.CrashPads on an existing map; no random numbers.
+function MapBuilder.buildCrashPads(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "Build the map first")
+	local old = map:FindFirstChild("CrashPads")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "CrashPads"
+	for _, def in CRASH_PADS do
+		local holder = Instance.new("Model")
+		holder.Name = def.name
+		holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		local base = def.position + Vector3.new(0, 4, 0)
+		local doorPart = part(holder, {
+			Name = def.id,
+			Size = Vector3.new(5, 8, 0.6),
+			CFrame = CFrame.lookAt(base, base + def.facing),
+			Color = def.color,
+		})
+		doorPart:SetAttribute("DisplayName", def.name)
+		CollectionService:AddTag(doorPart, Config.Tags.CrashPad)
+		part(holder, {
+			Name = "Knob",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(0.5, 0.5, 0.5),
+			CFrame = doorPart.CFrame * CFrame.new(1.7, -0.5, -0.45),
+			Color = Palette.LineWhite,
+			CanCollide = false,
+		})
+		part(holder, {
+			Name = "Doormat",
+			Size = Vector3.new(4, 0.1, 2.4),
+			CFrame = CFrame.new(def.position + def.facing * 1.8 + Vector3.new(0, 0.05, 0)) * doorPart.CFrame.Rotation,
+			Color = Color3.fromRGB(120, 92, 60),
+			CanCollide = false,
+			CastShadow = false,
+		})
+		local sign = part(holder, {
+			Name = "Sign",
+			Size = Vector3.new(6, 1.4, 0.3),
+			CFrame = doorPart.CFrame * CFrame.new(0, 4.9, -0.2),
+			Color = Color3.fromRGB(32, 28, 40),
+		})
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(600, 140)
+		gui.LightInfluence = 0
+		gui.Parent = sign
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Font = Enum.Font.FredokaOne
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(255, 214, 92)
+		label.Text = def.sign
+		label.Parent = gui
+		holder.Parent = folder
+	end
+	folder.Parent = map
+	return `Crash pads built: {#CRASH_PADS}`
+end
+
+---------------------------------------------------------------------------------------------------
 
 function MapBuilder.build()
 	local old = workspace:FindFirstChild("Map")
@@ -4516,6 +4593,7 @@ function MapBuilder.build()
 	MapBuilder.buildServices()
 	MapBuilder.buildInterview()
 	MapBuilder.buildWaterways()
+	MapBuilder.buildCrashPads()
 	MapBuilder.applyLighting()
 	MapBuilder.applyStreaming()
 

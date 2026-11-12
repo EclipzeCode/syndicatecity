@@ -1,0 +1,537 @@
+-- v0.4 M4-M5 tests (job sizes and ranks; crash pads, perks and lieutenants), split out of
+-- Tools.ServerTests because Studio caps a script's source at 200,000 characters. ServerTests
+-- passes in its helpers (check, teleport, rootOf, waitFor) and runs what this returns.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Progression = require(ServerScriptService.Server.Jobs.Progression)
+local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
+local JobKinds = require(ServerScriptService.Server.Jobs.JobKinds)
+local Crew = require(ServerScriptService.Server.Jobs.Crew)
+
+return function(helpers)
+	local check, teleport, rootOf, waitFor = helpers.check, helpers.teleport, helpers.rootOf, helpers.waitFor
+
+	-- v0.4 M4: job sizes and ranks (pure).
+	local function jobKindRuleTests()
+		local K = JobKinds
+		local backpack, car, van, boat, plane = K.get("backpack"), K.get("car"), K.get("van"), K.get("boat"), K.get("plane")
+		check("there's a job size for every rank", backpack and car and van and boat and plane
+			and backpack.Rank == "courier" and car.Rank == "runner" and van.Rank == "hauler" and boat.Rank == "captain" and plane.Rank == "kingpin")
+		local courier = K.forRank("courier")
+		check("couriers only carry backpacks", #courier == 1 and courier[1].Id == "backpack")
+		check("a kingpin can take any job", #K.forRank("kingpin") == #Config.Jobs.Kinds)
+		check("ranks gate job sizes", K.allows("runner", "car") and not K.allows("runner", "van") and K.allows("captain", "van")
+			and not K.allows("captain", "plane") and K.allows("kingpin", "backpack"))
+		check("contracts from before v0.4 are car jobs", K.of(nil).Id == "car" and K.allows("runner", nil) and not K.allows("courier", nil))
+		check("backpacks are short runs only", K.hasTier(backpack, "Routine") and not K.hasTier(backpack, "High-value") and K.hasTier(car, "High-value"))
+		check("vans, boats and planes need their vehicle", K.vehicle(van) == "Van" and K.vehicle(boat) == "Boat" and K.vehicle(plane) == "Plane"
+			and K.vehicle(car) == nil and K.vehicle(backpack) == nil)
+		check("bigger jobs pay more", K.payout(plane, 1000) > K.payout(boat, 1000) and K.payout(boat, 1000) > K.payout(van, 1000)
+			and K.payout(van, 1000) > K.payout(car, 1000) and K.payout(car, 1000) == 1000 and K.payout(backpack, 1000) < 1000)
+		check("and carry more", K.units(plane, 6) > K.units(van, 6) and K.units(van, 6) > K.units(car, 6) and K.units(car, 6) == 6 and K.units(backpack, 1) >= 1)
+		check("a backpack draws less attention", K.risk(backpack, 1) < K.risk(car, 1) and K.risk(car, 1) == 1)
+		check("Street Rep grows with the job", K.streetRep(car, "Routine") == Progression.gainFor("Routine")
+			and K.streetRep(plane, "Routine") > K.streetRep(boat, "Routine") and K.streetRep(boat, "Routine") > K.streetRep(car, "Routine"))
+		local all = { backpack = true, car = true, van = true, boat = true, plane = true }
+		local first = K.pick({}, all, 0.99)
+		local second = K.pick({ backpack = backpack.MinOnBoard }, all, 0.99)
+		check("the board deals each size's minimum first", first and first.Id == "backpack" and second and second.Id == "car")
+		local full = { backpack = 3, car = 3, van = 1, boat = 1, plane = 1 }
+		local low, high = K.pick(full, all, 0), K.pick(full, all, 0.999)
+		check("then by weight", low and low.Id == "backpack" and high and high.Id == "plane")
+		local only = K.pick({}, { car = true }, 0.5)
+		check("sizes with no routes aren't dealt", only and only.Id == "car" and K.pick({}, {}, 0.5) == nil)
+		local D = Config.Jobs.Drop
+		local zone = Vector3.new(100, 0, 100)
+		check("a drop over the zone lands", (K.dropHits(Vector3.new(130, 200, 120), zone)))
+		check("too far off misses", not (K.dropHits(Vector3.new(100 + D.Radius + 5, 100, 100), zone)))
+		check("too high misses", not (K.dropHits(Vector3.new(100, D.MaxHeight + 10, 100), zone)))
+		local T = Config.Vehicles.Types
+		check("planes take off faster than they stall", T.Plane.TakeoffSpeed > T.Plane.StallSpeed and T.Plane.MaxSpeed > T.Plane.TakeoffSpeed)
+		check("boats and planes go by rank, not the dealership", T.Boat.Rank == "captain" and T.Plane.Rank == "kingpin" and T.Sedan.Rank == nil)
+	end
+
+	-- v0.4 M4 live: the board's job sizes, rank gates, Courier backpacks and promotions, the van,
+	-- boat and plane checks at the pickup, boat and plane physics, and plane drops.
+	local function jobKindTests(services, player)
+		local Jobs, P, Vehicles = services.JobService, services.ProgressionService, services.VehicleService
+		local data = services.PlayerDataService.get(player)
+		-- (jobs paid in goods leave goods behind, some hot; taken back at the end)
+		local savedGoods = table.clone(data.goods)
+		local CS = game:GetService("CollectionService")
+		Jobs.debugFail(player)
+		local function point(tag, name)
+			for _, part in CS:GetTagged(tag) do
+				if part.Name == name then
+					return part
+				end
+			end
+			return nil
+		end
+		local function deliverAt(contract)
+			local part = point(Config.Tags.Dropoff, contract.dropoffName)
+			teleport(player, part.Position)
+			task.wait(0.2)
+			Jobs.debugDropoff(player)
+		end
+
+		-- the board
+		local counts = {}
+		local labelled, boatPoints, planePoints = true, true, true
+		for _, c in Jobs.debugFullBoard() do
+			local kind = JobKinds.get(c.kind)
+			counts[c.kind or "?"] = (counts[c.kind or "?"] or 0) + 1
+			labelled = labelled and kind ~= nil and c.rank == kind.Rank
+			if c.kind == "boat" then
+				local a, b = point(Config.Tags.Pickup, c.pickupName), point(Config.Tags.Dropoff, c.dropoffName)
+				boatPoints = boatPoints and a and b and a:GetAttribute("Kind") == "boat" and b:GetAttribute("Kind") == "boat"
+			elseif c.kind == "plane" then
+				planePoints = planePoints and c.pickupName == "Airstrip Apron" and point(Config.Tags.Dropoff, c.dropoffName):GetAttribute("Kind") == "plane"
+			elseif c.kind then
+				local a = point(Config.Tags.Pickup, c.pickupName)
+				boatPoints = boatPoints and a and a:GetAttribute("Kind") == nil
+			end
+		end
+		check("the board offers every job size", counts.backpack and counts.car and counts.van and counts.boat and counts.plane, counts)
+		check("every contract says its size and rank", labelled)
+		check("boat jobs run between docks, road jobs between road points", boatPoints)
+		check("plane jobs fly from the airstrip to drop zones", planePoints)
+		local boatRoutes = Jobs.debugOpenRoutes("boat")
+		local planeRoutes = Jobs.debugOpenRoutes("plane")
+		check("boats and planes have routes in more than one tier", boatRoutes.Routine and boatRoutes.Standard and planeRoutes.Routine and planeRoutes.Standard)
+
+		-- a Courier: backpack jobs only, and a promotion to Runner
+		local runner = Config.Progression.Ranks[2]
+		P.debugSet(player, runner.StreetRep - 1, "courier")
+		local car = Jobs.debugBoardWithTerms("disclosed")
+		Jobs.debugSetDebt(player, car.syndicateId, 0)
+		local ok, err = Jobs.debugAccept(player, car.id, true)
+		check("a courier can't take a car job", not ok and typeof(err) == "string" and string.find(err, "Runner") ~= nil, err)
+		check("and the board says so", not Jobs.debugCanTake(player, car))
+		local pack = Jobs.debugBoardKind("backpack")
+		Jobs.debugSetDebt(player, pack.syndicateId, 0)
+		-- (a newcomer's standing with the syndicate: none, good or bad; put back afterwards)
+		local Rep = services.ReputationService
+		local savedRep = Rep.get(player, pack.syndicateId)
+		Rep.add(player, pack.syndicateId, -savedRep)
+		ok, err = Jobs.debugAccept(player, pack.id, true)
+		check("but can take a backpack job", ok, err)
+		Jobs.debugSetScam(player, false)
+		check("a backpack needs no vehicle", Jobs.debugRefusal(player) == nil)
+		Jobs.debugLoad(player)
+		check("the cargo goes on the courier's back", player:GetAttribute("HasCargo") == true and player:GetAttribute("CargoOnBack") == true
+			and player.Character:FindFirstChild("CargoBackpack") ~= nil and player:GetAttribute("CargoInBoot") ~= true)
+		check("and draws less police attention", services.JobService.getCargoRisk(player) == pack.risk and pack.risk < 1, pack.risk)
+		local done = data.contractsDone
+		deliverAt(pack)
+		check("delivered: the backpack comes off", Jobs.debugActive(player) == nil and player:GetAttribute("CargoOnBack") ~= true
+			and player.Character:FindFirstChild("CargoBackpack") == nil and data.contractsDone == done + 1)
+		check("Street Rep earned, and a promotion", P.streetRep(player) == runner.StreetRep - 1 + JobKinds.streetRep(JobKinds.get("backpack"), pack.tier)
+			and P.rank(player).Id == "runner" and player:GetAttribute("Rank") == "runner", P.streetRep(player))
+		-- (the syndicate may still want more reputation for it, but the rank is no longer the bar)
+		ok, err = Jobs.debugAccept(player, car.id, true)
+		check("a runner can take the car job now", ok or (typeof(err) == "string" and string.find(err, "jobs are for") == nil), err)
+		Jobs.debugFail(player)
+		Rep.add(player, pack.syndicateId, savedRep - Rep.get(player, pack.syndicateId))
+
+		-- a dropped backpack comes back on the back
+		pack = Jobs.debugBoardKind("backpack")
+		Jobs.debugSetDebt(player, pack.syndicateId, 0)
+		Jobs.debugAccept(player, pack.id)
+		Jobs.debugLoad(player)
+		Jobs.debugDrop(player, rootOf(player).Position)
+		check("a dropped backpack is off the back", player:GetAttribute("CargoOnBack") ~= true)
+		Jobs.debugRecover(player)
+		check("and back on once recovered", player:GetAttribute("CargoOnBack") == true)
+		Jobs.debugFail(player)
+		check("a failed job takes the backpack too", player.Character:FindFirstChild("CargoBackpack") == nil)
+
+		-- rentals by rank
+		P.debugSet(player, runner.StreetRep, "runner")
+		local allowed, why = Vehicles.canTakeOut(player, "Boat")
+		check("a runner can't take a boat out", not allowed and typeof(why) == "string" and string.find(why, "Captain") ~= nil, why)
+		check("cars still go by the dealership", (Vehicles.canTakeOut(player, "Sedan")))
+		P.debugSet(player, 900, "kingpin")
+		check("a kingpin takes boats and planes", (Vehicles.canTakeOut(player, "Boat")) and (Vehicles.canTakeOut(player, "Plane")))
+
+		-- a van job: the contact won't load it into a sedan
+		local vanJob = Jobs.debugBoardKind("van")
+		Jobs.debugSetDebt(player, vanJob.syndicateId, 0)
+		Jobs.debugAccept(player, vanJob.id)
+		local pickup = point(Config.Tags.Pickup, vanJob.pickupName)
+		teleport(player, pickup.Position + Vector3.new(6, 0, 0))
+		Vehicles.debugGive(player, "Sedan", CFrame.new(pickup.Position + Vector3.new(0, 4, 18)))
+		task.wait(0.2)
+		check("a van job won't fit in a sedan", Jobs.debugRefusal(player) ~= nil and string.find(Jobs.debugRefusal(player), "van") ~= nil, Jobs.debugRefusal(player))
+		Jobs.debugLoad(player)
+		check("so nothing's loaded", select(2, Jobs.debugActive(player)) == false)
+		Vehicles.debugGive(player, "Van", CFrame.new(pickup.Position + Vector3.new(0, 4, 18)))
+		task.wait(0.2)
+		check("a van will do", Jobs.debugRefusal(player) == nil)
+		Jobs.debugLoad(player)
+		check("and it's loaded", select(2, Jobs.debugActive(player)) == true)
+		Jobs.debugFail(player)
+		table.clear(data.debts)
+
+		-- boats float, and run aground off the water
+		local B = Config.Vehicles.Types.Boat
+		local floatY = Config.Vehicles.Water.SurfaceY - B.Draft + B.Size.Y / 2
+		local boat = Vehicles.debugGive(player, "Boat", CFrame.new(1180, floatY + 2, 300))
+		task.wait(1.5)
+		local chassis = boat.PrimaryPart
+		check("a boat floats on the water", boat.Parent ~= nil and not boat:GetAttribute("Sinking") and math.abs(chassis.Position.Y - floatY) < 0.8, chassis.Position.Y)
+		local start = chassis.Position
+		Vehicles.setAIInput(boat, { throttle = 1, steer = 0 })
+		task.wait(2.5)
+		check("and goes when the throttle's open", (chassis.Position - start).Magnitude > 40 and not boat:GetAttribute("Sinking"), (chassis.Position - start).Magnitude)
+		Vehicles.setAIInput(boat, nil)
+		local beached = Vehicles.debugGive(player, "Boat", CFrame.new(980, 4, 300))
+		task.wait(1)
+		local beachedAt = beached.PrimaryPart.Position
+		Vehicles.setAIInput(beached, { throttle = 1, steer = 0 })
+		task.wait(1.5)
+		check("on land it's stuck", beached.Parent ~= nil and (beached.PrimaryPart.Position - beachedAt).Magnitude < 6, (beached.PrimaryPart.Position - beachedAt).Magnitude)
+		Vehicles.setAIInput(beached, nil)
+
+		-- a boat job: dock to dock
+		local boatJob = Jobs.debugBoardKind("boat")
+		Jobs.debugSetDebt(player, boatJob.syndicateId, 0)
+		Jobs.debugAccept(player, boatJob.id)
+		Jobs.debugSetScam(player, false)
+		pickup = point(Config.Tags.Pickup, boatJob.pickupName)
+		teleport(player, pickup.Position)
+		task.wait(0.2)
+		check("a boat job needs a boat", Jobs.debugRefusal(player) ~= nil and string.find(Jobs.debugRefusal(player), "boat") ~= nil)
+		Vehicles.debugGive(player, "Boat", CFrame.new(pickup.Position.X + 20, floatY, pickup.Position.Z))
+		task.wait(0.3)
+		check("one alongside the dock will do", Jobs.debugRefusal(player) == nil, Jobs.debugRefusal(player))
+		Jobs.debugLoad(player)
+		check("the boat's loaded", select(2, Jobs.debugActive(player)) == true)
+		local rep = P.streetRep(player)
+		done = data.contractsDone
+		deliverAt(boatJob)
+		check("delivered at the other dock, for more Street Rep", Jobs.debugActive(player) == nil and data.contractsDone == done + 1
+			and P.streetRep(player) == rep + JobKinds.streetRep(JobKinds.get("boat"), boatJob.tier))
+		table.clear(data.debts)
+
+		-- planes take off, and one that stops dead has crashed
+		local plane = Vehicles.debugGive(player, "Plane", CFrame.new(1530, 5.3, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+		task.wait(1)
+		local pc = plane.PrimaryPart
+		local groundY = pc.Position.Y
+		task.wait(0.5)
+		local flat = Vector3.new(pc.AssemblyLinearVelocity.X, 0, pc.AssemblyLinearVelocity.Z).Magnitude
+		check("a parked plane sits on its gear", plane.Parent ~= nil and not plane:GetAttribute("Sinking") and flat < 1
+			and math.abs(pc.Position.Y - groundY) < 0.3, `{flat} {pc.Position.Y - groundY}`)
+		Vehicles.setAIInput(plane, { throttle = 1, steer = 0, pitch = 0 })
+		check("it builds up speed down the runway", waitFor(8, function()
+			return pc.AssemblyLinearVelocity.Magnitude >= Config.Vehicles.Types.Plane.TakeoffSpeed
+		end), pc.AssemblyLinearVelocity.Magnitude)
+		Vehicles.setAIInput(plane, { throttle = 1, steer = 0, pitch = 1 })
+		check("and climbs off it", waitFor(5, function()
+			return pc.Position.Y > groundY + 40
+		end), pc.Position.Y - groundY)
+		Vehicles.setAIInput(plane, { throttle = 1, steer = 0, pitch = 0 })
+		task.wait(0.6)
+		pc.AssemblyLinearVelocity = Vector3.zero
+		check("a plane that stops dead is wrecked", waitFor(2, function()
+			return plane:GetAttribute("Sinking") == true
+		end))
+		Vehicles.setAIInput(plane, nil)
+
+		-- plane drops: on target delivers, off target loses it
+		local function planeJob()
+			local job = Jobs.debugBoardKind("plane")
+			Jobs.debugSetDebt(player, job.syndicateId, 0)
+			Jobs.debugAccept(player, job.id)
+			Jobs.debugSetScam(player, false)
+			local apron = point(Config.Tags.Pickup, job.pickupName)
+			teleport(player, apron.Position)
+			Vehicles.debugGive(player, "Plane", CFrame.new(1530, groundY, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+			task.wait(0.3)
+			return job
+		end
+		local dropJob = planeJob()
+		check("the plane on the runway is close enough to load", Jobs.debugRefusal(player) == nil, Jobs.debugRefusal(player))
+		Jobs.debugLoad(player)
+		check("the plane's loaded", select(2, Jobs.debugActive(player)) == true)
+		local zone = point(Config.Tags.Dropoff, dropJob.dropoffName)
+		rep = P.streetRep(player)
+		done = data.contractsDone
+		check("a drop over the zone is on target", Jobs.debugAirDrop(player, zone.Position + Vector3.new(30, 180, -20)) == true)
+		check("and can't be dropped twice", Jobs.debugAirDrop(player, zone.Position + Vector3.new(30, 180, -20)) == nil)
+		check("the crate lands and the job's done", waitFor(Config.Jobs.Drop.FallSeconds + 2, function()
+			return Jobs.debugActive(player) == nil
+		end) and data.contractsDone == done + 1 and P.streetRep(player) == rep + JobKinds.streetRep(JobKinds.get("plane"), dropJob.tier))
+		planeJob()
+		Jobs.debugLoad(player)
+		done = data.contractsDone
+		check("a drop far off target misses", Jobs.debugAirDrop(player, zone.Position + Vector3.new(Config.Jobs.Drop.Radius + 300, 120, 0)) == false)
+		check("and the job's lost", waitFor(Config.Jobs.Drop.FallSeconds + 2, function()
+			return Jobs.debugActive(player) == nil
+		end) and data.contractsDone == done)
+		Jobs.debugDropCargo(player)
+		check("dropping needs a job in a plane", Jobs.debugActive(player) == nil)
+
+		-- what the runs put on file (informants, patterns, the abandoned vehicles) would set the
+		-- police on the player in the tests after these
+		table.clear(data.debts)
+		Vehicles.impound(player)
+		for key, n in table.clone(data.goods) do
+			if n > (savedGoods[key] or 0) then
+				services.GoodsService.take(player, key, n - (savedGoods[key] or 0))
+			end
+		end
+		services.WitnessService.debugReset(player)
+		services.EvidenceService.debugClear(player)
+		services.HeatService.clear(player)
+		services.PoliceService.debugReset(player)
+	end
+
+	-- v0.4 M5: crash pads, perks and lieutenants (pure).
+	local function crewRuleTests()
+		local CC = Config.Crew
+		local pad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } }
+		check("no pad, no rent", not Crew.rented(pad, 1000))
+		Crew.payRent(pad, "motel", 1000, false)
+		check("rent buys a day", Crew.rented(pad, 1000) and pad.paidUntil == 1000 + CC.RentSeconds and pad.dirtyRent == 0)
+		Crew.payRent(pad, "motel", 2000, true)
+		check("paying again extends it", pad.paidUntil == 1000 + 2 * CC.RentSeconds)
+		check("dirty rent is remembered", pad.dirtyRent == CC.CrashPads.motel.Rent)
+		check("and runs out", not Crew.rented(pad, pad.paidUntil + 1))
+		Crew.payRent(pad, "apartment", 3000, false)
+		check("a new place starts fresh", pad.place == "apartment" and pad.paidUntil == 3000 + CC.RentSeconds)
+		check("raids get likelier with dirty rent", Crew.raidChance(pad) > 0 and Crew.raidChance({ place = "motel", paidUntil = 0, dirtyRent = 0, stash = pad.stash }) == 0)
+		check("but not certain", Crew.raidChance({ place = "motel", paidUntil = 0, dirtyRent = 1e9, stash = pad.stash }) == CC.MaxRaidChance)
+		local stash = { dirty = 1000, items = { plates = 2 }, goods = { ["watch:hot"] = 3 } }
+		check("the stash counts its things", Crew.units(stash) == 5)
+		local cashRoom, slots = Crew.room(stash, "motel")
+		check("and how much more fits", cashRoom == CC.CrashPads.motel.StashCash - 1000 and slots == CC.CrashPads.motel.StashSlots - 5)
+		check("an apartment holds more than a motel room", CC.CrashPads.apartment.StashCash > CC.CrashPads.motel.StashCash
+			and CC.CrashPads.apartment.StashSlots > CC.CrashPads.motel.StashSlots and CC.CrashPads.apartment.Rent > CC.CrashPads.motel.Rent)
+
+		local trusted = Crew.perk("trusted")
+		check("perks come from reputation with several syndicates", trusted ~= nil
+			and not Crew.earns(trusted, { marlow = 100 }) and Crew.earns(trusted, { marlow = trusted.Reputation, saltline = trusted.Reputation }))
+		local new = Crew.newPerks({ marlow = 50, saltline = 50, ridgeback = 50 }, { trusted = true })
+		local ids = {}
+		for _, perk in new do
+			ids[perk.Id] = true
+		end
+		check("every perk in reach, except ones already earned", ids.ghost and ids.neutral and ids.fixer and not ids.trusted)
+		check("Neutral Ground needs all three", not Crew.earns(Crew.perk("neutral"), { marlow = 99, saltline = 99 }))
+
+		local L = CC.Lieutenant
+		check("syndicates offer positions to the close and the senior", #Crew.offers({ marlow = L.Reputation, saltline = 0 }, L.Rank, "") == 1
+			and #Crew.offers({ marlow = L.Reputation }, "runner", "") == 0 and #Crew.offers({ marlow = L.Reputation }, L.Rank, "saltline") == 0)
+		check("a lieutenant's own jobs pay more", Crew.pay(1000, "marlow", "marlow") == math.floor(1000 * (1 + L.PayBonus)) and Crew.pay(1000, "saltline", "marlow") == 1000)
+		check("other syndicates' work earns less reputation", Crew.repGain(4, "saltline", "marlow", false) == math.floor(4 * L.RivalRepFactor)
+			and Crew.repGain(4, "marlow", "marlow", false) == 4 and Crew.repGain(4, "saltline", "", false) == 4)
+		check("unless on Neutral Ground", Crew.repGain(4, "saltline", "marlow", true) == 4)
+		check("losses aren't halved", Crew.repGain(-6, "saltline", "marlow", false) == -6)
+		check("a Fixer's cut", Crew.brokerCut(1000) == math.floor(1000 * (Crew.perk("fixer") :: any).Cut))
+	end
+
+	-- v0.4 M5 live: renting and paying in dirty cash, the stash at the door, raids, spawning at
+	-- the pad, perks from reputation, Ghost, lieutenant pay and penalties, and Fixer brokering.
+	local function crewTests(services, player)
+		local CrewS, Economy, Rep, Jobs = services.CrewService, services.EconomyService, services.ReputationService, services.JobService
+		local data = services.PlayerDataService.get(player)
+		local saved = {
+			pad = data.crashPad,
+			perks = table.clone(data.perks),
+			lieutenant = data.lieutenant,
+			rep = table.clone(data.reputation),
+			goods = table.clone(data.goods),
+			inventory = table.clone(data.inventory),
+		}
+		data.crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } }
+		table.clear(data.perks)
+		data.lieutenant = ""
+		Jobs.debugFail(player)
+		services.EvidenceService.debugClear(player)
+		local CC = Config.Crew
+		local function setRep(id, value)
+			Rep.add(player, id, value - Rep.get(player, id))
+		end
+
+		-- renting
+		Economy.grant(player, "clean", 20000, "test")
+		local clean = Economy.balance(player, "clean")
+		local ok, err = CrewS.rent(player, "motel", "clean")
+		check("renting a motel room from the bank", ok and Economy.balance(player, "clean") == clean - CC.CrashPads.motel.Rent, err)
+		check("the phone knows where you live", player:GetAttribute("CrashPad") == "motel" and (player:GetAttribute("CrashPadUntil") or 0) > os.time())
+		check("clean rent leaves no trail", data.crashPad.dirtyRent == 0 and #services.EvidenceService.pieces(player) == 0)
+		check("rent for somewhere that doesn't exist is refused", not (CrewS.rent(player, "castle", "clean")))
+		check("rent in monopoly money is refused", not (CrewS.rent(player, "motel", "gold")))
+		Economy.grant(player, "dirty", 20000, "test")
+		local dirty = Economy.balance(player, "dirty")
+		ok = CrewS.rent(player, "motel", "dirty")
+		check("cash rent works", ok and Economy.balance(player, "dirty") == dirty - CC.CrashPads.motel.Rent)
+		check("but leaves a trail", data.crashPad.dirtyRent == CC.CrashPads.motel.Rent and #services.EvidenceService.pieces(player) == 1)
+
+		-- the stash at the door
+		local door
+		for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.CrashPad) do
+			if part.Name == "motel" then
+				door = part
+			end
+		end
+		check("the map has the motel room's door", door ~= nil)
+		teleport(player, door.Position + door.CFrame.LookVector * 40)
+		task.wait(0.2)
+		local done, why = CrewS.stash(player, "put")
+		check("the stash is at the door", not done and why == "Get to your door first", why)
+		teleport(player, door.Position + door.CFrame.LookVector * 4)
+		task.wait(0.2)
+		table.clear(data.goods)
+		table.clear(data.inventory)
+		services.GoodsService.add(player, "watch:hot", 2)
+		data.inventory.plates = 1
+		dirty = Economy.balance(player, "dirty")
+		done = CrewS.stash(player, "put")
+		local cashIn = math.min(dirty, CC.CrashPads.motel.StashCash)
+		check("stashing takes cash, goods and gear", done and data.crashPad.stash.dirty == cashIn and Economy.balance(player, "dirty") == dirty - cashIn
+			and data.crashPad.stash.goods["watch:hot"] == 2 and data.crashPad.stash.items.plates == 1 and data.goods["watch:hot"] == nil and data.inventory.plates == nil)
+		check("hot goods in the stash don't hold heat up", player:GetAttribute("HotGoods") == 0)
+		CrewS.debugRaid(player, false)
+		check("an arrest leaves the stash alone", not CrewS.debugJailed(player) and data.crashPad.stash.dirty == cashIn)
+		done = CrewS.stash(player, "take")
+		check("emptying it hands it all back", done and Economy.balance(player, "dirty") == dirty and data.goods["watch:hot"] == 2 and data.inventory.plates == 1
+			and Crew.units(data.crashPad.stash) == 0 and data.crashPad.stash.dirty == 0)
+		CrewS.stash(player, "put")
+		CrewS.debugRaid(player, true)
+		check("unless the landlord talks: a raid takes it", CrewS.debugJailed(player) and data.crashPad.stash.dirty == 0 and Crew.units(data.crashPad.stash) == 0)
+		check("and the landlord forgets", data.crashPad.dirtyRent == 0)
+
+		-- spawning at the pad
+		teleport(player, door.Position + door.CFrame.LookVector * 300)
+		CrewS.debugCharacter(player)
+		check("you spawn at your door", (rootOf(player).Position - door.Position).Magnitude < 10, (rootOf(player).Position - door.Position).Magnitude)
+		-- a bigger stash won't move into a smaller place
+		CrewS.rent(player, "apartment", "clean")
+		data.crashPad.stash.dirty = CC.CrashPads.motel.StashCash + 1
+		ok, err = CrewS.rent(player, "motel", "clean")
+		check("a big stash won't fit in a motel room", not ok and typeof(err) == "string" and string.find(err, "fit") ~= nil, err)
+		data.crashPad.stash.dirty = 0
+
+		-- perks
+		setRep("marlow", 50)
+		setRep("saltline", 50)
+		setRep("ridgeback", 0)
+		local new = CrewS.checkPerks(player)
+		check("reputation with two syndicates earns perks", data.perks.trusted and data.perks.ghost and data.perks.fixer and not data.perks.neutral, #new)
+		check("the phone hears about them", string.find(player:GetAttribute("Perks") or "", "fixer") ~= nil)
+		check("and they're only handed out once", #CrewS.checkPerks(player) == 0)
+		-- Ghost: evidence fades faster
+		services.EvidenceService.debugClear(player)
+		services.EvidenceService.add(player, { kind = "debug", strength = 40 })
+		services.EvidenceService.debugFade(player, Config.Evidence.OnlineHalfLife)
+		local ghosted = services.EvidenceService.pieces(player)[1]
+		data.perks.ghost = nil
+		services.EvidenceService.debugClear(player)
+		services.EvidenceService.add(player, { kind = "debug", strength = 40 })
+		services.EvidenceService.debugFade(player, Config.Evidence.OnlineHalfLife)
+		local plain = services.EvidenceService.pieces(player)[1]
+		check("Ghost: the evidence on you fades faster", ghosted and plain and ghosted.strength < plain.strength - 1, `{ghosted and ghosted.strength} vs {plain and plain.strength}`)
+		services.EvidenceService.debugClear(player)
+		data.perks.ghost = true
+
+		-- lieutenants
+		setRep("marlow", CC.Lieutenant.Reputation)
+		local view = CrewS.view(player)
+		local offered = false
+		for _, offer in view.offers do
+			offered = offered or offer.id == "marlow"
+		end
+		check("a close syndicate offers a lieutenant position", offered)
+		check("an offer that isn't on the table is refused", not (CrewS.lieutenant(player, "accept", "saltline")))
+		ok = CrewS.lieutenant(player, "accept", "marlow")
+		check("sworn in", ok and data.lieutenant == "marlow" and player:GetAttribute("Lieutenant") == "marlow")
+		check("and no more offers", #CrewS.view(player).offers == 0)
+		local function deliver(syndicateId)
+			local contract = Jobs.debugBoardWithTerms("disclosed", syndicateId)
+			Jobs.debugSetDebt(player, syndicateId, 0)
+			Jobs.debugAccept(player, contract.id)
+			Jobs.debugSetScam(player, false)
+			Jobs.debugLoad(player)
+			for _, part in game:GetService("CollectionService"):GetTagged(Config.Tags.Dropoff) do
+				if part.Name == contract.dropoffName then
+					teleport(player, part.Position)
+				end
+			end
+			task.wait(0.2)
+			local cash, rep = Economy.balance(player, "dirty"), Rep.get(player, syndicateId)
+			Jobs.debugDropoff(player)
+			return contract, Economy.balance(player, "dirty") - cash, Rep.get(player, syndicateId) - rep
+		end
+		services.RetaliationService.debugSetRivalChance(0)
+		local contract, paid = deliver("marlow")
+		check("their jobs pay a lieutenant more", paid == Crew.pay(contract.payout, "marlow", "marlow"), `{paid} for {contract.payout}`)
+		setRep("saltline", 30)
+		local rival, _, gained = deliver("saltline")
+		check("other syndicates' work earns less reputation", gained == Crew.repGain(Reputation.gainFor(rival.tier), "saltline", "marlow", false), gained)
+		data.perks.neutral = true
+		rival, _, gained = deliver("saltline")
+		check("on Neutral Ground it doesn't", gained == Reputation.gainFor(rival.tier), gained)
+		local before = Rep.get(player, "marlow")
+		ok = CrewS.lieutenant(player, "quit")
+		check("quitting costs reputation with them", ok and data.lieutenant == "" and Rep.get(player, "marlow") == Reputation.clamp(before + CC.Lieutenant.QuitRep))
+
+		-- Fixer: broker a contract for a cut
+		Jobs.debugBrokerReset(player)
+		local job = Jobs.debugBoardWithTerms("disclosed")
+		local cash = Economy.balance(player, "dirty")
+		local brokered, text = Jobs.debugBroker(player, job.id, true)
+		check("a Fixer brokers a job", brokered, text)
+		local onBoard = false
+		for _, c in Jobs.debugFullBoard() do
+			onBoard = onBoard or c.id == job.id
+		end
+		check("it leaves the board", not onBoard)
+		check("and pays the cut", Economy.balance(player, "dirty") > cash and Economy.balance(player, "dirty") - cash <= job.payout, Economy.balance(player, "dirty") - cash)
+		local again = Jobs.debugBoardWithTerms("disclosed")
+		brokered, text = Jobs.debugBroker(player, again.id)
+		check("one now and then", not brokered and typeof(text) == "string" and string.find(text, "free") ~= nil, text)
+		data.perks.fixer = nil
+		Jobs.debugBrokerReset(player)
+		check("only a Fixer brokers", not (Jobs.debugBroker(player, again.id)))
+
+		-- put it all back
+		Jobs.debugBrokerReset(player)
+		services.RetaliationService.debugSetRivalChance(nil)
+		data.crashPad = saved.pad
+		table.clear(data.perks)
+		for k, v in saved.perks do
+			data.perks[k] = v
+		end
+		data.lieutenant = saved.lieutenant
+		for id, score in saved.rep do
+			setRep(id, score)
+		end
+		table.clear(data.goods)
+		for k, v in saved.goods do
+			data.goods[k] = v
+		end
+		services.GoodsService.take(player, "watch:hot", 0)
+		table.clear(data.inventory)
+		for k, v in saved.inventory do
+			data.inventory[k] = v
+		end
+		table.clear(data.debts)
+		services.EvidenceService.debugClear(player)
+		services.WitnessService.debugReset(player)
+		services.HeatService.clear(player)
+		CrewS.checkPerks(player)
+	end
+
+	return {
+		jobKindRuleTests = jobKindRuleTests,
+		jobKindTests = jobKindTests,
+		crewRuleTests = crewRuleTests,
+		crewTests = crewTests,
+	}
+end

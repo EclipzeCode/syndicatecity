@@ -83,6 +83,8 @@ local PLACE_STYLE: { [string]: { glyph: string, color: Color3, label: string } }
 	-- v0.4: where Captains take a boat out and Kingpins a plane
 	marina = { glyph = "⚓", color = Color3.fromRGB(80, 190, 230), label = "Marina" },
 	airstrip = { glyph = "✈", color = Color3.fromRGB(255, 92, 92), label = "Airstrip" },
+	-- v0.4 M5: the places a player can rent as a crash pad
+	pad = { glyph = "⌂", color = Color3.fromRGB(230, 120, 60), label = "Crash pad" },
 }
 -- a chosen place counts as reached this close (studs)
 local ARRIVE_DISTANCE = 40

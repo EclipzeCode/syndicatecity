@@ -50,6 +50,9 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	squadCaught = { title = "CAUGHT", kind = "danger" },
 	-- v0.4: a new smuggler rank (JobService)
 	promoted = { title = "PROMOTED", kind = "cash" },
+	-- v0.4 M5: a perk earned, and a crash pad raided (CrewService)
+	perk = { title = "NEW PERK", kind = "cash" },
+	raid = { title = "RAIDED", kind = "police" },
 }
 
 -- Quieter server notices.
@@ -75,6 +78,8 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	grudge = { kind = "danger", title = "Word from the street" },
 	rival = { kind = "cash", title = "A friend of a friend" },
 	squadLost = { kind = "info", title = "Lost them" },
+	-- v0.4 M5: a Fixer's brokered job paying out (JobService)
+	broker = { kind = "cash", title = "Your cut" },
 	bribe = { kind = "police", title = "Bribe" },
 }
 

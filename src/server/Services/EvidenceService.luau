@@ -108,6 +108,18 @@ end
 
 -- Fades the file up to now: at the online rate while the player is here, the offline rate for the
 -- time since it was last faded when they've just come back.
+-- v0.4 M5 Ghost perk: evidence on them fades faster (a shorter half-life).
+local function ghostFactor(data: any): number
+	if data.perks and data.perks.ghost then
+		for _, perk in Config.Crew.Perks do
+			if perk.Id == "ghost" then
+				return (perk :: any).HalfLifeFactor
+			end
+		end
+	end
+	return 1
+end
+
 local function fadeFile(player: Player, offline: boolean)
 	local data = PlayerDataService.get(player)
 	if not data then
@@ -115,7 +127,7 @@ local function fadeFile(player: Player, offline: boolean)
 	end
 	local t = now()
 	local elapsed = if data.evidenceAt > 0 then t - data.evidenceAt else 0
-	local halfLife = if offline then EVIDENCE.OfflineHalfLife else EVIDENCE.OnlineHalfLife
+	local halfLife = (if offline then EVIDENCE.OfflineHalfLife else EVIDENCE.OnlineHalfLife) * ghostFactor(data)
 	Evidence.fadeAll(data.evidence, elapsed, halfLife, EVIDENCE.DropBelow)
 	data.evidenceAt = t
 end
@@ -297,7 +309,7 @@ end
 function EvidenceService.debugFade(player: Player, seconds: number, offline: boolean?)
 	local data = PlayerDataService.get(player)
 	if data then
-		local halfLife = if offline then EVIDENCE.OfflineHalfLife else EVIDENCE.OnlineHalfLife
+		local halfLife = (if offline then EVIDENCE.OfflineHalfLife else EVIDENCE.OnlineHalfLife) * ghostFactor(data)
 		Evidence.fadeAll(data.evidence, seconds, halfLife, EVIDENCE.DropBelow)
 		refresh(player)
 	end

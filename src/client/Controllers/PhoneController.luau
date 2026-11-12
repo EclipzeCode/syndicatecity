@@ -35,6 +35,7 @@ local GpsApp = require(script.Parent.Parent.UI.GpsApp)
 local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
+local CrewApp = require(script.Parent.Parent.UI.CrewApp)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Theme = require(script.Parent.Parent.UI.Theme)
@@ -109,6 +110,15 @@ local KIND_TEXT: { [string]: { label: string, travel: string, color: Color3 } } 
 	boat = { label = "BOAT", travel = "by boat", color = Color3.fromRGB(80, 190, 230) },
 	plane = { label = "PLANE DROP", travel = "flight", color = C.Wanted },
 }
+
+-- the Fixer's cut of a brokered job (Config.Crew.Perks)
+local BROKER_CUT = 0.15
+for _, perk in Config.Crew.Perks do
+	if perk.Id == "fixer" then
+		BROKER_CUT = (perk :: any).Cut
+	end
+end
+local brokerContract = Remotes.func("BrokerContract")
 
 local function rankName(rankId: string?): string
 	for _, rank in Config.Progression.Ranks do
@@ -331,6 +341,37 @@ local function contractCard(contract: Types.Contract, index: number)
 		Parent = card,
 	})
 	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = accept })
+	-- v0.4 M5 Fixer: hand the job to a crew for a cut instead of running it
+	local perks = string.split((player:GetAttribute("Perks") :: string?) or "", ",")
+	if table.find(perks, "fixer") and not contract.blocked then
+		local cut = math.floor(BROKER_CUT * 100 + 0.5)
+		local brokerButton = Theme.button({
+			LayoutOrder = 7,
+			Text = `Broker it to a crew for {cut}%`,
+			TextSize = 13,
+			TextWrapped = true,
+			TextTruncate = Enum.TextTruncate.None,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, 0, 0, 28),
+			BackgroundColor3 = P.Card,
+			TextColor3 = P.Accent,
+			Parent = card,
+		})
+		Theme.new("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), Parent = brokerButton })
+		brokerButton.Activated:Connect(function()
+			brokerButton.Text = "Making calls…"
+			local ok, result, text = pcall(function()
+				return brokerContract:InvokeServer(contract.id)
+			end)
+			reload()
+			if ok and result then
+				HudController.notify("cash", "Brokered", text or "A crew's on it.", 6)
+			else
+				statusLabel.Text = if ok then (text or "Couldn't broker that") else "No signal. Try again."
+				statusLabel.TextColor3 = C.Danger
+			end
+		end)
+	end
 	accept.Activated:Connect(function()
 		if activeContract or locked then
 			return
@@ -583,6 +624,8 @@ function PhoneController.showApp(name: string)
 		BankApp.shown()
 	elseif name == "insider" and isOpen then
 		InsiderApp.shown()
+	elseif name == "crew" and isOpen then
+		CrewApp.shown()
 	end
 end
 
@@ -606,6 +649,8 @@ function PhoneController.open(app: string?)
 		BankApp.shown()
 	elseif currentApp == "insider" then
 		InsiderApp.shown()
+	elseif currentApp == "crew" then
+		CrewApp.shown()
 	end
 end
 
@@ -1072,6 +1117,7 @@ end
 -- The home screen's apps: two on the grid under the wallet widget, the everyday four in the dock.
 -- Each icon is a rounded tile in its colour, lit a little from the top, with its glyph in white.
 local HOME_APPS = {
+	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60), glyph = "🏠" },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210), glyph = "🕵️" },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160), glyph = "⚙️" },
 }
@@ -1384,6 +1430,7 @@ function PhoneController.init()
 	pages.market = page("Market")
 	pages.bank = page("Bank")
 	pages.insider = page("Insider")
+	pages.crew = page("Crew")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
 		Name = "Gps",
@@ -1398,6 +1445,7 @@ function PhoneController.init()
 	MarketApp.build(pages.market)
 	BankApp.build(pages.bank)
 	InsiderApp.build(pages.insider)
+	CrewApp.build(pages.crew)
 	SettingsApp.build(pages.settings, applySettings)
 	GpsApp.build(pages.gps)
 	-- the player's saved look, once the server has it
@@ -1487,6 +1535,8 @@ function PhoneController.init()
 			BankApp.update(0.5)
 		elseif currentApp == "insider" then
 			InsiderApp.update(0.5)
+		elseif currentApp == "crew" then
+			CrewApp.update(0.5)
 		end
 	end)
 

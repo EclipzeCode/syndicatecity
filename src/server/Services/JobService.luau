@@ -29,6 +29,10 @@
 -- is flown from the airstrip and dropped by parachute over a drop zone ("DropCargo"). Boat and
 -- plane points are pickups and dropoffs with a Kind attribute; their routes have no roads.
 -- Every job delivered without a caught skim earns Street Rep (ProgressionService).
+--
+-- v0.4 M5 (Jobs/Crew): a lieutenant's own syndicate pays them more and never scams them, while
+-- other syndicates' work earns less reputation (not on Neutral Ground); Trusted Courier keeps
+-- fewer scams; a Fixer can broker a board contract to an NPC crew for a cut ("BrokerContract").
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -59,6 +63,7 @@ local GoodsService = require(script.Parent.GoodsService)
 local RetaliationService = require(script.Parent.RetaliationService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
+local Crew = require(script.Parent.Parent.Jobs.Crew)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
 local VehicleService = require(script.Parent.VehicleService)
 local EvidenceService = require(script.Parent.EvidenceService)
@@ -115,6 +120,10 @@ local asks: { [Player]: { [string]: { number } } } = {}
 -- the tests decide whether the next pickup gets an impostor, or switch them off for a while
 local impostorOverride: { [Player]: boolean } = {}
 local impostorsPaused = false
+-- v0.4 M5 Fixer: the job each player is brokering (finish() pays the cut early, for tests), and
+-- when they last brokered one (os.clock())
+local brokering: { [Player]: { contract: Contract, finish: () -> () } } = {}
+local lastBroker: { [Player]: number } = {}
 
 -- what the pickup contact says when the job's vehicle isn't there (v0.4)
 local VEHICLE_REFUSALS: { [string]: string } = {
@@ -594,6 +603,15 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 			if secret.scam and syndicate then
 				secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
 			end
+			-- v0.4 M5: a syndicate doesn't cheat its own lieutenant, and a Trusted Courier gets
+			-- cheated less by everyone
+			local data = PlayerDataService.get(player)
+			if secret.scam and data and data.lieutenant ~= "" and data.lieutenant == contract.syndicateId then
+				secret.scam = false
+			end
+			if secret.scam and data and data.perks.trusted then
+				secret.scam = rng:NextNumber() < (Crew.perk("trusted") :: any).ScamFactor
+			end
 			local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil)
 			activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0, passcode = passcode }
 			lastSyndicate[player] = contract.syndicateId
@@ -872,6 +890,9 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		settled = true
 		pendingSettles[player] = nil
 		local amount = Skim.payFor(Payments.onDelivery(secret.base, contract.payout, terms, secret.scam, rng), handed, units, noticed)
+		-- a lieutenant's own syndicate pays them more (v0.4 M5)
+		local sworn = if data then data.lieutenant else ""
+		amount = Crew.pay(amount, contract.syndicateId or "", sworn)
 		-- what the player owes this syndicate comes out of its payouts first
 		local debt = debtTo(player, contract.syndicateId)
 		local paid, repaid = Payments.settle(amount, debt)
@@ -906,7 +927,11 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		end
 		local change = if noticed
 			then ReputationService.add(player, contract.syndicateId or "", Reputation.lossFor(vengefulness, "skimmed"))
-			else ReputationService.add(player, contract.syndicateId or "", Reputation.gainFor(contract.tier))
+			else ReputationService.add(
+				player,
+				contract.syndicateId or "",
+				Crew.repGain(Reputation.gainFor(contract.tier), contract.syndicateId or "", sworn, data ~= nil and data.perks.neutral == true)
+			)
 		-- Street Rep for a clean job, by its tier and size (v0.4)
 		local streetRep, promoted = 0, nil
 		if not noticed then
@@ -1160,6 +1185,59 @@ local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
 	end)
 end
 
+-- v0.4 M5 Fixer perk: hands the board contract `contractId` to an NPC crew. The contract leaves
+-- the board, and the player's cut of its worth comes in after BrokerSeconds. Returns ok and a
+-- line for the phone, or false and why not.
+local function broker(player: Player, contractId: unknown): (boolean, string?)
+	local data = PlayerDataService.get(player)
+	local fixer = Crew.perk("fixer") :: any
+	if not data or not data.perks.fixer then
+		return false, "Only a Fixer brokers jobs"
+	end
+	if typeof(contractId) ~= "string" then
+		return false, "Bad request"
+	end
+	if brokering[player] then
+		return false, "Your crew's still on the last one"
+	end
+	local now = os.clock()
+	local since = now - (lastBroker[player] or -math.huge)
+	if since < fixer.CooldownSeconds then
+		return false, `Nobody's free for another {math.ceil(fixer.CooldownSeconds - since)}s`
+	end
+	for index, contract in board do
+		if contract.id == contractId then
+			if RetaliationService.blocks(player, contract.syndicateId or "") then
+				return false, `{contract.syndicate} won't deal with you`
+			end
+			table.remove(board, index)
+			local secret = secrets[contract.id]
+			secrets[contract.id] = nil
+			local cut = Crew.brokerCut(if secret then secret.base else contract.payout)
+			lastBroker[player] = now
+			local entry
+			local function finish()
+				if brokering[player] ~= entry then
+					return
+				end
+				brokering[player] = nil
+				if player.Parent ~= Players then
+					return
+				end
+				EconomyService.grant(player, "dirty", cut, "broker")
+				notice:FireClient(player, "broker", `The {contract.syndicate} job went through. Your cut: ${cut}.`)
+				Analytics.event(player, "broker", cut, { contract.syndicateId or "" })
+			end
+			entry = { contract = contract, finish = finish }
+			brokering[player] = entry
+			task.delay(fixer.BrokerSeconds, finish)
+			refillBoard()
+			return true, `Brokered. Your ${cut} cut comes in about {fixer.BrokerSeconds}s.`
+		end
+	end
+	return false, "That contract is no longer available"
+end
+
 -- A parachuting crate, falling from `from` to `to` over Config.Jobs.Drop.FallSeconds (only to
 -- look at: the job is decided by where it was let go).
 local function parachute(from: Vector3, to: Vector3)
@@ -1296,6 +1374,7 @@ function JobService.init()
 	Avatars.init(syndicateIds)
 	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo, refuse = refusal })
 	Remotes.event("DropCargo").OnServerEvent:Connect(onDropCargo)
+	Remotes.func("BrokerContract").OnServerInvoke = broker
 	Collectors.init(dropoffs, onDropoff)
 	-- cargo in a car that goes in the water is gone
 	VehicleService.onCarSank(function(owner)
@@ -1345,6 +1424,8 @@ function JobService.init()
 	Players.PlayerRemoving:Connect(function(player)
 		asks[player] = nil
 		impostorOverride[player] = nil
+		brokering[player] = nil
+		lastBroker[player] = nil
 		local job = activeJobs[player]
 		if job and job.dropped then
 			job.dropped:Destroy()
@@ -1560,6 +1641,21 @@ end
 -- Lets the player's plane crate go at `from` (no plane needed). Returns whether it was on target.
 function JobService.debugAirDrop(player: Player, from: Vector3): boolean?
 	return dropFrom(player, from)
+end
+
+-- The Fixer's BrokerContract request; `now`: pay the cut straight away. Tests only.
+function JobService.debugBroker(player: Player, contractId: string, now: boolean?): (boolean, string?)
+	local ok, text = broker(player, contractId)
+	local entry = brokering[player]
+	if ok and now and entry then
+		entry.finish()
+	end
+	return ok, text
+end
+
+function JobService.debugBrokerReset(player: Player)
+	brokering[player] = nil
+	lastBroker[player] = nil
 end
 
 -- The pilot's DropCargo request, as the remote sends it.
