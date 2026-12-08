@@ -48,6 +48,16 @@ PALETTE = {
     "Hubcap": rgb(196, 198, 204),
     "Headlight": rgb(255, 244, 214),
     "Taillight": rgb(220, 40, 40),
+    # v0.5 polished-stylised additions
+    "HullWhite": rgb(240, 238, 230),
+    "Teak": rgb(176, 124, 78),
+    "Vinyl": rgb(236, 230, 214),
+    "Chrome": rgb(205, 210, 216),
+    "Engine": rgb(40, 42, 48),
+    "NavRed": rgb(230, 40, 40),
+    "NavGreen": rgb(40, 210, 90),
+    "Interior": rgb(46, 46, 54),
+    "Plate": rgb(236, 236, 226),
 }
 
 CAR_COLORS = [
@@ -78,6 +88,15 @@ SURFACES = {
     # sirens stay unlit here; EffectsController lights them in game
     "SirenRed": (0.2, 0.0, 0.0),
     "SirenBlue": (0.2, 0.0, 0.0),
+    "HullWhite": (0.25, 0.0, 0.0),
+    "Teak": (0.7, 0.0, 0.0),
+    "Vinyl": (0.55, 0.0, 0.0),
+    "Chrome": (0.2, 0.9, 0.0),
+    "Engine": (0.4, 0.1, 0.0),
+    "NavRed": (0.3, 0.0, 2.0),
+    "NavGreen": (0.3, 0.0, 2.0),
+    "Interior": (0.8, 0.0, 0.0),
+    "Plate": (0.5, 0.0, 0.0),
 }
 
 BEVEL = 0.12  # studs; keeps silhouettes soft without adding many faces
@@ -180,6 +199,94 @@ def cylinder_x(radius, width, center=(0, 0, 0), segments=12):
     return bm
 
 
+def loft(rings, wrap=False, caps=True):
+    """Skin a list of closed rings [(x, y, z), ...] (all the same length) into one closed mesh.
+    wrap joins the last ring back to the first (a torus); otherwise caps closes both ends."""
+    bm = bmesh.new()
+    verts = [[bm.verts.new(p) for p in ring] for ring in rings]
+    n = len(rings[0])
+    pairs = list(zip(verts, verts[1:]))
+    if wrap:
+        pairs.append((verts[-1], verts[0]))
+    for a, b in pairs:
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    if caps and not wrap:
+        bm.faces.new(verts[0])
+        bm.faces.new(list(reversed(verts[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def tube(path, radius, segments=8):
+    """A round tube following path [(x, y, z), ...] (rails, pipes, rims)."""
+    import math
+
+    rings = []
+    for i, p in enumerate(path):
+        p = Vector(p)
+        a = Vector(path[max(i - 1, 0)])
+        b = Vector(path[min(i + 1, len(path) - 1)])
+        t = (b - a).normalized()
+        up = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
+        u = t.cross(up).normalized()
+        v = t.cross(u).normalized()
+        rings.append([p + (u * math.cos(k / segments * math.tau) + v * math.sin(k / segments * math.tau)) * radius
+                      for k in range(segments)])
+    return loft(rings)
+
+
+def cylinder_z(radius, depth, center=(0, 0, 0), segments=16, radius_top=None):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=segments, radius1=radius,
+                          radius2=radius if radius_top is None else radius_top, depth=depth)
+    for v in bm.verts:
+        v.co += Vector(center)
+    return bm
+
+
+def cylinder_y(radius, depth, center=(0, 0, 0), segments=16):
+    """Cylinder whose axis runs along Y (propeller shafts, lamps facing forward)."""
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=segments, radius1=radius, radius2=radius, depth=depth)
+    for v in bm.verts:  # (x, y, z) -> (x, z, -y)... keep it a proper rotation about X
+        v.co = Vector((v.co.x, -v.co.z, v.co.y)) + Vector(center)
+    return bm
+
+
+def polish(obj, width=0.08, segments=2, angle=30):
+    """The polished-stylised finish: smooth shading, soft bevels on hard edges and weighted
+    normals so big faces read flat while every edge catches a highlight."""
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    mod = bevel(obj, width=width, segments=segments, angle=angle)
+    mod.harden_normals = True
+    mod.miter_outer = "MITER_ARC"
+    wn = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+    wn.keep_sharp = True
+    return obj
+
+
+def join_by_material(coll, keep=()):
+    """Merge every mesh in coll that shares a material into one object named after it (Roblox
+    makes one MeshPart per object, so fewer objects = fewer parts). Names in keep stay apart."""
+    groups = {}
+    for obj in list(coll.objects):
+        if obj.type != "MESH" or obj.name in keep or not obj.data.materials:
+            continue
+        groups.setdefault(obj.data.materials[0].name, []).append(obj)
+    for name, objs in groups.items():
+        target = objs[0]
+        if len(objs) > 1:
+            bpy.ops.object.select_all(action="DESELECT")
+            for obj in objs:
+                obj.select_set(True)
+            bpy.context.view_layer.objects.active = target
+            bpy.ops.object.join()
+        target.name = target.data.name = name
+
+
 def bevel(obj, width=BEVEL, segments=1, angle=30):
     import math
 
@@ -248,6 +355,62 @@ def preview_setup(target_size=16.0):
     cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(cam)
     scene.camera = cam
+
+
+def preview_render(out_dir, prefix, shots, look_at=(0, 0, 0), ground_z=0.0, ground="water", lens=40):
+    """Sky, sun and a ground plane (water or tarmac), then one still per camera position in
+    shots {name: (x, y, z)}, saved as out_dir/prefix_name.png. Call after export: the preview
+    objects sit outside the asset's collection, but they do end up in the scene."""
+    import math
+
+    scene = bpy.context.scene
+    world = scene.world or bpy.data.worlds.new("World")
+    scene.world = world
+    world.use_nodes = True
+    bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs["Color"].default_value = (0.55, 0.7, 0.9, 1)
+    bg.inputs["Strength"].default_value = 0.9
+
+    sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
+    sun.data.energy = 3.5
+    sun.data.angle = math.radians(3)
+    sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(35))
+    scene.collection.objects.link(sun)
+
+    mesh = bpy.data.meshes.new("PreviewGround")
+    bm = box((600, 600, 0.02), (0, 0, ground_z - 0.01))
+    bm.to_mesh(mesh)
+    bm.free()
+    floor = bpy.data.objects.new("PreviewGround", mesh)
+    color, surface = (rgb(40, 110, 150), "Glass") if ground == "water" else (PALETTE["Asphalt"], "Concrete")
+    floor.data.materials.append(material("Preview_" + ground, color, surface))
+    scene.collection.objects.link(floor)
+
+    for engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "CYCLES"):
+        try:
+            scene.render.engine = engine
+            break
+        except TypeError:
+            continue
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    try:
+        scene.view_settings.view_transform = "AgX"
+    except TypeError:
+        pass
+
+    cam = bpy.data.objects.new("PreviewCamera", bpy.data.cameras.new("PreviewCamera"))
+    cam.data.lens = lens
+    cam.data.clip_end = 2000
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    paths = []
+    for name, loc in shots.items():
+        cam.location = Vector(loc)
+        cam.rotation_euler = (Vector(look_at) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = os.path.join(out_dir, f"{prefix}_{name}.png")
+        bpy.ops.render.render(write_still=True)
+        paths.append(scene.render.filepath)
+    return paths
 
 
 def export_fbx(coll, filename):

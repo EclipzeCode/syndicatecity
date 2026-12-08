@@ -1,4 +1,4 @@
-"""Sedan: low-poly replacement for the v0.1 graybox Sedan built by CarFactory.luau.
+"""Sedan: polished-stylised replacement for the v0.1 graybox Sedan built by CarFactory.luau.
 
 Sizes are the v0.1 Sedan from src/shared/Config.luau, and part placement follows CarFactory, so
 the meshes drop onto the existing Chassis without moving seats, wheels or the cargo crate.
@@ -29,20 +29,22 @@ def build(name="Sedan", length=15.0, paint=style.CAR_COLORS[0]):
         (-hy + 0.3, -hz),
         (hy - 0.3, -hz),
         (hy, -hz + 0.3),
-        (hy + 0.05, 0.6),
-        (hy - 0.25, hz - 0.05),
-        (d.cabin_rear + 0.1, hz + 0.05),
-        (d.cabin_front - 0.2, hz + 0.05),
-        (-hy + 0.35, hz - 0.15),
-        (-hy - 0.05, 0.5),
+        (hy + 0.05, 0.4),
+        (hy - 0.2, hz - 0.2),
+        (hy - 1.0, hz + 0.05),
+        (d.cabin_rear + 0.1, hz + 0.1),
+        (d.cabin_front - 0.2, hz + 0.1),
+        (-hy + 1.4, hz - 0.08),
+        (-hy + 0.3, hz - 0.35),
+        (-hy - 0.05, 0.3),
         (-hy, -hz + 0.3),
     ], paint)
 
     car.greenhouse(d, [
         (d.cabin_front, hz - 0.05),
         (d.cabin_rear, hz - 0.05),
-        (d.cabin_offset + 2.2, d.cabin_top),
-        (d.cabin_offset - 1.6, d.cabin_top),
+        (d.cabin_offset + 1.9, d.cabin_top),
+        (d.cabin_offset - 1.2, d.cabin_top),
     ], paint)
 
     glass = car.Glass(d)
@@ -65,6 +67,7 @@ def build(name="Sedan", length=15.0, paint=style.CAR_COLORS[0]):
     glass.build()
 
     car.trim_and_lights(d)
+    car.interior(d)
     car.wheels(d)
     return d
 

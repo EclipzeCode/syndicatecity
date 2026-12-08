@@ -1,4 +1,4 @@
-"""Van: low-poly replacement for the v0.1 graybox Van built by CarFactory.luau.
+"""Van: polished-stylised replacement for the v0.1 graybox Van built by CarFactory.luau.
 
 Sizes are Config.Vehicles.Types.Van. Like CarFactory, the cabin runs 78% of the length set back
 10%, with glass only on the front 4 studs of the sides. Split rear-door windows let cops see the
@@ -58,10 +58,12 @@ def build(name="Van", paint=style.CAR_COLORS[1]):
 
     # seam between the rear doors, from bumper to roof
     seam_lo, seam_hi = -hz + 1.05, d.cabin_top - 0.3
-    d.part("RearDoorSeam",
-           style.box((0.08, 0.12, seam_hi - seam_lo), (0, hy - 0.01, (seam_lo + seam_hi) / 2)), "Trim")
+    style.polish(d.part("RearDoorSeam",
+                        style.box((0.08, 0.12, seam_hi - seam_lo), (0, hy - 0.01, (seam_lo + seam_hi) / 2)), "Trim"),
+                 width=0.02)
 
     car.trim_and_lights(d)
+    car.interior(d, rear_bench=False)
     car.wheels(d)
     return d
 
