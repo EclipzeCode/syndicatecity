@@ -47,6 +47,13 @@ ROCK = rgb(140, 140, 146)
 TRUNK = rgb(112, 82, 60)
 YELLOW = rgb(240, 180, 40)
 INTERIOR = rgb(40, 38, 42)
+# v0.5 polished-stylized building finishes
+SASH = rgb(242, 238, 228)  # window frames and railings
+PLINTH = rgb(118, 114, 110)  # base course
+MULLION = rgb(206, 212, 220)  # curtain-wall fins
+CURTAIN_GLASS = rgb(62, 98, 132)  # office glass, bluer than the dark punched windows
+AWNING_STRIPE = rgb(246, 242, 232)
+LAMP = rgb(255, 236, 200)
 
 FLOOR = 12.0  # studs per storey, as in MapBuilder
 
@@ -85,12 +92,18 @@ class Building:
         """Geometry bucket that becomes one object/material. Common keys get house defaults."""
         if key not in self.batches:
             defaults = {
-                "Body": (self.wall, "Wall", 0.15),
+                "Body": (self.wall, "Wall", 0.3),
                 "Trim": (SIDEWALK, "Concrete", 0.0),  # too small to bevel at building scale
                 "Windows": (PAL["Glass"], "Glass", 0.0),
                 "Roof": (PAL["Roof"], "Roof", 0.0),
                 "Frame": (PAL["Trim"], "Frame", 0.0),
-                "RoofUnits": (ROCK, "Metal", 0.1),
+                "RoofUnits": (ROCK, "Metal", 0.15),
+                "Sash": (SASH, "Frame", 0.0),
+                "Plinth": (PLINTH, "Concrete", 0.0),
+                "Mullions": (MULLION, "Metal", 0.0),
+                "Awning": (CONTAINERS[0], "Accent", 0.0),
+                "AwningStripe": (AWNING_STRIPE, "Accent", 0.0),
+                "Lamp": (LAMP, "Headlight", 0.0),
             }
             dc, ds, db = defaults.get(key, (None, "Accent", 0.0))
             self.batches[key] = {
@@ -152,10 +165,26 @@ class Building:
             for f in range(floors):
                 z = z_offset + z_first + f * FLOOR
                 for u in bays(face[4], spacing):
-                    self.face_quad("Windows", face, u - win_w / 2, u + win_w / 2, z, z + win_h)
-                    if sill:
-                        self.face_box("Trim", face, u, z - 0.2, win_w + 1.0, 0.6, 0.4, 0)
-                        self.face_box("Trim", face, u, z + win_h + 0.25, win_w + 0.6, 0.3, 0.5, 0)
+                    self.window(face, u, z, win_w, win_h, sill=sill, header=sill)
+
+    def window(self, face, u, z, w, h, frame=0.32, depth=0.4, mullions=1, transom=True,
+               sill=True, header=True, key="Sash"):
+        """A framed window: glass pane, a raised frame with mullions and a transom bar, and a
+        Trim sill and header. The frame's shadow on the glass is what gives it depth."""
+        self.face_quad("Windows", face, u - w / 2, u + w / 2, z, z + h, out=0.06)
+        f = frame
+        self.face_box(key, face, u - w / 2 + f / 2, z + h / 2, f, depth, h, 0)
+        self.face_box(key, face, u + w / 2 - f / 2, z + h / 2, f, depth, h, 0)
+        self.face_box(key, face, u, z + f / 2, w, depth, f, 0)
+        self.face_box(key, face, u, z + h - f / 2, w, depth, f, 0)
+        for i in range(1, mullions + 1):
+            self.face_box(key, face, u - w / 2 + i * w / (mullions + 1), z + h / 2, 0.16, depth * 0.6, h, 0)
+        if transom:
+            self.face_box(key, face, u, z + h * 0.7, w, depth * 0.6, 0.16, 0)
+        if sill:
+            self.face_box("Trim", face, u, z - 0.22, w + 1.2, 0.75, 0.45, 0)
+        if header:
+            self.face_box("Trim", face, u, z + h + 0.35, w + 0.8, 0.45, 0.7, 0)
 
     def curtain_wall(self, w, d, z0, floors, bay=7.0, glass=0.62, offset=(0, 0)):
         """Office facade: glass band per floor, spandrel ledges between, pilasters between bays."""
@@ -178,8 +207,91 @@ class Building:
         self.box("Roof", (w - 1.2, d - 1.2, 0.3), (ox, oy, h + 0.15))
         bm_offset = Vector((ox, oy, 0))
         self._ring_at(body, w, d, h, h + height, 0.8, 0.0, bm_offset)
+        # coping cap on the parapet
+        self._ring_at("Trim", w, d, h + height, h + height + 0.35, 1.3, 0.25, bm_offset)
         if cornice:
-            self._ring_at("Trim", w, d, h + height - 0.5, h + height + 0.1, 1.0, 0.3, bm_offset)
+            self.cornice(w, d, h, offset=offset)
+
+    def cornice(self, w, d, h, offset=(0, 0), dentils=True):
+        """Stepped cornice just under the roof line: three Trim tiers and a row of dentils."""
+        ox, oy = offset
+        for z0, z1, out in ((h - 1.8, h - 1.2, 0.3), (h - 1.2, h - 0.6, 0.65), (h - 0.6, h, 1.0)):
+            self.box("Trim", (w + 2 * out, d + 2 * out, z1 - z0), (ox, oy, (z0 + z1) / 2))
+        if dentils:
+            for name, c, t, n, width in faces(w, d):
+                c = c + Vector((ox, oy, 0))
+                k = int((width - 1) // 1.8)
+                for i in range(k + 1):
+                    u = -width / 2 + 0.5 + i * (width - 1) / max(k, 1)
+                    self.face_box("Trim", (name, c, t, n, width), u, h - 2.15, 0.6, 0.5, 0.7, 0)
+
+    def plinth(self, w, d, height=1.4, out=0.3, offset=(0, 0)):
+        """Darker base course around the foot of the walls."""
+        self.box("Plinth", (w + 2 * out, d + 2 * out, height), (offset[0], offset[1], height / 2))
+
+    def quoins(self, w, d, z0, z1, size=1.8, key="Trim", offset=(0, 0)):
+        """Corner pilasters, slightly proud of both walls."""
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                self.box(key, (size, size, z1 - z0),
+                         (offset[0] + sx * (w / 2 - size / 2 + 0.3), offset[1] + sy * (d / 2 - size / 2 + 0.3), (z0 + z1) / 2))
+
+    def face_solid(self, key, face, u0, u1, profile):
+        """A closed (out, z) profile on a wall, extruded along the wall from u0 to u1."""
+        _, c, t, n, _ = face
+        bm = self.batch(key)
+        a = [bm.verts.new(c + t * u0 + n * o + Vector((0, 0, z))) for o, z in profile]
+        b = [bm.verts.new(c + t * u1 + n * o + Vector((0, 0, z))) for o, z in profile]
+        new = [bm.faces.new(a), bm.faces.new(list(reversed(b)))]
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
+            new.append(bm.faces.new((a[i], a[j], b[j], b[i])))
+        bmesh.ops.recalc_face_normals(bm, faces=new)
+
+    def awning(self, face, width, z_top, depth=4.5, drop=2.4, valance=1.1, stripe=1.6, color=None):
+        """Curved, striped fabric awning with a front valance (alternating color and white)."""
+        if color:
+            self.batches.setdefault("Awning", {"bm": bmesh.new(), "color": color, "surface": "Accent", "bevel": 0.0})
+            self.batches["Awning"]["color"] = color
+        steps, th = 6, 0.22
+        top = []
+        for i in range(steps + 1):
+            s_ = i / steps
+            top.append((depth * s_, z_top - drop * s_ ** 1.6))
+        bottom = [(o, z - th) for o, z in top]
+        lip = [(depth, z_top - drop - valance), (depth - th, z_top - drop - valance)]
+        profile = top + [lip[0], lip[1]] + list(reversed(bottom))[:-1] + [(0.0, z_top - th)]
+        n = max(2, int(round(width / stripe)))
+        for i in range(n):
+            u0 = -width / 2 + i * width / n
+            self.face_solid("Awning" if i % 2 == 0 else "AwningStripe", face, u0, u0 + width / n, profile)
+        # end caps hide the stripes' cut edges
+        cap = [(0.0, z_top + 0.05)] + [(o, z + 0.05) for o, z in top[1:]] + [(depth + 0.05, z_top - drop - valance - 0.05), (0.0, z_top - drop - 0.2)]
+        for side in (-1, 1):
+            u = side * (width / 2 + 0.06)
+            self.face_solid("Awning", face, u - 0.08, u + 0.08, cap)
+
+    def blade_sign(self, face, u, z, color, height=5.0, reach=3.6):
+        """A sign board sticking out from the wall on a bracket."""
+        self.batches.setdefault("Sign", {"bm": bmesh.new(), "color": color, "surface": "Accent", "bevel": 0.12})
+        self.face_box("Frame", face, u, z + height / 2 + 0.4, 0.3, reach + 0.6, 0.3, 0)
+        self.face_box("Frame", face, u, z - height / 2 - 0.4, 0.3, reach + 0.6, 0.3, 0)
+        self.face_box("Sign", face, u, z, 0.6, reach, height, 0.6)
+        self.face_box("AwningStripe", face, u, z, 0.7, reach - 0.8, height - 0.8, 1.0)
+
+    def prism(self, key, w, d, chamfer, z0, z1, offset=(0, 0)):
+        """A w x d block with its four vertical corners cut by `chamfer`."""
+        ox, oy = offset
+        hw, hd, c = w / 2, d / 2, chamfer
+        plan = [(hw - c, -hd), (hw, -hd + c), (hw, hd - c), (hw - c, hd), (-hw + c, hd), (-hw, hd - c), (-hw, -hd + c), (-hw + c, -hd)]
+        bm = self.batch(key)
+        lo = [bm.verts.new((ox + x, oy + y, z0)) for x, y in plan]
+        hi = [bm.verts.new((ox + x, oy + y, z1)) for x, y in plan]
+        bm.faces.new(list(reversed(lo)))
+        bm.faces.new(hi)
+        for i in range(8):
+            j = (i + 1) % 8
+            bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
 
     def _ring_at(self, key, w, d, z0, z1, thick, out, offset):
         before = len(self.batch(key).verts)
@@ -197,6 +309,13 @@ class Building:
             y = oy + self.rng.uniform(-d / 2 + sy, d / 2 - sy)
             self.box("RoofUnits", (sx, sy, 3.0), (x, y, h + 1.8))
             self.box("RoofUnits", (sx * 0.6, sy * 0.6, 0.4), (x, y, h + 3.5))
+            r = min(sx, sy) * 0.22
+            for k in (-1, 1):
+                self.cylinder("Frame", r, 0.15, (x + k * sx * 0.25, y, h + 3.25), segments=12)
+            px, py = x + sx / 2 + 1.5, y
+            if abs(px - ox) < w / 2 - 1.5:
+                self.cylinder("RoofUnits", 0.45, 2.6, (px, py, h + 0.3), segments=8)
+                self.cylinder("RoofUnits", 0.7, 0.4, (px, py, h + 2.9), segments=8)
 
     def storefront(self, face, width, height=10.0, awning=None, door=True, z=0.0):
         """Ground-floor shop glass with mullions, a door and an optional sloped awning."""
@@ -211,15 +330,11 @@ class Building:
             self.batch("Door", color=PAL["Glass"], surface="Glass")
             self.face_box("Frame", face, 0, z + 3.8, 4.6, 0.35, 7.6, 0)
             self.face_quad("Door", face, -1.9, 1.9, z + 0.2, z + 7.4, out=0.4)
+        for side in (-1, 1):  # piers framing the shop window
+            self.face_box("Frame", face, side * (half + 0.9), z + height / 2, 1.4, 0.7, height, 0)
+        self.face_box("Frame", face, 0, z + height + 0.2, width + 3.2, 0.9, 0.8, 0)
         if awning:
-            self.batch("Awning", color=awning, surface="Accent", bevel=0.1)
-            _, c, t, n, _ = face
-            depth = 4.5
-            center = c + n * (depth / 2) + Vector((0, 0, z + height + 0.4))
-            tilt = math.radians(14)  # outer edge lower
-            rot = Matrix.Rotation(math.atan2(n.x, -n.y), 4, "Z") @ Matrix.Rotation(tilt, 4, "X")
-            m = Matrix.Translation(center) @ rot @ Matrix.Diagonal((width + 1.0, depth, 0.5, 1))
-            bmesh.ops.create_cube(self.batch("Awning"), size=1.0, matrix=m)
+            self.awning(face, width + 1.0, z + height + 0.6, color=awning)
 
     def gable(self, key, w, d, z0, rise, overhang=1.5, thick=0.6):
         """Pitched roof with the ridge along X."""
@@ -263,9 +378,17 @@ class Building:
             self.coll.objects.link(obj)
             obj.parent = self.root
             if b["bevel"]:
-                style.bevel(obj, width=b["bevel"], segments=1)
+                # merge the overlapping boxes first so the bevel only rounds outside edges
+                style.polish(obj, width=b["bevel"], segments=2, angle=35)
             objs.append(obj)
         style.apply_modifiers(objs)
+        report = []
+        for obj in objs:
+            tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+            report.append(f"{obj.name.split('_', 1)[1]} {tris}")
+            if tris > 20000:
+                print(f"  WARNING {obj.name}: {tris} tris, over Roblox's 20k MeshPart limit")
+        print(f"  {self.name}: " + ", ".join(report))
         if export:
             style.export_fbx(self.coll, os.path.join("buildings", f"{self.name}.fbx"))
         return self.root

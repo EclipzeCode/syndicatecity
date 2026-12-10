@@ -38,75 +38,162 @@ def shop(name, w, d, h, wall, awning, seed):
     """lowBlock storefront: shop on the ground floor, flats above (MapBuilder: ~29 x 56, 18-32 tall)."""
     b = Building(name, wall, seed)
     b.box("Body", (w, d, h), (0, 0, h / 2))
-    b.storefront(faces(w, d)[0], w - 6, height=11, awning=awning)
-    b.band("Trim", w, d, 12.6, 13.4, 0.35)
-    b.punched_windows(w, d, int((h - 15) // FLOOR) + 1, 14.5, spacing=7.0)
+    b.plinth(w, d)
+    b.quoins(w, d, 1.4, h - 1.8)
+    front = faces(w, d)[0]
+    b.storefront(front, w - 9, height=10.5, awning=awning)
+    b.band("Trim", w, d, 12.4, 13.4, 0.45)
+    b.blade_sign(front, -w / 2 + 2.2, 17.0, awning, height=5.5)
+    floors = int((h - 15) // FLOOR) + 1
+    b.punched_windows(w, d, floors, 15.0, win_w=4.4, win_h=6.0, spacing=7.0)
     b.parapet(w, d, h)
     b.roof_units(w, d, h, count=2)
     return b
 
 
 def midrise(name, w, d, h, wall, awning, seed):
-    """Apartments over a shop, with balconies on the street face."""
+    """Apartments over a shop, with railed balconies on the street face."""
     b = Building(name, wall, seed)
     b.box("Body", (w, d, h), (0, 0, h / 2))
+    b.plinth(w, d)
+    b.quoins(w, d, 1.4, h - 1.8)
     front = faces(w, d)[0]
-    b.storefront(front, w - 10, height=11, awning=awning)
-    b.band("Trim", w, d, 12.6, 13.4, 0.35)
+    b.storefront(front, w - 12, height=10.5, awning=awning)
+    b.band("Trim", w, d, 12.4, 13.4, 0.45)
     floors = int((h - 15) // FLOOR) + 1
-    b.punched_windows(w, d, floors, 14.5, spacing=8.0)
+    b.punched_windows(w, d, floors, 15.0, win_w=4.6, win_h=6.2, spacing=8.0)
     for f in range(1, floors):
-        z = 14.5 + f * FLOOR
+        z = 15.0 + f * FLOOR
         for u in building.bays(w, 8.0)[1::2]:
-            b.face_box("Trim", front, u, z - 0.2, 6.0, 2.6, 0.4, 0)
-            b.face_box("Frame", front, u, z + 0.8, 6.0, 0.2, 1.6, 2.4)
+            # slab, front and side rails, balusters
+            b.face_box("Trim", front, u, z - 0.55, 6.4, 2.8, 0.5, 0)
+            b.face_box("Sash", front, u, z + 2.6, 6.4, 0.25, 0.25, 2.55)
+            for side in (-1, 1):
+                b.face_box("Sash", front, u + side * 3.1, z + 1.25, 0.25, 2.8, 0.25, 0)
+                b.face_box("Sash", front, u + side * 3.1, z + 1.0, 0.25, 0.25, 3.0, 2.55)
+            for k in range(9):
+                b.face_box("Sash", front, u - 2.8 + k * 0.7, z + 1.0, 0.12, 0.12, 3.0, 2.6)
     b.parapet(w, d, h)
     b.roof_units(w, d, h, count=3)
     return b
 
 
+def glass_shaft(b, w, d, z0, floors, chamfer, offset=(0, 0), bay=6.0):
+    """Curtain-wall office floors: a Body core with a tinted spandrel per floor, a near
+    full-height glass band and light metal fins on every bay. Returns the top height."""
+    for f in range(floors):
+        zf = z0 + f * FLOOR
+        b.prism("Body", w + 0.5, d + 0.5, chamfer + 0.2, zf, zf + 2.4, offset)
+        b.prism("Windows", w, d, chamfer, zf + 2.4, zf + FLOOR, offset)
+    top = z0 + floors * FLOOR
+    b.prism("Body", w - 1, d - 1, chamfer, z0, top, offset)
+    ox, oy = offset
+    for name, c, t, n, width in faces(w, d):
+        straight = width - 2 * chamfer
+        k = max(1, int(straight // bay))
+        c = c + Vector((ox, oy, 0))
+        for i in range(k + 1):
+            u = -straight / 2 + i * straight / k
+            b.face_box("Mullions", (name, c, t, n, width), u, (z0 + top) / 2, 0.35, 0.55, top - z0, 0)
+    return top
+
+
+def office_top(b, w, d, h, chamfer, offset=(0, 0), units=3):
+    """Parapet as a solid chamfered cap, a dark roof inset into it and a metal coping."""
+    b.prism("Body", w + 0.5, d + 0.5, chamfer + 0.2, h, h + 2.0, offset)
+    b.prism("Mullions", w + 0.9, d + 0.9, chamfer + 0.35, h + 2.0, h + 2.35, offset)
+    b.prism("Roof", w - 1.6, d - 1.6, max(0.5, chamfer - 0.6), h + 2.35, h + 2.45, offset)
+    b.roof_units(w - 6, d - 6, h + 1.0, count=units, offset=offset)
+
+
+def lobby(b, w, d, height, chamfer, canopy_w=16):
+    """Recessed double-height glass lobby under the first floor slab, with a front canopy."""
+    b.batch("Door", color=PAL["Glass"], surface="Glass")
+    b.prism("Windows", w - 3, d - 3, max(0.5, chamfer - 1), 0, height)
+    for name, c, t, n, width in faces(w - 3, d - 3):
+        straight = width - 2 * chamfer
+        for i in range(5):
+            u = -straight / 2 + i * straight / 4
+            b.face_box("Mullions", (name, c, t, n, width), u, height / 2, 0.5, 0.3, height, 0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.box("Mullions", (1.4, 1.4, height), (sx * (w / 2 - chamfer - 1), sy * (d / 2 - 1.2), height / 2))
+    front = faces(w - 3, d - 3)[0]
+    b.face_quad("Door", front, -4, 4, 0.2, 8, out=0.1)
+    b.face_box("Mullions", front, 0, 8.4, canopy_w, 7.5, 0.8, 0)
+    b.face_box("Lamp", front, 0, 7.95, canopy_w - 2, 6.5, 0.1, 0.5)
+    b.plinth(w - 3, d - 3, height=0.6, out=0.5)
+
+
 def office(name, w, d, floors, wall, seed, crown=False):
-    """Glass office: lobby, curtain-wall floors, flat roof; `crown` adds a set-back top and mast."""
+    """Glass office: lobby, curtain-wall floors, flat roof; `crown` adds a set-back lantern and mast."""
     b = Building(name, wall, seed)
-    h = 13 + floors * FLOOR + 1
-    b.box("Body", (w, d, h), (0, 0, h / 2))
-    b.storefront(faces(w, d)[0], w - 12, height=11)
-    b.band("Trim", w, d, 12.4, 13.4, 0.4)
-    b.curtain_wall(w, d, 13.4, floors)
-    b.parapet(w, d, h)
+    b.batch("Windows", color=building.CURTAIN_GLASS, surface="Glass")
+    ch = 4.0
+    lobby(b, w, d, 11.6, ch)
+    b.prism("Body", w + 0.5, d + 0.5, ch + 0.2, 11.6, 13.4)
+    h = glass_shaft(b, w, d, 13.4, floors, ch)
     if crown:
-        cw, cd, ch = w - 14, d - 14, 9
-        b.box("Body", (cw, cd, ch), (0, 0, h + ch / 2))
-        b.box("Windows", (cw + 0.1, cd + 0.1, 3), (0, 0, h + 4))
-        b.parapet(cw, cd, h + ch)
-        b.cylinder("Frame", 0.4, 18, (0, 0, h + ch), segments=6)
-        top = h + ch
+        cw = w - 14
+        office_top(b, w, d, h, ch, units=0)
+        top = glass_shaft(b, cw, cw, h + 2.45, 1, ch - 1, bay=4.0)
+        b.prism("Lamp", cw + 0.6, cw + 0.6, ch - 0.8, top, top + 0.5)
+        office_top(b, cw, cw, top + 0.5, ch - 1, units=1)
+        b.cylinder("Mullions", 0.6, 22, (5, 5, top + 2.9), segments=8)
+        b.cylinder("Lamp", 0.7, 0.8, (5, 5, top + 24.9), segments=8)
+        h = top + 2.9
     else:
-        b.roof_units(w, d, h, count=3)
-        top = h
-    print(f"  {name}: {w} x {d}, {h} tall ({top} with crown)")
+        office_top(b, w, d, h, ch)
+    print(f"  {name}: {w} x {d}, {h:.0f} tall")
     return b
 
 
 def tower(name, wall, seed):
-    """Downtown tower (MapBuilder's single-building blocks): podium plus a set-back glass shaft."""
+    """Downtown tower (MapBuilder's single-building blocks): stone podium plus a chamfered
+    glass shaft, a set-back lantern crown and a spire."""
     w, d, ph = 100, 100, 26
     b = Building(name, wall, seed)
-    b.box("Body", (w, d, ph), (0, 0, ph / 2))
-    b.storefront(faces(w, d)[0], 40, height=11)
-    b.band("Trim", w, d, 12.4, 13.4, 0.4)
-    b.curtain_wall(w, d, 13.4, 1)
-    b.parapet(w, d, ph)
+    b.batch("Windows", color=building.CURTAIN_GLASS, surface="Glass")
+    # podium: two stories of punched stone with a lobby cut into the front
+    b.prism("Body", w, d, 6, 0, ph)
+    b.plinth(w, d, height=1.6)
+    front = faces(w, d)[0]
+    for face in faces(w, d):
+        for u in building.bays(face[4] - 12, 8.0):
+            if face[0] == "front" and abs(u) < 22:
+                continue
+            b.window(face, u, 3.0, 5.0, 8.0, mullions=1, key="Mullions")
+            b.window(face, u, 15.0, 5.0, 7.0, mullions=1, key="Mullions")
+    b.face_quad("Windows", front, -20, 20, 0.6, 11.5, out=0.08)
+    for u in range(-20, 21, 5):
+        b.face_box("Mullions", front, u, 6, 0.5, 0.35, 11.5, 0)
+    b.face_box("Mullions", front, 0, 12.2, 46, 8, 0.9, 0)
+    b.face_box("Lamp", front, 0, 11.7, 44, 7, 0.1, 0.5)
+    b.batch("Door", color=PAL["Glass"], surface="Glass")
+    b.face_quad("Door", front, -5, 5, 0.2, 9, out=0.2)
+    b.cornice(w - 2, d - 2, ph, dentils=False)
+    b.prism("Body", w + 0.6, d + 0.6, 6.2, ph, ph + 1.6)
+    b.prism("Mullions", w + 1.0, d + 1.0, 6.4, ph + 1.6, ph + 1.9)
+    b.prism("Roof", w - 1, d - 1, 5.5, ph + 1.9, ph + 2.0)
+    # shaft
     sw, floors = 70, 10
-    sh = ph + floors * FLOOR + 1
-    b.box("Body", (sw, sw, sh - ph), (0, 0, (ph + sh) / 2))
-    b.curtain_wall(sw, sw, ph, floors)
-    b.parapet(sw, sw, sh)
-    b.box("Body", (28, 28, 8), (0, 0, sh + 4))
-    b.parapet(28, 28, sh + 8, cornice=False)
-    b.cylinder("Frame", 0.5, 24, (6, 6, sh + 8), segments=6)
-    b.roof_units(sw, sw, sh, count=4)
-    print(f"  {name}: {w} x {d}, {sh + 8} tall")
+    sh = glass_shaft(b, sw, sw, ph + 2.0, floors, 7.0)
+    b.prism("Body", sw + 0.5, sw + 0.5, 7.2, sh, sh + 1.4)
+    # lantern crown
+    cw = 50
+    top = glass_shaft(b, cw, cw, sh + 1.4, 2, 6.0, bay=4.0)
+    b.prism("Lamp", cw + 0.6, cw + 0.6, 6.2, top, top + 0.6)
+    office_top(b, cw, cw, top + 0.6, 6.0, units=0)
+    b.roof_units(sw - 6, sw - 6, sh + 1.4, count=0)
+    b.prism("Mullions", 14, 14, 3, top + 3.0, top + 9.0)
+    b.cylinder("Mullions", 1.2, 4, (0, 0, top + 9.0), segments=10)
+    _cone(b, "Mullions", (0, 0, top + 13.0), 26, 1.0, 0.15, segments=10)
+    b.cylinder("Lamp", 0.5, 0.8, (0, 0, top + 39.0), segments=8)
+    # roof units on the shaft's setback ring
+    for x, y in ((-24, -24), (24, 24), (-24, 24)):
+        b.box("RoofUnits", (7, 5, 3), (x, y, sh + 2.9))
+        b.cylinder("Frame", 1.1, 0.15, (x, y, sh + 4.42), segments=12)
+    print(f"  {name}: {w} x {d}, {top + 39:.0f} tall")
     return b
 
 
@@ -152,8 +239,7 @@ def police_station(name):
             for u in building.bays(face[4], 8.0):
                 if face[0] == "front" and f == 0 and abs(u) < 10:
                     continue  # entrance
-                b.face_quad("Windows", face, u - 2.2, u + 2.2, z, z + 6.5)
-                b.face_box("Trim", face, u, z - 0.2, 5.4, 0.6, 0.4, 0)
+                b.window(face, u, z, 4.4, 6.5)
     b.band("Stripe", w, d, 22.5, 25.0, 0.25)
     b.parapet(w, d, h)
     front = faces(w, d)[0]
@@ -176,96 +262,203 @@ def police_station(name):
 
 
 def warehouse(name, w, d, h, wall, seed):
-    """Industrial warehouse with roll doors on the front (MapBuilder: ~126 x 122, 28-34 tall)."""
+    """Industrial warehouse (MapBuilder: ~126 x 122, 28-34 tall): ribbed cladding on a concrete
+    base, roll doors under canopies, clerestory windows and a standing-seam roof with a ridge vent."""
     b = Building(name, wall, seed)
     b.batch("RollDoor", color=tuple(c * 0.8 for c in B["steel"]), surface="Metal")
-    b.batch("Bollards", color=building.YELLOW, surface="Accent")
+    b.batch("Bollards", color=building.YELLOW, surface="Accent", bevel=0.15)
+    b.batch("Plinth", color=rgb(150, 146, 140))
+    b.batch("Sign", color=rgb(244, 240, 230), surface="Accent", bevel=0.12)
+    # ribs are tinted with the wall (MapBuilder tints every part named Body*) but not beveled
+    b.batch("BodyRibs", color=wall, surface="Wall")
+    b.batch("Seams", color=PAL["Roof"], surface="Roof")
     b.box("Body", (w, d, h), (0, 0, h / 2))
-    b.band("Windows", w, d, h - 6, h - 3, 0.05)
+    b.plinth(w, d, height=3.2, out=0.5)
     front = faces(w, d)[0]
     doors = max(2, int(w // 30))
     door_us = [(-0.5 + (i + 0.5) / doors) * w for i in range(doors)]
+    # ribbed cladding, kept clear of the doors and the clerestory
     for face in faces(w, d):
         for k in range(int(face[4] // 4)):
             u = -face[4] / 2 + 2 + k * 4
-            if face[0] == "front" and any(abs(u - du) < 9 for du in door_us):
+            if face[0] == "front" and any(abs(u - du) < 9.5 for du in door_us):
                 continue
-            b.face_box("Body", face, u, h / 2, 0.6, 0.3, h, 0)
+            b.face_box("BodyRibs", face, u, (3.2 + h - 8.5) / 2, 0.7, 0.35, h - 8.5 - 3.2, 0)
+            b.face_box("BodyRibs", face, u, h - 1.4, 0.7, 0.35, 2.8, 0)
+        for u in building.bays(face[4], 10.0, margin=4.0):
+            b.window(face, u, h - 7.6, 7.0, 3.2, frame=0.3, depth=0.35, mullions=2, transom=False,
+                     sill=False, header=False, key="Frame")
+    b.band("Frame", w, d, h - 8.3, h - 7.8, 0.45)
+    b.band("Frame", w, d, h - 0.9, h, 0.55)  # eave fascia
+    b.quoins(w, d, 3.2, h - 0.9, size=1.6, key="Frame")
     for du in door_us:
-        b.face_box("Frame", front, du, 9.4, 17.6, 0.35, 18.8, 0)
-        b.face_box("RollDoor", front, du, 9, 16, 0.5, 18, 0)
-        for s in range(11):
-            b.face_box("RollDoor", front, du, 1.0 + s * 1.6, 16, 0.65, 0.2, 0)
+        b.face_box("Frame", front, du, 9.5, 18.2, 0.45, 19.0, 0)
+        b.face_box("RollDoor", front, du, 9, 16, 0.6, 18, 0)
+        for s_ in range(14):
+            b.face_box("RollDoor", front, du, 0.9 + s_ * 1.3, 16, 0.75, 0.18, 0)
+        b.face_box("Frame", front, du, 19.7, 18.4, 1.6, 1.6, 0)  # coil housing
+        # canopy on two raked brackets, with a light under it
+        b.face_box("Frame", front, du, 22.4, 21, 5.2, 0.6, 0)
         for side in (-1, 1):
-            c = front[1] + front[2] * (du + side * 9.8) + front[3] * 1.2
-            b.cylinder("Bollards", 0.5, 3.5, c, segments=8)
-    # personnel door near the corner
-    b.face_box("Frame", front, w / 2 - 6, 4, 4.4, 0.4, 8, 0)
-    b.face_box("Trim", front, w / 2 - 6, 8.6, 6, 2.5, 0.4, 0)
-    b.gable("Roof", w, d, h, rise=8, overhang=1.0)
-    b.gable_wall("Body", w, d, h, 8)
+            c = front[1] + front[2] * (du + side * 9.8)
+            m = Matrix.Translation(c + front[3] * 2.4 + Vector((0, 0, 20.9))) @ Matrix.Rotation(math.radians(-34), 4, "X") @ Matrix.Diagonal((0.35, 5.4, 0.35, 1))
+            bmesh.ops.create_cube(b.batch("Frame"), size=1.0, matrix=m)
+        b.face_box("Lamp", front, du, 22.05, 12, 0.8, 0.12, 3.6)
+        for side in (-1, 1):
+            c = front[1] + front[2] * (du + side * 9.8) + front[3] * 1.4
+            b.cylinder("Bollards", 0.55, 3.6, c, segments=10)
+            b.cylinder("Frame", 0.6, 0.4, c + Vector((0, 0, 2.6)), segments=10)
+    # personnel door with a little hood and steps, and the company sign beside the doors
+    b.face_box("Frame", front, w / 2 - 6, 4.2, 4.6, 0.45, 8.4, 0)
+    b.face_box("RollDoor", front, w / 2 - 6, 4.0, 3.6, 0.6, 7.8, 0)
+    b.face_box("Frame", front, w / 2 - 6, 9.1, 6, 2.8, 0.4, 0)
+    b.face_box("Plinth", front, w / 2 - 6, 0.25, 6, 2.4, 0.5, 0)
+    b.face_box("Sign", front, 0, h - 11.6, 30, 0.5, 5.0, 0)
+    b.face_box("Frame", front, 0, h - 11.6, 31, 0.3, 5.8, 0)
+    # downspouts at the corners
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.cylinder("Frame", 0.45, h - 1, (sx * (w / 2 + 0.9), sy * (d / 2 + 0.9), 0), segments=8)
+    # standing-seam roof, ridge vent and skylights
+    rise = 8
+    b.gable("Roof", w, d, h, rise=rise, overhang=1.2)
+    b.gable_wall("Body", w, d, h, rise)
+    hd = d / 2 + 1.2
+    slope = math.atan2(rise, hd)
+    length = math.hypot(hd, rise)
+    for side in (-1, 1):
+        for k in range(int((w + 2) // 3)):
+            x = -w / 2 - 0.6 + k * 3 + 1.5
+            center = Vector((x, side * hd / 2, h + 0.6 + rise / 2 + 0.12))
+            m = Matrix.Translation(center) @ Matrix.Rotation(side * -slope, 4, "X") @ Matrix.Diagonal((0.22, length, 0.22, 1))
+            bmesh.ops.create_cube(b.batch("Seams"), size=1.0, matrix=m)
+        for x in (-w / 3, 0, w / 3):
+            center = Vector((x, side * hd * 0.45, h + 0.6 + rise * 0.55 + 0.1))
+            m = Matrix.Translation(center) @ Matrix.Rotation(side * -slope, 4, "X") @ Matrix.Diagonal((12, 9, 0.3, 1))
+            bmesh.ops.create_cube(b.batch("Windows"), size=1.0, matrix=m)
+    b.box("RoofUnits", (w - 20, 3.0, 1.8), (0, 0, h + rise + 1.2))
+    b.box("Frame", (w - 19, 3.8, 0.4), (0, 0, h + rise + 2.2))
     return b
 
 
 def motel(name):
-    """Sunset Motel (110 x 26 x 22): two floors of rooms off an open walkway."""
+    """Sunset Motel (110 x 26 x 22): two floors of rooms off an open walkway, a hipped
+    terracotta roof, railings with balusters and a stair at the east end."""
     w, d, h = 110, 26, 22
     b = Building(name, B["pink"], seed=3)
     b.batch("Roof", color=B["terracotta"])
-    b.batch("MotelDoors", color=building.CONTAINERS[1], surface="Accent")
+    b.batch("MotelDoors", color=building.CONTAINERS[1], surface="Accent", bevel=0.08)
+    b.batch("Sash", color=rgb(250, 246, 238))
     b.box("Body", (w, d, h), (0, 0, h / 2))
+    b.plinth(w, d, height=0.9)
     front = faces(w, d)[0]
     yf = -d / 2
-    # upper walkway, its posts and railing
-    b.box("Trim", (w, 8, 1), (0, yf - 4, 11))
+    # upper walkway slab with a fascia, round posts, rails and balusters
+    b.box("Trim", (w + 1, 8.4, 0.9), (0, yf - 4.2, 11.05))
+    b.box("Body", (w + 1.4, 0.5, 1.6), (0, yf - 8.4, 10.8))
     for x in range(-52, 53, 13):
-        b.box("Trim", (0.9, 0.9, 10.5), (x, yf - 7.4, 5.25))
-        b.box("Frame", (0.3, 0.3, 3.4), (x, yf - 7.8, 13.2))
-    b.box("Frame", (w, 0.3, 0.3), (0, yf - 7.8, 14.8))
-    b.box("Frame", (w, 0.2, 0.2), (0, yf - 7.8, 13.1))
-    # rooms
+        b.cylinder("Sash", 0.55, 21.0, (x, yf - 7.6, 0), segments=10)
+        b.box("Sash", (1.6, 1.6, 0.5), (x, yf - 7.6, 0.25))
+    b.box("Sash", (w + 0.6, 0.35, 0.35), (0, yf - 7.6, 15.0))
+    b.box("Sash", (w + 0.6, 0.2, 0.2), (0, yf - 7.6, 12.2))
+    for k in range(int(w / 1.1)):
+        x = -w / 2 + 0.5 + k * 1.1
+        b.box("Sash", (0.16, 0.16, 2.8), (x, yf - 7.6, 13.6))
+    # rooms: door with frame and number plate, window with frame and AC unit below
     for i in range(8):
         u = -46 + i * 13
-        for z in (0.5, 11.5):
-            b.face_box("Trim", front, u, z + 4.2, 5.8, 0.25, 8.6, 0)
-            b.face_box("MotelDoors", front, u, z + 4, 5, 0.4, 8, 0)
-            b.face_quad("Windows", front, u + 4, u + 8.5, z + 2.5, z + 6.5)
-            b.face_box("Trim", front, u + 6.25, z + 2.3, 5.1, 0.6, 0.4, 0)
-            b.face_box("RoofUnits", front, u + 6.25, z + 1.2, 2.6, 1.2, 1.4, 0)
+        for z in (0.6, 11.5):
+            b.face_box("Sash", front, u, z + 4.2, 5.6, 0.3, 8.6, 0)
+            b.face_box("MotelDoors", front, u, z + 4, 4.6, 0.45, 8, 0)
+            b.face_box("Lamp", front, u, z + 5.2, 0.9, 0.55, 0.5, 0)
+            b.face_box("Frame", front, u - 1.5, z + 4.0, 0.25, 0.7, 0.25, 0)
+            b.window(front, u + 6.25, z + 2.6, 4.4, 4.0, mullions=1, transom=False)
+            b.face_box("RoofUnits", front, u + 6.25, z + 1.2, 2.8, 1.3, 1.5, 0)
+            b.face_box("Lamp", front, u + 3.1, z + 8.6, 0.6, 0.4, 0.6, 0)
     for z in (4.5, 15.5):
         for u in building.bays(w, 13.0):
-            b.face_quad("Windows", faces(w, d)[1], u - 1.2, u + 1.2, z, z + 2)
-    # stairs down from the walkway at the east end
-    for s in range(12):
-        b.box("Trim", (1.0, 4, 0.9), (w / 2 + 1 + s * 1.0, yf - 5.5, 11 - (s + 1) * 0.95 + 0.45))
-    b.box("Roof", (w + 4, 34, 1.4), (0, -4, h + 0.7))
+            b.window(faces(w, d)[1], u, z, 2.6, 2.2, mullions=0, transom=False, header=False)
+    # stair down from the walkway at the east end: treads, stringers and a rail
+    for s_ in range(12):
+        b.box("Trim", (1.1, 4, 0.5), (w / 2 + 1 + s_ * 1.0, yf - 5.5, 11 - (s_ + 1) * 0.95 + 0.7))
+    run = math.hypot(12, 11.4)
+    ang = math.atan2(11.4, 12)
+    for y in (yf - 7.6, yf - 3.4):
+        m = Matrix.Translation((w / 2 + 6.5, y, 5.6)) @ Matrix.Rotation(-ang, 4, "Y") @ Matrix.Diagonal((run, 0.35, 0.9, 1))
+        bmesh.ops.create_cube(b.batch("Trim"), size=1.0, matrix=m)
+        m = Matrix.Translation((w / 2 + 6.5, y, 8.8)) @ Matrix.Rotation(-ang, 4, "Y") @ Matrix.Diagonal((run, 0.25, 0.25, 1))
+        bmesh.ops.create_cube(b.batch("Sash"), size=1.0, matrix=m)
+    # hipped roof over the rooms and walkway, on a fascia
+    ry0, ry1 = yf - 9.5, d / 2 + 1.5
+    b.box("Body", (w + 3, ry1 - ry0, 1.0), (0, (ry0 + ry1) / 2, h + 0.5))
+    bm = b.batch("Roof")
+    x0, x1, z0, rise, inset = -w / 2 - 2, w / 2 + 2, h + 1.0, 5.0, 9.0
+    lo = [(x0, ry0), (x1, ry0), (x1, ry1), (x0, ry1)]
+    hi = [(x0 + inset, ry0 + inset), (x1 - inset, ry0 + inset), (x1 - inset, ry1 - inset), (x0 + inset, ry1 - inset)]
+    vl = [bm.verts.new((x, y, z0)) for x, y in lo]
+    vh = [bm.verts.new((x, y, z0 + rise)) for x, y in hi]
+    new = [bm.faces.new(list(reversed(vl))), bm.faces.new(vh)]
+    for i in range(4):
+        j = (i + 1) % 4
+        new.append(bm.faces.new((vl[i], vl[j], vh[j], vh[i])))
+    bmesh.ops.recalc_face_normals(bm, faces=new)
+    # ridge cap tiles
+    b.box("Trim", (w + 4 - 2 * inset + 0.6, ry1 - ry0 - 2 * inset + 0.6, 0.4), (0, (ry0 + ry1) / 2, z0 + rise + 0.2))
     return b
 
 
 def gas_station(name):
-    """Gas station: canopy over two pumps at the origin, shop 50 studs behind (Roblox +Z)."""
+    """Gas station: a rounded canopy over two pump islands at the origin, the shop 50 studs
+    behind (Roblox +Z)."""
     b = Building(name, PAL["PoliceWhite"], seed=5)
     red = building.CONTAINERS[0]
-    b.batch("Accent", color=red, surface="Accent")
-    b.batch("Shop", color=B["sand"], surface="Wall", bevel=0.15)
+    b.batch("Body", bevel=0.6)
+    b.batch("Accent", color=red, surface="Accent", bevel=0.2)
+    b.batch("Shop", color=B["sand"], surface="Wall", bevel=0.3)
+    b.batch("Pumps", color=rgb(244, 244, 240), surface="Accent", bevel=0.25)
     b.batch("Lights", color=PAL["Headlight"], surface="Headlight")
-    b.box("Body", (60, 36, 2.8), (0, 0, 18))
-    b.band("Accent", 60, 36, 17.0, 18.8, 0.2)
-    for x in (-15, 0, 15):
-        for y in (-8, 8):
-            b.box("Lights", (5, 2, 0.1), (x, y, 16.55))
+    b.batch("Bollards", color=building.YELLOW, surface="Accent", bevel=0.15)
+    # canopy: thick rounded slab, red fascia stripe with a white pinline, recessed lights
+    b.box("Body", (60, 36, 3.2), (0, 0, 18.2))
+    b.box("Accent", (60.5, 36.5, 1.3), (0, 0, 18.0))
+    b.box("Trim", (60.7, 36.7, 0.25), (0, 0, 18.95))
+    for x in (-21, -7, 7, 21):
+        for y in (-9, 9):
+            b.box("Frame", (6.4, 3.4, 0.2), (x, y, 16.55))
+            b.box("Lights", (5.6, 2.6, 0.12), (x, y, 16.42))
     for x in (-20, 20):
-        b.box("Trim", (2, 2, 16.6), (x, 0, 8.3))
-        b.box("Trim", (4, 14, 0.6), (x, 3, 0.3))
-        b.box("Accent", (3, 2, 6), (x, 6, 3.6))
-        pump = ("pump", Vector((x, 5, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), 3)
-        b.face_quad("Windows", pump, -1, 1, 4.2, 5.8, out=0.03)
+        # column with a red skirt and a pump island around it
+        b.box("Trim", (1.8, 1.8, 16.6), (x, 0, 8.3))
+        b.box("Accent", (2.4, 2.4, 3.0), (x, 0, 2.0))
+        b.box("Trim", (5, 22, 0.6), (x, 0, 0.3))
+        b.box("Plinth", (5.4, 22.4, 0.3), (x, 0, 0.15))
+        for y in (-6, 6):
+            # pump: white cabinet, red header, screen, holster and hose
+            b.box("Pumps", (2.6, 1.6, 6.0), (x, y, 3.6))
+            b.box("Accent", (2.8, 1.8, 1.2), (x, y, 7.2))
+            for sy in (-1, 1):
+                b.box("Windows", (1.6, 0.1, 1.2), (x, y + sy * 0.82, 5.0))
+                b.box("Frame", (0.7, 0.4, 1.2), (x + 0.7, y + sy * 0.9, 3.2))
+            b.cylinder("Frame", 0.12, 3.6, (x - 0.9, y, 1.0), segments=6)
+        for y in (-10.6, 10.6):
+            b.cylinder("Bollards", 0.45, 3.2, (x, y, 0.6), segments=10)
+    # price sign at the corner of the forecourt
+    b.box("Trim", (1.2, 1.2, 14), (-34, -16, 7))
+    b.box("Accent", (7, 1.2, 4.2), (-34, -16, 15.6))
+    b.box("Pumps", (6.0, 1.3, 2.4), (-34, -16, 11.8))
+    b.box("Pumps", (6.0, 1.3, 2.4), (-34, -16, 9.0))
     # shop
     sw, sd, sh, sy = 40, 24, 16, 50
     b.box("Shop", (sw, sd, sh), (0, sy, sh / 2))
+    b.plinth(sw, sd, offset=(0, sy))
     shop_front = offset_face(faces(sw, sd)[0], 0, sy)
-    b.storefront(shop_front, 30, height=9)
-    b.box("Accent", (sw + 0.6, sd + 0.6, 2), (0, sy, 12.5))
+    b.storefront(shop_front, 28, height=9)
+    b.box("Accent", (sw + 0.8, sd + 0.8, 2.4), (0, sy, 12.4))
+    b.box("Trim", (sw + 1.0, sd + 1.0, 0.25), (0, sy, 13.7))
+    b.face_box("Body", shop_front, 0, 10.2, 18, 6, 0.8, 0)  # entrance canopy
+    b.face_box("Lights", shop_front, 0, 9.75, 16, 5, 0.1, 0.5)
+    for u in (-17, 17):
+        b.face_box("Accent", shop_front, u, 3, 3.2, 1.8, 6, 0)  # ice chest, propane cage
     b.parapet(sw, sd, sh, offset=(0, sy), body="Shop")
     b.roof_units(sw, sd, sh, count=1, offset=(0, sy))
     return b
@@ -302,20 +495,27 @@ def rest_stop(name):
     """Highway rest stop (40 x 20 x 14): restrooms, a vending machine and a shady overhang."""
     w, d, h = 40, 20, 14
     b = Building(name, B["mint"], seed=11)
-    b.batch("Doors", color=building.CONTAINERS[1], surface="Accent")
-    b.batch("Accent", color=building.CONTAINERS[0], surface="Accent")
+    b.batch("Doors", color=building.CONTAINERS[1], surface="Accent", bevel=0.08)
+    b.batch("Accent", color=building.CONTAINERS[0], surface="Accent", bevel=0.15)
     b.box("Body", (w, d, h), (0, 0, h / 2))
+    b.plinth(w, d, height=1.0)
+    b.quoins(w, d, 1.0, h - 1.8, size=1.4)
     front = faces(w, d)[0]
     for u in (-13, 13):
-        b.face_box("Trim", front, u, 4.2, 5, 0.25, 8.4, 0)
-        b.face_box("Doors", front, u, 4, 4.2, 0.4, 8, 0)
-        b.face_box("Trim", front, u, 9.4, 2, 0.3, 2, 0)
-    b.face_quad("Windows", front, -6, 6, 3, 8.5)
-    b.face_box("Frame", front, 0, 2.8, 12.8, 0.5, 0.4, 0)
-    b.face_box("Frame", front, 0, 8.7, 12.8, 0.5, 0.4, 0)
-    b.box("Trim", (w + 4, 9, 0.8), (0, -d / 2 - 4, 11.4))
+        b.face_box("Sash", front, u, 4.3, 5.2, 0.3, 8.6, 0)
+        b.face_box("Doors", front, u, 4, 4.2, 0.45, 8, 0)
+        b.face_box("Sash", front, u, 9.6, 2.2, 0.35, 1.6, 0)
+    b.window(front, 0, 3.2, 11, 5.0, mullions=2, transom=False)
+    for face in faces(w, d)[1:]:
+        b.window(face, 0, 6.0, 4.0, 3.0, mullions=1, transom=False)
+    # overhang on round posts with a fascia
+    b.box("Trim", (w + 4, 9, 0.7), (0, -d / 2 - 4, 11.35))
+    b.box("Body", (w + 4.4, 0.5, 1.4), (0, -d / 2 - 8.6, 11.3))
     for x in (-19, -7, 7, 19):
-        b.box("Frame", (0.6, 0.6, 11), (x, -d / 2 - 8, 5.5))
+        b.cylinder("Sash", 0.4, 11, (x, -d / 2 - 8, 0), segments=10)
+        b.box("Plinth", (1.2, 1.2, 0.5), (x, -d / 2 - 8, 0.25))
+    for x in (-12, 0, 12):
+        b.box("Lamp", (3, 1.2, 0.12), (x, -d / 2 - 4, 10.95))
     b.box("Accent", (3, 2.4, 7), (17.5, -d / 2 - 1.4, 3.5))
     b.face_quad("Windows", ("vend", Vector((17.5, -d / 2 - 2.6, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), 3),
                 -1, 1, 3.5, 6, out=0.02)

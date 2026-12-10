@@ -1002,9 +1002,13 @@ local function placeTemplate(
 	local model = template:Clone()
 	model.Name = name or template.Name
 	model:PivotTo(CFrame.lookAt(base, base + facing))
-	local body = model:FindFirstChild("Body") :: BasePart?
-	if color and body then
-		body.Color = color
+	-- Body is the wall; Body* parts (a warehouse's ribs) take the same tint
+	if color then
+		for _, child in model:GetChildren() do
+			if child:IsA("BasePart") and string.sub(child.Name, 1, 4) == "Body" then
+				child.Color = color
+			end
+		end
 	end
 	model.Parent = parent
 	return model
