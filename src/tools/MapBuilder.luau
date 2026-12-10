@@ -46,6 +46,8 @@ local COAST_X = 3480
 local RIVER_X0, RIVER_X1 = 1100, 1260
 -- water surfaces sit this far below the ground, like the old harbor
 local WATER_TOP = -8
+-- the sea's own color: richer and less neon than Palette.Water, which the map UI keeps
+local WATER_SURFACE = Color3.fromRGB(22, 132, 168)
 -- the terrain ground. Not Grass: Grass grows blades (Terrain.Decoration, which scripts can't turn
 -- off) that poke up through roads and lots, and the style is flat
 local GROUND_MATERIAL = Enum.Material.LeafyGrass
@@ -399,6 +401,17 @@ local TILE_LIFT = 0.02
 -- the tiles, so the two don't flicker into each other at a distance
 local JOINT_DROP = 0.08
 local PAINT_LIFT = 0.06
+-- how far each road tile part is lifted (wheel-path wear stays under the paint)
+local PAINT_LIFTS: { [string]: number } = {
+	LineWhite = PAINT_LIFT,
+	LineYellow = PAINT_LIFT,
+	Ruts = PAINT_LIFT,
+	Manhole = PAINT_LIFT,
+	Markers = PAINT_LIFT,
+	Rumble = PAINT_LIFT,
+	Gutter = 0.04,
+	Wear = 0.03,
+}
 -- RoadCurve's centreline radius, round its origin
 local CURVE_RADIUS = 36
 
@@ -417,10 +430,11 @@ local function placeTile(parent: Instance, template: Model, cf: CFrame, sx: numb
 			p.CanQuery = false
 			p.CanTouch = false
 			p.CastShadow = false
-			-- painted lines and ruts poke only 0.04 above the asphalt in the mesh, which flickers
-			-- into it at a distance; lift them clear
-			if p.Name == "LineWhite" or p.Name == "LineYellow" or p.Name == "Ruts" then
-				p.CFrame += Vector3.new(0, PAINT_LIFT, 0)
+			-- painted lines, ruts and the road details poke only a few hundredths above the
+			-- asphalt in the mesh, which flickers into it at a distance; lift them clear
+			local lift = PAINT_LIFTS[p.Name]
+			if lift then
+				p.CFrame += Vector3.new(0, lift, 0)
 			end
 		end
 	end
@@ -1688,13 +1702,14 @@ local function buildGround(map: Instance)
 		end
 	end
 
-	-- cartoon water: flat, opaque turquoise with small rolling waves (WaterController draws
-	-- white wave crests on top). A part plane can't do this: Roblox draws parts that sit inside
-	-- solid terrain through the ground.
-	terrain.WaterColor = Palette.Water
-	terrain.WaterTransparency = 0
-	terrain.WaterReflectance = 0
-	terrain.WaterWaveSize = 0.15
+	-- cartoon water: a deep turquoise, slightly see-through so the shallows soften into the
+	-- sand, with a little sky reflection and small rolling waves (WaterController draws white
+	-- wave crests on top). A part plane can't do this: Roblox draws parts that sit inside solid
+	-- terrain through the ground.
+	terrain.WaterColor = WATER_SURFACE
+	terrain.WaterTransparency = 0.5
+	terrain.WaterReflectance = 0.2
+	terrain.WaterWaveSize = 0.12
 	terrain.WaterWaveSpeed = 8
 	terrain:SetMaterialColor(GROUND_MATERIAL, Palette.TerrainGrass)
 	terrain:SetMaterialColor(Enum.Material.Sand, Palette.Sand)
@@ -1924,8 +1939,27 @@ local function buildBeaches(map: Instance)
 			end
 		end
 	end
-	-- foam strips from each waterline point to the next, scallops out to sea
+	-- foam strips from each waterline point to the next, scallops out to sea. The shoreline
+	-- wanders between the samples, so the foam gets FOAM_SPLIT points per sample (in between, the
+	-- base and normal are blended) and short strips that follow it closely.
 	if foam then
+		local FOAM_SPLIT = 3
+		local fine: { { base: Vector3, n: Vector3 } } = {}
+		local fineLine: { Vector3? } = {}
+		for i, sample in samples do
+			local nextSample = samples[i % #samples + 1]
+			for k = 0, FOAM_SPLIT - 1 do
+				local t = k / FOAM_SPLIT
+				local sub = if k == 0
+					then sample
+					else { base = sample.base:Lerp(nextSample.base, t), n = sample.n:Lerp(nextSample.n, t).Unit }
+				local q = if k == 0 then line[i] else waterline(sub, coastAt(sub))
+				table.insert(fine, sub)
+				-- by index: table.insert would skip a nil and shift the rest
+				fineLine[#fine] = if q and clear(q) then q else nil
+			end
+		end
+		samples, line = fine, fineLine
 		for i = 1, #samples do
 			local p0, p1 = line[i], line[i % #samples + 1]
 			if not (p0 and p1) then

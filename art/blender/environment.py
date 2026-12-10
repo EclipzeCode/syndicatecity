@@ -46,7 +46,13 @@ STREET_WIDTH = 36
 HIGHWAY_WIDTH = 56
 DIRT_WIDTH = 28
 
-ASPHALT = rgb(74, 80, 98)
+ASPHALT = rgb(74, 76, 86)  # v0.5: warmer charcoal, the old one read purple in game
+WEAR = rgb(68, 70, 79)  # slightly darker wheel paths worn into the lanes
+GUTTER = rgb(156, 152, 144)
+IRON = rgb(84, 84, 90)  # manholes and drain grates
+MARKER = rgb(250, 246, 230)
+VERGE = rgb(120, 160, 80)
+FOAM_SHADE = rgb(190, 236, 246)
 LINE_WHITE = rgb(236, 234, 224)
 LINE_YELLOW = rgb(240, 196, 64)
 CURB = rgb(170, 164, 154)
@@ -142,85 +148,159 @@ def sector(bm, r0, r1, a0, a1, segments, z0, z1):
     prism(bm, pts, z0, z1)
 
 
-def line(bm, x0, x1, y0, y1):
+def line(bm, x0, x1, y0, y1, lift=0.04):
     """A painted marking: a thin plate sunk into the road top so only its face shows."""
-    prism(bm, rect(x0, x1, y0, y1), ROAD_TOP - 0.05, ROAD_TOP + 0.04)
+    prism(bm, rect(x0, x1, y0, y1), ROAD_TOP - 0.05, ROAD_TOP + lift)
+
+
+def capsule(bm, cx, cy, length, width, along_y=True, lift=0.04, segments=6):
+    """A painted dash with rounded ends (the polished-stylized look), `length` end to end."""
+    r = width / 2
+    half = max(length / 2 - r, 0.0)
+    pts = []
+    for end, a0 in ((1, 0.0), (-1, math.pi)):
+        for k in range(segments + 1):
+            a = a0 + math.pi * k / segments
+            pts.append((r * math.cos(a), end * half + r * math.sin(a)))
+    if not along_y:
+        pts = [(y, -x) for x, y in pts]
+    prism(bm, [(cx + x, cy + y) for x, y in pts], ROAD_TOP - 0.05, ROAD_TOP + lift)
+
+
+def disc(bm, cx, cy, radius, z0, z1, segments=14):
+    prism(bm, [(cx + radius * math.cos(k / segments * math.tau), cy + radius * math.sin(k / segments * math.tau))
+               for k in range(segments)], z0, z1)
 
 
 def centre_dashes(bm, x, width=0.8, dash=12):
-    """Two dashes per tile, centred in each half so the pattern continues across tiles."""
+    """Two rounded dashes per tile, centred in each half so the pattern continues across tiles."""
     for c in (-TILE / 4, TILE / 4):
-        line(bm, x - width / 2, x + width / 2, c - dash / 2, c + dash / 2)
+        capsule(bm, x, c, dash, width)
+
+
+def wear(p, lanes, y0=-TILE / 2, y1=TILE / 2):
+    """Darker wheel paths, two per lane: continuous strips, so tiles still repeat seamlessly."""
+    bm = p.batch("Wear", WEAR, "Concrete")
+    for x in lanes:
+        for off in (-3.2, 3.2):
+            line(bm, x + off - 0.8, x + off + 0.8, y0, y1, lift=0.015)
+
+
+def manhole(p, x, y):
+    bm = p.batch("Manhole", IRON, "Metal")
+    disc(bm, x, y, 1.7, ROAD_TOP - 0.05, ROAD_TOP + 0.03, segments=16)
+    rim = p.batch("Gutter", GUTTER, "Concrete")
+    disc(rim, x, y, 2.0, ROAD_TOP - 0.05, ROAD_TOP + 0.02, segments=16)
+
+
+def drain(p, x, y, side):
+    """A storm drain grate in the gutter: an iron plate with slots."""
+    bm = p.batch("Manhole", IRON, "Metal")
+    prism(bm, rect(x - 0.8, x + 0.8, y - 1.6, y + 1.6), ROAD_TOP - 0.05, ROAD_TOP + 0.05)
+    slots = p.batch("Wear", WEAR, "Concrete")
+    for k in range(5):
+        yy = y - 1.2 + k * 0.6
+        prism(slots, rect(x - 0.55, x + 0.55, yy - 0.12, yy + 0.12), ROAD_TOP - 0.05, ROAD_TOP + 0.07)
 
 
 # --- roads ----------------------------------------------------------------------------------
 
 
 def road_street(name="RoadStreet"):
-    """Two-lane town street: chamfered asphalt, dashed yellow centre, white edge lines."""
+    """Two-lane town street: chamfered asphalt, worn wheel paths, rounded yellow centre dashes,
+    white edge lines, concrete gutters with a drain, and a manhole in one lane."""
     p = Prop(name, 21)
     hw = STREET_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -TILE / 2, TILE / 2)
+    wear(p, (-hw / 2, hw / 2))
     centre_dashes(p.batch("LineYellow", LINE_YELLOW, "Paint"), 0)
     white = p.batch("LineWhite", LINE_WHITE, "Paint")
+    gutter = p.batch("Gutter", GUTTER, "Concrete")
     for side in (-1, 1):
-        x = side * (hw - 2)
+        x = side * (hw - 3.0)
         line(white, x - 0.35, x + 0.35, -TILE / 2, TILE / 2)
+        x0, x1 = sorted((side * (hw - 1.9), side * (hw - 0.05)))
+        line(gutter, x0, x1, -TILE / 2, TILE / 2, lift=0.03)
+    drain(p, hw - 1.0, 6, 1)
+    manhole(p, -hw / 2, -10)
     return p
 
 
 def road_highway(name="RoadHighway"):
-    """Four-lane highway: double solid yellow centre, dashed white lane lines, a low curb each side."""
+    """Four-lane highway: double solid yellow centre with reflective markers, rounded white lane
+    dashes, worn wheel paths, rumble strips on the shoulders and a low rounded curb each side."""
     p = Prop(name, 22)
     hw = HIGHWAY_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -TILE / 2, TILE / 2)
+    lane = (hw - 4.5) / 2  # two lanes each way between the centre and the shoulder
+    wear(p, (-lane * 1.5, -lane * 0.5, lane * 0.5, lane * 1.5))
     yellow = p.batch("LineYellow", LINE_YELLOW, "Paint")
     for x in (-0.7, 0.7):
         line(yellow, x - 0.3, x + 0.3, -TILE / 2, TILE / 2)
+    markers = p.batch("Markers", MARKER, "Paint")
+    for y in (-TILE / 2 + 6, -6, 6, TILE / 2 - 6):
+        prism(markers, rect(-0.3, 0.3, y - 0.35, y + 0.35), ROAD_TOP - 0.05, ROAD_TOP + 0.16)
     white = p.batch("LineWhite", LINE_WHITE, "Paint")
+    rumble = p.batch("Rumble", rgb(96, 98, 106), "Concrete")
     for side in (-1, 1):
-        centre_dashes(white, side * hw / 2, width=0.6)
-        x = side * (hw - 2.5)
+        centre_dashes(white, side * lane, width=0.6)
+        x = side * (hw - 4.5)
         line(white, x - 0.35, x + 0.35, -TILE / 2, TILE / 2)
+        xr = side * (hw - 3.2)
+        for k in range(int(TILE // 2)):
+            y = -TILE / 2 + 1 + k * 2
+            prism(rumble, rect(xr - 0.8, xr + 0.8, y - 0.35, y + 0.35), ROAD_TOP - 0.05, ROAD_TOP + 0.09)
     curb = p.batch("Curb", CURB, "Concrete")
     for side in (-1, 1):
         x = side * (hw - 0.6)
-        extrude_y(curb, [(x - 0.6, ROAD_TOP - 0.1), (x + 0.6, ROAD_TOP - 0.1), (x + 0.6, ROAD_TOP + 0.5),
-                         (x + 0.3, ROAD_TOP + 0.8), (x - 0.3, ROAD_TOP + 0.8), (x - 0.6, ROAD_TOP + 0.5)],
+        extrude_y(curb, [(x - 0.6, ROAD_TOP - 0.1), (x + 0.6, ROAD_TOP - 0.1), (x + 0.6, ROAD_TOP + 0.45),
+                         (x + 0.45, ROAD_TOP + 0.7), (x + 0.2, ROAD_TOP + 0.82), (x - 0.2, ROAD_TOP + 0.82),
+                         (x - 0.45, ROAD_TOP + 0.7), (x - 0.6, ROAD_TOP + 0.45)],
                   -TILE / 2, TILE / 2)
     return p
 
 
 def road_dirt(name="RoadDirt"):
-    """Country dirt road: rounded, ragged shoulders, two darker wheel ruts and a few pebbles."""
+    """Country dirt road: rounded crown, ragged shoulders, two darker sunken wheel ruts, pebbles
+    and grass tufts along the edges."""
     p = Prop(name, 23)
     hw = DIRT_WIDTH / 2
-    profile = [(-hw, 0), (hw, 0), (hw, 0.35), (hw - 1.4, 0.8), (hw - 3.2, ROAD_TOP),
-               (-hw + 3.2, ROAD_TOP), (-hw + 1.4, 0.8), (-hw, 0.35)]
-    shoulders = {2, 3, 6, 7}  # profile points on the road's edges
+    profile = [(-hw, 0), (hw, 0), (hw, 0.3), (hw - 0.8, 0.6), (hw - 1.9, 0.85), (hw - 3.4, ROAD_TOP - 0.02),
+               (0, ROAD_TOP + 0.06), (-hw + 3.4, ROAD_TOP - 0.02), (-hw + 1.9, 0.85), (-hw + 0.8, 0.6), (-hw, 0.3)]
+    shoulders = {2, 3, 4, 8, 9, 10}  # profile points on the road's edges
 
     def ragged(_k, idx, x, z):
         if idx in shoulders:
-            return x + p.rng.uniform(-0.9, 0.9), z + p.rng.uniform(-0.12, 0.12)
+            return x + p.rng.uniform(-0.9, 0.9), z + p.rng.uniform(-0.1, 0.1)
         return x, z
 
-    extrude_y(p.batch("Dirt", DIRT, "Concrete"), profile, -TILE / 2, TILE / 2, steps=6, warp=ragged)
+    extrude_y(p.batch("Dirt", DIRT, "Concrete"), profile, -TILE / 2, TILE / 2, steps=8, warp=ragged)
     ruts = p.batch("Ruts", RUT, "Concrete")
     for side in (-1, 1):
         x = side * DIRT_WIDTH * 0.2
-        line(ruts, x - 1.5, x + 1.5, -TILE / 2, TILE / 2)
+        line(ruts, x - 1.5, x + 1.5, -TILE / 2, TILE / 2, lift=0.06)
     p.batch("Pebbles", PEBBLE, "Concrete")
-    for _ in range(9):
+    for _ in range(14):
         side = p.rng.choice((-1, 1))
-        x = side * p.rng.uniform(hw - 2.6, hw - 0.6)
+        x = side * p.rng.uniform(hw - 3.0, hw - 0.6)
         y = p.rng.uniform(-TILE / 2 + 2, TILE / 2 - 2)
-        r = p.rng.uniform(0.6, 1.1)
-        p.blob("Pebbles", (x, y, 0.7), r, squash=0.7, subdivisions=1, jitter=0.2)
+        r = p.rng.uniform(0.4, 1.0)
+        p.blob("Pebbles", (x, y, 0.65), r, squash=0.7, subdivisions=1, jitter=0.2)
+    p.batch("Grass", VERGE, "Accent")
+    for _ in range(10):
+        side = p.rng.choice((-1, 1))
+        x = side * p.rng.uniform(hw - 1.4, hw - 0.2)
+        y = p.rng.uniform(-TILE / 2 + 2, TILE / 2 - 2)
+        for _k in range(p.rng.randint(3, 5)):
+            a = p.rng.uniform(0, math.tau)
+            p.cone("Grass", (x + math.cos(a) * 0.4, y + math.sin(a) * 0.4, 0.2), p.rng.uniform(1.0, 1.8), 0.18, 0.0, 3,
+                   lean=(math.cos(a) * 0.6, math.sin(a) * 0.6))
     return p
 
 
 def road_intersection(name="RoadIntersection"):
-    """A street crossing: a square of asphalt with zebra crosswalks on all four sides."""
+    """A street crossing: a square of asphalt with rounded zebra bars on all four sides and a
+    manhole in the middle."""
     p = Prop(name, 24)
     hw = STREET_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -hw, hw)
@@ -232,8 +312,9 @@ def road_intersection(name="RoadIntersection"):
         a = -span / 2 + span * (k + 0.5) / stripes
         for side in (-1, 1):
             edge = side * (hw - 3.5)
-            line(white, a - 1.0, a + 1.0, edge - 2.5, edge + 2.5)  # crossing the north/south arms
-            line(white, edge - 2.5, edge + 2.5, a - 1.0, a + 1.0)  # crossing the east/west arms
+            capsule(white, a, edge, 5.0, 2.0)  # crossing the north/south arms
+            capsule(white, edge, a, 5.0, 2.0, along_y=False)  # crossing the east/west arms
+    manhole(p, 0, 0)
     return p
 
 
@@ -243,17 +324,27 @@ def road_curve(name="RoadCurve"):
     p = Prop(name, 25)
     hw = STREET_WIDTH / 2
     radius = 36
-    segments = 10
+    segments = 16
     sector(p.batch("Asphalt", ASPHALT, "Trim"), radius - hw, radius + hw, 0, math.pi / 2, segments, 0, ROAD_TOP)
+    wear_bm = p.batch("Wear", WEAR, "Concrete")
+    for lane in (radius - hw / 2, radius + hw / 2):
+        for off in (-3.2, 3.2):
+            r = lane + off
+            sector(wear_bm, r - 0.8, r + 0.8, 0, math.pi / 2, segments, ROAD_TOP - 0.05, ROAD_TOP + 0.015)
     yellow = p.batch("LineYellow", LINE_YELLOW, "Paint")
     dashes = 3
     for k in range(dashes):
         a0 = (k + 0.25) / dashes * math.pi / 2
         a1 = (k + 0.75) / dashes * math.pi / 2
-        sector(yellow, radius - 0.4, radius + 0.4, a0, a1, 3, ROAD_TOP - 0.05, ROAD_TOP + 0.04)
+        sector(yellow, radius - 0.4, radius + 0.4, a0, a1, 4, ROAD_TOP - 0.05, ROAD_TOP + 0.04)
+        for a in (a0, a1):  # round the dash ends
+            disc(yellow, radius * math.cos(a), radius * math.sin(a), 0.4, ROAD_TOP - 0.05, ROAD_TOP + 0.04, segments=8)
     white = p.batch("LineWhite", LINE_WHITE, "Paint")
-    for r in (radius - hw + 2, radius + hw - 2):
+    gutter = p.batch("Gutter", GUTTER, "Concrete")
+    for r in (radius - hw + 3.0, radius + hw - 3.0):
         sector(white, r - 0.35, r + 0.35, 0, math.pi / 2, segments, ROAD_TOP - 0.05, ROAD_TOP + 0.04)
+    sector(gutter, radius - hw + 0.05, radius - hw + 1.9, 0, math.pi / 2, segments, ROAD_TOP - 0.05, ROAD_TOP + 0.03)
+    sector(gutter, radius + hw - 1.9, radius + hw - 0.05, 0, math.pi / 2, segments, ROAD_TOP - 0.05, ROAD_TOP + 0.03)
     return p
 
 
@@ -404,21 +495,41 @@ def wave_crest(name="WaveCrest", seed=42, length=22):
 
 
 def shore_foam(name="ShoreFoam", seed=43):
-    """A TILE-long strip of scalloped foam for the edge where water meets sand. The straight
-    edge is at y = 0, the scallops reach out towards -Y."""
+    """A TILE-long strip of foam for the edge where water meets sand: a solid white band with
+    rounded scallops out to sea, a pale aqua wash under it and a broken second line of foam
+    further out. The waterline is at y = 0; the band reaches 4 studs inland so it tucks under
+    the sand wherever the shoreline wanders, and the scallops reach out towards -Y."""
     p = Prop(name, seed)
     bm = p.batch("Foam", FOAM, "Paint")
-    bumps = 6
+    bumps = 4
     width = TILE / bumps
-    pts = [(TILE / 2, 1.2), (-TILE / 2, 1.2)]
+    pts = [(TILE / 2, 4.0), (-TILE / 2, 4.0)]
     for b in range(bumps):
         x0 = -TILE / 2 + b * width
-        depth = 2.6 if b % 2 == 0 else 2.0
-        for k in range(5):
-            t = k / 5
-            pts.append((x0 + width * t, -math.sin(math.pi * t) * depth))
+        depth = 2.8 if b % 2 == 0 else 2.2
+        for k in range(10):
+            t = k / 10
+            pts.append((x0 + width * t, -math.sin(math.pi * t) ** 0.7 * depth))
     pts.append((TILE / 2, 0))
     prism(bm, pts, 0, 0.3)
+    # the wash: a pale aqua band just seaward of the scallops
+    shade = p.batch("FoamShade", FOAM_SHADE, "Paint")
+    wash = [(TILE / 2, 0.5), (-TILE / 2, 0.5)]
+    for k in range(25):
+        x = -TILE / 2 + TILE * k / 24
+        wash.append((x, -4.6 - 0.5 * math.sin(x / TILE * math.tau * 2)))
+    prism(shade, wash, -0.05, 0.18)
+    # broken outer line: rounded dashes 6-7 studs out
+    for k in range(3):
+        cx = -TILE / 2 + (k + 0.5) * TILE / 3 + p.rng.uniform(-2, 2)
+        length = p.rng.uniform(8, 11)
+        r = 0.55
+        outline = []
+        for end, a0 in ((1, -math.pi / 2), (-1, math.pi / 2)):
+            for j in range(5):
+                a = a0 + math.pi * j / 4
+                outline.append((cx + end * (length / 2 - r) + r * math.cos(a), -6.6 + r * math.sin(a)))
+        prism(bm, outline, 0, 0.25)
     return p
 
 
