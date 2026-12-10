@@ -88,7 +88,19 @@ local function wheelMotor(chassis: BasePart, p: BasePart, offset: CFrame, isFron
 end
 
 local function isWheelPart(name: string): boolean
-	return string.sub(name, 1, 5) == "Wheel" or string.sub(name, 1, 6) == "Hubcap"
+	return string.sub(name, 1, 5) == "Wheel" or string.sub(name, 1, 6) == "Hubcap" or string.sub(name, 1, 9) == "GearWheel"
+end
+
+-- A propeller hangs off the chassis on a Motor6D named PropellerMotor that turns it about its
+-- own forward axis (CarEffectsController spins it). `pivot` is the hub, relative to the part.
+local function propellerMotor(chassis: BasePart, p: BasePart, offset: CFrame, pivot: Vector3)
+	local motor = Instance.new("Motor6D")
+	motor.Name = "PropellerMotor"
+	motor.Part0 = chassis
+	motor.Part1 = p
+	motor.C0 = CFrame.new(offset.Position + pivot)
+	motor.C1 = CFrame.new(pivot)
+	motor.Parent = p
 end
 
 local function meshTemplate(vehicleType: string): Model?
@@ -125,8 +137,14 @@ local function applyMeshes(model: Model, chassis: BasePart, template: Model, col
 			p.Color = color
 		end
 		if isWheelPart(p.Name) then
-			-- mesh wheels are named ...FL / FR / RL / RR
-			wheelMotor(chassis, p, source.CFrame, string.find(p.Name, "F", 6, true) ~= nil, source.Size.Y / 2)
+			-- car wheels are named ...FL / FR / RL / RR; the plane's are GearWheelN (nose), L and R
+			local front = if string.sub(p.Name, 1, 9) == "GearWheel"
+				then p.Name == "GearWheelN"
+				else string.find(p.Name, "F", 6, true) ~= nil
+			wheelMotor(chassis, p, source.CFrame, front, source.Size.Y / 2)
+		elseif p.Name == "Propeller" then
+			local pivot = source:GetAttribute("Pivot")
+			propellerMotor(chassis, p, source.CFrame, if typeof(pivot) == "Vector3" then pivot else Vector3.zero)
 		else
 			local weld = Instance.new("WeldConstraint")
 			weld.Part0 = chassis
@@ -134,7 +152,8 @@ local function applyMeshes(model: Model, chassis: BasePart, template: Model, col
 			weld.Parent = p
 		end
 		p.Parent = model
-		if p.Name == "HeadlightR" then
+		-- cars light their right lamp; the boat and plane have a single one
+		if p.Name == "HeadlightR" or p.Name == "Headlight" then
 			addHeadlightBeam(p)
 		elseif p.Name == "SirenRed" or p.Name == "SirenBlue" then
 			addSirenLight(p)
@@ -230,6 +249,7 @@ local function buildBoat(color: Color3, cframe: CFrame): Model
 		CFrame.new(-1.3, half.Y + 0.2, -1),
 		CFrame.new(1.3, half.Y + 0.2, -1),
 	}, CFrame.new(0, half.Y + 1.1, half.Z - 4))
+	local template = meshTemplate("Boat")
 	-- the bow: a wedge turned over, so the bottom rises to the point
 	local bow = Instance.new("WedgePart")
 	bow.Name = "Bow"
@@ -245,6 +265,14 @@ local function buildBoat(color: Color3, cframe: CFrame): Model
 	bowWeld.Part1 = bow
 	bowWeld.Parent = bow
 	bow.Parent = model
+	if template then
+		-- the speedboat mesh (hull, console, outboard with a spinning propeller); the chassis and
+		-- the bow wedge stay as its invisible collision
+		bow.Transparency = 1
+		applyMeshes(model, chassis, template, color)
+		CarFactory.setHeadlights(model, false)
+		return model
+	end
 	for _, x in { -1, 1 } do
 		weldedPart(model, chassis, {
 			Name = "Stripe",
@@ -307,6 +335,14 @@ local function buildPlane(color: Color3, cframe: CFrame): Model
 		CFrame.new(0, half.Y - 2.2, -6),
 		CFrame.new(0, half.Y - 2.2, -2.5),
 	}, CFrame.new(0, -half.Y + 1.6, 4))
+	local template = meshTemplate("Plane")
+	if template then
+		-- the bush-plane mesh (fuselage, wing, tail, spinning propeller and gear wheels); the
+		-- chassis stays as its invisible collision
+		applyMeshes(model, chassis, template, color)
+		CarFactory.setHeadlights(model, false)
+		return model
+	end
 	local light = color:Lerp(Color3.new(1, 1, 1), 0.55)
 	weldedPart(model, chassis, {
 		Name = "Windows",

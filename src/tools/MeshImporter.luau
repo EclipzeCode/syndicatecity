@@ -23,7 +23,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local MeshImporter = {}
 
-MeshImporter.Vehicles = { "Sedan", "Police", "Van" }
+MeshImporter.Vehicles = { "Sedan", "Police", "Van", "Boat", "Plane" }
 MeshImporter.Buildings = {
 	"Shop",
 	"ShopTall",
@@ -80,6 +80,8 @@ type PartData = {
 	-- smooth-shaded parts: unique normals (x, y, z, ...) and one index into them per corner
 	normals: { number }?,
 	normalIndex: { number }?,
+	-- spinning parts (propellers): the point they turn about, relative to the part's centre
+	pivot: { number }?,
 }
 
 -- parts that players and cars collide with, by category; everything else is decoration
@@ -256,6 +258,9 @@ local function styleTemplatePart(mp: MeshPart, part: PartData, category: string)
 	mp.CanCollide = fidelity ~= nil
 	mp.CanTouch = fidelity ~= nil
 	mp.CanQuery = fidelity ~= nil
+	if part.pivot then
+		mp:SetAttribute("Pivot", Vector3.new(part.pivot[1], part.pivot[2], part.pivot[3]))
+	end
 	if fidelity then
 		mp.CollisionFidelity = fidelity
 	end

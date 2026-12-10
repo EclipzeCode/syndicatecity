@@ -6,7 +6,8 @@ Studio and upload it as a mesh asset.
 
 Each file: {"name", "parts": [{"name", "color": [r, g, b] 0-255, "kind": "solid"|"glass"|"neon",
 "center": [x, y, z], "positions": [x, y, z, ...], "triangles": [a, b, c, ...],
-optionally "normals": [x, y, z, ...] and "normalIndex": [one per triangle corner]}]}
+optionally "normals": [x, y, z, ...] and "normalIndex": [one per triangle corner], and for a
+Propeller "pivot": [x, y, z], the point it spins about relative to its centre}]}
 Smooth-shaded parts carry normals; parts without them are shaded flat.
 Coordinates are Roblox studs relative to the asset origin (Roblox = (-x, z, y) of Blender, the
 same turn the FBX export makes), and positions are relative to the part's bounding-box centre,
@@ -24,16 +25,18 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import boat  # noqa: E402
 import buildings  # noqa: E402
 import car  # noqa: E402
 import environment  # noqa: E402
 import nature  # noqa: E402
+import plane  # noqa: E402
 import police  # noqa: E402
 import sedan  # noqa: E402
 import style  # noqa: E402
 import van  # noqa: E402
 
-for mod in (style, car, sedan, police, van, buildings, nature, environment):
+for mod in (style, car, sedan, police, van, boat, plane, buildings, nature, environment):
     importlib.reload(mod)
 
 OUT_DIR = os.path.join(style.EXPORT_DIR, "roblox")
@@ -107,6 +110,8 @@ def dump(root, name):
             "positions": positions,
             "triangles": triangles,
             **({"normals": normals, "normalIndex": normal_index} if normals else {}),
+            # parts that spin (propellers) turn about their Blender origin, not their box centre
+            **({"pivot": [round(c, 3) for c in to_roblox(m.translation) - center]} if part_name == "Propeller" else {}),
         })
     os.makedirs(OUT_DIR, exist_ok=True)
     with open(os.path.join(OUT_DIR, f"{name}.json"), "w") as f:
@@ -116,6 +121,11 @@ def dump(root, name):
 
 
 def main():
+    boat.build()
+    dump(bpy.data.objects["Boat"], "Boat")
+    plane.build()
+    dump(bpy.data.objects["Plane"], "Plane")
+    style.reset_scene()
     car.finish(sedan.build("Sedan", length=15.0), "Sedan")
     dump(bpy.data.objects["Sedan"], "Sedan")
     car.finish(police.build(), "Police")

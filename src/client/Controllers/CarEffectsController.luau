@@ -2,6 +2,8 @@
 -- Local-only car effects for every car near the camera:
 --   * wheels roll with the car's speed and the front ones steer into turns (CarFactory hangs the
 --     wheels on Motor6Ds named WheelMotor; this sets their Transform)
+--   * boat and plane propellers (on Motor6Ds named PropellerMotor) spin up while someone is at
+--     the controls, faster with speed
 --   * a trail behind the rear wheels that depends on the ground: dust and tire tracks on dirt,
 --     grass and sand, nothing on pavement
 --   * a car just taken from a parking bay (VehicleService marks it SpawnedAt) fades in over a
@@ -24,6 +26,10 @@ local SURFACE_INTERVAL = 0.15
 -- slower than this, no dust or tracks
 local MIN_TRAIL_SPEED = 6
 local MAX_STEER = math.rad(30)
+-- propeller speed (radians a second): idling with a driver aboard, and extra per stud a second
+local PROP_IDLE = 28
+local PROP_PER_SPEED = 0.9
+local PROP_MAX = 80
 
 -- How each surface looks behind a car. Paved surfaces leave nothing.
 type SurfaceLook = { dust: Color3, track: Color3, rate: number, size: number }
@@ -38,6 +44,9 @@ type CarFx = {
 	car: Model,
 	chassis: BasePart,
 	wheels: { Wheel },
+	propellers: { Motor6D },
+	propSpin: number,
+	propRate: number,
 	steer: number,
 	emitters: { ParticleEmitter },
 	trails: { Trail },
@@ -148,6 +157,9 @@ local function track(car: Instance)
 		car = car,
 		chassis = chassis,
 		wheels = {},
+		propellers = {},
+		propSpin = 0,
+		propRate = 0,
 		steer = 0,
 		emitters = {},
 		trails = {},
@@ -164,6 +176,8 @@ local function track(car: Instance)
 				radius = (motor:GetAttribute("Radius") :: number?) or 1.5,
 				spin = 0,
 			})
+		elseif motor:IsA("Motor6D") and motor.Name == "PropellerMotor" then
+			table.insert(fx.propellers, motor)
 		end
 	end
 	for _, d in car:GetDescendants() do
@@ -218,6 +232,18 @@ local function update(dt: number)
 			wheel.spin = (wheel.spin - forwardSpeed / wheel.radius * dt) % (math.pi * 2)
 			local steer = if wheel.front then CFrame.Angles(0, fx.steer, 0) else CFrame.identity
 			wheel.motor.Transform = steer * CFrame.Angles(wheel.spin, 0, 0)
+		end
+
+		if #fx.propellers > 0 then
+			local seat = car:FindFirstChild("DriverSeat") :: VehicleSeat?
+			local driven = seat ~= nil and seat.Occupant ~= nil
+			local target = if driven then math.min(PROP_MAX, PROP_IDLE + math.abs(forwardSpeed) * PROP_PER_SPEED) else 0
+			-- spool up quickly, wind down slowly
+			fx.propRate += (target - fx.propRate) * math.min(1, dt * (if target > fx.propRate then 3 else 0.8))
+			fx.propSpin = (fx.propSpin + fx.propRate * dt) % (math.pi * 2)
+			for _, motor in fx.propellers do
+				motor.Transform = CFrame.Angles(0, 0, fx.propSpin)
+			end
 		end
 
 		if now >= fx.nextSurfaceCheck then
