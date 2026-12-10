@@ -1021,6 +1021,13 @@ local function letterSign(board: BasePart, face: Enum.NormalId, canvas: Vector2,
 	label.Font = font
 	label.TextScaled = true
 	label.TextColor3 = color
+	-- a sign mesh's Face: Roblox draws the SurfaceGui on the mesh's own front plane, where the mesh
+	-- hides it, so the mesh goes invisible and the label carries the Face's color instead
+	if board:IsA("MeshPart") then
+		board.Transparency = 1
+		label.BackgroundColor3 = board.Color
+		label.BackgroundTransparency = 0
+	end
 	label.Parent = gui
 	return label
 end
@@ -1732,12 +1739,12 @@ local function buildGround(map: Instance)
 		end
 	end
 
-	-- cartoon water: a deep turquoise, slightly see-through so the shallows soften into the
+	-- cartoon water: a deep turquoise, a little see-through so the shallows lighten over the
 	-- sand, with a little sky reflection and small rolling waves (WaterController draws white
 	-- wave crests on top). A part plane can't do this: Roblox draws parts that sit inside solid
 	-- terrain through the ground.
 	terrain.WaterColor = WATER_SURFACE
-	terrain.WaterTransparency = 0.5
+	terrain.WaterTransparency = 0.15
 	terrain.WaterReflectance = 0.2
 	terrain.WaterWaveSize = 0.12
 	terrain.WaterWaveSpeed = 8
