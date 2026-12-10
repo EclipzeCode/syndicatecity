@@ -25,6 +25,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
+local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 
 local MapBuilder = {}
 
@@ -4292,42 +4293,33 @@ local function ensure(className: string, name: string): Instance
 end
 
 function MapBuilder.applyLighting()
-	-- Future lighting with soft, warm tones: stylized but not flat
+	-- Future lighting, polished-stylized: warm sun on the lit side (ColorShift_Top), soft neutral
+	-- shadows, a light sky fill and glints on glass. The place keeps the day look; each client's
+	-- LightingController blends through golden hour, twilight, night and dawn as the clock moves.
 	pcall(function()
 		(Lighting :: any).Technology = Enum.Technology.Future
 	end)
 	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.6
-	Lighting.Ambient = Color3.fromRGB(70, 70, 82)
-	Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 140)
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.3
-	Lighting.ShadowSoftness = 0.25
+	Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
+	Lighting.EnvironmentDiffuseScale = 0.55
+	Lighting.EnvironmentSpecularScale = 0.6
+	Lighting.ShadowSoftness = 0.18
 	Lighting.GlobalShadows = true
 	Lighting.GeographicLatitude = 35
 
 	local atmosphere = ensure("Atmosphere", "Atmosphere") :: Atmosphere
-	atmosphere.Density = 0.28
-	atmosphere.Offset = 0.15
-	atmosphere.Color = Color3.fromRGB(200, 214, 230)
-	atmosphere.Decay = Color3.fromRGB(110, 120, 150)
-	atmosphere.Glare = 0.2
-	atmosphere.Haze = 1.2
+	atmosphere.Offset = 0.22
 
 	local color = ensure("ColorCorrectionEffect", "ColorCorrection") :: ColorCorrectionEffect
-	color.Saturation = 0.15
-	color.Contrast = 0.08
-	color.Brightness = 0.02
-	color.TintColor = Color3.fromRGB(255, 250, 244)
+	color.Brightness = 0.01
 
 	local bloom = ensure("BloomEffect", "Bloom") :: BloomEffect
-	bloom.Intensity = 0.6
-	bloom.Size = 24
-	bloom.Threshold = 1.6
+	bloom.Size = 28
 
 	local rays = ensure("SunRaysEffect", "SunRays") :: SunRaysEffect
-	rays.Intensity = 0.04
-	rays.Spread = 0.6
+	rays.Spread = 0.5
+
+	LightingPresets.apply(Lighting, LightingPresets.Day)
 
 	-- the client draws a cartoon sun, moon and clouds (SkyController); keep the stars
 	local sky = ensure("Sky", "Sky") :: Sky
