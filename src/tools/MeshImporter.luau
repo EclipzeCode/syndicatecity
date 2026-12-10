@@ -45,6 +45,9 @@ MeshImporter.Buildings = {
 	"Lighthouse",
 	"WaterTower",
 	"Hangar",
+	"MotelSign",
+	"Billboard",
+	"TownSign",
 }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
@@ -86,6 +89,8 @@ local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
 		RoofUnits = Enum.CollisionFidelity.Box,
 		Stone = Enum.CollisionFidelity.Box,
 		Legs = Enum.CollisionFidelity.Default,
+		Pylon = Enum.CollisionFidelity.Box,
+		Post = Enum.CollisionFidelity.Box,
 	},
 	-- tree trunks and rocks stop cars; leaves and grass don't
 	Nature = {

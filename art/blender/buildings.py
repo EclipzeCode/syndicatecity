@@ -465,29 +465,57 @@ def gas_station(name):
 
 
 def sawmill(name):
-    """Old Sawmill shed (44 x 28, 18 tall): board-and-batten walls, open front, rusty gable roof."""
+    """Old Sawmill shed (44 x 28, about 20 tall): board-and-batten walls, an open front with the
+    saw bench inside, a rusty standing-seam roof, a log pile and stacked lumber."""
     w, d, eave, rise = 44, 28, 13, 6
     b = Building(name, PAL["Wood"], seed=9)
     b.batch("Roof", color=B["rust"])
+    b.batch("Seams", color=rgb(128, 78, 52), surface="Roof")
     b.batch("Battens", color=building.TRUNK, surface="Wood")
     b.batch("Interior", color=building.INTERIOR, surface="Roof")
+    b.batch("Logs", color=rgb(132, 96, 66), surface="Wood")
+    b.batch("LogEnds", color=rgb(222, 188, 140), surface="Wood")
+    b.batch("Lumber", color=rgb(214, 176, 124), surface="Wood")
+    b.batch("Stone", color=building.ROCK, surface="Concrete", bevel=0.1)
     b.box("Body", (w, d, eave), (0, 0, eave / 2))
-    b.gable_wall("Body", w, d, eave, rise)
+    wall = [(-d / 2, eave), (0, eave + rise), (d / 2, eave)]
+    _gable_infill(b, "Body", w, wall)
+    b.box("Stone", (w + 0.8, d + 0.8, 1.0), (0, 0, 0.5))
     front = faces(w, d)[0]
     for face in faces(w, d):
         for k in range(int(face[4] // 2.5)):
             u = -face[4] / 2 + 1.25 + k * 2.5
             if face[0] == "front" and abs(u) < 11:
                 continue
-            b.face_box("Battens", face, u, eave / 2, 0.4, 0.2, eave, 0)
-    b.face_quad("Interior", front, -10, 10, 0, 10.5, out=0.03)
-    b.face_box("Battens", front, 0, 11.0, 22, 0.5, 1.0, 0)
+            b.face_box("Battens", face, u, eave / 2 + 0.5, 0.4, 0.2, eave - 1, 0)
+    b.face_quad("Interior", front, -10, 10, 1.0, 10.5, out=0.03)
+    b.face_box("Battens", front, 0, 11.0, 22, 0.6, 1.0, 0)
     for side in (-1, 1):
-        b.face_box("Battens", front, side * 10.5, 5.25, 1.0, 0.5, 10.5, 0)
+        b.face_box("Battens", front, side * 10.5, 5.75, 1.0, 0.6, 9.5, 0)
+    # the saw bench and blade, just inside the opening
+    b.box("Battens", (14, 3, 3.2), (0, -d / 2 + 3, 2.6))
+    bm = b.batch("Frame")
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=2.2, radius2=2.2, depth=0.15,
+                          matrix=Matrix.Translation((0, -d / 2 + 3, 4.4)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
     for face in faces(w, d)[2:]:
-        b.face_quad("Windows", face, -2, 2, 6, 9)
-        b.face_box("Battens", face, 0, 5.8, 5, 0.5, 0.4, 0)
-    b.gable("Roof", w, d, eave, rise=rise, overhang=1.5)
+        b.window(face, 0, 6, 4, 3, frame=0.3, depth=0.45, mullions=1, transom=False, key="Battens")
+    under = _profile_roof(b, "Roof", w, wall, overhang=1.5, thick=0.5, end_overhang=1.0)
+    for k in range(int((w + 2) // 2) + 1):
+        x = -w / 2 - 1.0 + k * 2
+        for p, q in zip(under, under[1:]):
+            _beam(b, "Seams", (x, p.x, p.y + 0.55), (x, q.x, q.y + 0.55), 0.18, 0.12)
+    # a log pile by the left wall and stacked lumber by the right, on bearers
+    for row, count in enumerate((4, 3, 2)):
+        for i in range(count):
+            x = -w / 2 + 6 + (i - (count - 1) / 2) * 2.3
+            z = 1.1 + row * 1.95
+            _rod(b, "Logs", (x, -d / 2 - 7, z), (x, -d / 2 - 1.5, z), 1.1, 8)
+            _rod(b, "LogEnds", (x, -d / 2 - 7.08, z), (x, -d / 2 - 6.95, z), 0.85, 8)
+    for x in (w / 2 - 9, w / 2 - 3):
+        b.box("Battens", (0.8, 6, 0.6), (x, -d / 2 - 4.2, 0.3))
+    for layer in range(5):
+        for i in range(6):
+            b.box("Lumber", (8.4, 0.9, 0.45), (w / 2 - 6, -d / 2 - 6.6 + i * 1.0, 0.85 + layer * 0.55))
     return b
 
 
@@ -547,6 +575,75 @@ def _dome(b, key, center, radius):
             v.co.z = max(v.co.z, center[2])
 
 
+def _beam(b, key, p0, p1, thick=0.5, thick_z=None):
+    """A square timber or strut from p0 to p1."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    up = "Y" if abs(d.normalized().z) > 0.99 else "Z"
+    rot = d.to_track_quat("X", up).to_matrix().to_4x4()
+    m = Matrix.Translation((p0 + p1) / 2) @ rot @ Matrix.Diagonal((d.length, thick, thick_z or thick, 1))
+    bmesh.ops.create_cube(b.batch(key), size=1.0, matrix=m)
+
+
+def _rod(b, key, p0, p1, r, segments=8):
+    """A round log, pipe or rail from p0 to p1."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    up = "X" if abs(d.normalized().y) > 0.99 else "Y"
+    rot = d.to_track_quat("Z", up).to_matrix().to_4x4()
+    bmesh.ops.create_cone(b.batch(key), cap_ends=True, segments=segments, radius1=r, radius2=r, depth=d.length,
+                          matrix=Matrix.Translation((p0 + p1) / 2) @ rot)
+
+
+def _ring_rail(b, key, center, radius, z, r=0.18, segments=24):
+    """A round handrail: short rods around a circle."""
+    pts = [Vector((center[0] + math.cos(k / segments * math.tau) * radius,
+                   center[1] + math.sin(k / segments * math.tau) * radius, z)) for k in range(segments)]
+    for k in range(segments):
+        _rod(b, key, pts[k], pts[(k + 1) % segments], r, segments=6)
+
+
+def _profile_roof(b, key, length, wall, overhang=1.5, thick=0.7, end_overhang=1.2):
+    """A roof over walls whose top edge, across the building, is `wall` [(y, z), ...] from one
+    eave to the other (gable, gambrel...). The ridge runs along X; eaves overhang the walls."""
+    pts = [Vector(p) for p in wall]
+    first = pts[0] + (pts[0] - pts[1]).normalized() * overhang
+    last = pts[-1] + (pts[-1] - pts[-2]).normalized() * overhang
+    under = [first] + pts + [last]
+    outline = under + [p + Vector((0, thick)) for p in reversed(under)]
+    bm = b.batch(key)
+    x0, x1 = -length / 2 - end_overhang, length / 2 + end_overhang
+    a = [bm.verts.new((x0, p.x, p.y)) for p in outline]
+    c = [bm.verts.new((x1, p.x, p.y)) for p in outline]
+    new = [bm.faces.new(a), bm.faces.new(list(reversed(c)))]
+    for i in range(len(outline)):
+        j = (i + 1) % len(outline)
+        new.append(bm.faces.new((a[i], a[j], c[j], c[i])))
+    bmesh.ops.recalc_face_normals(bm, faces=new)
+    return under
+
+
+def _gable_infill(b, key, w, wall):
+    """Wall infill under a `_profile_roof`, at both ends (x = -w/2 and +w/2)."""
+    bm = b.batch(key)
+    for x in (-w / 2, w / 2):
+        vs = [bm.verts.new((x, y, z)) for y, z in wall]
+        f = bm.faces.new(vs)
+        if (f.normal.x > 0) != (x > 0):
+            f.normal_flip()
+
+
+def _shingles(b, key, under, length, step=1.3, end_overhang=1.2):
+    """Shingle courses: thin strips across each roof slope, following the roof's top."""
+    for p, q in zip(under, under[1:]):
+        seg = q - p
+        n = max(1, int(seg.length // step))
+        for k in range(1, n):
+            t = k / n
+            y, z = p.x + seg.x * t, p.y + seg.y * t
+            _beam(b, key, (-length / 2 - end_overhang, y, z + 0.78), (length / 2 + end_overhang, y, z + 0.78), 0.25, 0.14)
+
+
 def _brace(b, key, face, u, z, length, angle, thick=0.6, out=0.0):
     """A board on a wall, turned `angle` radians in the wall's plane (barn door X braces)."""
     _, c, t, n, _ = face
@@ -557,72 +654,126 @@ def _brace(b, key, face, u, z, length, angle, thick=0.6, out=0.0):
 
 
 def cabin(name):
-    """Pine Ridge cabin (18 x 14, about 16 tall): log walls, green shutters, porch and chimney."""
+    """Pine Ridge cabin (18 x 14, about 16 tall): round log walls with crossed corners, green
+    shutters, a railed porch, shingled roof and a stone chimney."""
     w, d, eave, rise = 18, 14, 9, 5
     b = Building(name, PAL["Wood"], seed=21)
     b.batch("Logs", color=building.TRUNK, surface="Wood")
     b.batch("Roof", color=rgb(70, 92, 70))
-    b.batch("Shutters", color=rgb(78, 140, 92), surface="Accent")
-    b.batch("Stone", color=building.ROCK, surface="Concrete", bevel=0.1)
+    b.batch("Shingles", color=rgb(58, 78, 60), surface="Roof")
+    b.batch("Shutters", color=rgb(78, 140, 92), surface="Accent", bevel=0.06)
+    b.batch("Stone", color=building.ROCK, surface="Concrete", bevel=0.15)
+    b.batch("Sash", color=rgb(236, 226, 200))
     b.box("Body", (w, d, eave), (0, 0, eave / 2))
-    b.gable_wall("Body", w, d, eave, rise)
-    # log courses: a thin band every 1.5 studs
-    z = 1.2
+    wall = [(-d / 2, eave), (0, eave + rise), (d / 2, eave)]
+    _gable_infill(b, "Body", w, wall)
+    b.box("Stone", (w + 1.2, d + 1.2, 1.2), (0, 0, 0.6))
+    # log courses on every wall, their ends crossing past the corners
+    z = 1.9
     while z < eave:
-        b.ring("Logs", w, d, z - 0.25, z + 0.25, 0.3, out=0.15)
-        z += 1.5
+        _rod(b, "Logs", (-w / 2 - 1.0, -d / 2 - 0.35, z), (w / 2 + 1.0, -d / 2 - 0.35, z), 0.55, 8)
+        _rod(b, "Logs", (-w / 2 - 1.0, d / 2 + 0.35, z), (w / 2 + 1.0, d / 2 + 0.35, z), 0.55, 8)
+        _rod(b, "Logs", (-w / 2 - 0.35, -d / 2 - 1.0, z + 0.55), (-w / 2 - 0.35, d / 2 + 1.0, z + 0.55), 0.55, 8)
+        _rod(b, "Logs", (w / 2 + 0.35, -d / 2 - 1.0, z + 0.55), (w / 2 + 0.35, d / 2 + 1.0, z + 0.55), 0.55, 8)
+        z += 1.1
     front = faces(w, d)[0]
-    b.face_box("Frame", front, 0, 3.6, 4.2, 0.3, 7.4, 0)
-    b.face_box("Shutters", front, 0, 3.4, 3.4, 0.45, 6.8, 0)
+    b.face_box("Sash", front, 0, 3.7, 4.4, 0.95, 7.6, 0)
+    b.face_box("Shutters", front, 0, 3.5, 3.4, 1.05, 7.0, 0)
+    b.face_box("Frame", front, 1.2, 3.6, 0.3, 1.25, 0.3, 0)  # door knob
     for u in (-5.5, 5.5):
-        b.face_quad("Windows", front, u - 1.6, u + 1.6, 3.4, 6.6, out=0.2)
+        b.window(front, u, 3.4, 3.2, 3.2, frame=0.28, depth=1.1, mullions=1, transom=True, sill=False, header=False)
         for side in (-1, 1):
-            b.face_box("Shutters", front, u + side * 2.4, 5.0, 1.4, 0.4, 3.6, 0)
+            b.face_box("Shutters", front, u + side * 2.45, 5.0, 1.5, 1.0, 3.6, 0)
     for face in faces(w, d)[2:]:
-        b.face_quad("Windows", face, -1.5, 1.5, 3.4, 6.4, out=0.2)
-    # porch: deck, two posts and a small lean-to roof
+        b.window(face, 0, 3.4, 3.0, 3.0, frame=0.28, depth=1.1, mullions=1, transom=True, sill=False, header=False)
+    # porch: plank deck, steps, posts, railing and a lean-to roof
     b.box("Logs", (w + 2, 5, 0.8), (0, -d / 2 - 2.5, 0.4))
-    for x in (-w / 2, w / 2):
-        b.box("Logs", (0.8, 0.8, 6.8), (x, -d / 2 - 4.6, 4.2))
+    for k in range(2):
+        b.box("Logs", (4.5, 1.1, 0.4), (0, -d / 2 - 5.55 - k * 1.1, 0.6 - k * 0.4 - 0.2))
+    for x in (-w / 2, -2.6, 2.6, w / 2):
+        _rod(b, "Logs", (x, -d / 2 - 4.6, 0.8), (x, -d / 2 - 4.6, 7.4), 0.4, 8)
+    for x0, x1 in ((-w / 2, -2.6), (2.6, w / 2)):
+        _rod(b, "Logs", (x0, -d / 2 - 4.6, 3.2), (x1, -d / 2 - 4.6, 3.2), 0.22, 6)
+        k = int(abs(x1 - x0) // 0.9)
+        for i in range(1, k):
+            x = x0 + (x1 - x0) * i / k
+            _beam(b, "Logs", (x, -d / 2 - 4.6, 0.8), (x, -d / 2 - 4.6, 3.2), 0.18)
     b.box("Roof", (w + 3, 6.4, 0.5), (0, -d / 2 - 2.8, 7.9), rot_x=math.radians(-12))
-    b.gable("Roof", w, d, eave, rise=rise, overhang=1.2)
-    # stone chimney up the right gable end
-    b.box("Stone", (2.8, 2.8, eave + rise + 3), (w / 2 + 1.2, 2.5, (eave + rise + 3) / 2))
+    under = _profile_roof(b, "Roof", w, wall, overhang=1.4, thick=0.6, end_overhang=1.0)
+    _shingles(b, "Shingles", under, w, step=1.0, end_overhang=1.0)
+    _beam(b, "Shingles", (-w / 2 - 1.0, 0, eave + rise + 0.75), (w / 2 + 1.0, 0, eave + rise + 0.75), 0.7, 0.4)
+    # stone chimney up the right gable end, wider at the base, with a cap
+    cx = w / 2 + 1.3
+    b.box("Stone", (3.4, 3.4, 5), (cx, 2.5, 2.5))
+    b.box("Stone", (2.6, 2.6, eave + rise + 3), (cx, 2.5, (eave + rise + 3) / 2))
+    b.box("Stone", (3.2, 3.2, 0.6), (cx, 2.5, eave + rise + 3.2))
+    b.box("Frame", (1.6, 1.6, 0.5), (cx, 2.5, eave + rise + 3.4))
     return b
 
 
 def barn(name):
-    """Farmstead barn (36 wide, 50 deep, about 28 tall): red boards, white trim, X-braced doors
-    and a hayloft in the gable that faces the street."""
-    # built with the ridge along X (the kit's gables face +-X), doors on the -X gable, then
-    # turned a quarter so that gable is the -Y street face
-    w, d, eave, rise = 50, 36, 16, 11
+    """Farmstead barn (36 wide, 50 deep, about 30 tall): red board walls on a stone footing, a
+    gambrel roof with a louvered cupola and weathervane, white-trimmed X-braced doors and a
+    hayloft with a hoist beam in the gable that faces the street."""
+    # built with the ridge along X (the gables face +-X), doors on the -X gable, then turned a
+    # quarter so that gable is the -Y street face
+    w, d, eave, rise = 50, 36, 15, 13
     b = Building(name, rgb(178, 62, 50), seed=22)
     b.batch("Trim", color=rgb(244, 240, 230))
     b.batch("Roof", color=rgb(84, 84, 92))
+    b.batch("Seams", color=rgb(70, 70, 78), surface="Roof")
     b.batch("Interior", color=building.INTERIOR, surface="Roof")
+    b.batch("Stone", color=building.ROCK, surface="Concrete", bevel=0.15)
+    b.batch("BodyBoards", color=rgb(178, 62, 50), surface="Wall")
     b.box("Body", (w, d, eave), (0, 0, eave / 2))
-    b.gable_wall("Body", w, d, eave, rise)
+    wall = [(-d / 2, eave), (-d * 0.3, eave + rise * 0.7), (0, eave + rise), (d * 0.3, eave + rise * 0.7), (d / 2, eave)]
+    _gable_infill(b, "Body", w, wall)
+    b.box("Stone", (w + 0.8, d + 0.8, 1.6), (0, 0, 0.8))
+    # board-and-batten: battens every 2 studs on the long walls (tinted with the walls)
+    for face in faces(w, d)[:2]:
+        for k in range(int(face[4] // 2)):
+            u = -face[4] / 2 + 1 + k * 2
+            b.face_box("BodyBoards", face, u, (1.6 + eave) / 2, 0.35, 0.2, eave - 1.6, 0)
     for y in (-d / 2, d / 2):
         for x in (-w / 2, w / 2):
-            b.box("Trim", (0.9, 0.9, eave), (x, y, eave / 2))
-    b.band("Trim", w, d, eave - 0.6, eave, 0.25)
+            b.box("Trim", (1.0, 1.0, eave - 1.6), (x, y, (1.6 + eave) / 2))
+    b.band("Trim", w, d, eave - 0.7, eave, 0.3)
     gable = faces(w, d)[3]  # the -X wall
     for u in (-6, 6):
-        b.face_box("Body", gable, u, 7, 11.6, 0.4, 14, 0.1)
-        for z in (0.4, 7, 13.6):
+        b.face_box("Body", gable, u, 7.4, 11.6, 0.4, 13.2, 0.1)
+        for z in (1.8, 7.4, 13.0):
             b.face_box("Trim", gable, u, z, 12, 0.3, 0.8, 0.5)
         for side in (-1, 1):
-            b.face_box("Trim", gable, u + side * 5.6, 7, 0.8, 0.3, 14, 0.5)
-            _brace(b, "Trim", gable, u, 7, 15.5, side * math.atan2(12.4, 10.8), out=0.5)
-    b.face_quad("Interior", gable, -3.5, 3.5, eave + 0.5, eave + 7.5, out=0.03)
-    for z in (eave + 0.3, eave + 7.7):
+            b.face_box("Trim", gable, u + side * 5.6, 7.4, 0.8, 0.3, 11.8, 0.5)
+            _brace(b, "Trim", gable, u, 7.4, 12.6, side * math.atan2(11.0, 10.8), out=0.5)
+    # hayloft door, its trim and the hoist beam above it
+    b.face_quad("Interior", gable, -3.5, 3.5, eave + 1.0, eave + 7.5, out=0.03)
+    for z in (eave + 0.8, eave + 7.7):
         b.face_box("Trim", gable, 0, z, 8.4, 0.4, 0.6, 0)
+    for side in (-1, 1):
+        b.face_box("Trim", gable, side * 3.9, eave + 4.25, 0.6, 0.4, 7.5, 0)
+    b.face_box("Trim", gable, 0, eave + 9.2, 0.9, 4.5, 0.9, 0)
+    b.face_box("Frame", gable, 0, eave + 7.9, 0.2, 0.2, 2.4, 4.0)
     for face in faces(w, d)[:2]:
         for u in (-15, -5, 5, 15):
-            b.face_quad("Windows", face, u - 1.8, u + 1.8, 8, 12)
-            b.face_box("Trim", face, u, 7.8, 4.8, 0.4, 0.5, 0)
-    b.gable("Roof", w, d, eave, rise=rise, overhang=1.8)
+            b.window(face, u, 8.2, 3.6, 3.6, frame=0.35, depth=0.5, mullions=1, transom=True, key="Trim")
+    under = _profile_roof(b, "Roof", w, wall, overhang=1.8, thick=0.8, end_overhang=1.0)
+    for k in range(int((w + 2) // 2.5) + 1):
+        x = -w / 2 - 1.0 + k * 2.5
+        for p, q in zip(under, under[1:]):
+            _beam(b, "Seams", (x, p.x, p.y + 0.85), (x, q.x, q.y + 0.85), 0.2, 0.14)
+    # cupola on the ridge: louvered box, little roof, weathervane
+    top = eave + rise + 0.6
+    b.box("Trim", (5, 5, 4.5), (0, 0, top + 2.0))
+    for k in range(4):
+        b.box("Interior", (5.2, 3.6, 0.35), (0, 0, top + 0.9 + k * 0.85))
+        b.box("Interior", (3.6, 5.2, 0.35), (0, 0, top + 0.9 + k * 0.85))
+    _cone(b, "Roof", (0, 0, top + 4.2), 3.2, 4.4, 0.2, segments=4)
+    _rod(b, "Frame", (0, 0, top + 7.3), (0, 0, top + 10.5), 0.12, 6)
+    _beam(b, "Frame", (-1.6, 0, top + 9.6), (1.6, 0, top + 9.6), 0.15)
+    bm = b.batch("Frame")
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=3, radius1=0.6, radius2=0.0, depth=0.8,
+                          matrix=Matrix.Translation((2.0, 0, top + 9.6)) @ Matrix.Rotation(-math.pi / 2, 4, "Y"))
     turn = Matrix.Rotation(math.pi / 2, 3, "Z")
     for batch in b.batches.values():
         bmesh.ops.rotate(batch["bm"], verts=batch["bm"].verts, cent=(0, 0, 0), matrix=turn)
@@ -630,77 +781,159 @@ def barn(name):
 
 
 def silo(name):
-    """Grain silo (14 across, about 38 tall): ribbed steel with a domed cap."""
+    """Grain silo (15 across, about 40 tall): corrugated steel on a concrete ring, a domed cap
+    with a vent, and a caged ladder up the front."""
     b = Building(name, rgb(206, 208, 214), seed=23)
-    b.batch("Roof", color=rgb(178, 62, 50))
-    _cone(b, "Body", (0, 0, 0), 30, 7, 7, segments=16)
-    for z in range(3, 30, 5):
-        _cone(b, "Trim", (0, 0, z), 0.6, 7.3, 7.3, segments=16)
+    b.batch("Roof", color=rgb(178, 62, 50), bevel=0.1)
+    b.batch("Plinth", color=rgb(170, 166, 158))
+    b.batch("BodyRibs", color=rgb(206, 208, 214), surface="Metal")
+    _cone(b, "Plinth", (0, 0, 0), 1.6, 7.9, 7.9, segments=28)
+    _cone(b, "Body", (0, 0, 1.6), 28.4, 7, 7, segments=28)
+    for k in range(28):
+        a = k / 28 * math.tau
+        b.box("BodyRibs", (0.3, 0.3, 28.4), (math.cos(a) * 7.05, math.sin(a) * 7.05, 15.8))
+    for z in range(5, 30, 6):
+        _cone(b, "Trim", (0, 0, z), 0.5, 7.3, 7.3, segments=28)
+    _cone(b, "Trim", (0, 0, 29.6), 0.6, 7.5, 7.5, segments=28)
     _dome(b, "Roof", (0, 0, 30), 7.4)
-    b.box("Frame", (0.6, 1.8, 30), (0, -7.4, 15))
+    _cone(b, "Roof", (0, 0, 34.5), 2.4, 1.6, 1.6, segments=10)
+    _cone(b, "Roof", (0, 0, 36.9), 1.4, 2.4, 0.3, segments=10)
+    # caged ladder up the front
+    for x in (-0.8, 0.8):
+        _rod(b, "Frame", (x, -7.6, 2), (x, -7.6, 31), 0.12, 6)
+    for k in range(29):
+        _rod(b, "Frame", (-0.8, -7.6, 2.5 + k), (0.8, -7.6, 2.5 + k), 0.08, 5)
+    for z in range(10, 31, 3):
+        for a0 in range(0, 6):
+            a1, a2 = math.pi * a0 / 6, math.pi * (a0 + 1) / 6
+            p0 = (math.cos(a1) * 1.4, -7.6 - math.sin(a1) * 1.4, z)
+            p1 = (math.cos(a2) * 1.4, -7.6 - math.sin(a2) * 1.4, z)
+            _rod(b, "Frame", p0, p1, 0.08, 5)
+    for a in (0.15, 0.5, 0.85):
+        x, y = math.cos(math.pi * a) * 1.4, -7.6 - math.sin(math.pi * a) * 1.4
+        _rod(b, "Frame", (x, y, 10), (x, y, 31), 0.07, 5)
+    # chute from the top down to a hopper
+    _rod(b, "Frame", (5.2, -4.8, 29), (11, -9, 6), 0.45, 8)
+    b.box("Frame", (2.4, 2.4, 2.0), (11, -9, 5.0))
+    for dx in (-0.9, 0.9):
+        for dy in (-0.9, 0.9):
+            _rod(b, "Frame", (11 + dx, -9 + dy, 0), (11 + dx, -9 + dy, 4.2), 0.12, 5)
     return b
 
 
 def lighthouse(name):
-    """Harbor lighthouse (about 56 tall): tapered white tower, red bands, gallery and lamp."""
+    """Harbor lighthouse (about 58 tall): smooth tapered tower with red bands and slit windows,
+    a railed gallery, a glazed lantern with mullions, a domed roof and a framed door."""
     b = Building(name, rgb(244, 242, 236), seed=24)
     b.batch("Bands", color=rgb(206, 64, 58), surface="Accent")
-    b.batch("Roof", color=rgb(206, 64, 58))
+    b.batch("Roof", color=rgb(206, 64, 58), bevel=0.1)
     b.batch("Lamp", color=rgb(255, 236, 190), surface="Headlight")
-    h = 42
-    levels = 6
+    b.batch("Plinth", color=rgb(150, 146, 140))
+    h, levels, seg = 42, 6, 28
+    _cone(b, "Plinth", (0, 0, 0), 1.4, 8.0, 7.8, segments=seg)
     for i in range(levels):
         z0, z1 = h * i / levels, h * (i + 1) / levels
         r0, r1 = 7 - 2.4 * i / levels, 7 - 2.4 * (i + 1) / levels
-        _cone(b, "Bands" if i % 2 == 1 else "Body", (0, 0, z0), z1 - z0, r0, r1, segments=14)
-    _cone(b, "Frame", (0, 0, h), 1.0, 6.4, 6.4, segments=14)
-    for k in range(14):
-        a = k / 14 * math.tau
-        b.box("Frame", (0.3, 0.3, 2.4), (math.cos(a) * 6.0, math.sin(a) * 6.0, h + 2.2))
-    _cone(b, "Frame", (0, 0, h + 3.2), 0.4, 6.2, 6.2, segments=14)
-    _cone(b, "Windows", (0, 0, h + 1), 5.5, 3.6, 3.6, segments=10)
-    _cone(b, "Lamp", (0, 0, h + 2), 3.0, 1.6, 1.6, segments=8)
-    _cone(b, "Roof", (0, 0, h + 6.5), 4.5, 4.4, 0, segments=10)
-    b.box("Roof", (0.5, 0.5, 2.5), (0, 0, h + 12))
-    # door at the foot
-    b.face_box("Frame", ("front", Vector((0, -6.9, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), 4), 0, 3.5, 3.6, 0.5, 7, 0)
+        _cone(b, "Bands" if i % 2 == 1 else "Body", (0, 0, max(z0, 1.4)), z1 - max(z0, 1.4), r0, r1, segments=seg)
+    # slit windows up the street side, framed
+    for z in (12, 22, 32):
+        r = 7 - 2.4 * z / h
+        for a in (-math.pi / 2, math.pi / 2):
+            x, y = math.cos(a) * (r + 0.05), math.sin(a) * (r + 0.05)
+            sx, sy = (1.4, 0.2) if abs(math.cos(a)) < 0.5 else (0.2, 1.4)
+            b.box("Windows", (sx, sy, 3.2), (x, y, z + 1.6))
+            b.box("Frame", (sx + 0.6 if sx > 1 else 0.4, sy + 0.6 if sy > 1 else 0.4, 0.4), (x, y, z - 0.1))
+    # gallery: corbelled deck, posts and a double rail
+    _cone(b, "Frame", (0, 0, h - 1.2), 1.2, 4.6, 6.6, segments=seg)
+    _cone(b, "Frame", (0, 0, h), 0.6, 6.8, 6.8, segments=seg)
+    for k in range(20):
+        a = k / 20 * math.tau
+        _rod(b, "Frame", (math.cos(a) * 6.4, math.sin(a) * 6.4, h + 0.6), (math.cos(a) * 6.4, math.sin(a) * 6.4, h + 3.4), 0.12, 5)
+    _ring_rail(b, "Frame", (0, 0), 6.4, h + 3.4, r=0.2, segments=28)
+    _ring_rail(b, "Frame", (0, 0), 6.4, h + 2.0, r=0.1, segments=28)
+    # lantern: a low wall, glazing with mullions, the lamp, a domed roof, vent ball and rod
+    _cone(b, "Body", (0, 0, h + 0.6), 1.6, 3.9, 3.9, segments=16)
+    _cone(b, "Windows", (0, 0, h + 2.2), 4.6, 3.6, 3.6, segments=16)
+    for k in range(8):
+        a = k / 8 * math.tau
+        _rod(b, "Frame", (math.cos(a) * 3.65, math.sin(a) * 3.65, h + 2.2), (math.cos(a) * 3.65, math.sin(a) * 3.65, h + 6.8), 0.14, 5)
+    _cone(b, "Lamp", (0, 0, h + 2.8), 3.0, 1.6, 1.6, segments=10)
+    _cone(b, "Roof", (0, 0, h + 6.8), 0.6, 4.4, 4.4, segments=20)
+    _dome(b, "Roof", (0, 0, h + 7.4), 4.0)
+    bm = b.batch("Roof")
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.8, matrix=Matrix.Translation((0, 0, h + 11.9)))
+    _rod(b, "Frame", (0, 0, h + 12.5), (0, 0, h + 15.5), 0.1, 5)
+    # door at the foot, with a small pediment
+    door = ("front", Vector((0, -6.95, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), 4)
+    b.face_box("Frame", door, 0, 3.8, 3.6, 0.5, 6.4, 0)
+    b.face_box("Trim", door, 0, 3.9, 4.6, 0.4, 7.0, -0.2)
+    b.face_box("Bands", door, 0, 7.8, 5.4, 1.4, 0.7, 0)
+    for k in range(2):
+        b.face_box("Trim", door, 0, 0.7 - k * 0.4, 5 + k * 1.2, 1.2 + k * 1.0, 0.4, 0)
     return b
 
 
 def water_tower(name):
-    """Rail yard water tower (about 92 tall): four legs, cross braces, a tank and a pointed roof."""
+    """Rail yard water tower (about 94 tall): four battered legs with X braces, a catwalk round
+    the tank, a riveted tank, a pointed roof with a finial and a ladder up one leg."""
     b = Building(name, rgb(156, 96, 64), seed=25)
     b.batch("Legs", color=PAL["Roof"], surface="Metal")
-    legs = [(-9, -9), (9, -9), (9, 9), (-9, 9)]
-    for x, y in legs:
-        _cone(b, "Legs", (x, y, 0), 62, 1.0, 1.0, segments=6)
-    for z in (20, 42):
+    b.batch("Roof", color=rgb(120, 74, 52), bevel=0.1)
+    b.batch("Rail", color=rgb(70, 72, 80), surface="Frame")
+    foot, head = 11.0, 8.5
+    legs = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    at = lambda sx, sy, z: Vector((sx * (foot + (head - foot) * z / 60), sy * (foot + (head - foot) * z / 60), z))  # noqa: E731
+    for sx, sy in legs:
+        _rod(b, "Legs", at(sx, sy, 0), at(sx, sy, 60), 1.0, 8)
+        b.box("Plinth", (3.4, 3.4, 1.2), (sx * foot, sy * foot, 0.6))
+    for z0, z1 in ((4, 22), (22, 42), (42, 59)):
         for i in range(4):
-            (x0, y0), (x1, y1) = legs[i], legs[(i + 1) % 4]
-            mid = Vector(((x0 + x1) / 2, (y0 + y1) / 2, z))
-            length = math.hypot(x1 - x0, y1 - y0)
-            angle = math.atan2(y1 - y0, x1 - x0)
-            m = Matrix.Translation(mid) @ Matrix.Rotation(angle, 4, "Z") @ Matrix.Diagonal((length, 0.5, 0.5, 1))
-            bmesh.ops.create_cube(b.batch("Legs"), size=1.0, matrix=m)
-    _cone(b, "Body", (0, 0, 60), 22, 14, 14, segments=18)
-    _cone(b, "Trim", (0, 0, 66), 0.8, 14.3, 14.3, segments=18)
-    _cone(b, "Trim", (0, 0, 76), 0.8, 14.3, 14.3, segments=18)
-    _cone(b, "Roof", (0, 0, 82), 9, 15, 0, segments=18)
-    _cone(b, "Frame", (0, 0, 59), 1.0, 15.5, 15.5, segments=18)
+            (ax, ay), (bx, by) = legs[i], legs[(i + 1) % 4]
+            _beam(b, "Legs", at(ax, ay, z0), at(bx, by, z1), 0.4)
+            _beam(b, "Legs", at(bx, by, z0), at(ax, ay, z1), 0.4)
+            _beam(b, "Legs", at(ax, ay, z1), at(bx, by, z1), 0.55)
+    _rod(b, "Legs", (0, 0, 0), (0, 0, 60), 1.3, 10)  # riser pipe
+    # catwalk round the tank with a railing
+    _cone(b, "Rail", (0, 0, 59.4), 0.5, 16.6, 16.6, segments=24)
+    for k in range(24):
+        a = k / 24 * math.tau
+        _rod(b, "Rail", (math.cos(a) * 16.2, math.sin(a) * 16.2, 59.9), (math.cos(a) * 16.2, math.sin(a) * 16.2, 63.2), 0.12, 5)
+    _ring_rail(b, "Rail", (0, 0), 16.2, 63.2, r=0.16, segments=32)
+    # tank, hoops and rivet bands, roof and finial
+    _cone(b, "Body", (0, 0, 60), 22, 14, 14, segments=28)
+    for z in (61, 66.5, 72, 77.5, 81.5):
+        _cone(b, "Trim", (0, 0, z), 0.5, 14.25, 14.25, segments=28)
+    _cone(b, "Roof", (0, 0, 82), 0.6, 15.0, 15.0, segments=28)
+    _cone(b, "Roof", (0, 0, 82.6), 9, 15, 0.8, segments=28)
+    bm = b.batch("Roof")
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.2, matrix=Matrix.Translation((0, 0, 92.3)))
+    # ladder up the front-left leg to the catwalk
+    lx, ly = -foot + 0.4, -foot - 1.0
+    for dx in (-0.8, 0.8):
+        _beam(b, "Rail", (lx + dx, ly, 0), (-head + 0.4 + dx, -head - 1.0, 59.4), 0.2)
+    for k in range(0, 58, 2):
+        t = k / 59.4
+        x = lx + (-head + 0.4 - lx) * t
+        y = ly + (-head - 1.0 - ly) * t
+        _beam(b, "Rail", (x - 0.8, y, k + 1), (x + 0.8, y, k + 1), 0.15)
     return b
 
 
 def hangar(name):
-    """Old Airstrip hangar (120 x 110, about 40 tall): an arched quonset roof and a wide door."""
+    """Old Airstrip hangar (120 x 110, about 42 tall): a ribbed quonset arch on a concrete
+    footing, big sliding doors with a window band, framed side windows and a number board."""
     w, d, wall = 120, 110, 8
     b = Building(name, rgb(150, 160, 170), seed=26)
     b.batch("Roof", color=rgb(170, 176, 184), surface="Metal")
-    b.batch("Door", color=rgb(96, 104, 116), surface="Metal")
-    b.batch("Accent", color=building.CONTAINERS[0], surface="Accent")
+    b.batch("Seams", color=rgb(140, 146, 156), surface="Metal")
+    b.batch("Door", color=rgb(96, 104, 116), surface="Metal", bevel=0.1)
+    b.batch("Accent", color=building.CONTAINERS[0], surface="Accent", bevel=0.15)
+    b.batch("Plinth", color=rgb(160, 156, 150))
     b.box("Body", (w, d, wall), (0, 0, wall / 2))
+    b.plinth(w, d, height=1.6, out=0.6)
     # arched roof: a half-ring profile (across X) extruded along Y
     bm = b.batch("Roof")
-    rise, segments, thick = 32, 12, 1.2
+    rise, segments, thick = 32, 24, 1.2
     outer, inner = [], []
     for i in range(segments + 1):
         a = math.pi * i / segments
@@ -710,25 +943,213 @@ def hangar(name):
     front = [bm.verts.new((x, -d / 2 - 1, z)) for x, z in profile]
     back = [bm.verts.new((x, d / 2 + 1, z)) for x, z in profile]
     n = len(profile)
+    new = []
     for i in range(n):
         j = (i + 1) % n
-        bm.faces.new((front[i], front[j], back[j], back[i]))
-    bm.faces.new(front)
-    bm.faces.new(list(reversed(back)))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[-(n + 2):])
+        new.append(bm.faces.new((front[i], front[j], back[j], back[i])))
+    new += [bm.faces.new(front), bm.faces.new(list(reversed(back)))]
+    bmesh.ops.recalc_face_normals(bm, faces=new)
+    # ribs round the arch every 5 studs, and a heavier end rib
+    for y in [-d / 2 - 1 + k * 5 for k in range(int((d + 2) // 5) + 1)]:
+        for i in range(segments):
+            (x0, z0), (x1, z1) = outer[i], outer[i + 1]
+            _beam(b, "Seams", (x0, y, z0 + 0.15), (x1, y, z1 + 0.15), 0.4, 0.3)
+    for y in (-d / 2 - 1.2, d / 2 + 1.2):
+        for i in range(segments):
+            (x0, z0), (x1, z1) = outer[i], outer[i + 1]
+            _beam(b, "Accent", (x0, y, z0), (x1, y, z1), 1.0, 1.4)
     # end walls filling the arch
     for y, flip in ((-d / 2, False), (d / 2, True)):
         wall_bm = b.batch("Body")
         pts = [wall_bm.verts.new((x, y, z)) for x, z in inner]
         wall_bm.faces.new(list(reversed(pts)) if not flip else pts)
     front_face = faces(w, d)[0]
-    b.face_box("Door", front_face, 0, 14, 76, 0.6, 28, 0)
-    for u in range(-36, 37, 12):
-        b.face_box("Frame", front_face, u, 14, 0.6, 0.4, 28, 0.6)
-    b.face_box("Accent", front_face, 0, 32, 24, 0.5, 5, 0)
+    # sliding door panels with a window band, on a track, and a header beam
+    for k, u in enumerate(range(-33, 34, 11)):
+        b.face_box("Door", front_face, u, 13.5, 10.6, 0.6 + (k % 2) * 0.4, 27, 0)
+        b.window(front_face, u, 21.5, 8.6, 3.2, frame=0.3, depth=0.4 + (k % 2) * 0.4 + 0.6, mullions=2, transom=False,
+                 sill=False, header=False, key="Frame")
+    b.face_box("Frame", front_face, 0, 27.6, 80, 1.6, 1.2, 0)
+    b.face_box("Frame", front_face, 0, 0.2, 80, 1.6, 0.4, 0)
+    b.face_box("Accent", front_face, 0, 32, 24, 0.6, 5, 0)
+    b.face_box("Trim", front_face, 0, 32, 20, 0.7, 3.4, 0)
+    # personnel door by the big doors
+    b.face_box("Frame", front_face, 47, 4.2, 4.6, 0.5, 8.4, 0)
+    b.face_box("Door", front_face, 47, 4.0, 3.6, 0.7, 7.8, 0)
+    b.face_box("Accent", front_face, 47, 9.2, 6, 2.4, 0.4, 0)
     for face in faces(w, d)[2:]:
         for u in range(-45, 46, 15):
-            b.face_quad("Windows", face, u - 3, u + 3, 3, 6)
+            b.window(face, u, 2.6, 6, 3.6, frame=0.3, depth=0.4, mullions=1, transom=False, sill=True, header=False)
+    return b
+
+
+# --- signs ------------------------------------------------------------------------------------
+# Freestanding signs. Each has a flat "Face" box whose front (Roblox -Z) MapBuilder letters with a
+# SurfaceGui, so one mesh serves any text. Origin on the ground under the sign, front at -Y.
+
+
+def _xz_prism(b, key, outline, y0, y1):
+    """An outline [(x, z), ...] in the wall plane, extruded along Y from y0 to y1."""
+    bm = b.batch(key)
+    a = [bm.verts.new((x, y0, z)) for x, z in outline]
+    c = [bm.verts.new((x, y1, z)) for x, z in outline]
+    new = [bm.faces.new(a), bm.faces.new(list(reversed(c)))]
+    for i in range(len(outline)):
+        j = (i + 1) % len(outline)
+        new.append(bm.faces.new((a[i], a[j], c[j], c[i])))
+    bmesh.ops.recalc_face_normals(bm, faces=new)
+
+
+def _rounded_rect(cx, cz, w, h, r, seg=5):
+    pts = []
+    for (sx, sz), a0 in (((1, 1), 0), ((-1, 1), 90), ((-1, -1), 180), ((1, -1), 270)):
+        ox, oz = cx + sx * (w / 2 - r), cz + sz * (h / 2 - r)
+        for k in range(seg + 1):
+            a = math.radians(a0 + 90 * k / seg)
+            pts.append((ox + r * math.cos(a), oz + r * math.sin(a)))
+    return pts
+
+
+def _bulbs(b, outline, y, spacing=1.7, r=0.32):
+    """Marquee bulbs every `spacing` studs round a closed outline."""
+    bm = b.batch("Lamp")
+    pts = [Vector(p) for p in outline]
+    carry = 0.0
+    for i in range(len(pts)):
+        p, q = pts[i], pts[(i + 1) % len(pts)]
+        seg = (q - p).length
+        t = carry
+        while t < seg:
+            c = p + (q - p) * (t / seg)
+            bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation((c.x, y, c.y)))
+            t += spacing
+        carry = t - seg
+
+
+def motel_sign(name):
+    """Sunset Motel's roadside pylon: a rounded marquee board with bulbs, a bulb-lit arrow
+    pointing at the motel (Roblox +X), a VACANCY panel and a star on top."""
+    b = Building(name, building.CONTAINERS[4], seed=31)
+    b.batch("Body", bevel=0.2)
+    b.batch("Pylon", color=rgb(246, 236, 214), surface="Wall", bevel=0.2)
+    b.batch("Trim", color=rgb(246, 236, 214))
+    b.batch("Accent", color=rgb(64, 150, 150), surface="Accent", bevel=0.1)
+    b.batch("Arrow", color=rgb(244, 196, 64), surface="Accent", bevel=0.1)
+    b.batch("Face", color=rgb(196, 86, 44), surface="Accent")
+    b.batch("Vacancy", color=rgb(40, 84, 96), surface="Accent", bevel=0.1)
+    b.batch("VacancyFace", color=rgb(30, 64, 74), surface="Accent")
+    b.batch("Stone", color=building.ROCK, surface="Concrete", bevel=0.15)
+    b.batch("Flowers", color=rgb(236, 96, 120), surface="Accent")
+    # planter and pylon (the pylon stands behind the board, as the old post did)
+    b.box("Stone", (7, 5, 2.2), (0, 0, 1.1))
+    b.box("Roof", (6.2, 4.2, 0.3), (0, 0, 2.2))
+    for x in (-2.2, -0.7, 0.8, 2.3):
+        for y in (-1.2, 1.0):
+            b.batch("Flowers")
+            bmesh.ops.create_icosphere(b.batch("Flowers"), subdivisions=1, radius=0.55, matrix=Matrix.Translation((x, y, 2.7)))
+    b.box("Pylon", (2.6, 2.6, 38.5), (0, 0, 21.2))
+    for z in (8, 14):
+        b.box("Accent", (2.8, 2.8, 1.2), (0, 0, z))
+    # marquee board: teal back, cream rim, orange board, lettering face, bulbs
+    board_z, bw, bh = 29.0, 26.0, 9.0
+    _xz_prism(b, "Accent", _rounded_rect(0, board_z, bw + 2.4, bh + 2.4, 2.2), -1.0, 0.0)
+    _xz_prism(b, "Trim", _rounded_rect(0, board_z, bw + 1.4, bh + 1.4, 1.9), -1.7, -0.6)
+    _xz_prism(b, "Body", _rounded_rect(0, board_z, bw, bh, 1.5), -1.85, -0.8)
+    b.box("Face", (bw - 3.0, 0.1, bh - 2.6), (0, -1.9, board_z))
+    _bulbs(b, _rounded_rect(0, board_z, bw + 0.7, bh + 0.7, 1.7), -1.85)
+    # arrow toward the motel: Blender -X is Roblox +X
+    az = 20.5
+    arrow = [(1.2, az - 1.4), (-14, az - 1.4), (-14, az - 3.0), (-19.5, az), (-14, az + 3.0), (-14, az + 1.4), (1.2, az + 1.4)]
+    _xz_prism(b, "Arrow", arrow, -1.7, -0.7)
+    _bulbs(b, [(0, az), (-17.2, az)], -1.75, spacing=1.9, r=0.3)
+    # VACANCY panel on the other side
+    _xz_prism(b, "Vacancy", _rounded_rect(7.6, az, 11.4, 3.6, 0.9), -1.6, -0.6)
+    b.box("VacancyFace", (9.6, 0.1, 2.4), (7.6, -1.65, az))
+    b.box("Frame", (0.6, 0.6, 2.6), (1.8, -0.9, az))
+    # star on top
+    star = []
+    for k in range(10):
+        a = math.pi / 2 + k * math.pi / 5
+        r = 3.2 if k % 2 == 0 else 1.35
+        star.append((math.cos(a) * r, 44.2 + math.sin(a) * r))
+    _xz_prism(b, "Arrow", star, -0.5, 0.5)
+    b.box("Pylon", (1.0, 1.0, 1.8), (0, 0, 40.8))
+    bmesh.ops.create_icosphere(b.batch("Lamp"), subdivisions=2, radius=0.6, matrix=Matrix.Translation((0, -0.55, 44.2)))
+    return b
+
+
+def billboard_sign(name):
+    """Roadside billboard (44 x 16 board on two posts): a framed board, a catwalk with a rail
+    and three gooseneck lamps over the top."""
+    b = Building(name, building.CONTAINERS[3], seed=32)
+    b.batch("Body", bevel=0.2)
+    b.batch("Trim", color=rgb(246, 242, 232))
+    b.batch("Post", color=rgb(84, 88, 98), surface="Metal", bevel=0.1)
+    b.batch("Face", color=rgb(40, 72, 128), surface="Accent")
+    b.batch("Stone", color=rgb(150, 146, 140), surface="Concrete", bevel=0.1)
+    b.batch("Grate", color=rgb(70, 72, 80), surface="Metal")
+    bz = 34.0
+    for x in (-14, 14):
+        b.box("Stone", (3.6, 3.6, 1.4), (x, 0.8, 0.7))
+        b.box("Post", (1.8, 1.8, bz + 6), (x, 0.8, (bz + 6) / 2 + 1.4 - 0.7))
+        _beam(b, "Post", (x, 0.8, 18), (x - 6 if x > 0 else x + 6, 1.0, bz - 6), 0.5)
+    # board: frame, backing and face
+    _xz_prism(b, "Trim", _rounded_rect(0, bz, 45.6, 17.6, 0.8, seg=3), -0.35, 0.6)
+    _xz_prism(b, "Body", _rounded_rect(0, bz, 44.4, 16.4, 0.6, seg=3), -0.55, 0.5)
+    b.box("Face", (42, 0.1, 14), (0, -0.6, bz))
+    for z in (bz - 4, bz + 4):  # back rails
+        b.box("Post", (44, 0.6, 0.6), (0, 0.9, z))
+    # catwalk with a grating, brackets and a rail
+    cz = bz - 8.6
+    b.box("Grate", (44, 3.2, 0.3), (0, -1.9, cz))
+    for x in range(-20, 21, 8):
+        _beam(b, "Post", (x, -0.4, cz - 0.2), (x, -3.4, cz - 0.2), 0.3)
+        _beam(b, "Post", (x, -0.4, cz - 2.6), (x, -3.3, cz - 0.3), 0.25)
+        _beam(b, "Post", (x, -3.4, cz), (x, -3.4, cz + 3.2), 0.18)
+    _beam(b, "Post", (-22, -3.4, cz + 3.2), (22, -3.4, cz + 3.2), 0.2)
+    _beam(b, "Post", (-22, -3.4, cz + 1.6), (22, -3.4, cz + 1.6), 0.14)
+    # gooseneck lamps over the top edge
+    for x in (-14, 0, 14):
+        _beam(b, "Post", (x, 0.2, bz + 8.8), (x, 0.2, bz + 10.4), 0.3)
+        _beam(b, "Post", (x, 0.2, bz + 10.4), (x, -4.0, bz + 10.4), 0.3)
+        b.box("Post", (2.6, 1.6, 0.8), (x, -4.4, bz + 10.1))
+        b.box("Lamp", (2.2, 1.2, 0.12), (x, -4.4, bz + 9.66))
+    return b
+
+
+def town_sign(name):
+    """Welcome sign: a two-sided wooden board between stone pillars, a pine emblem on top and
+    a flower bed along the foot. The board itself is the Face (lettered both sides)."""
+    b = Building(name, rgb(40, 92, 70), seed=33)
+    b.batch("Body", bevel=0.15)
+    b.batch("Face", color=rgb(40, 92, 70), surface="Accent")
+    b.batch("Trim", color=rgb(236, 222, 186))
+    b.batch("Stone", color=rgb(150, 146, 140), surface="Concrete", bevel=0.2)
+    b.batch("Pine", color=rgb(52, 112, 70), surface="Accent")
+    b.batch("Soil", color=rgb(104, 78, 58), surface="Concrete")
+    b.batch("Flowers", color=rgb(240, 200, 70), surface="Accent")
+    b.batch("Flowers2", color=rgb(226, 96, 120), surface="Accent")
+    bz = 9.0
+    for x in (-14.6, 14.6):
+        b.box("Stone", (3.4, 3.4, 1.2), (x, 0, 0.6))
+        b.box("Stone", (2.8, 2.8, 12.4), (x, 0, 6.8))
+        b.box("Stone", (3.6, 3.6, 0.8), (x, 0, 13.4))
+        _cone(b, "Stone", (x, 0, 13.8), 1.4, 1.4, 0.2, segments=4)
+    # board: cream rim (thinner than the board so the lettered board shows both sides)
+    _xz_prism(b, "Trim", _rounded_rect(0, bz, 27.4, 7.4, 0.9, seg=4), -0.25, 0.25)
+    b.box("Face", (26, 0.6, 6), (0, 0, bz))
+    _xz_prism(b, "Body", _rounded_rect(0, bz + 4.6, 10, 3.0, 1.2, seg=4), -0.3, 0.3)
+    for k, (h, r) in enumerate(((2.6, 1.8), (2.2, 1.4), (1.8, 1.0))):
+        _cone(b, "Pine", (0, 0, bz + 5.6 + k * 1.4), h, r, 0.0, segments=8)
+    # flower bed
+    b.box("Stone", (30, 3.6, 0.9), (0, 0, 0.45))
+    b.box("Soil", (28.8, 2.6, 0.2), (0, 0, 0.95))
+    rng = b.rng
+    for k in range(18):
+        x = -13.5 + k * 1.6 + rng.uniform(-0.3, 0.3)
+        y = rng.uniform(-0.8, 0.8)
+        bm = b.batch("Flowers" if k % 2 else "Flowers2")
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rng.uniform(0.45, 0.7), matrix=Matrix.Translation((x, y, 1.4)))
     return b
 
 
@@ -755,6 +1176,9 @@ CATALOG = [
     lambda: lighthouse("Lighthouse"),
     lambda: water_tower("WaterTower"),
     lambda: hangar("Hangar"),
+    lambda: motel_sign("MotelSign"),
+    lambda: billboard_sign("Billboard"),
+    lambda: town_sign("TownSign"),
 ]
 
 

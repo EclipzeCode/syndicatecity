@@ -995,6 +995,24 @@ end
 -- Buildings
 ---------------------------------------------------------------------------------------------------
 
+-- Letters one face of a sign part with a scaled TextLabel.
+local function letterSign(board: BasePart, face: Enum.NormalId, canvas: Vector2, text: string, font: Enum.Font, color: Color3, lightInfluence: number?)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.CanvasSize = canvas
+	gui.LightInfluence = lightInfluence or 1
+	gui.Parent = board
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.Font = font
+	label.TextScaled = true
+	label.TextColor3 = color
+	label.Parent = gui
+	return label
+end
+
 -- Blender building meshes imported by Tools.MeshImporter. Until they're imported, every
 -- building falls back to its graybox parts.
 local function buildingTemplate(name: string): Model?
@@ -2436,32 +2454,35 @@ local function buildSouthStrip(map: Instance)
 			end
 		end
 	end
+	-- the roadside pylon sign: the mesh (marquee board, arrow, VACANCY panel) when it's imported
+	local signTemplate = buildingTemplate("MotelSign")
+	if signTemplate then
+		local signModel = placeTemplate(motel, signTemplate, Vector3.new(-30, 0, 251.3), Vector3.new(0, 0, -1), nil, "MotelSign")
+		local face = signModel:FindFirstChild("Face") :: BasePart?
+		if face then
+			letterSign(face, Enum.NormalId.Front, Vector2.new(460, 120), "SUNSET MOTEL", Enum.Font.FredokaOne, Color3.fromRGB(255, 244, 220), 0)
+		end
+		local vacancy = signModel:FindFirstChild("VacancyFace") :: BasePart?
+		if vacancy then
+			letterSign(vacancy, Enum.NormalId.Front, Vector2.new(240, 60), "VACANCY", Enum.Font.FredokaOne, Color3.fromRGB(255, 120, 170), 0)
+		end
+	end
 	-- the post stands behind the board (the lettered face looks -Z), not through it
-	local signPost = part(motel, {
-		Name = "SignPost",
-		Size = Vector3.new(1.4, 30, 1.4),
-		Position = Vector3.new(-30, 15, 251.3),
-		Color = Palette.Roof,
-	})
-	local sign = part(motel, {
-		Name = "Sign",
-		Size = Vector3.new(26, 9, 1),
-		Position = Vector3.new(-30, 29, 250),
-		Color = Palette.Containers[5],
-	})
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.CanvasSize = Vector2.new(520, 180)
-	gui.LightInfluence = 0
-	gui.Parent = sign
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Text = "SUNSET MOTEL"
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.TextColor3 = Color3.fromRGB(255, 244, 220)
-	label.Parent = gui
+	if not signTemplate then
+		part(motel, {
+			Name = "SignPost",
+			Size = Vector3.new(1.4, 30, 1.4),
+			Position = Vector3.new(-30, 15, 251.3),
+			Color = Palette.Roof,
+		})
+		local sign = part(motel, {
+			Name = "Sign",
+			Size = Vector3.new(26, 9, 1),
+			Position = Vector3.new(-30, 29, 250),
+			Color = Palette.Containers[5],
+		})
+		letterSign(sign, Enum.NormalId.Front, Vector2.new(520, 180), "SUNSET MOTEL", Enum.Font.FredokaOne, Color3.fromRGB(255, 244, 220), 0)
+	end
 	motel.Parent = south
 
 	-- the lot runs back under the motel and past it (the building ends at z 313), so it stands on
@@ -2714,6 +2735,16 @@ local function radioTower(parent: Instance, position: Vector3)
 end
 
 local function billboard(parent: Instance, position: Vector3, facing: Vector3, text: string)
+	-- the polished-stylized mesh (framed board, catwalk, lamps) when it's imported
+	local template = buildingTemplate("Billboard")
+	if template then
+		local model = placeTemplate(parent, template, position, facing, nil, "Billboard")
+		local face = model:FindFirstChild("Face") :: BasePart?
+		if face then
+			letterSign(face, Enum.NormalId.Front, Vector2.new(420, 140), text, Enum.Font.GothamBlack, Color3.fromRGB(255, 248, 230), 0.4)
+		end
+		return
+	end
 	local cf = CFrame.lookAt(position, position + facing)
 	for _, x in { -14, 14 } do
 		part(parent, { Name = "BillboardPost", Size = Vector3.new(1.6, 30, 1.6), CFrame = cf * CFrame.new(x, 15, 0.8), Color = Palette.Roof })
@@ -4201,9 +4232,21 @@ local function buildPinehaven(map: Instance)
 	-- the town sign beside the road in from the highway, across it so drivers coming in read it
 	local signAt = Vector3.new(-314, 9, 161)
 	local across = CFrame.lookAt(signAt, signAt + Vector3.new(-1, 0, 1))
-	signBoard(town, "TownSign", across, Vector3.new(26, 6, 0.6), Color3.fromRGB(40, 92, 70), "PINEHAVEN")
-	for _, side in { -9, 9 } do
-		part(town, { Name = "SignPost", Size = Vector3.new(0.8, 9, 0.8), CFrame = across * CFrame.new(side, -4.5, 0), Color = Palette.Roof })
+	local townTemplate = buildingTemplate("TownSign")
+	if townTemplate then
+		-- the mesh's origin is on the ground under the board, which is 9 up
+		local model = placeTemplate(town, townTemplate, signAt - Vector3.new(0, 9, 0), Vector3.new(-1, 0, 1), nil, "TownSign")
+		local face = model:FindFirstChild("Face") :: BasePart?
+		if face then
+			for _, side in { Enum.NormalId.Front, Enum.NormalId.Back } do
+				letterSign(face, side, Vector2.new(520, 120), "PINEHAVEN", Enum.Font.GothamBlack, Color3.fromRGB(246, 236, 206))
+			end
+		end
+	else
+		signBoard(town, "TownSign", across, Vector3.new(26, 6, 0.6), Color3.fromRGB(40, 92, 70), "PINEHAVEN")
+		for _, side in { -9, 9 } do
+			part(town, { Name = "SignPost", Size = Vector3.new(0.8, 9, 0.8), CFrame = across * CFrame.new(side, -4.5, 0), Color = Palette.Roof })
+		end
 	end
 	rng = outerRng
 
