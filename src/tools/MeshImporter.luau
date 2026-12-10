@@ -77,6 +77,9 @@ type PartData = {
 	center: { number },
 	positions: { number },
 	triangles: { number },
+	-- smooth-shaded parts: unique normals (x, y, z, ...) and one index into them per corner
+	normals: { number }?,
+	normalIndex: { number }?,
 }
 
 -- parts that players and cars collide with, by category; everything else is decoration
@@ -140,6 +143,13 @@ local function hashPart(part: PartData): string
 	for _, n in part.triangles do
 		feed(n)
 	end
+	-- normals change the asset too (smooth vs flat), so they're part of its identity
+	for _, n in part.normals or {} do
+		feed(n)
+	end
+	for _, n in part.normalIndex or {} do
+		feed(n)
+	end
 	return string.format("%08x%04x", h, #part.triangles % 65536)
 end
 
@@ -153,14 +163,28 @@ local function buildEditableMesh(part: PartData): EditableMesh
 		table.insert(points, v)
 		table.insert(verts, mesh:AddVertex(v))
 	end
+	-- smooth parts: their exported corner normals
+	local normalIds: { number }? = nil
+	if part.normals and part.normalIndex then
+		normalIds = table.create(#part.normals // 3)
+		local nv = part.normals
+		for i = 1, #nv, 3 do
+			table.insert(normalIds :: { number }, mesh:AddNormal(Vector3.new(nv[i], nv[i + 1], nv[i + 2])))
+		end
+	end
 	local t = part.triangles
 	for i = 1, #t, 3 do
 		local a, b, c = t[i] + 1, t[i + 1] + 1, t[i + 2] + 1
 		local face = mesh:AddTriangle(verts[a], verts[b], verts[c])
-		-- flat shading: one normal per face
-		local n = (points[b] - points[a]):Cross(points[c] - points[a])
-		local normal = mesh:AddNormal(if n.Magnitude > 1e-9 then n.Unit else Vector3.yAxis)
-		mesh:SetFaceNormals(face, { normal, normal, normal })
+		if normalIds then
+			local idx = part.normalIndex :: { number }
+			mesh:SetFaceNormals(face, { normalIds[idx[i] + 1], normalIds[idx[i + 1] + 1], normalIds[idx[i + 2] + 1] })
+		else
+			-- flat shading: one normal per face
+			local n = (points[b] - points[a]):Cross(points[c] - points[a])
+			local normal = mesh:AddNormal(if n.Magnitude > 1e-9 then n.Unit else Vector3.yAxis)
+			mesh:SetFaceNormals(face, { normal, normal, normal })
+		end
 	end
 	return mesh
 end

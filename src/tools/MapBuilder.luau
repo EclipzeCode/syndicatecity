@@ -830,6 +830,15 @@ local function natureTemplate(name: string): Model?
 	return if nature then nature:FindFirstChild(name) :: Model? else nil
 end
 
+-- Two-tone foliage: the darker LeavesShade clumps follow whatever color Leaves was tinted.
+local function shadeLeaves(model: Model)
+	local leaves = model:FindFirstChild("Leaves") :: BasePart?
+	local shade = model:FindFirstChild("LeavesShade") :: BasePart?
+	if leaves and shade then
+		shade.Color = leaves.Color:Lerp(Color3.fromRGB(20, 52, 34), 0.32)
+	end
+end
+
 -- A clone of a nature template standing at `position`, turned a random way and scaled.
 local function placeProp(parent: Instance, template: Model, position: Vector3, scale: number): Model
 	local model = template:Clone()
@@ -858,6 +867,7 @@ local function tree(parent: Instance, position: Vector3, scale: number)
 		elseif leaves then
 			leaves.Color = leaves.Color:Lerp(pick(Palette.Leaves), 0.25)
 		end
+		shadeLeaves(model)
 		return
 	end
 	local trunkHeight = 10 * scale
@@ -917,6 +927,7 @@ local function smallProp(parent: Instance, name: string, position: Vector3, scal
 		if leaves then
 			leaves.Color = pick(Palette.Leaves)
 		end
+		shadeLeaves(model)
 	end
 	return true
 end

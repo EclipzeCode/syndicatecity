@@ -5,7 +5,9 @@ art/export/roblox/<Name>.json so MeshImporter can rebuild each object as an Edit
 Studio and upload it as a mesh asset.
 
 Each file: {"name", "parts": [{"name", "color": [r, g, b] 0-255, "kind": "solid"|"glass"|"neon",
-"center": [x, y, z], "positions": [x, y, z, ...], "triangles": [a, b, c, ...]}]}
+"center": [x, y, z], "positions": [x, y, z, ...], "triangles": [a, b, c, ...],
+optionally "normals": [x, y, z, ...] and "normalIndex": [one per triangle corner]}]}
+Smooth-shaded parts carry normals; parts without them are shaded flat.
 Coordinates are Roblox studs relative to the asset origin (Roblox = (-x, z, y) of Blender, the
 same turn the FBX export makes), and positions are relative to the part's bounding-box centre,
 which is where Roblox puts a MeshPart's origin.
@@ -78,6 +80,21 @@ def dump(root, name):
             a, b, c = tri.vertices
             # the Blender -> Roblox turn is a proper rotation, so winding is kept
             triangles.extend((a, b, c))
+        # smooth-shaded parts (foliage, polished bevels) carry their corner normals, deduplicated;
+        # flat parts leave them out and MeshImporter shades them flat as before
+        normals, normal_index = [], []
+        if any(poly.use_smooth for poly in mesh.polygons):
+            rot = m.to_3x3()
+            seen = {}
+            corner = mesh.corner_normals
+            for tri in mesh.loop_triangles:
+                for li in tri.loops:
+                    n = to_roblox(rot @ corner[li].vector).normalized()
+                    key = (round(n.x, 3), round(n.y, 3), round(n.z, 3))
+                    if key not in seen:
+                        seen[key] = len(seen)
+                        normals.extend(key)
+                    normal_index.append(seen[key])
         color, kind = describe(mesh.materials[0])
         part_name = obj.name.split(".")[0]
         if part_name.startswith(name + "_"):
@@ -89,6 +106,7 @@ def dump(root, name):
             "center": [round(c, 3) for c in center],
             "positions": positions,
             "triangles": triangles,
+            **({"normals": normals, "normalIndex": normal_index} if normals else {}),
         })
     os.makedirs(OUT_DIR, exist_ok=True)
     with open(os.path.join(OUT_DIR, f"{name}.json"), "w") as f:
