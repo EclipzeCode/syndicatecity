@@ -410,8 +410,8 @@ local PAINT_LIFTS: { [string]: number } = {
 	Manhole = PAINT_LIFT,
 	Markers = PAINT_LIFT,
 	Rumble = PAINT_LIFT,
+	Grate = PAINT_LIFT,
 	Gutter = 0.04,
-	Wear = 0.03,
 }
 -- RoadCurve's centreline radius, round its origin
 local CURVE_RADIUS = 36
@@ -1063,6 +1063,17 @@ local function placeTemplate(
 	end
 	model.Parent = parent
 	return model
+end
+
+-- A template laid over gameplay Parts that already do the colliding: it's only looked at.
+local function lookOnly(model: Model)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		end
+	end
 end
 
 -- Picks the mesh variant whose fixed size best fits a lot MapBuilder sized for a graybox.
@@ -2440,7 +2451,8 @@ local function buildSouthStrip(map: Instance)
 	local motelTemplate = buildingTemplate("Motel")
 	local motel: Model
 	if motelTemplate then
-		motel = placeTemplate(south, motelTemplate, Vector3.new(40, GROUND_Y, 300), Vector3.new(0, 0, -1), nil, "SunsetMotel")
+		-- on the lot (its top is ROAD_TOP), so the stone base and doors sit on the asphalt
+		motel = placeTemplate(south, motelTemplate, Vector3.new(40, ROAD_TOP, 300), Vector3.new(0, 0, -1), nil, "SunsetMotel")
 	else
 		motel = Instance.new("Model")
 		motel.Name = "SunsetMotel"
@@ -3707,6 +3719,22 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 	local jz0, jz1 = front + 70, z1 - STREET_WIDTH / 2 - 6
 	local jx0, jx1 = x0 + STREET_WIDTH / 2 + 6, x1 - STREET_WIDTH / 2 - 6
 	local jcx, jcz = (jx0 + jx1) / 2, (jz0 + jz1) / 2
+	-- the jail mesh (art/blender/buildings.py) draws the walls, wire, cell block and tower over
+	-- the Parts below, which then only collide
+	local jailTemplate = buildingTemplate("PinehavenJail")
+	if jailTemplate then
+		local look = placeTemplate(jail, jailTemplate, Vector3.new(jcx, SIDEWALK_TOP, jcz), Vector3.new(0, 0, -1), nil, "JailBuilding")
+		lookOnly(look)
+		local face = look:FindFirstChild("Face") :: BasePart?
+		if face then
+			letterSign(face, Enum.NormalId.Front, Vector2.new(480, 70), "PINEHAVEN COUNTY JAIL", Enum.Font.GothamBlack, Color3.new(1, 1, 1))
+		end
+	end
+	local function solidOnly(p: BasePart)
+		if jailTemplate then
+			p.Transparency = 1
+		end
+	end
 	local yard = part(jail, {
 		Name = "JailYard",
 		Size = Vector3.new(jx1 - jx0, 0.2, jz1 - jz0),
@@ -3722,50 +3750,54 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 		{ Vector3.new(jx0, 0, jcz), Vector3.new(2, 0, jz1 - jz0 + 2) },
 		{ Vector3.new(jx1, 0, jcz), Vector3.new(2, 0, jz1 - jz0 + 2) },
 	} do
-		part(jail, {
+		solidOnly(part(jail, {
 			Name = "JailWall",
 			Size = Vector3.new(w[2].X, wallHeight, w[2].Z),
 			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight / 2, 0),
 			Color = wallColor,
 			Material = Enum.Material.Concrete,
-		})
-		-- the wire sits right on the wall's top, the same footprint
-		part(jail, {
-			Name = "JailWire",
-			Size = Vector3.new(w[2].X, 1, w[2].Z),
-			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight + 0.5, 0),
-			Color = Color3.fromRGB(60, 60, 66),
-			Material = Enum.Material.DiamondPlate,
-			CanCollide = false,
-		})
+		}))
+		if not jailTemplate then
+			-- the wire sits right on the wall's top, the same footprint
+			part(jail, {
+				Name = "JailWire",
+				Size = Vector3.new(w[2].X, 1, w[2].Z),
+				Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight + 0.5, 0),
+				Color = Color3.fromRGB(60, 60, 66),
+				Material = Enum.Material.DiamondPlate,
+				CanCollide = false,
+			})
+		end
 	end
-	part(jail, {
+	solidOnly(part(jail, {
 		Name = "CellBlock",
 		Size = Vector3.new(jx1 - jx0 - 20, 14, 26),
 		Position = Vector3.new(jcx, SIDEWALK_TOP + 7, jz0 + 22),
 		Color = Color3.fromRGB(178, 170, 156),
 		Material = Enum.Material.Concrete,
-	})
-	for i = -2, 2 do
-		part(jail, {
-			Name = "CellWindow",
-			Size = Vector3.new(4, 2, 0.3),
-			Position = Vector3.new(jcx + i * 12, SIDEWALK_TOP + 10, jz0 + 35.1),
-			Color = Color3.fromRGB(40, 40, 46),
-		})
+	}))
+	if not jailTemplate then
+		for i = -2, 2 do
+			part(jail, {
+				Name = "CellWindow",
+				Size = Vector3.new(4, 2, 0.3),
+				Position = Vector3.new(jcx + i * 12, SIDEWALK_TOP + 10, jz0 + 35.1),
+				Color = Color3.fromRGB(40, 40, 46),
+			})
+		end
 	end
-	part(jail, {
+	solidOnly(part(jail, {
 		Name = "Watchtower",
 		Size = Vector3.new(8, 26, 8),
 		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 13, jz1 - 4),
 		Color = wallColor,
-	})
-	part(jail, {
+	}))
+	solidOnly(part(jail, {
 		Name = "WatchtowerCab",
 		Size = Vector3.new(11, 6, 11),
 		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 29, jz1 - 4),
 		Color = Palette.PoliceNavy,
-	})
+	}))
 
 	-- what JailService works with (no random numbers): the yard inside the walls, as a box the
 	-- inmates are kept in (they stand in the open part, OpenFrom studs back from the front wall,
@@ -3817,9 +3849,46 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 	jail.Parent = parent
 end
 
--- A parked car for show (not drivable): a body, a glass cabin and four wheels, its front to the
--- frame's -Z, its wheels on the frame's floor.
-local function displayCar(parent: Instance, cf: CFrame, color: Color3)
+-- A parked car for show (not drivable), its front to the frame's -Z, its wheels on the frame's
+-- floor: the real car mesh (Assets.Vehicles) when it's imported, with an invisible box so it
+-- still blocks; otherwise a body, a glass cabin and four wheels.
+local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleType: string?)
+	local kind = vehicleType or "Sedan"
+	local assets = ServerStorage:FindFirstChild("Assets")
+	local vehicles = assets and assets:FindFirstChild("Vehicles")
+	local template = vehicles and vehicles:FindFirstChild(kind) :: Model?
+	if template then
+		local car = template:Clone()
+		car.Name = "DisplayCar"
+		-- the template is laid out round the chassis centre; drop it so the tires touch the floor
+		local bottom = math.huge
+		for _, p in car:GetChildren() do
+			if p:IsA("BasePart") then
+				bottom = math.min(bottom, p.Position.Y - p.Size.Y / 2)
+				p.Anchored = true
+				p.CanCollide = false
+				p.CanQuery = false
+				p.CanTouch = false
+			end
+		end
+		local body = car:FindFirstChild("Body") :: BasePart?
+		if body then
+			body.Color = color
+		end
+		car:PivotTo(cf * CFrame.new(0, -bottom, 0))
+		local tuning = Config.Vehicles.Types[kind]
+		if tuning then
+			part(car, {
+				Name = "Blocker",
+				Size = tuning.Size + Vector3.new(0, tuning.CabinHeight or 0, 0),
+				CFrame = car:GetPivot() * CFrame.new(0, (tuning.CabinHeight or 0) / 2, 0),
+				Transparency = 1,
+				CastShadow = false,
+			})
+		end
+		car.Parent = parent
+		return
+	end
 	local car = Instance.new("Model")
 	car.Name = "DisplayCar"
 	part(car, { Name = "Body", Size = Vector3.new(6.6, 2.4, 13), CFrame = cf * CFrame.new(0, 2.3, 0), Color = color })
@@ -3871,6 +3940,34 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 	local front = z0 + STREET_WIDTH / 2
 	local showroom = Instance.new("Model")
 	showroom.Name = "PinehavenMotors"
+	local half = (sx - 20) / 2
+	-- the showroom mesh (art/blender/buildings.py): glass box, red fascia, canopy, turntables
+	local showroomTemplate = buildingTemplate("Showroom")
+	if showroomTemplate then
+		local look = placeTemplate(showroom, showroomTemplate, Vector3.new(cx, SIDEWALK_TOP, front + 24), Vector3.new(0, 0, -1), nil, "ShowroomBuilding")
+		lookOnly(look)
+		local glass = look:FindFirstChild("Windows") :: BasePart?
+		if glass then
+			glass.Transparency = 0.55
+		end
+		local face = look:FindFirstChild("Face") :: BasePart?
+		if face then
+			letterSign(face, Enum.NormalId.Front, Vector2.new(600, 30), "PINEHAVEN MOTORS", Enum.Font.GothamBlack, Color3.new(1, 1, 1))
+		end
+		-- the floor you walk on, under the mesh's
+		part(showroom, {
+			Name = "ShowroomFloor",
+			Size = Vector3.new(sx - 20, 0.4, 32),
+			Position = Vector3.new(cx, SIDEWALK_TOP + 0.2, front + 24),
+			Transparency = 1,
+		})
+		-- the turntables' tops are 0.75 up
+		for i, x in { -half / 2, half / 2 } do
+			local at = Vector3.new(cx + x, SIDEWALK_TOP + 0.75, front + 25)
+			displayCar(showroom, CFrame.new(at) * CFrame.Angles(0, math.rad(if i == 1 then 30 else -30), 0), Palette.CarColors[i * 3], if i == 1 then "Sedan" else "Van")
+		end
+	end
+	if not showroomTemplate then
 	part(showroom, {
 		Name = "ShowroomFloor",
 		Size = Vector3.new(sx - 20, 0.4, 32),
@@ -3901,7 +3998,6 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 		Position = Vector3.new(cx, SIDEWALK_TOP + 13.9, front + 24),
 		Color = red,
 	})
-	local half = (sx - 20) / 2
 	for _, x in { -half, -half / 2, 0, half / 2, half } do
 		for _, z in { front + 8, front + 40 } do
 			part(showroom, {
@@ -3924,6 +4020,7 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 			Material = Enum.Material.Metal,
 		})
 		displayCar(showroom, CFrame.new(at + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, math.rad(if i == 1 then 30 else -30), 0), Palette.CarColors[i * 3])
+	end
 	end
 	showroom.Parent = parent
 	counter(parent, "Pinehaven Motors", Config.Tags.Dealer, Vector3.new(cx, SIDEWALK_TOP, front + 4), "Showroom", Color3.fromRGB(110, 220, 130))
@@ -3968,7 +4065,7 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 	local lotHalf = (sx - 10) / 2
 	for i, side in { -1, 1 } do
 		local frame = CFrame.new(cx + side * (lotHalf - 9), SIDEWALK_TOP + 0.2, cz + 24) * CFrame.Angles(0, math.rad(side * 12), 0)
-		displayCar(parent, frame, Palette.CarColors[i * 2 + 2])
+		displayCar(parent, frame, Palette.CarColors[i * 2 + 2], if i == 1 then "Sedan" else "Van")
 		-- a price card propped on the dashboard
 		part(parent, {
 			Name = "PriceBoard",
@@ -4005,13 +4102,27 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 	garage.Name = "BackLotGarage"
 	local depth = 40
 	local bx = cx - 4
+	-- the garage mesh (art/blender/buildings.py) draws the shed, lean-to, sign, lift and yard
+	-- clutter; the Body box stays as its collision
+	local garageTemplate = buildingTemplate("AutoRepair")
+	local meshed = garageTemplate ~= nil
+	if garageTemplate then
+		local look = placeTemplate(garage, garageTemplate, Vector3.new(bx, SIDEWALK_TOP, cz), Vector3.new(1, 0, 0), nil, "GarageBuilding")
+		lookOnly(look)
+		local face = look:FindFirstChild("Face") :: BasePart?
+		if face then
+			letterSign(face, Enum.NormalId.Front, Vector2.new(440, 64), "AUTO REPAIR", Enum.Font.GothamBlack, Color3.fromRGB(255, 214, 92))
+		end
+	end
 	part(garage, {
 		Name = "Body",
 		Size = Vector3.new(depth, 16, sz - 30),
 		Position = Vector3.new(bx, SIDEWALK_TOP + 8, cz),
 		Color = Color3.fromRGB(122, 108, 92),
 		Material = Enum.Material.CorrodedMetal,
+		Transparency = if meshed then 1 else 0,
 	})
+	if not meshed then
 	part(garage, {
 		Name = "RollDoor",
 		Size = Vector3.new(0.4, 11, 22),
@@ -4028,6 +4139,7 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 		Color3.fromRGB(46, 46, 50),
 		"AUTO REPAIR"
 	)
+	end
 	garage.Parent = parent
 	counter(parent, "Back-lot garage", Config.Tags.ChopShop, Vector3.new(bx + depth / 2 + 7, SIDEWALK_TOP, cz), "Garage", Color3.fromRGB(255, 120, 70))
 	-- oil stains out front
@@ -4055,6 +4167,7 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 		CastShadow = false,
 	})
 	apron:SetAttribute("Surface", "paved")
+	if not meshed then
 	part(garage, {
 		Name = "LeanTo",
 		Size = Vector3.new(14, 0.4, sz - 34),
@@ -4112,6 +4225,11 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 	end
 	part(parent, { Name = "Workbench", Size = Vector3.new(2.6, 3.2, 8), Position = Vector3.new(wall + 1.8, SIDEWALK_TOP + 1.6, cz - 16), Color = Color3.fromRGB(120, 86, 56), Material = Enum.Material.Wood })
 	part(parent, { Name = "Toolbox", Size = Vector3.new(2, 1.2, 3), Position = Vector3.new(wall + 1.8, SIDEWALK_TOP + 3.8, cz - 18), Color = Color3.fromRGB(190, 40, 40) })
+	end
+	if meshed then
+		-- a real car up on the mesh's lift (its arms are 5.5 up)
+		displayCar(parent, CFrame.new(wall + 15, SIDEWALK_TOP + 5.5, cz - 20) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(110, 120, 128), "Sedan")
+	end
 	-- work lamps over the big door
 	for _, z in { cz - 13, cz + 13 } do
 		local lamp = part(garage, {
@@ -4582,7 +4700,9 @@ end
 -- its Config.Crew.CrashPads key) and faces out: the player spawns in front of it, and its
 -- prompts work the stash.
 local CRASH_PADS = {
-	{ id = "motel", name = "Sunset Motel room", sign = "ROOM 7", position = Vector3.new(60, ROAD_TOP, 283.9), facing = Vector3.new(0, 0, -1), color = Color3.fromRGB(196, 92, 70) },
+	-- the motel mesh leaves this ground-floor doorway open (art/blender/buildings.py MOTEL_PAD_ROOM):
+	-- the door fills it, flush with the wall (the motel stands on its lot, ROAD_TOP)
+	{ id = "motel", name = "Sunset Motel room", sign = "ROOM 7", position = Vector3.new(60, ROAD_TOP + 0.6, 286.7), facing = Vector3.new(0, 0, -1), color = Color3.fromRGB(196, 92, 70), signLift = 0.9 },
 	{ id = "apartment", name = "Downtown apartment", sign = "APARTMENTS", position = Vector3.new(-108, SIDEWALK_TOP, -26.1), facing = Vector3.new(0, 0, 1), color = Color3.fromRGB(70, 92, 150) },
 }
 
@@ -4628,7 +4748,8 @@ function MapBuilder.buildCrashPads(): string
 		local sign = part(holder, {
 			Name = "Sign",
 			Size = Vector3.new(6, 1.4, 0.3),
-			CFrame = doorPart.CFrame * CFrame.new(0, 4.9, -0.2),
+			-- signLift: clear of a door header the building has (the motel's)
+			CFrame = doorPart.CFrame * CFrame.new(0, 4.9 + ((def :: any).signLift or 0), -0.2),
 			Color = Color3.fromRGB(32, 28, 40),
 		})
 		local gui = Instance.new("SurfaceGui")

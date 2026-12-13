@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -335,29 +335,43 @@ def wheels(d):
             tire.location = center
             style.polish(tire, width=0.3, segments=3, angle=40)
 
-            # rim on the outer face: lip ring, five spokes, centre cap
-            face = sx * 0.7
-            bm = bmesh.new()
-            lip = [(face, 0.66 * r * math.cos(a), 0.66 * r * math.sin(a)) for a in (k / 24 * math.tau for k in range(25))]
-            tube = style.tube(lip, 0.07, 6)
-            spokes = []
-            for k in range(5):
-                a = k / 5 * math.tau
-                spokes.append(style.box((0.1, 0.16, 0.62 * r), (face, 0, 0.31 * r)))
-                for vtx in spokes[-1].verts:
-                    y, z = vtx.co.y, vtx.co.z
-                    vtx.co.y, vtx.co.z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
-            cap = style.cylinder_x(0.2 * r, 0.16, (face, 0, 0), 14)
-            mesh = bpy.data.meshes.new("rim")
-            for piece in [tube, cap, *spokes]:
-                piece.to_mesh(mesh)
-                bm.from_mesh(mesh)
-                piece.free()
-            bpy.data.meshes.remove(mesh)
-            hub = d.part(f"Hubcap{fname}{sname}", bm, "Hubcap")
+            # cartoon hubcap on the outer face: a domed light dish with a fat lip, and a dark
+            # centre cap with five lug nuts (HubcapNut). Their origin is the hub, like the tire's,
+            # so all three steer and spin about the same point (roblox_export records it as each
+            # part's pivot).
+            out = sx  # outward along the axle
+
+            def lathe(profile):
+                rings = []
+                for dx, rr in profile:
+                    x = out * (0.7 + dx)
+                    rings.append([(x, rr * r * math.cos(t), rr * r * math.sin(t)) for t in (k / 28 * math.tau for k in range(28))])
+                if out < 0:
+                    rings = [list(reversed(ring)) for ring in rings]
+                return style.loft(rings)
+
+            dish = lathe([(-0.06, 0.72), (0.07, 0.74), (0.17, 0.69), (0.2, 0.62), (0.14, 0.55), (0.13, 0.42),
+                          (0.15, 0.36), (0.15, 0.30)])
+            hub = d.part(f"Hubcap{fname}{sname}", dish, "Hubcap")
             hub.location = center
-            for poly in hub.data.polygons:
-                poly.use_smooth = True
+            cap = lathe([(0.1, 0.33), (0.22, 0.31), (0.29, 0.25), (0.33, 0.15), (0.345, 0.05), (0.35, 0.01)])
+            mesh = bpy.data.meshes.new("nut")
+            cap.to_mesh(mesh)
+            cap.free()
+            bm = bmesh.new()
+            bm.from_mesh(mesh)
+            bpy.data.meshes.remove(mesh)
+            for k in range(5):
+                t = k / 5 * math.tau + math.pi / 2
+                c = Vector((out * (0.7 + 0.16), 0.47 * r * math.cos(t), 0.47 * r * math.sin(t)))
+                bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.07 * r,
+                                           matrix=Matrix.Translation(c) @ Matrix.Diagonal((0.8, 1, 1, 1)))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            nut = d.part(f"HubcapNut{fname}{sname}", bm, "Trim")
+            nut.location = center
+            for obj in (hub, nut):
+                for poly in obj.data.polygons:
+                    poly.use_smooth = True
 
 
 def finish(d, export_name):

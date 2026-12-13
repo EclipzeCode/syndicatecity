@@ -75,13 +75,16 @@ end
 -- pressing on the road instead of hovering a hair above it.
 local WHEEL_SINK = 0.3
 
-local function wheelMotor(chassis: BasePart, p: BasePart, offset: CFrame, isFront: boolean, radius: number)
+-- `pivot` is the hub relative to the part's centre: a mesh hubcap sits on the tire's outer face, so
+-- its centre isn't on the axle, and it must steer and spin about the tire's hub with it.
+local function wheelMotor(chassis: BasePart, p: BasePart, offset: CFrame, isFront: boolean, radius: number, pivot: Vector3?)
+	local hub = pivot or Vector3.zero
 	local motor = Instance.new("Motor6D")
 	motor.Name = "WheelMotor"
 	motor.Part0 = chassis
 	motor.Part1 = p
-	motor.C0 = CFrame.new(offset.Position - Vector3.new(0, WHEEL_SINK, 0))
-	motor.C1 = (offset - offset.Position):Inverse()
+	motor.C0 = CFrame.new(offset.Position + offset:VectorToWorldSpace(hub) - Vector3.new(0, WHEEL_SINK, 0))
+	motor.C1 = CFrame.new(hub) * (offset - offset.Position):Inverse()
 	motor:SetAttribute("Front", isFront)
 	motor:SetAttribute("Radius", radius)
 	motor.Parent = p
@@ -141,7 +144,14 @@ local function applyMeshes(model: Model, chassis: BasePart, template: Model, col
 			local front = if string.sub(p.Name, 1, 9) == "GearWheel"
 				then p.Name == "GearWheelN"
 				else string.find(p.Name, "F", 6, true) ~= nil
-			wheelMotor(chassis, p, source.CFrame, front, source.Size.Y / 2)
+			-- a hubcap and its nut roll with their tire (HubcapFL, HubcapNutFL with WheelFL), not at
+			-- their own smaller radius
+			local tire = if string.sub(p.Name, 1, 6) == "Hubcap"
+				then template:FindFirstChild("Wheel" .. string.sub(p.Name, -2)) :: BasePart?
+				else nil
+			local radius = (tire or source).Size.Y / 2
+			local pivot = source:GetAttribute("Pivot")
+			wheelMotor(chassis, p, source.CFrame, front, radius, if typeof(pivot) == "Vector3" then pivot else nil)
 		elseif p.Name == "Propeller" then
 			local pivot = source:GetAttribute("Pivot")
 			propellerMotor(chassis, p, source.CFrame, if typeof(pivot) == "Vector3" then pivot else Vector3.zero)

@@ -341,58 +341,112 @@ def warehouse(name, w, d, h, wall, seed):
     return b
 
 
+# The crash pad's door (MapBuilder's CRASH_PADS "ROOM 7") fills this ground-floor doorway, so the
+# motel leaves it open. Blender x of the room (Roblox x is -x).
+MOTEL_PAD_ROOM = -20.0
+
+
 def motel(name):
-    """Sunset Motel (110 x 26 x 22): two floors of rooms off an open walkway, a hipped
-    terracotta roof, railings with balusters and a stair at the east end."""
+    """Sunset Motel (110 x 26 x 22): a retro two-story motor court. Pink stucco over a stone
+    base, teal-and-cream trim, a deep balcony on square posts with white railings, framed doors
+    with number plates and porch lamps, windows over AC units, a shingled hip roof on a wide
+    overhang, the office at the west end and the stair, ice machine and vending at the east end."""
     w, d, h = 110, 26, 22
+    teal = rgb(64, 150, 150)
+    cream = rgb(246, 236, 214)
     b = Building(name, B["pink"], seed=3)
-    b.batch("Roof", color=B["terracotta"])
-    b.batch("MotelDoors", color=building.CONTAINERS[1], surface="Accent", bevel=0.08)
+    b.batch("Roof", color=rgb(196, 98, 72))
+    b.batch("Shingles", color=rgb(172, 82, 60), surface="Roof")
     b.batch("Sash", color=rgb(250, 246, 238))
+    b.batch("Trim", color=cream)
+    b.batch("Accent", color=teal, surface="Accent", bevel=0.12)
+    b.batch("MotelDoors", color=rgb(56, 118, 176), surface="Accent", bevel=0.08)
+    b.batch("Plates", color=rgb(236, 196, 92), surface="Accent")
+    b.batch("Interior", color=building.INTERIOR, surface="Roof")
+    b.batch("Stone", color=rgb(170, 160, 150), surface="Concrete", bevel=0.12)
+    b.batch("Deck", color=rgb(200, 192, 180), surface="Concrete")
     b.box("Body", (w, d, h), (0, 0, h / 2))
-    b.plinth(w, d, height=0.9)
+    b.box("Stone", (w + 0.6, d + 0.6, 1.4), (0, 0, 0.7))
     front = faces(w, d)[0]
     yf = -d / 2
-    # upper walkway slab with a fascia, round posts, rails and balusters
-    b.box("Trim", (w + 1, 8.4, 0.9), (0, yf - 4.2, 11.05))
-    b.box("Body", (w + 1.4, 0.5, 1.6), (0, yf - 8.4, 10.8))
-    for x in range(-52, 53, 13):
-        b.cylinder("Sash", 0.55, 21.0, (x, yf - 7.6, 0), segments=10)
-        b.box("Sash", (1.6, 1.6, 0.5), (x, yf - 7.6, 0.25))
-    b.box("Sash", (w + 0.6, 0.35, 0.35), (0, yf - 7.6, 15.0))
-    b.box("Sash", (w + 0.6, 0.2, 0.2), (0, yf - 7.6, 12.2))
-    for k in range(int(w / 1.1)):
-        x = -w / 2 + 0.5 + k * 1.1
-        b.box("Sash", (0.16, 0.16, 2.8), (x, yf - 7.6, 13.6))
-    # rooms: door with frame and number plate, window with frame and AC unit below
-    for i in range(8):
-        u = -46 + i * 13
-        for z in (0.6, 11.5):
-            b.face_box("Sash", front, u, z + 4.2, 5.6, 0.3, 8.6, 0)
-            b.face_box("MotelDoors", front, u, z + 4, 4.6, 0.45, 8, 0)
-            b.face_box("Lamp", front, u, z + 5.2, 0.9, 0.55, 0.5, 0)
-            b.face_box("Frame", front, u - 1.5, z + 4.0, 0.25, 0.7, 0.25, 0)
-            b.window(front, u + 6.25, z + 2.6, 4.4, 4.0, mullions=1, transom=False)
-            b.face_box("RoofUnits", front, u + 6.25, z + 1.2, 2.8, 1.3, 1.5, 0)
-            b.face_box("Lamp", front, u + 3.1, z + 8.6, 0.6, 0.4, 0.6, 0)
-    for z in (4.5, 15.5):
-        for u in building.bays(w, 13.0):
-            b.window(faces(w, d)[1], u, z, 2.6, 2.2, mullions=0, transom=False, header=False)
-    # stair down from the walkway at the east end: treads, stringers and a rail
+    # floor line: a cream band all round with a teal pinstripe
+    b.band("Trim", w, d, 10.6, 11.6, 0.35)
+    b.band("Accent", w, d, 11.6, 11.9, 0.3)
+    b.cornice(w, d, h, dentils=False)
+    # rooms: u = -46 .. 45 every 13 (Blender x), both floors
+    rooms = [-46 + i * 13 for i in range(8)]
+    office = rooms[-1]  # the west end, nearest the road sign
+    for z in (0.6, 11.9):
+        for u in rooms:
+            if z < 1 and u == office:
+                continue
+            b.face_box("Sash", front, u, z + 4.3, 5.8, 0.4, 8.8, 0)
+            b.face_box("Accent", front, u, z + 8.95, 6.6, 0.7, 0.5, 0)
+            if not (z < 1 and abs(u - MOTEL_PAD_ROOM) < 0.1):
+                b.face_box("MotelDoors", front, u, z + 4.1, 4.6, 0.5, 8.0, 0)
+                b.face_box("Frame", front, u - 1.6, z + 3.9, 0.3, 0.75, 0.3, 0)  # knob
+            else:
+                b.face_quad("Interior", front, u - 2.4, u + 2.4, z + 0.1, z + 8.1, out=0.05)
+            b.face_box("Plates", front, u, z + 6.8, 1.4, 0.6, 0.7, 0)
+            b.face_box("Lamp", front, u + 3.4, z + 7.4, 0.6, 0.5, 0.8, 0)
+            b.face_box("Frame", front, u + 3.4, z + 7.95, 0.8, 0.7, 0.2, 0)
+            b.window(front, u + 6.4, z + 3.0, 4.4, 4.2, mullions=1, transom=False)
+            b.face_box("RoofUnits", front, u + 6.4, z + 1.55, 3.0, 1.4, 1.6, 0)
+            b.face_box("Frame", front, u + 6.4, z + 1.55, 2.2, 1.45, 1.0, 0)
+    # the office: a big window, a glass door and an OFFICE plate in teal
+    b.window(front, office + 2.5, 2.4, 8.5, 6.0, mullions=2, transom=True)
+    b.face_box("Sash", front, office - 4.2, 4.3, 3.8, 0.4, 8.6, 0)
+    b.face_quad("Windows", front, office - 5.8, office - 2.6, 0.7, 8.0, out=0.45)
+    b.face_box("Accent", front, office + 1.0, 9.4, 13, 0.8, 1.2, 0)
+    b.face_box("Lamp", front, office + 1.0, 9.4, 11, 0.85, 0.5, 0.05)
+    # balcony: slab with a teal fascia, square posts with bases and caps, white railing
+    b.box("Deck", (w + 1.2, 8.6, 0.9), (0, yf - 4.3, 11.05))
+    b.box("Accent", (w + 1.6, 0.5, 1.5), (0, yf - 8.6, 10.95))
+    b.box("Trim", (w + 1.8, 0.6, 0.3), (0, yf - 8.6, 11.85))
+    post_xs = [-52 + k * 13 for k in range(9)]
+    for x in post_xs:
+        for z0, z1 in ((0.0, 10.2), (11.9, h)):
+            b.box("Sash", (1.3, 1.3, z1 - z0), (x, yf - 7.8, (z0 + z1) / 2))
+            b.box("Trim", (1.9, 1.9, 0.5), (x, yf - 7.8, z0 + 0.25))
+        b.box("Trim", (1.9, 1.9, 0.5), (x, yf - 7.8, 9.95))
+    for k in range(len(post_xs) - 1):
+        x0, x1 = post_xs[k] + 0.65, post_xs[k + 1] - 0.65
+        mid, span = (x0 + x1) / 2, x1 - x0
+        b.box("Sash", (span, 0.4, 0.35), (mid, yf - 7.8, 15.4))
+        b.box("Sash", (span, 0.25, 0.25), (mid, yf - 7.8, 12.6))
+        n = int(span // 1.0)
+        for i in range(1, n):
+            b.box("Sash", (0.14, 0.14, 2.8), (x0 + span * i / n, yf - 7.8, 14.0))
+    # stair at the east end (Blender -x): treads, stringers, posts and a rail
+    sx0 = -w / 2 - 1.5
     for s_ in range(12):
-        b.box("Trim", (1.1, 4, 0.5), (w / 2 + 1 + s_ * 1.0, yf - 5.5, 11 - (s_ + 1) * 0.95 + 0.7))
-    run = math.hypot(12, 11.4)
-    ang = math.atan2(11.4, 12)
-    for y in (yf - 7.6, yf - 3.4):
-        m = Matrix.Translation((w / 2 + 6.5, y, 5.6)) @ Matrix.Rotation(-ang, 4, "Y") @ Matrix.Diagonal((run, 0.35, 0.9, 1))
-        bmesh.ops.create_cube(b.batch("Trim"), size=1.0, matrix=m)
-        m = Matrix.Translation((w / 2 + 6.5, y, 8.8)) @ Matrix.Rotation(-ang, 4, "Y") @ Matrix.Diagonal((run, 0.25, 0.25, 1))
+        b.box("Deck", (1.1, 4.2, 0.5), (sx0 - s_ * 1.0, yf - 5.6, 11 - (s_ + 1) * 0.95 + 0.7))
+    run, ang = math.hypot(12, 11.4), math.atan2(11.4, 12)
+    for y in (yf - 7.8, yf - 3.4):
+        m = Matrix.Translation((sx0 - 5.5, y, 5.6)) @ Matrix.Rotation(-ang, 4, "Y") @ Matrix.Diagonal((run, 0.35, 0.9, 1))
+        bmesh.ops.create_cube(b.batch("Accent"), size=1.0, matrix=m)
+        m = Matrix.Translation((sx0 - 5.5, y, 8.9)) @ Matrix.Rotation(-ang, 4, "Y") @ Matrix.Diagonal((run, 0.25, 0.25, 1))
         bmesh.ops.create_cube(b.batch("Sash"), size=1.0, matrix=m)
-    # hipped roof over the rooms and walkway, on a fascia
-    ry0, ry1 = yf - 9.5, d / 2 + 1.5
-    b.box("Body", (w + 3, ry1 - ry0, 1.0), (0, (ry0 + ry1) / 2, h + 0.5))
+        b.box("Sash", (0.4, 0.4, 3.0), (sx0 - 11.6, y, 1.5))
+    # ice machine and vending under the balcony by the stair
+    b.box("Sash", (3.2, 2.6, 6.0), (-w / 2 + 3.0, yf - 1.4, 3.6))
+    b.box("Accent", (3.3, 2.7, 1.2), (-w / 2 + 3.0, yf - 1.4, 6.0))
+    b.box("Frame", (2.6, 0.1, 1.8), (-w / 2 + 3.0, yf - 2.75, 3.4))
+    b.box("MotelDoors", (3.0, 2.4, 7.0), (-w / 2 + 7.0, yf - 1.3, 4.1))
+    b.box("Windows", (2.2, 0.1, 3.6), (-w / 2 + 7.0, yf - 2.55, 5.0))
+    # planters along the front, between the posts
+    for x in post_xs[1:-1:2]:
+        b.box("Stone", (3.2, 1.6, 1.4), (x + 6.5, yf - 8.3, 0.7))
+        b.batch("Leaves", color=rgb(92, 160, 86), surface="Accent")
+        bmesh.ops.create_icosphere(b.batch("Leaves"), subdivisions=2, radius=1.1, matrix=Matrix.Translation((x + 5.8, yf - 8.3, 2.0)))
+        bmesh.ops.create_icosphere(b.batch("Leaves"), subdivisions=2, radius=0.9, matrix=Matrix.Translation((x + 7.2, yf - 8.3, 1.9)))
+    # hipped roof over the rooms and the balcony, on a teal fascia, with shingle courses
+    ry0, ry1 = yf - 9.8, d / 2 + 1.6
+    x0, x1 = -w / 2 - 2.2, w / 2 + 2.2
+    b.box("Accent", (x1 - x0 + 0.4, ry1 - ry0 + 0.4, 1.0), (0, (ry0 + ry1) / 2, h + 0.5))
+    z0, rise = h + 1.0, 7.0
+    inset = (ry1 - ry0) / 2 - 0.05  # the hips meet in a ridge along the building
     bm = b.batch("Roof")
-    x0, x1, z0, rise, inset = -w / 2 - 2, w / 2 + 2, h + 1.0, 5.0, 9.0
     lo = [(x0, ry0), (x1, ry0), (x1, ry1), (x0, ry1)]
     hi = [(x0 + inset, ry0 + inset), (x1 - inset, ry0 + inset), (x1 - inset, ry1 - inset), (x0 + inset, ry1 - inset)]
     vl = [bm.verts.new((x, y, z0)) for x, y in lo]
@@ -402,8 +456,25 @@ def motel(name):
         j = (i + 1) % 4
         new.append(bm.faces.new((vl[i], vl[j], vh[j], vh[i])))
     bmesh.ops.recalc_face_normals(bm, faces=new)
-    # ridge cap tiles
-    b.box("Trim", (w + 4 - 2 * inset + 0.6, ry1 - ry0 - 2 * inset + 0.6, 0.4), (0, (ry0 + ry1) / 2, z0 + rise + 0.2))
+    # shingle courses on the long slopes, front and back, and a cap along the ridge
+    for k in range(1, 8):
+        t = k / 8
+        for sgn, y_edge in ((-1, ry0), (1, ry1)):
+            y = y_edge - sgn * inset * t
+            xa, xb = x0 + inset * t, x1 - inset * t
+            _beam(b, "Shingles", (xa, y, z0 + rise * t + 0.12), (xb, y, z0 + rise * t + 0.12), 0.35, 0.18)
+    ym = (ry0 + ry1) / 2
+    _beam(b, "Trim", (x0 + inset - 0.3, ym, z0 + rise + 0.15), (x1 - inset + 0.3, ym, z0 + rise + 0.15), 0.9, 0.5)
+    # small bathroom windows on the back, one per room and floor
+    back = faces(w, d)[1]
+    for z in (4.5, 15.8):
+        for u in rooms:
+            b.window(back, -u, z, 2.6, 2.4, mullions=0, transom=False, header=False)
+    for face in faces(w, d)[2:]:
+        for z in (3.5, 14.8):
+            b.window(face, 0, z, 4.0, 4.0, mullions=1, transom=False)
+    for x in (-30, 0, 30):
+        b.cylinder("RoofUnits", 0.6, 3.0, (x, 7.0, z0 + 2.6), segments=8)
     return b
 
 
@@ -983,6 +1054,286 @@ def hangar(name):
     return b
 
 
+# --- Pinehaven -------------------------------------------------------------------------------
+# These stand over MapBuilder's gameplay Parts (the jail's yard, cell box and walls, the showroom
+# floor and counters, the garage's collision box), which stay in place, invisible where they're
+# only collision. So nothing here needs to collide: MapBuilder turns collision off on them.
+
+
+def jail(name):
+    """Pinehaven County Jail (82 x 148 yard): a concrete perimeter wall with pilasters, coping and
+    a barbed-wire fence on top, a barred sally-port gate under a lettered sign, the cell block
+    behind the front wall with barred windows and a navy band, a watchtower with a glazed cab and
+    a searchlight in the back corner, floodlights and benches in the yard."""
+    W, D, H = 82, 148, 16
+    b = Building(name, rgb(172, 166, 156), seed=41)
+    navy = PAL["PoliceNavy"]
+    b.batch("Walls", color=rgb(172, 166, 156), surface="Concrete", bevel=0.2)
+    b.batch("Coping", color=rgb(200, 196, 188), surface="Concrete")
+    b.batch("Wire", color=rgb(70, 72, 80), surface="Metal")
+    b.batch("Bars", color=rgb(60, 62, 70), surface="Metal")
+    b.batch("Navy", color=navy, surface="Accent", bevel=0.12)
+    b.batch("CellBlock", color=rgb(196, 188, 174), surface="Concrete", bevel=0.25)
+    b.batch("Face", color=navy, surface="Accent")
+    b.batch("Bench", color=rgb(150, 112, 78), surface="Wood")
+    b.batch("Lines", color=rgb(236, 232, 220), surface="Paint")
+    # perimeter wall with pilasters and coping, the wire fence on top
+    t = 2.0
+    for (cx, cy, sx, sy) in ((0, -D / 2, W + t, t), (0, D / 2, W + t, t), (-W / 2, 0, t, D + t), (W / 2, 0, t, D + t)):
+        if cy == -D / 2:
+            # the front wall leaves a 14-wide gate opening
+            for side in (-1, 1):
+                seg = (W + t) / 2 - 7
+                b.box("Walls", (seg, sy, H), (side * (7 + seg / 2), cy, H / 2))
+        else:
+            b.box("Walls", (sx, sy, H), (cx, cy, H / 2))
+        b.box("Coping", (sx + 0.6, sy + 0.6, 0.5), (cx, cy, H + 0.25))
+    for x in [-W / 2 + 6 + k * 10 for k in range(8)]:
+        for y in (-D / 2, D / 2):
+            if abs(x) > 8:
+                b.box("Walls", (1.4, t + 0.8, H - 0.4), (x, y, (H - 0.4) / 2))
+    for y in [-D / 2 + 8 + k * 11 for k in range(13)]:
+        for x in (-W / 2, W / 2):
+            b.box("Walls", (t + 0.8, 1.4, H - 0.4), (x, y, (H - 0.4) / 2))
+    # barbed-wire fence: angled arms every 4 studs carrying three wires, all round
+    corners = [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2)]
+    for i in range(4):
+        (ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+        length = math.hypot(bx - ax, by - ay)
+        n = int(length // 4)
+        inward = Vector((-(by - ay), bx - ax, 0)).normalized()
+        for k in range(n + 1):
+            p = Vector((ax + (bx - ax) * k / n, ay + (by - ay) * k / n, H + 0.5))
+            _beam(b, "Wire", p, p + Vector((0, 0, 2.4)) + inward * 1.2, 0.18)
+        for z, off in ((H + 1.4, 0.55), (H + 2.1, 0.9), (H + 2.8, 1.25)):
+            pa = Vector((ax, ay, z)) + inward * off
+            pb = Vector((bx, by, z)) + inward * off
+            _rod(b, "Wire", pa, pb, 0.08, 5)
+    # sally-port gate: a navy frame, a barred gate and the lettered sign over it
+    b.box("Navy", (16, t + 1.0, 1.6), (0, -D / 2, H - 0.8))
+    for side in (-1, 1):
+        b.box("Navy", (1.6, t + 1.0, H), (side * 7.8, -D / 2, H / 2))
+    b.box("Bars", (14, 0.3, 0.4), (0, -D / 2, 12.6))
+    b.box("Bars", (14, 0.3, 0.4), (0, -D / 2, 0.4))
+    for k in range(15):
+        b.box("Bars", (0.22, 0.22, 12.4), (-7 + 0.5 + k * 0.93, -D / 2, 6.5))
+    b.box("Navy", (26, 0.8, 4.6), (0, -D / 2 - 1.2, H + 3.2))
+    b.box("Face", (24, 0.1, 3.4), (0, -D / 2 - 1.65, H + 3.2))
+    for side in (-1, 1):
+        b.box("Navy", (0.6, 0.6, 3.0), (side * 10, -D / 2 - 1.0, H + 0.9))
+    # the cell block behind the front wall
+    cw, cd, ch, cy = W - 20, 26, 14, -D / 2 + 22
+    cb = ("cell", Vector((0, cy + cd / 2, 0)), Vector((-1, 0, 0)), Vector((0, 1, 0)), cw)  # its yard face
+    b.box("CellBlock", (cw, cd, ch), (0, cy, ch / 2))
+    b.plinth(cw, cd, height=1.2, offset=(0, cy))
+    b.box("Navy", (cw + 0.6, cd + 0.6, 1.4), (0, cy, ch - 3.2))
+    b.box("Coping", (cw + 1.0, cd + 1.0, 0.6), (0, cy, ch + 0.3))
+    for u in [-24 + k * 8 for k in range(7)]:
+        for z in (3.5, 7.8):
+            b.face_quad("Windows", cb, u - 1.6, u + 1.6, z, z + 2.4, out=0.05)
+            for kk in range(4):
+                b.face_box("Bars", cb, u - 1.2 + kk * 0.8, z + 1.2, 0.16, 0.3, 2.4, 0)
+            b.face_box("Coping", cb, u, z - 0.25, 4.0, 0.5, 0.4, 0)
+    b.face_box("Navy", cb, 0, 4.2, 5.4, 0.4, 8.4, 0)
+    b.face_box("Bars", cb, 0, 4.0, 4.4, 0.6, 7.8, 0)
+    b.roof_units(cw - 10, cd - 8, ch, count=3, offset=(0, cy))
+    # watchtower in the back corner (Roblox +x, so Blender -x), its cab and searchlight
+    tx, ty = -W / 2 + 4, D / 2 - 4
+    b.box("Walls", (8, 8, 26), (tx, ty, 13))
+    b.box("Navy", (11.6, 11.6, 0.8), (tx, ty, 26.2))
+    b.box("CellBlock", (11, 11, 1.4), (tx, ty, 27.3))
+    for face in faces(11, 11):
+        c = face[1] + Vector((tx, ty, 0))
+        f = (face[0], c, face[2], face[3], face[4])
+        b.face_quad("Windows", f, -4.6, 4.6, 28.2, 31.6, out=0.05)
+        for u in (-4.9, 0, 4.9):
+            b.face_box("Navy", f, u, 29.9, 0.5, 0.4, 3.6, 0)
+    b.box("CellBlock", (11, 11, 0.6), (tx, ty, 32.0))
+    b.box("Navy", (13, 13, 0.8), (tx, ty, 32.7))
+    b.box("Wire", (1.6, 1.6, 1.2), (tx + 3, ty - 3, 33.7))
+    b.box("Lamp", (1.2, 0.2, 1.0), (tx + 3, ty - 3.85, 33.7))
+    for k in range(25):
+        _beam(b, "Wire", (tx + 4.2, ty - 4.3, 1 + k), (tx + 5.8, ty - 4.3, 1 + k), 0.12)
+    for xx in (tx + 4.2, tx + 5.8):
+        _rod(b, "Wire", (xx, ty - 4.3, 0), (xx, ty - 4.3, 26), 0.1, 5)
+    # floodlights on poles, benches and a painted court in the yard (clear of the drain corner)
+    for x, y in ((-W / 2 + 3, -D / 2 + 42), (W / 2 - 3, -D / 2 + 42), (W / 2 - 3, D / 2 - 3)):
+        _rod(b, "Wire", (x, y, 0), (x, y, 20), 0.35, 8)
+        b.box("Wire", (3.0, 1.2, 1.0), (x, y, 20.4))
+        b.box("Lamp", (2.6, 1.0, 0.12), (x, y, 19.86))
+    for y in (-10, 6):
+        b.box("Bench", (8, 1.4, 0.4), (W / 2 - 8, y, 1.6))
+        for x in (W / 2 - 11, W / 2 - 5):
+            b.box("Coping", (0.6, 1.2, 1.4), (x, y, 0.7))
+    court = [(-14, -2, 28, 0.4), (-14, 26, 28, 0.4), (-14, -2, 0.4, 28), (14, -2, 0.4, 28.4), (-14, 12, 28, 0.4)]
+    for x, y, sx, sy in court:
+        b.box("Lines", (sx, sy, 0.06), (x + sx / 2, y + sy / 2, 0.24))
+    _rod(b, "Wire", (0, 28, 0), (0, 28, 10), 0.25, 8)
+    b.box("Coping", (3.6, 0.3, 2.6), (0, 27.6, 10.6))
+    return b
+
+
+def showroom(name):
+    """Pinehaven Motors showroom (74 x 32, 15 tall): a glass box in a dark steel frame on a
+    polished floor, a red fascia lettered PINEHAVEN MOTORS, a canopy over the entrance, two
+    turntables for the display cars, a sales desk and plants. MapBuilder makes the glass
+    see-through and parks real car models on the turntables."""
+    w, d, h = 74, 32, 15
+    red = rgb(176, 40, 46)
+    b = Building(name, rgb(244, 244, 246), seed=42)
+    b.batch("Windows", color=rgb(120, 156, 184), surface="Glass")
+    b.batch("Steel", color=rgb(44, 48, 58), surface="Metal", bevel=0.08)
+    b.batch("Fascia", color=red, surface="Accent", bevel=0.2)
+    b.batch("Face", color=red, surface="Accent")
+    b.batch("Floor", color=rgb(222, 226, 232), surface="Concrete")
+    b.batch("Grout", color=rgb(196, 200, 208), surface="Concrete")
+    b.batch("Turntable", color=rgb(186, 190, 198), surface="Metal", bevel=0.06)
+    b.batch("Desk", color=rgb(246, 246, 248), surface="Accent", bevel=0.1)
+    b.batch("Leaves", color=rgb(84, 156, 84), surface="Accent")
+    b.batch("Pots", color=rgb(70, 74, 86), surface="Accent", bevel=0.1)
+    b.batch("Wall", color=rgb(244, 244, 246), surface="Wall", bevel=0.2)
+    # floor slab with tile lines, a solid back wall with the door to the lot
+    b.box("Floor", (w + 1, d + 1, 0.4), (0, 0, 0.2))
+    for k in range(1, 9):
+        b.box("Grout", (0.12, d, 0.04), (-w / 2 + k * w / 9, 0, 0.42))
+    for k in range(1, 4):
+        b.box("Grout", (w, 0.12, 0.04), (0, -d / 2 + k * d / 4, 0.42))
+    b.box("Wall", (w, 1.2, h - 1.5), (0, d / 2 - 0.6, (h - 1.5) / 2 + 0.4))
+    back = ("back", Vector((0, d / 2 - 1.2, 0)), Vector((-1, 0, 0)), Vector((0, -1, 0)), w)
+    b.face_box("Steel", back, 18, 4.4, 6, 0.3, 8.4, 0)
+    b.face_quad("Windows", back, 15.6, 20.4, 0.6, 8.2, out=0.32)
+    # glass front and sides, steel posts, mullions and transoms
+    for face in faces(w, d)[:1] + faces(w, d)[2:]:
+        b.face_quad("Windows", face, -face[4] / 2 + 0.4, face[4] / 2 - 0.4, 0.4, h - 1.6, out=-0.2)
+        n = max(2, int(face[4] // 9))
+        for k in range(n + 1):
+            u = -face[4] / 2 + k * face[4] / n
+            b.face_box("Steel", face, u, (h - 1.2) / 2 + 0.2, 0.7, 0.7, h - 1.2, -0.7)
+        b.face_box("Steel", face, 0, 0.7, face[4], 0.7, 0.6, -0.7)
+        b.face_box("Steel", face, 0, 9.6, face[4], 0.5, 0.4, -0.6)
+    # roof slab, red fascia wrapping it, the lettered face on the front
+    b.box("Steel", (w + 2, d + 2, 1.0), (0, 0, h - 1.0))
+    b.box("Fascia", (w + 2.6, d + 2.6, 2.6), (0, 0, h + 0.6))
+    b.box("Steel", (w + 2.9, d + 2.9, 0.3), (0, 0, h + 2.05))
+    b.box("Face", (40, 0.1, 2.0), (0, -d / 2 - 1.36, h + 0.6))
+    # entrance canopy on two slim columns, with lights underneath
+    b.box("Fascia", (20, 8, 0.9), (0, -d / 2 - 4, 10.6))
+    b.box("Lamp", (18, 6.6, 0.1), (0, -d / 2 - 4, 10.1))
+    for x in (-9, 9):
+        _rod(b, "Steel", (x, -d / 2 - 7.4, 0), (x, -d / 2 - 7.4, 10.2), 0.3, 10)
+    b.box("Steel", (4.4, 0.4, 8.0), (0, -d / 2 - 0.3, 4.4))
+    # two turntables (cars stand on them: top at 0.75), the sales desk and plants
+    for x in (-w / 4, w / 4):
+        _cone(b, "Turntable", (x, 1.0, 0.4), 0.35, 8.6, 8.6, segments=32)
+        _cone(b, "Lamp", (x, 1.0, 0.4), 0.3, 8.9, 8.9, segments=32)
+    b.box("Desk", (8, 2.6, 3.0), (0, d / 2 - 5, 1.9))
+    b.box("Steel", (8.4, 3.0, 0.3), (0, d / 2 - 5, 3.55))
+    b.box("Steel", (1.4, 0.2, 1.0), (1.5, d / 2 - 5.2, 4.3))
+    for x in (-w / 2 + 3, w / 2 - 3):
+        for y in (-d / 2 + 3, d / 2 - 4):
+            _cone(b, "Pots", (x, y, 0.4), 2.0, 1.1, 1.4, segments=12)
+            bm = b.batch("Leaves")
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.6, matrix=Matrix.Translation((x, y, 3.6)))
+    # a pylon sign at the front corner, red with a white band
+    b.box("Fascia", (2.4, 2.4, 22), (w / 2 + 4, -d / 2 - 2, 11))
+    b.box("Wall", (3.0, 3.0, 2.4), (w / 2 + 4, -d / 2 - 2, 18))
+    return b
+
+
+def auto_repair(name):
+    """The back-lot garage (64 wide, 40 deep, 16 tall, its doors to the edge of town): rusty
+    corrugated walls on a block base, a seamed gable roof, a big roll door and a side door, a
+    lean-to over the apron with the AUTO REPAIR sign hung from it, a two-post lift, tyre stacks,
+    oil drums, a workbench and a toolbox, vents and a stove pipe. MapBuilder lifts a real car
+    onto the lift."""
+    w, d, h = 64, 40, 16
+    b = Building(name, rgb(122, 108, 92), seed=43)
+    b.batch("Walls", color=rgb(122, 108, 92), surface="Metal", bevel=0.15)
+    b.batch("Ribs", color=rgb(108, 96, 82), surface="Metal")
+    b.batch("Rust", color=rgb(132, 82, 54), surface="Metal")
+    b.batch("Block", color=rgb(150, 146, 138), surface="Concrete", bevel=0.12)
+    b.batch("Roofing", color=rgb(96, 104, 98), surface="Metal")
+    b.batch("Seams", color=rgb(84, 92, 86), surface="Metal")
+    b.batch("RollDoor", color=rgb(160, 160, 150), surface="Metal")
+    b.batch("Steel", color=rgb(62, 64, 70), surface="Metal", bevel=0.06)
+    b.batch("Face", color=rgb(46, 46, 50), surface="Accent")
+    b.batch("Yellow", color=rgb(240, 196, 40), surface="Accent", bevel=0.1)
+    b.batch("Tyres", color=rgb(30, 30, 32), surface="Roof")
+    b.batch("Drums", color=rgb(176, 52, 44), surface="Metal", bevel=0.05)
+    b.batch("DrumsBlue", color=rgb(44, 82, 150), surface="Metal", bevel=0.05)
+    b.batch("Wood", color=rgb(120, 86, 56), surface="Wood", bevel=0.08)
+    b.batch("Red", color=rgb(190, 40, 40), surface="Accent", bevel=0.08)
+    b.box("Walls", (w, d, h), (0, 0, h / 2))
+    b.box("Block", (w + 0.6, d + 0.6, 2.4), (0, 0, 1.2))
+    front = faces(w, d)[0]
+    # corrugated ribs and a few rust streaks, clear of the doors
+    for face in faces(w, d):
+        for k in range(int(face[4] // 2)):
+            u = -face[4] / 2 + 1 + k * 2
+            if face[0] == "front" and (abs(u) < 12.5 or abs(u + 20) < 3.5):
+                continue
+            b.face_box("Ribs", face, u, (2.4 + h) / 2, 0.45, 0.25, h - 2.4, 0)
+        for u in (-face[4] * 0.3, face[4] * 0.12, face[4] * 0.38):
+            if face[0] == "front" and abs(u) < 13:
+                continue
+            b.face_box("Rust", face, u, h - 4, 1.2, 0.3, 5 + abs(u) % 3, 0)
+        for u in building.bays(face[4], 12.0, margin=6):
+            if face[0] == "front":
+                continue
+            b.window(face, u, h - 5.2, 5, 2.4, frame=0.3, depth=0.35, mullions=2, transom=False, sill=False,
+                     header=False, key="Steel")
+    # roll door in a steel frame with its coil box, and the side door
+    b.face_box("Steel", front, 0, 6.0, 23.4, 0.5, 12.0, 0)
+    b.face_box("RollDoor", front, 0, 5.5, 22, 0.6, 11, 0)
+    for k in range(13):
+        b.face_box("RollDoor", front, 0, 0.6 + k * 0.85, 22, 0.75, 0.16, 0)
+    b.face_box("Steel", front, 0, 12.4, 23.6, 1.4, 1.4, 0)
+    b.face_box("Steel", front, -20, 4.3, 5.8, 0.45, 8.6, 0)
+    b.face_box("Walls", front, -20, 4.0, 5, 0.6, 8, 0)
+    # low gable roof with seams, vents and a stove pipe
+    rise = 3.5
+    wall = [(-d / 2, h), (0, h + rise), (d / 2, h)]
+    _gable_infill(b, "Walls", w, wall)
+    under = _profile_roof(b, "Roofing", w, wall, overhang=1.2, thick=0.4, end_overhang=0.8)
+    for k in range(int((w + 1.6) // 2) + 1):
+        x = -w / 2 - 0.8 + k * 2
+        for p_, q_ in zip(under, under[1:]):
+            _beam(b, "Seams", (x, p_.x, p_.y + 0.45), (x, q_.x, q_.y + 0.45), 0.16, 0.1)
+    b.box("Steel", (6, 6, 3), (12, 6, h + 3.0))
+    _rod(b, "Steel", (-14, -6, h + 1), (-14, -6, h + 9), 0.8, 10)
+    b.cylinder("Steel", 1.3, 0.6, (-14, -6, h + 9), segments=10)
+    # lean-to over the apron on two posts, the sign hung from its front edge
+    lean_d = 13.4
+    m = Matrix.Translation((0, -d / 2 - lean_d / 2, 13.6)) @ Matrix.Rotation(math.radians(-10), 4, "X") @ Matrix.Diagonal((w - 4, lean_d, 0.4, 1))
+    bmesh.ops.create_cube(b.batch("Roofing"), size=1.0, matrix=m)
+    for x in (-(w - 6) / 2, (w - 6) / 2):
+        _rod(b, "Steel", (x, -d / 2 - 13, 0), (x, -d / 2 - 13, 12.6), 0.3, 8)
+    b.box("Steel", (w - 4, 0.4, 0.4), (0, -d / 2 - 13, 12.6))
+    for x in (-8, 8):
+        _rod(b, "Steel", (x, -d / 2 - 13.6, 12.5), (x, -d / 2 - 13.6, 11.1 + 1.75), 0.08, 5)
+    b.box("Steel", (22.6, 0.5, 4.0), (0, -d / 2 - 13.6, 11.1))
+    b.box("Face", (21.6, 0.1, 3.2), (0, -d / 2 - 13.9, 11.1))
+    # the yard: a two-post lift, tyres, drums, workbench and toolbox (MapBuilder's layout)
+    for x in (12.5, 27.5):
+        b.box("Yellow", (1.2, 1.2, 11), (x, -d / 2 - 15, 5.5))
+        b.box("Steel", (2.0, 2.0, 0.5), (x, -d / 2 - 15, 0.25))
+    b.box("Steel", (15, 8, 0.5), (20, -d / 2 - 15, 5.25))
+    for (x, y, n) in ((-26, -d / 2 - 4, 4), (-27, -d / 2 - 8.5, 4), (-30.5, -d / 2 - 4, 2)):
+        for k in range(n):
+            _cone(b, "Tyres", (x, y, k * 1.4), 1.3, 2.0, 2.0, segments=14)
+            _cone(b, "Steel", (x, y, k * 1.4 + 1.31), 0.02, 1.1, 1.1, segments=10)
+    for k, key in ((1, "Drums"), (2, "DrumsBlue"), (3, "Drums")):
+        x = 30 - 2.6 * k
+        _cone(b, key, (x, -d / 2 - 2, 0), 3.6, 1.2, 1.2, segments=14)
+        _cone(b, "Steel", (x, -d / 2 - 2, 1.2), 0.15, 1.25, 1.25, segments=14)
+        _cone(b, "Steel", (x, -d / 2 - 2, 2.6), 0.15, 1.25, 1.25, segments=14)
+    b.box("Wood", (8, 2.6, 0.4), (16, -d / 2 - 1.8, 3.0))
+    for x in (12.5, 19.5):
+        b.box("Wood", (0.4, 2.2, 2.8), (x, -d / 2 - 1.8, 1.4))
+    b.box("Red", (3, 2, 1.2), (18, -d / 2 - 1.8, 3.8))
+    return b
+
+
 # --- signs ------------------------------------------------------------------------------------
 # Freestanding signs. Each has a flat "Face" box whose front (Roblox -Z) MapBuilder letters with a
 # SurfaceGui, so one mesh serves any text. Origin on the ground under the sign, front at -Y.
@@ -1179,6 +1530,9 @@ CATALOG = [
     lambda: motel_sign("MotelSign"),
     lambda: billboard_sign("Billboard"),
     lambda: town_sign("TownSign"),
+    lambda: jail("PinehavenJail"),
+    lambda: showroom("Showroom"),
+    lambda: auto_repair("AutoRepair"),
 ]
 
 

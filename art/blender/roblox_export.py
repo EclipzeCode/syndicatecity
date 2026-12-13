@@ -7,7 +7,8 @@ Studio and upload it as a mesh asset.
 Each file: {"name", "parts": [{"name", "color": [r, g, b] 0-255, "kind": "solid"|"glass"|"neon",
 "center": [x, y, z], "positions": [x, y, z, ...], "triangles": [a, b, c, ...],
 optionally "normals": [x, y, z, ...] and "normalIndex": [one per triangle corner], and for a
-Propeller "pivot": [x, y, z], the point it spins about relative to its centre}]}
+spinning part (propeller, wheel, hubcap) "pivot": [x, y, z], the point it spins about relative to
+its centre}]}
 Smooth-shaded parts carry normals; parts without them are shaded flat.
 Coordinates are Roblox studs relative to the asset origin (Roblox = (-x, z, y) of Blender, the
 same turn the FBX export makes), and positions are relative to the part's bounding-box centre,
@@ -40,6 +41,9 @@ for mod in (style, car, sedan, police, van, boat, plane, buildings, nature, envi
     importlib.reload(mod)
 
 OUT_DIR = os.path.join(style.EXPORT_DIR, "roblox")
+# parts that spin about their Blender origin (the hub), which isn't always their box centre:
+# a hubcap sits on the tire's outer face, a three-blade propeller is lopsided
+SPINNERS = ("Propeller", "Wheel", "Hubcap", "GearWheel")
 
 
 def to_roblox(v):
@@ -110,8 +114,7 @@ def dump(root, name):
             "positions": positions,
             "triangles": triangles,
             **({"normals": normals, "normalIndex": normal_index} if normals else {}),
-            # parts that spin (propellers) turn about their Blender origin, not their box centre
-            **({"pivot": [round(c, 3) for c in to_roblox(m.translation) - center]} if part_name == "Propeller" else {}),
+            **({"pivot": [round(c, 3) for c in to_roblox(m.translation) - center]} if part_name.startswith(SPINNERS) else {}),
         })
     os.makedirs(OUT_DIR, exist_ok=True)
     with open(os.path.join(OUT_DIR, f"{name}.json"), "w") as f:

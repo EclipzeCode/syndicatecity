@@ -5,7 +5,7 @@
 local rgb = Color3.fromRGB
 
 local Palette = {
-	Asphalt = rgb(74, 80, 98),
+	Asphalt = rgb(74, 76, 86), -- matches the road tiles' asphalt (art/blender/environment.py)
 	AsphaltLight = rgb(84, 86, 94),
 	LineWhite = rgb(236, 234, 224),
 	LineYellow = rgb(240, 196, 64),

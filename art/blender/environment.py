@@ -47,7 +47,7 @@ HIGHWAY_WIDTH = 56
 DIRT_WIDTH = 28
 
 ASPHALT = rgb(74, 76, 86)  # v0.5: warmer charcoal, the old one read purple in game
-WEAR = rgb(68, 70, 79)  # slightly darker wheel paths worn into the lanes
+WEAR = rgb(58, 60, 68)  # the dark slots in drain grates
 GUTTER = rgb(156, 152, 144)
 IRON = rgb(84, 84, 90)  # manholes and drain grates
 MARKER = rgb(250, 246, 230)
@@ -178,14 +178,6 @@ def centre_dashes(bm, x, width=0.8, dash=12):
         capsule(bm, x, c, dash, width)
 
 
-def wear(p, lanes, y0=-TILE / 2, y1=TILE / 2):
-    """Darker wheel paths, two per lane: continuous strips, so tiles still repeat seamlessly."""
-    bm = p.batch("Wear", WEAR, "Concrete")
-    for x in lanes:
-        for off in (-3.2, 3.2):
-            line(bm, x + off - 0.8, x + off + 0.8, y0, y1, lift=0.015)
-
-
 def manhole(p, x, y):
     bm = p.batch("Manhole", IRON, "Metal")
     disc(bm, x, y, 1.7, ROAD_TOP - 0.05, ROAD_TOP + 0.03, segments=16)
@@ -197,7 +189,7 @@ def drain(p, x, y, side):
     """A storm drain grate in the gutter: an iron plate with slots."""
     bm = p.batch("Manhole", IRON, "Metal")
     prism(bm, rect(x - 0.8, x + 0.8, y - 1.6, y + 1.6), ROAD_TOP - 0.05, ROAD_TOP + 0.05)
-    slots = p.batch("Wear", WEAR, "Concrete")
+    slots = p.batch("Grate", WEAR, "Concrete")
     for k in range(5):
         yy = y - 1.2 + k * 0.6
         prism(slots, rect(x - 0.55, x + 0.55, yy - 0.12, yy + 0.12), ROAD_TOP - 0.05, ROAD_TOP + 0.07)
@@ -207,12 +199,11 @@ def drain(p, x, y, side):
 
 
 def road_street(name="RoadStreet"):
-    """Two-lane town street: chamfered asphalt, worn wheel paths, rounded yellow centre dashes,
-    white edge lines, concrete gutters with a drain, and a manhole in one lane."""
+    """Two-lane town street: chamfered asphalt, rounded yellow centre dashes, white edge lines and
+    concrete gutters with a drain grate."""
     p = Prop(name, 21)
     hw = STREET_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -TILE / 2, TILE / 2)
-    wear(p, (-hw / 2, hw / 2))
     centre_dashes(p.batch("LineYellow", LINE_YELLOW, "Paint"), 0)
     white = p.batch("LineWhite", LINE_WHITE, "Paint")
     gutter = p.batch("Gutter", GUTTER, "Concrete")
@@ -222,18 +213,16 @@ def road_street(name="RoadStreet"):
         x0, x1 = sorted((side * (hw - 1.9), side * (hw - 0.05)))
         line(gutter, x0, x1, -TILE / 2, TILE / 2, lift=0.03)
     drain(p, hw - 1.0, 6, 1)
-    manhole(p, -hw / 2, -10)
     return p
 
 
 def road_highway(name="RoadHighway"):
     """Four-lane highway: double solid yellow centre with reflective markers, rounded white lane
-    dashes, worn wheel paths, rumble strips on the shoulders and a low rounded curb each side."""
+    dashes, rumble strips on the shoulders and a low rounded curb each side."""
     p = Prop(name, 22)
     hw = HIGHWAY_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -TILE / 2, TILE / 2)
     lane = (hw - 4.5) / 2  # two lanes each way between the centre and the shoulder
-    wear(p, (-lane * 1.5, -lane * 0.5, lane * 0.5, lane * 1.5))
     yellow = p.batch("LineYellow", LINE_YELLOW, "Paint")
     for x in (-0.7, 0.7):
         line(yellow, x - 0.3, x + 0.3, -TILE / 2, TILE / 2)
@@ -326,11 +315,6 @@ def road_curve(name="RoadCurve"):
     radius = 36
     segments = 16
     sector(p.batch("Asphalt", ASPHALT, "Trim"), radius - hw, radius + hw, 0, math.pi / 2, segments, 0, ROAD_TOP)
-    wear_bm = p.batch("Wear", WEAR, "Concrete")
-    for lane in (radius - hw / 2, radius + hw / 2):
-        for off in (-3.2, 3.2):
-            r = lane + off
-            sector(wear_bm, r - 0.8, r + 0.8, 0, math.pi / 2, segments, ROAD_TOP - 0.05, ROAD_TOP + 0.015)
     yellow = p.batch("LineYellow", LINE_YELLOW, "Paint")
     dashes = 3
     for k in range(dashes):
