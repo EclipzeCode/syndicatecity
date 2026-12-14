@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local FUNCTIONS = {
 	"GetContracts", -- () -> { Contract }
 	"AcceptContract", -- (contractId: string) -> (ok: boolean, err: string?)
+	"CancelContract", -- () -> (ok: boolean, err: string?)  drop the job you're on
 	"AnswerContact", -- (choice: number) -> { ok: boolean, line: string, done: boolean }?  pickup contact dialogue
 	"HandOverCargo", -- (units: number) -> boolean  at the dropoff: hand the collector that many units (keep the rest)
 	"HandoverAction", -- (action: "ask" | "refuse") -> { line, kind, close }?  ask the collector for the word, or turn them away
@@ -54,6 +55,7 @@ local EVENTS = {
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)
 	"CloseContact", -- client -> server: () the player closed the contact dialogue
+	"NpcSay", -- server -> client: (npc: Model?, line: string, speaker: string) a one-off line shown over an NPC's head
 	-- server -> client: ("open", HandoverView) | ("beat", { kind, line }) | ("close") the dropoff handover (v0.4)
 	"CollectorDialogue",
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS

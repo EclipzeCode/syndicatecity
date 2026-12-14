@@ -299,6 +299,24 @@ function VehicleService.canTakeOut(player: Player, vehicleType: string): (boolea
 	return true, nil
 end
 
+-- The pad nearest `position` that gives out `vehicleType` (its Lot name and position), if any.
+function VehicleService.nearestPad(vehicleType: string, position: Vector3): (string?, Vector3?)
+	local best: BasePart? = nil
+	local bestDistance = math.huge
+	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
+		if pad:IsA("BasePart") and pad:GetAttribute("VehicleType") == vehicleType then
+			local distance = (pad.Position - position).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = pad, distance
+			end
+		end
+	end
+	if not best then
+		return nil, nil
+	end
+	return (best:GetAttribute("Lot") :: string?) or vehicleType, best.Position
+end
+
 -- Where a fresh vehicle goes on its pad: a boat afloat on the water over it, anything else
 -- above it (and then set down in the bay).
 local function padSpot(pad: BasePart, vehicleType: string): (CFrame, BasePart?)
@@ -310,8 +328,83 @@ local function padSpot(pad: BasePart, vehicleType: string): (CFrame, BasePart?)
 	return pad.CFrame * CFrame.new(0, 5, 0), pad
 end
 
+-- Boat and plane pads are bare spots on the water and the runway: mark them so players can find
+-- them (a glowing outline where the vehicle appears, and a sign over it that says who may take
+-- one). Car pads are painted bays MapBuilder builds.
+local PAD_SIGNS: { [string]: { icon: string, title: string, color: Color3 } } = {
+	Boat = { icon = "⛵", title = "BOATS", color = Color3.fromRGB(80, 200, 255) },
+	Plane = { icon = "✈", title = "PLANES", color = Color3.fromRGB(255, 190, 70) },
+}
+
+local function markPad(pad: BasePart, vehicleType: string)
+	local sign = PAD_SIGNS[vehicleType]
+	local tuning = Config.Vehicles.Types[vehicleType]
+	if not sign or pad:FindFirstChild("PadMarker") then
+		return
+	end
+	local surfaceY = if tuning and tuning.Kind == "boat" then WATER.SurfaceY + 0.15 else pad.Position.Y + 0.12
+	local flat = pad.CFrame.Rotation + Vector3.new(pad.Position.X, surfaceY, pad.Position.Z)
+	local marker = Instance.new("Model")
+	marker.Name = "PadMarker"
+	-- four glowing edges round the spot
+	local w, l, t = pad.Size.X + 2, pad.Size.Z + 2, 0.6
+	for _, edge in { { 0, l / 2, w, t }, { 0, -l / 2, w, t }, { w / 2, 0, t, l }, { -w / 2, 0, t, l } } do
+		local line = Instance.new("Part")
+		line.Name = "Edge"
+		line.Anchored = true
+		line.CanCollide = false
+		line.CanQuery = false
+		line.CanTouch = false
+		line.CastShadow = false
+		line.Material = Enum.Material.Neon
+		line.Color = sign.color
+		line.Transparency = 0.25
+		line.Size = Vector3.new(edge[3], 0.1, edge[4])
+		line.CFrame = flat * CFrame.new(edge[1], 0, edge[2])
+		line.Parent = marker
+	end
+	local post = Instance.new("Part")
+	post.Name = "SignAnchor"
+	post.Anchored = true
+	post.CanCollide = false
+	post.CanQuery = false
+	post.CanTouch = false
+	post.Transparency = 1
+	post.Size = Vector3.new(1, 1, 1)
+	post.CFrame = flat * CFrame.new(0, 9, 0)
+	post.Parent = marker
+	local board = Instance.new("BillboardGui")
+	board.Name = "PadSign"
+	board.Size = UDim2.fromOffset(200, 56)
+	board.LightInfluence = 0
+	board.MaxDistance = 300
+	board.Parent = post
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.new(1, 0, 0, 32)
+	title.Font = Enum.Font.FredokaOne
+	title.TextSize = 28
+	title.TextColor3 = sign.color
+	title.TextStrokeTransparency = 0.3
+	title.Text = `{sign.icon} {sign.title}`
+	title.Parent = board
+	local needed = tuning and tuning.Rank and Progression.get(tuning.Rank)
+	local sub = Instance.new("TextLabel")
+	sub.BackgroundTransparency = 1
+	sub.Position = UDim2.fromOffset(0, 32)
+	sub.Size = UDim2.new(1, 0, 0, 20)
+	sub.Font = Enum.Font.FredokaOne
+	sub.TextSize = 16
+	sub.TextColor3 = Color3.new(1, 1, 1)
+	sub.TextStrokeTransparency = 0.3
+	sub.Text = if needed then `{needed.Name}s · hold E here` else "Hold E here"
+	sub.Parent = board
+	marker.Parent = pad
+end
+
 local function onSpawnPad(pad: BasePart)
 	local vehicleType = (pad:GetAttribute("VehicleType") :: string?) or "Sedan"
+	markPad(pad, vehicleType)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = `Get {vehicleType}`
 	prompt.ObjectText = (pad:GetAttribute("Lot") :: string?) or "Motel parking"

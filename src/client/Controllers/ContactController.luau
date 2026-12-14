@@ -3,6 +3,9 @@
 -- pickup (and the dropoff collector's Deliver prompt only to the player whose cargo goes there),
 -- and runs the short dialogue the server opens (a line from the contact and three
 -- answers). The server decides everything; this only renders and forwards the choice.
+-- What the contact says shows in a speech bubble over their head (UI/SpeechBubble); the panel
+-- at the bottom holds only their name and the answers. So do their one-off lines ("NpcSay",
+-- e.g. why they won't load the cargo yet).
 -- Answer with a click, a tap or a gamepad; Leave (Escape, gamepad B) closes it.
 
 local CollectionService = game:GetService("CollectionService")
@@ -16,6 +19,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local HudController = require(script.Parent.HudController)
+local SpeechBubble = require(script.Parent.Parent.UI.SpeechBubble)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -34,7 +38,8 @@ local activeDropoff = ""
 
 local panel: Frame
 local setPlate: (name: string, caption: string?, color: Color3?) -> ()
-local lineLabel: TextLabel
+-- the contact being talked to, whose bubble shows their lines
+local speaker: Model? = nil
 local buttons: { TextButton } = {}
 local isOpen = false
 local busy = false
@@ -98,6 +103,8 @@ function ContactController.close(tellServer: boolean)
 	if tellServer then
 		closeContact:FireServer()
 	end
+	-- leave their last line up long enough to read
+	SpeechBubble.clear(speaker, 3)
 	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(panel) then
 		GuiService.SelectedObject = nil
 	end
@@ -110,13 +117,13 @@ function ContactController.close(tellServer: boolean)
 	end)
 end
 
-local function open(contact: string, line: string, options: { string }, syndicate: string?, color: Color3?)
+local function open(contact: string, line: string, options: { string }, syndicate: string?, color: Color3?, npc: Model?)
 	version += 1
 	isOpen = true
 	busy = false
 	setPlate(contact, syndicate or "Contact", color or C.Pickup)
-	Theme.typewrite(lineLabel, `"{line}"`)
-	lineLabel.TextColor3 = C.Text
+	speaker = npc
+	SpeechBubble.say(speaker, `"{line}"`, { hold = true })
 	resetButtons()
 	for i, button in buttons do
 		local option = options[i]
@@ -144,7 +151,6 @@ local function choose(index: number)
 	if stroke then
 		stroke.Color = C.Accent
 	end
-	lineLabel.TextColor3 = C.TextDim
 
 	local ok, reply = pcall(function()
 		return answerContact:InvokeServer(index)
@@ -166,10 +172,10 @@ local function choose(index: number)
 	end
 
 	if result.line ~= "" then
-		Theme.typewrite(lineLabel, `"{result.line}"`)
+		SpeechBubble.say(speaker, `"{result.line}"`, { hold = true })
 	end
 	if result.ok then
-		lineLabel.TextColor3 = C.Cash
+		SpeechBubble.tint(speaker, C.Cash)
 		button.BackgroundColor3 = C.Cash:Lerp(C.PanelRaised, 0.6)
 		task.delay(1.6, function()
 			if myVersion == version then
@@ -180,7 +186,7 @@ local function choose(index: number)
 		ContactController.close(false)
 	else
 		-- wrong answer: no penalty, just say so and let them pick again
-		lineLabel.TextColor3 = C.Danger
+		SpeechBubble.tint(speaker, C.Danger)
 		button.BackgroundColor3 = C.Danger:Lerp(C.PanelRaised, 0.7)
 		task.wait(0.5)
 		if myVersion == version then
@@ -231,16 +237,8 @@ local function build()
 		ContactController.close(true)
 	end)
 
-	lineLabel = Theme.label({
-		Font = F.Bold,
-		TextSize = 18,
-		TextWrapped = true,
-		TextTruncate = Enum.TextTruncate.None,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, 0, 0, 22),
-		LayoutOrder = 2,
-		Parent = panel,
-	})
+	-- (their line is in the bubble over their head)
+	Theme.caption("Your answer", { Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 2, Parent = panel })
 
 	for i = 1, 3 do
 		local button = Theme.button({
@@ -248,12 +246,21 @@ local function build()
 			LayoutOrder = 2 + i,
 			TextSize = 16,
 			TextXAlignment = Enum.TextXAlignment.Left,
+			TextWrapped = true,
+			TextTruncate = Enum.TextTruncate.None,
 			Size = UDim2.new(1, 0, 0, 44),
 			Selectable = true,
 			Parent = panel,
 		})
-		Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 14), Parent = button })
-		button.TextTruncate = Enum.TextTruncate.AtEnd
+		-- a long answer wraps onto more lines rather than being cut off
+		button.AutomaticSize = Enum.AutomaticSize.Y
+		Theme.new("UIPadding", {
+			PaddingLeft = UDim.new(0, 14),
+			PaddingRight = UDim.new(0, 10),
+			PaddingTop = UDim.new(0, 12),
+			PaddingBottom = UDim.new(0, 12),
+			Parent = button,
+		})
 		button.Activated:Connect(function()
 			task.spawn(choose, i)
 		end)
@@ -307,7 +314,8 @@ function ContactController.init()
 				tostring(payload.line or ""),
 				payload.options,
 				if typeof(payload.syndicate) == "string" then payload.syndicate else nil,
-				if typeof(payload.color) == "Color3" then payload.color else nil
+				if typeof(payload.color) == "Color3" then payload.color else nil,
+				if typeof(payload.npc) == "Instance" and payload.npc:IsA("Model") then payload.npc else npcAhead()
 			)
 		elseif action == "close" then
 			ContactController.close(false)
@@ -327,6 +335,18 @@ function ContactController.init()
 			ContactController.close(false)
 		end
 		updatePrompts()
+	end)
+	-- a one-off line from an NPC (the server's "NpcSay"): over their head, or on the phone if
+	-- they aren't streamed in
+	Remotes.event("NpcSay").OnClientEvent:Connect(function(npc: any, text: any, who: any)
+		if typeof(text) ~= "string" then
+			return
+		end
+		if typeof(npc) == "Instance" and npc:IsA("Model") and npc:IsDescendantOf(workspace) then
+			SpeechBubble.say(npc, `"{text}"`)
+		else
+			HudController.notify("info", if typeof(who) == "string" then who else "Contact", `"{text}"`, 8)
+		end
 	end)
 	CollectionService:GetInstanceAddedSignal("ContactPrompt"):Connect(updatePrompt)
 	CollectionService:GetInstanceAddedSignal("CollectorPrompt"):Connect(updateCollectorPrompt)

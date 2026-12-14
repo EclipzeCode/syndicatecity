@@ -10,6 +10,9 @@
 -- dodges, or stammers; asking an honest one every time annoys them), and "Not you" turns them
 -- away (an impostor runs; the real one is insulted).
 --
+-- What the collector says shows in a speech bubble over their head (UI/SpeechBubble); the
+-- panel holds the count, the slider and the buttons.
+--
 -- Mouse/touch: drag the bar or use - and +. Keyboard: Left/Right arrows. Gamepad: D-pad
 -- left/right, A to hand over, B to leave.
 
@@ -21,6 +24,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local SpeechBubble = require(script.Parent.Parent.UI.SpeechBubble)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -34,7 +38,8 @@ local HandoverController = {}
 
 local panel: Frame
 local setPlate: (name: string, caption: string?, color: Color3?) -> ()
-local lineLabel: TextLabel
+-- the collector being talked to, whose bubble shows their lines
+local speaker: Model? = nil
 local countLabel: TextLabel
 local keepLabel: TextLabel
 local warnLabel: TextLabel
@@ -87,6 +92,7 @@ local function close()
 	end
 	isOpen = false
 	dragging = false
+	SpeechBubble.clear(speaker, 3)
 	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(panel) then
 		GuiService.SelectedObject = nil
 	end
@@ -105,8 +111,8 @@ local function open(v: Types.HandoverView)
 	sent = false
 	handed = v.units
 	setPlate(v.collector, `Collecting for {v.syndicate}`, v.color or C.Dropoff)
-	Theme.typewrite(lineLabel, `"{v.line}"`)
-	lineLabel.TextColor3 = C.Text
+	speaker = if typeof(v.npc) == "Instance" and (v.npc :: Instance):IsA("Model") then v.npc else nil
+	SpeechBubble.say(speaker, `"{v.line}"`, { hold = true })
 	warnLabel.Visible = v.wary
 	controls.Visible = true
 	submit.Visible = true
@@ -132,7 +138,6 @@ local function send()
 	controls.Visible = false
 	submit.Visible = false
 	actions.Visible = false
-	lineLabel.TextColor3 = C.TextDim
 	local ok, accepted = pcall(function()
 		return handOver:InvokeServer(handed)
 	end)
@@ -156,8 +161,7 @@ local function beat(kind: string, line: string)
 	if not isOpen then
 		return
 	end
-	Theme.typewrite(lineLabel, `"{line}"`)
-	lineLabel.TextColor3 = BEAT_COLORS[kind] or C.Text
+	SpeechBubble.say(speaker, `"{line}"`, { hold = true, color = BEAT_COLORS[kind] or C.Text })
 end
 
 -- how each answer to the code-word buttons reads
@@ -183,8 +187,7 @@ local function act(action: string)
 	if not (ok and typeof(reply) == "table") then
 		return
 	end
-	Theme.typewrite(lineLabel, `"{reply.line}"`)
-	lineLabel.TextColor3 = ACTION_COLORS[reply.kind] or C.Text
+	SpeechBubble.say(speaker, `"{reply.line}"`, { hold = true, color = ACTION_COLORS[reply.kind] or C.Text })
 	if reply.close then
 		sent = true
 		controls.Visible = false
@@ -244,16 +247,7 @@ local function build()
 		end
 	end)
 
-	lineLabel = Theme.label({
-		Font = F.Bold,
-		TextSize = 18,
-		TextWrapped = true,
-		TextTruncate = Enum.TextTruncate.None,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, 0, 0, 22),
-		LayoutOrder = 2,
-		Parent = panel,
-	})
+	-- (their line is in the bubble over their head)
 	-- a warning sign: this collector has said they count every unit
 	warnLabel = Theme.caption("They're watching the count closely.", {
 		TextColor3 = C.Danger,

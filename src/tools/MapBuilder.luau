@@ -2960,11 +2960,14 @@ local function buildOutskirts(map: Instance)
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
+	-- the hangar stands on the lot, its doors to the runway (it used to hang off the lot's
+	-- east end onto the grass)
+	local hangarAt = Vector3.new(1930, ROAD_TOP + 0.1, 1562)
 	local hangar = buildingTemplate("Hangar")
 	if hangar then
-		placeTemplate(outskirts, hangar, Vector3.new(2060, ROAD_TOP + 0.1, 1610), Vector3.new(0, 0, -1), nil, "Hangar")
+		placeTemplate(outskirts, hangar, hangarAt, Vector3.new(0, 0, -1), nil, "Hangar")
 	else
-		warehouse(outskirts, Vector3.new(2060, ROAD_TOP + 0.1, 1610), Vector3.new(120, 28, 110), Palette.Industrial[2], Vector3.new(0, 0, -1))
+		warehouse(outskirts, hangarAt, Vector3.new(120, 28, 110), Palette.Industrial[2], Vector3.new(0, 0, -1))
 	end
 
 	-- landmarks to steer by

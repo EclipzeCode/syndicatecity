@@ -104,9 +104,11 @@ export type HandoverView = {
 	hot: boolean,
 	line: string,
 	wary: boolean,
+	-- who's talking (the collector, or an impostor): their lines show over their head
+	npc: Model?,
 }
 
--- "accepted" | "pickedUp" | "delivered" | "failed" | "busted"
+-- "accepted" | "pickedUp" | "delivered" | "failed" | "busted" | "cancelled"
 export type JobStatus = string
 
 export type VehicleTuning = {

@@ -199,7 +199,8 @@ local function onTalk(player: Player, pickupName: string)
 	end
 	local refusal = api.refuse and api.refuse(player, job.contractId)
 	if refusal then
-		Remotes.event("Notice"):FireClient(player, "info", `{contact.name}: "{refusal}"`)
+		-- said over their head, not on the phone
+		Remotes.event("NpcSay"):FireClient(player, contact.model, refusal, contact.name)
 		return
 	end
 	sessions[player] = { contractId = job.contractId, pickupName = pickupName, lastAnswer = 0 }
@@ -215,6 +216,8 @@ local function onTalk(player: Player, pickupName: string)
 	local syndicate = Syndicates.get(job.syndicateId or "")
 	dialogueEvent:FireClient(player, "open", {
 		contact = contact.name,
+		-- who's talking: their lines show in a bubble over their head
+		npc = contact.model,
 		line = job.line,
 		options = job.options,
 		-- who they speak for: the name plate's colour and caption

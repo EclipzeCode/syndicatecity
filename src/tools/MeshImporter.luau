@@ -306,7 +306,14 @@ end
 
 -- Uploads (or reuses) every part of one asset and replaces its template.
 function MeshImporter.importOne(baseUrl: string, name: string, category: string): Model
-	local data = fetch(baseUrl, name)
+	return MeshImporter.importData(fetch(baseUrl, name), category)
+end
+
+-- importOne from JSON data already in hand (decoded): for when the uploader can't reach the
+-- local server itself (Studio's assistant has no localhost HTTP; the command bar can fetch the
+-- file into a StringValue for it).
+function MeshImporter.importData(data: { name: string, parts: { PartData } }, category: string): Model
+	local name = data.name
 	local model = Instance.new("Model")
 	model.Name = name
 	for _, part in data.parts do
@@ -324,8 +331,13 @@ end
 -- Turns one model made by File > Import 3D from <name>.fbx into the template for <name>.
 -- Returns warnings for parts that didn't match the JSON or arrived rotated.
 function MeshImporter.adoptOne(baseUrl: string, imported: Instance, name: string): { string }
+	return MeshImporter.adoptData(fetch(baseUrl, name), imported)
+end
+
+-- adoptOne from JSON data already in hand (decoded), like importData.
+function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imported: Instance): { string }
+	local name = data.name
 	local category = assert(categoryOf(name), `{name} is not a known asset`)
-	local data = fetch(baseUrl, name)
 	local byName: { [string]: PartData } = {}
 	for _, part in data.parts do
 		byName[part.name] = part

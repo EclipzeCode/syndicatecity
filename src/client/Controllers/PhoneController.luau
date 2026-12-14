@@ -22,6 +22,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
@@ -49,6 +50,7 @@ local getContracts = Remotes.func("GetContracts")
 local getGrudges = Remotes.func("GetGrudges")
 local settleBounty = Remotes.func("SettleBounty")
 local acceptContract = Remotes.func("AcceptContract")
+local cancelContract = Remotes.func("CancelContract")
 local contractUpdated = Remotes.event("ContractUpdated")
 
 local PhoneController = {}
@@ -68,6 +70,7 @@ local clockLabel: TextLabel
 local activeCard: Frame
 local activeTitle: TextLabel
 local activeBody: TextLabel
+local cancelButton: TextButton
 local isOpen = false
 local fit: UIScale
 local notices: Frame
@@ -81,6 +84,9 @@ local activeStage: string? = nil
 local activePasscode: string? = nil
 -- who to hand the cargo to at the dropoff (v0.4 code words)
 local activeCollector: string? = nil
+-- a boat or plane job whose vehicle the player still has to fetch: where from (the marina or
+-- airstrip the GPS sends them to first)
+local fetchVehicle: { vehicle: string, place: string, position: Vector3 }? = nil
 
 -- tier label colors on contract cards
 local TIER_COLORS: { [string]: Color3 } = {
@@ -162,6 +168,41 @@ local function pointPosition(name: string, tag: string): Vector3?
 		end
 	end
 	return nil
+end
+
+-- The vehicle a contract's cargo has to go in, when it's one you can't buy (boat and plane jobs).
+local PAD_VEHICLES: { [string]: { vehicle: string, place: string } } = {
+	boat = { vehicle = "Boat", place = "marina" },
+	plane = { vehicle = "Plane", place = "airstrip" },
+}
+
+-- Whether the player is sitting in a vehicle of `vehicleType` (in `seat`, if given).
+local function seatedIn(vehicleType: string, seat: Instance?): boolean
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	seat = seat or (humanoid and humanoid.SeatPart)
+	local model = seat and seat:FindFirstAncestorWhichIsA("Model")
+	while model do
+		if model:GetAttribute("VehicleType") == vehicleType then
+			return true
+		end
+		model = model.Parent and model.Parent:FindFirstAncestorWhichIsA("Model") or nil
+	end
+	return false
+end
+
+-- The GPS place of `kind` ("marina", "airstrip") nearest `position`.
+local function nearestPlace(kind: string, position: Vector3?): (string?, Vector3?)
+	local places = ReplicatedStorage:FindFirstChild("GpsPlaces")
+	local bestName, bestAt, bestDistance = nil, nil, math.huge
+	for _, place in if places then places:GetChildren() else {} do
+		if place:IsA("Vector3Value") and place:GetAttribute("Kind") == kind then
+			local distance = if position then (place.Value - position).Magnitude else 0
+			if distance < bestDistance then
+				bestName, bestAt, bestDistance = place.Name, place.Value, distance
+			end
+		end
+	end
+	return bestName, bestAt
 end
 
 local function distanceTo(position: Vector3?): string
@@ -401,7 +442,12 @@ local function refreshActiveCard()
 	if not contract then
 		return
 	end
-	if activeStage == "pickedUp" then
+	local fetch = fetchVehicle
+	if activeStage == "accepted" and fetch then
+		activeTitle.Text = `Get a {string.lower(fetch.vehicle)} at {fetch.place}`
+		activeBody.Text = `{distanceTo(fetch.position)} away · then meet the contact at {contract.pickupName}`
+		activeTitle.TextColor3 = C.Pickup
+	elseif activeStage == "pickedUp" then
 		activeTitle.Text = `Deliver to {contract.dropoffName}`
 		local who = if activeCollector then `Hand it to {activeCollector} · ` else ""
 		local word = if activePasscode then `word "{activePasscode}" · ` else ""
@@ -722,7 +768,17 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 	noticeOrder += 1
 	liveNotices += 1
 	local hasBody = body ~= nil and body ~= ""
-	local height = (if big then 50 else 44) + (if hasBody then 30 else 0)
+	-- the card is as tall as its text: nothing is cut off with "..."
+	local laidOut = if fit and fit.Scale > 0 then notices.AbsoluteSize.X / fit.Scale else 0
+	local textWidth = (if laidOut > 40 then laidOut else PHONE_SIZE.X - 32) - 56
+	local titleSize = if big then 20 else 14
+	local titleHeight = math.max(if big then 26 else 18, TextService:GetTextSize(title, titleSize, F.Bold, Vector2.new(textWidth, 10000)).Y)
+	local bodyHeight = if hasBody then TextService:GetTextSize(body :: string, 12, F.Body, Vector2.new(textWidth, 10000)).Y + 2 else 0
+	local titleTop = if big then 11 else 15
+	local height = math.max(if big then 50 else 44, titleTop + titleHeight + (if hasBody then 3 + bodyHeight else 0) + 11)
+	-- long messages stay up long enough to read
+	local letters = utf8.len(title .. (body or "")) or 0
+	seconds = math.max(seconds or 4, math.min(16, 2 + letters * 0.06))
 	local card = Theme.new("Frame", {
 		Name = "Notice",
 		LayoutOrder = -noticeOrder,
@@ -751,11 +807,13 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 	Theme.label({
 		Text = title,
 		Font = F.Bold,
-		TextSize = if big then 20 else 14,
+		TextSize = titleSize,
 		TextColor3 = C.Text,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.new(1, -56, 0, if big then 26 else 18),
-		Position = UDim2.fromOffset(46, if big then 11 else 15),
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Size = UDim2.new(1, -56, 0, titleHeight),
+		Position = UDim2.fromOffset(46, titleTop),
 		Parent = card,
 	})
 	if hasBody then
@@ -764,9 +822,10 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 			TextSize = 12,
 			TextColor3 = C.TextDim,
 			TextWrapped = true,
+			TextTruncate = Enum.TextTruncate.None,
 			TextYAlignment = Enum.TextYAlignment.Top,
-			Size = UDim2.new(1, -56, 0, 30),
-			Position = UDim2.fromOffset(46, if big then 40 else 36),
+			Size = UDim2.new(1, -56, 0, bodyHeight),
+			Position = UDim2.fromOffset(46, titleTop + titleHeight + 3),
 			Parent = card,
 		})
 	end
@@ -824,11 +883,28 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		activeContract, activeStage = contract, "accepted"
 		activePasscode = if details and typeof(details.passcode) == "string" then details.passcode else nil
 		local code = if activePasscode then ` · code "{activePasscode}"` else ""
-		HudController.setObjective(`Meet the contact at {contract.pickupName}{code}`, "pickup")
-		GpsApp.setDestination(pointPosition(contract.pickupName, Config.Tags.Pickup), contract.pickupName, C.Pickup)
-		HudController.notify("pickup", "Contract accepted", `Meet the contact at {contract.pickupName}{code}`, 8)
+		fetchVehicle = nil
+		local needs = PAD_VEHICLES[contract.kind or ""]
+		local pickupAt = pointPosition(contract.pickupName, Config.Tags.Pickup)
+		local place, placeAt = nil, nil
+		if needs and not seatedIn(needs.vehicle) then
+			place, placeAt = nearestPlace(needs.place, pickupAt)
+		end
+		if needs and place and placeAt then
+			-- boats and planes aren't sold: send them to where one's waiting first
+			fetchVehicle = { vehicle = needs.vehicle, place = place, position = placeAt }
+			local what = string.lower(needs.vehicle)
+			HudController.setObjective(`Get a {what} at {place}, then meet the contact at {contract.pickupName}{code}`, "pickup")
+			GpsApp.setDestination(placeAt, place, C.Pickup)
+			HudController.notify("pickup", "Contract accepted", `First get a {what}: the GPS is taking you to {place}. Hold E on the glowing pad there, then meet the contact at {contract.pickupName}{code}.`, 10)
+		else
+			HudController.setObjective(`Meet the contact at {contract.pickupName}{code}`, "pickup")
+			GpsApp.setDestination(pickupAt, contract.pickupName, C.Pickup)
+			HudController.notify("pickup", "Contract accepted", `Meet the contact at {contract.pickupName}{code}`, 8)
+		end
 	elseif status == "pickedUp" then
 		activeStage = "pickedUp"
+		fetchVehicle = nil
 		activeCollector = if details and typeof(details.collector) == "string" then details.collector else nil
 		local who = if activeCollector then ` · hand it to {activeCollector} only` else ""
 		HudController.setObjective(`Deliver to {contract.dropoffName}{who}`, "dropoff")
@@ -845,9 +921,15 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		end
 	else
 		activeContract, activeStage, activePasscode, activeCollector = nil, nil, nil, nil
+		fetchVehicle = nil
 		HudController.setObjective("")
 		GpsApp.setDestination(nil)
-		if status == "delivered" then
+		if status == "cancelled" then
+			local change = details and details.reputation
+			local debt = details and details.debt
+			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
+			HudController.notify("info", "Contract cancelled", `You dropped the job for {contract.syndicate}.{owes}{repText(change, contract.syndicate)}`, 6)
+		elseif status == "delivered" then
 			local change = details and details.reputation
 			local paid = (details and details.paid) or 0
 			local repaid = details and details.repaid
@@ -900,6 +982,16 @@ local function onCharacter(character: Model)
 	humanoid.Seated:Connect(function(active, seat)
 		if active then
 			local car = seat and seat.Parent
+			local fetch = fetchVehicle
+			local contract = activeContract
+			if fetch and contract and activeStage == "accepted" and seatedIn(fetch.vehicle, seat) then
+				-- got the boat or plane: now on to the contact
+				fetchVehicle = nil
+				local code = if activePasscode then ` · code "{activePasscode}"` else ""
+				HudController.setObjective(`Meet the contact at {contract.pickupName}{code}`, "pickup")
+				GpsApp.setDestination(pointPosition(contract.pickupName, Config.Tags.Pickup), contract.pickupName, C.Pickup)
+				refreshActiveCard()
+			end
 			if car and CollectionService:HasTag(car, "Vehicle") then
 				local wasShowingGps = isOpen and currentApp == "gps"
 				PhoneController.open("gps")
@@ -1079,39 +1171,113 @@ local function buildContracts(page: Frame)
 	player:GetAttributeChangedSignal("Rank"):Connect(showRank)
 	showRank()
 
+	-- the active-job card over the list: the two stack in a column, the card as tall as its
+	-- text (nothing on it is cut short) and the list filling what's left below
+	local column = Theme.new("Frame", {
+		Name = "Column",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -20, 1, -86),
+		Position = UDim2.fromOffset(14, 86),
+		Parent = page,
+	})
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = column })
 	activeCard = Theme.new("Frame", {
 		Name = "ActiveJob",
 		Visible = false,
+		LayoutOrder = 1,
 		BackgroundColor3 = P.Card,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, -28, 0, 62),
-		Position = UDim2.fromOffset(14, 86),
-		Parent = page,
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = column,
 	}, { Theme.corner(14), Theme.padding(12, 10) })
-	Theme.caption("Current job", { Size = UDim2.new(1, 0, 0, 12), Parent = activeCard })
-	activeTitle = Theme.label({ Font = F.Bold, TextSize = 15, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 14), Parent = activeCard })
-	activeBody = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 32), Parent = activeCard })
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2), Parent = activeCard })
+	local cardHead = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1, Parent = activeCard })
+	Theme.caption("Current job", { Size = UDim2.new(1, -70, 0, 12), Parent = cardHead })
+	-- drop the job: free before the pickup; after it, the syndicate takes it like a lost load
+	cancelButton = Theme.new("TextButton", {
+		Name = "Cancel",
+		Text = "Cancel",
+		Font = F.Bold,
+		TextSize = 12,
+		TextColor3 = C.Danger,
+		BackgroundColor3 = C.Danger,
+		BackgroundTransparency = 0.85,
+		AutoButtonColor = true,
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.fromOffset(62, 18),
+		Position = UDim2.new(1, 0, 0, -2),
+		Parent = cardHead,
+	}, { Theme.corner(9) })
+	local confirming = false
+	cancelButton.Activated:Connect(function()
+		local contract = activeContract
+		if not contract then
+			return
+		end
+		if not confirming then
+			-- a second tap to be sure; with the cargo on board it costs reputation
+			confirming = true
+			cancelButton.Size = UDim2.fromOffset(if activeStage == "pickedUp" then 150 else 90, 18)
+			cancelButton.Text = if activeStage == "pickedUp" then "Lose the cargo? Tap again" else "Tap to confirm"
+			cancelButton.BackgroundTransparency = 0.6
+			task.delay(4, function()
+				if confirming then
+					confirming = false
+					cancelButton.Text = "Cancel"
+					cancelButton.Size = UDim2.fromOffset(62, 18)
+					cancelButton.BackgroundTransparency = 0.85
+				end
+			end)
+			return
+		end
+		confirming = false
+		cancelButton.Text = "Cancel"
+		cancelButton.Size = UDim2.fromOffset(62, 18)
+		cancelButton.BackgroundTransparency = 0.85
+		local ok, result, err = pcall(function()
+			return cancelContract:InvokeServer()
+		end)
+		if not (ok and result) then
+			statusLabel.Text = (ok and err) or "Couldn't cancel that job"
+			statusLabel.TextColor3 = C.Danger
+		end
+	end)
+	activeTitle = Theme.label({
+		Font = F.Bold,
+		TextSize = 15,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 18),
+		LayoutOrder = 2,
+		Parent = activeCard,
+	})
+	activeBody = Theme.label({
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 14),
+		LayoutOrder = 3,
+		Parent = activeCard,
+	})
 
 	list = Theme.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, -20, 1, -88),
-		Position = UDim2.fromOffset(14, 88),
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 		ScrollBarThickness = 3,
 		ScrollBarImageColor3 = C.TextDim,
-		Parent = page,
+		Parent = column,
 	})
+	Theme.new("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = list })
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = list })
 	Theme.new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
-
-	-- the list sits below the active-job card while there is one
-	activeCard:GetPropertyChangedSignal("Visible"):Connect(function()
-		local top = if activeCard.Visible then 158 else 88
-		list.Position = UDim2.fromOffset(14, top)
-		list.Size = UDim2.new(1, -20, 1, -top)
-	end)
 end
 
 -- The home screen's apps: two on the grid under the wallet widget, the everyday four in the dock.
@@ -1502,6 +1668,81 @@ function PhoneController.init()
 	})
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = notices })
 	HudController.setNotifier(PhoneController.notify)
+
+	-- Any text on the phone cut short with "..." shows in full when it's tapped or hovered: a
+	-- card just under it with the whole thing, wrapped.
+	local fullCard = Theme.new("Frame", {
+		Name = "FullText",
+		Visible = false,
+		BackgroundColor3 = P.Card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -16, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		ZIndex = 20,
+		Parent = screen,
+	}, { Theme.corner(10), Theme.stroke(0.7), Theme.padding(10, 8) })
+	local fullLabel = Theme.label({
+		TextSize = 13,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		RichText = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 14),
+		ZIndex = 21,
+		Parent = fullCard,
+	})
+	local shownFor: TextLabel? = nil
+	local function hideFull(label: TextLabel?)
+		if label == nil or shownFor == label then
+			shownFor = nil
+			fullCard.Visible = false
+		end
+	end
+	local function showFull(label: TextLabel)
+		if label:IsDescendantOf(fullCard) or label.TextFits or label.TextTruncate == Enum.TextTruncate.None or label.Text == "" then
+			return
+		end
+		shownFor = label
+		fullLabel.RichText = label.RichText
+		fullLabel.Text = label.Text
+		fullLabel.TextColor3 = label.TextColor3
+		local scale = if fit.Scale > 0 then fit.Scale else 1
+		local top = (label.AbsolutePosition.Y - screen.AbsolutePosition.Y + label.AbsoluteSize.Y) / scale + 4
+		-- below the label, or above it near the bottom of the screen
+		if top > PHONE_SIZE.Y - 120 then
+			top = math.max(30, (label.AbsolutePosition.Y - screen.AbsolutePosition.Y) / scale - 70)
+		end
+		fullCard.Position = UDim2.fromOffset(8, top)
+		fullCard.Visible = true
+		-- (on a touch screen there's no mouse leaving it: it goes by itself)
+		task.delay(6, function()
+			hideFull(label)
+		end)
+	end
+	local function watchLabel(label: Instance)
+		if not label:IsA("TextLabel") then
+			return
+		end
+		label.MouseEnter:Connect(function()
+			showFull(label)
+		end)
+		label.MouseLeave:Connect(function()
+			hideFull(label)
+		end)
+		label.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				if shownFor == label then
+					hideFull(label)
+				else
+					showFull(label)
+				end
+			end
+		end)
+	end
+	for _, d in screen:GetDescendants() do
+		watchLabel(d)
+	end
+	screen.DescendantAdded:Connect(watchLabel)
 
 	-- the GPS redraws every frame while it's showing
 	RunService.RenderStepped:Connect(function(dt)

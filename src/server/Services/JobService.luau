@@ -524,7 +524,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	activeJobs[player] = nil
 	Handoff.release(player)
 	Collectors.release(player)
-	local change = repLoss(player, job, if status == "busted" then "busted" else "failed")
+	local change = repLoss(player, job, if status == "busted" then "busted" elseif status == "cancelled" then "abandoned" else "failed")
 	local debt = owe(player, job)
 	if job.dropped then
 		job.dropped:Destroy()
@@ -532,6 +532,21 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	end
 	setCargo(player, false)
 	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor, missed = missed })
+end
+
+-- The player drops the job they're on (the phone's Cancel). Before the pickup it costs nothing;
+-- with the cargo loaded the syndicate counts it as walking off with their goods (reputation, and
+-- any upfront pay becomes a debt), like leaving the game mid-run.
+local function onCancel(player: Player): (boolean, string?)
+	local job = activeJobs[player]
+	if not job then
+		return false, "You're not on a job"
+	end
+	if job.dropping then
+		return false, "The crate's already on its way down"
+	end
+	failJob(player, "cancelled")
+	return true, nil
 end
 
 -- Arrest: the police confiscate the cargo and the contract is over.
@@ -665,7 +680,13 @@ local function refusal(player: Player, contractId: string): string?
 	if car and car:GetAttribute("VehicleType") == vehicle then
 		return nil
 	end
-	return VEHICLE_REFUSALS[vehicle] or `Bring a {string.lower(vehicle)}.`
+	local line = VEHICLE_REFUSALS[vehicle] or `Bring a {string.lower(vehicle)}.`
+	-- and where to get one (boats and planes come from their own pads, not the dealership)
+	local lot = VehicleService.nearestPad(vehicle, pickupAt)
+	if lot and vehicle ~= "Van" then
+		line ..= ` Take one out at {lot}.`
+	end
+	return line
 end
 
 local function loadCargo(player: Player, contractId: string): boolean
@@ -779,6 +800,7 @@ local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 			then ContactLines.Collector.syndicate[contract.syndicateId or ""]
 			else ContactLines.Collector.open),
 		wary = wary,
+		npc = if impostor then (Collectors.impostorOf(player)) else Collectors.modelAt(part.Name),
 	}
 	collectorDialogue:FireClient(player, "open", view)
 end
@@ -1415,6 +1437,7 @@ function JobService.init()
 	Remotes.func("AcceptContract").OnServerInvoke = function(player: Player, contractId: unknown)
 		return onAccept(player, contractId)
 	end
+	Remotes.func("CancelContract").OnServerInvoke = onCancel
 	Remotes.func("HandOverCargo").OnServerInvoke = onHandOver
 	Remotes.func("HandoverAction").OnServerInvoke = onHandoverAction
 

@@ -992,49 +992,59 @@ def water_tower(name):
 
 def hangar(name):
     """Old Airstrip hangar (120 x 110, about 42 tall): a ribbed quonset arch on a concrete
-    footing, big sliding doors with a window band, framed side windows and a number board."""
+    footing, big sliding doors with a window band, framed side windows and a number board.
+
+    The arch's end walls are solid slabs (not single faces), so they show from outside and
+    inside alike and the back of the hangar is closed. Ribs are plain beams every 11 studs,
+    which keeps the mesh light."""
     w, d, wall = 120, 110, 8
     b = Building(name, rgb(150, 160, 170), seed=26)
     b.batch("Roof", color=rgb(170, 176, 184), surface="Metal")
     b.batch("Seams", color=rgb(140, 146, 156), surface="Metal")
     b.batch("Door", color=rgb(96, 104, 116), surface="Metal", bevel=0.1)
-    b.batch("Accent", color=building.CONTAINERS[0], surface="Accent", bevel=0.15)
+    b.batch("Accent", color=building.CONTAINERS[0], surface="Accent")
     b.batch("Plinth", color=rgb(160, 156, 150))
+    # the arch's end walls: same paint as the footing, no bevel (they're thin slabs)
+    b.batch("BodyEnds", color=rgb(150, 160, 170), surface="Wall")
     b.box("Body", (w, d, wall), (0, 0, wall / 2))
     b.plinth(w, d, height=1.6, out=0.6)
-    # arched roof: a half-ring profile (across X) extruded along Y
-    bm = b.batch("Roof")
     rise, segments, thick = 32, 24, 1.2
-    outer, inner = [], []
-    for i in range(segments + 1):
-        a = math.pi * i / segments
-        outer.append((math.cos(a) * (w / 2 + thick), wall + math.sin(a) * (rise + thick)))
-        inner.append((math.cos(a) * (w / 2), wall + math.sin(a) * rise))
-    profile = outer + list(reversed(inner))
-    front = [bm.verts.new((x, -d / 2 - 1, z)) for x, z in profile]
-    back = [bm.verts.new((x, d / 2 + 1, z)) for x, z in profile]
-    n = len(profile)
-    new = []
-    for i in range(n):
-        j = (i + 1) % n
-        new.append(bm.faces.new((front[i], front[j], back[j], back[i])))
-    new += [bm.faces.new(front), bm.faces.new(list(reversed(back)))]
-    bmesh.ops.recalc_face_normals(bm, faces=new)
-    # ribs round the arch every 5 studs, and a heavier end rib
-    for y in [-d / 2 - 1 + k * 5 for k in range(int((d + 2) // 5) + 1)]:
-        for i in range(segments):
-            (x0, z0), (x1, z1) = outer[i], outer[i + 1]
-            _beam(b, "Seams", (x0, y, z0 + 0.15), (x1, y, z1 + 0.15), 0.4, 0.3)
+
+    def arch(radius_x, radius_z, n):
+        return [(math.cos(math.pi * i / n) * radius_x, wall + math.sin(math.pi * i / n) * radius_z) for i in range(n + 1)]
+
+    outer = arch(w / 2 + thick, rise + thick, segments)
+    inner = arch(w / 2, rise, segments)
+
+    def extrude(key, profile, y0, y1):
+        """A closed (x, z) profile extruded along Y from y0 to y1, capped both ends."""
+        bm = b.batch(key)
+        a = [bm.verts.new((x, y0, z)) for x, z in profile]
+        c = [bm.verts.new((x, y1, z)) for x, z in profile]
+        new = [bm.faces.new(a), bm.faces.new(list(reversed(c)))]
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
+            new.append(bm.faces.new((a[i], a[j], c[j], c[i])))
+        bmesh.ops.recalc_face_normals(bm, faces=new)
+
+    # arched roof shell: the half-ring between the two arches, a little past each end wall
+    extrude("Roof", outer + list(reversed(inner)), -d / 2 - 1, d / 2 + 1)
+    # end walls filling the arch above the footing, 0.8 thick, flush with the footing's faces
+    extrude("BodyEnds", inner, -d / 2, -d / 2 + 0.8)
+    extrude("BodyEnds", inner, d / 2 - 0.8, d / 2)
+    # ribs over the roof every 11 studs, and a heavier red rib round each end
+    rib = arch(w / 2 + thick + 0.15, rise + thick + 0.15, 16)
+    for k in range(1, 10):
+        y = -d / 2 + k * d / 10
+        for i in range(16):
+            (x0, z0), (x1, z1) = rib[i], rib[i + 1]
+            _beam(b, "Seams", (x0, y, z0), (x1, y, z1), 0.5, 0.35)
     for y in (-d / 2 - 1.2, d / 2 + 1.2):
         for i in range(segments):
             (x0, z0), (x1, z1) = outer[i], outer[i + 1]
             _beam(b, "Accent", (x0, y, z0), (x1, y, z1), 1.0, 1.4)
-    # end walls filling the arch
-    for y, flip in ((-d / 2, False), (d / 2, True)):
-        wall_bm = b.batch("Body")
-        pts = [wall_bm.verts.new((x, y, z)) for x, z in inner]
-        wall_bm.faces.new(list(reversed(pts)) if not flip else pts)
     front_face = faces(w, d)[0]
+    back_face = faces(w, d)[1]
     # sliding door panels with a window band, on a track, and a header beam
     for k, u in enumerate(range(-33, 34, 11)):
         b.face_box("Door", front_face, u, 13.5, 10.6, 0.6 + (k % 2) * 0.4, 27, 0)
@@ -1042,12 +1052,22 @@ def hangar(name):
                  sill=False, header=False, key="Frame")
     b.face_box("Frame", front_face, 0, 27.6, 80, 1.6, 1.2, 0)
     b.face_box("Frame", front_face, 0, 0.2, 80, 1.6, 0.4, 0)
+    # the hangar number board over the doors
     b.face_box("Accent", front_face, 0, 32, 24, 0.6, 5, 0)
     b.face_box("Trim", front_face, 0, 32, 20, 0.7, 3.4, 0)
-    # personnel door by the big doors
-    b.face_box("Frame", front_face, 47, 4.2, 4.6, 0.5, 8.4, 0)
-    b.face_box("Door", front_face, 47, 4.0, 3.6, 0.7, 7.8, 0)
-    b.face_box("Accent", front_face, 47, 9.2, 6, 2.4, 0.4, 0)
+    # personnel doors: one by the big doors, one at the back
+    for face, u in ((front_face, 47), (back_face, 30)):
+        b.face_box("Frame", face, u, 4.2, 4.6, 0.5, 8.4, 0)
+        b.face_box("Door", face, u, 4.0, 3.6, 0.7, 7.8, 0)
+        b.face_box("Accent", face, u, 9.2, 6, 2.4, 0.4, 0)
+    # louvred vents high on the back wall
+    for u in (-20, 20):
+        b.face_box("Frame", back_face, u, 30, 9, 0.5, 6, 0)
+        for k in range(4):
+            b.face_box("Seams", back_face, u, 27.9 + k * 1.4, 8, 0.9, 0.35, 0.2)
+    # a row of windows along the back wall's footing
+    for u in (-40, -20, 0):
+        b.window(back_face, u, 2.6, 6, 3.6, frame=0.3, depth=0.4, mullions=1, transom=False, sill=True, header=False)
     for face in faces(w, d)[2:]:
         for u in range(-45, 46, 15):
             b.window(face, u, 2.6, 6, 3.6, frame=0.3, depth=0.4, mullions=1, transom=False, sill=True, header=False)
