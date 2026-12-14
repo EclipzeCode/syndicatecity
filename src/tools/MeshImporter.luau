@@ -51,6 +51,7 @@ MeshImporter.Buildings = {
 	"PinehavenJail",
 	"Showroom",
 	"AutoRepair",
+	"MarinaOffice",
 }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
@@ -99,6 +100,8 @@ local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
 		Legs = Enum.CollisionFidelity.Default,
 		Pylon = Enum.CollisionFidelity.Box,
 		Post = Enum.CollisionFidelity.Box,
+		-- porches players walk on (v0.6 the marina office)
+		Deck = Enum.CollisionFidelity.Default,
 	},
 	-- tree trunks and rocks stop cars; leaves and grass don't
 	Nature = {

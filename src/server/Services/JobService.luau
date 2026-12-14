@@ -648,14 +648,10 @@ local function routeOf(contract: Contract): string
 	return `{contract.pickupName}>{contract.dropoffName}`
 end
 
--- The player's own car, if it's close enough to `position` to be the one they're using.
-local function carNear(player: Player, position: Vector3): Model?
-	local car = VehicleService.getPlayerCar(player)
-	local chassis = car and car.PrimaryPart
-	if car and chassis and (chassis.Position - position).Magnitude <= 120 then
-		return car
-	end
-	return nil
+-- The player's own vehicle (car or craft; of `vehicleType`, if given), if it's close enough to
+-- `position` to be the one they're using.
+local function carNear(player: Player, position: Vector3, vehicleType: string?): Model?
+	return VehicleService.nearestOwnVehicle(player, position, 120, vehicleType)
 end
 
 -- The contact or collector who handled the crate may talk to the police later.
@@ -676,12 +672,11 @@ local function refusal(player: Player, contractId: string): string?
 		return nil
 	end
 	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
-	local car = carNear(player, pickupAt)
-	if car and car:GetAttribute("VehicleType") == vehicle then
+	if carNear(player, pickupAt, vehicle) then
 		return nil
 	end
 	local line = VEHICLE_REFUSALS[vehicle] or `Bring a {string.lower(vehicle)}.`
-	-- and where to get one (boats and planes come from their own pads, not the dealership)
+	-- and where to get one (boats and planes from their own offices, not the dealership)
 	local lot = VehicleService.nearestPad(vehicle, pickupAt)
 	if lot and vehicle ~= "Van" then
 		line ..= ` Take one out at {lot}.`
@@ -709,7 +704,7 @@ local function loadCargo(player: Player, contractId: string): boolean
 	Collectors.expect(player, job.contract.dropoffName, job.impostor)
 	-- the car the cargo goes into is now part of the job, and so is this run
 	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
-	local car = carNear(player, pickupAt)
+	local car = carNear(player, pickupAt, JobKinds.vehicle(kind)) or carNear(player, pickupAt)
 	if car then
 		VehicleService.markUsed(car, job.contract.id)
 	end
@@ -1152,9 +1147,7 @@ local function recoverCargo(player: Player, job: ActiveJob)
 		wearBackpack(player, true)
 	end
 	-- straight into the boot when the car is right there; otherwise it's carried
-	local car = VehicleService.getPlayerCar(player)
-	local chassis = car and car.PrimaryPart
-	if chassis and (chassis.Position - position).Magnitude <= Config.Jobs.CargoMoves.CarReach then
+	if VehicleService.nearestOwnVehicle(player, position, Config.Jobs.CargoMoves.CarReach) then
 		player:SetAttribute("CargoInBoot", true)
 	end
 	local source = `cargo:{job.contract.id}`
@@ -1366,7 +1359,7 @@ end
 local function onDropCargo(player: Player)
 	local plane = VehicleService.getOccupiedCar(player)
 	local chassis = plane and plane.PrimaryPart
-	if not plane or not chassis or plane ~= VehicleService.getPlayerCar(player) or plane:GetAttribute("VehicleType") ~= "Plane" then
+	if not plane or not chassis or plane ~= VehicleService.getPlayerCraft(player) or plane:GetAttribute("VehicleType") ~= "Plane" then
 		return
 	end
 	dropFrom(player, chassis.Position - Vector3.new(0, chassis.Size.Y, 0))

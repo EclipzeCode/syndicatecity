@@ -3,6 +3,10 @@
 -- door. The showroom sells cars and paint for clean money; the garage fits the boost mod for
 -- dirty cash. The server decides everything (DealershipService checks the player is standing
 -- there); this only shows what it says.
+--
+-- v0.6 the same panel opens at the boat and plane offices (parts tagged CraftDealer: the marinas
+-- and the airstrip's hangar): buy the boat or plane (rank permitting), repair a wrecked one, and
+-- take it out onto the office's own spot.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -25,19 +29,25 @@ local getDealer = Remotes.func("GetDealer")
 local buyCar = Remotes.func("BuyCar")
 local buyPaint = Remotes.func("BuyPaint")
 local buyMod = Remotes.func("BuyMod")
+local repairCraft = Remotes.func("RepairCraft")
+local takeOutCraft = Remotes.func("TakeOutCraft")
 
 local DealerController = {}
 
 type CarView = { type: string, price: number, owned: boolean, boost: boolean }
-type DealerView = { cars: { CarView }, paint: number, paintPrice: number, boostPrice: number, clean: number, dirty: number }
+type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number }
+type DealerView = { cars: { CarView }, craft: { CraftView }, paint: number, paintPrice: number, boostPrice: number, clean: number, dirty: number }
 
 local panel: Frame
 local title: TextLabel
 local subtitle: TextLabel
 local body: Frame
 local statusLabel: TextLabel
--- "dealer" (the showroom) or "garage" (the mods), or nil while closed
+-- "dealer" (the showroom), "garage" (the mods) or "craft" (a boat or plane office), or nil
+-- while closed
 local mode: string? = nil
+-- at a boat or plane office: the office part (its VehicleType and Lot)
+local office: BasePart? = nil
 local busy = false
 
 local function setStatus(text: string, color: Color3?)
@@ -196,6 +206,91 @@ local function paintGarage(view: DealerView)
 	end
 end
 
+-- A boat or plane office: the one type it deals in, what it costs, and buy, repair or take out.
+local CRAFT_BLURB = {
+	Boat = "Fast hull, big hold. Runs on water only: boat contracts pay well over a van.",
+	Plane = "Bush plane with a cargo hatch. Plane drops pay the most of any contract.",
+}
+local function paintCraft(view: DealerView)
+	local vehicleType = office and office:GetAttribute("VehicleType")
+	local craft: CraftView? = nil
+	for _, c in view.craft or {} do
+		if c.type == vehicleType then
+			craft = c
+		end
+	end
+	if not craft then
+		setStatus("Closed", C.Danger)
+		return
+	end
+	local c = craft :: CraftView
+	local what = string.lower(c.type)
+	local info = row(1, 92)
+	Theme.label({ Text = c.type, Font = F.Bold, TextSize = 17, Size = UDim2.new(1, 0, 0, 20), Parent = info })
+	Theme.label({
+		Text = CRAFT_BLURB[c.type] or "",
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Size = UDim2.new(1, 0, 0, 32),
+		Position = UDim2.fromOffset(0, 22),
+		Parent = info,
+	})
+	Theme.label({
+		Text = if c.owned then "You own one" else `{Theme.money(c.price)} clean · {c.rankName}s only`,
+		TextSize = 12,
+		Font = F.Bold,
+		TextColor3 = if c.owned then C.Cash elseif c.rankOk then C.Text else C.Danger,
+		Size = UDim2.new(1, 0, 0, 14),
+		Position = UDim2.fromOffset(0, 60),
+		Parent = info,
+	})
+
+	local actions = row(2, 44)
+	if not c.owned then
+		local canBuy = c.rankOk and view.clean >= c.price
+		local label = if not c.rankOk then `{c.rankName}s only` elseif view.clean < c.price then "Can't afford" else `Buy · {Theme.money(c.price)}`
+		local b = button(actions, label, canBuy, UDim2.new(1, 0, 0, 0))
+		b.Size = UDim2.new(1, 0, 0, 28)
+		b.Activated:Connect(function()
+			if canBuy then
+				attempt(function()
+					return buyCar:InvokeServer(c.type)
+				end, function()
+					HudController.notify("cash", `Bought a {what}`, `-{Theme.money(c.price)} clean. Take it out right here whenever you need it.`, 6)
+				end)
+			end
+		end)
+	elseif c.wrecked then
+		local canRepair = view.clean >= c.repairPrice
+		local b = button(actions, if canRepair then `Repair · {Theme.money(c.repairPrice)}` else `Repair costs {Theme.money(c.repairPrice)}`, canRepair, UDim2.new(1, 0, 0, 0))
+		b.Size = UDim2.new(1, 0, 0, 28)
+		b.Activated:Connect(function()
+			if canRepair then
+				attempt(function()
+					return repairCraft:InvokeServer(c.type)
+				end, function()
+					HudController.notify("cash", `{c.type} repaired`, `-{Theme.money(c.repairPrice)} clean. It's ready to go out.`, 5)
+				end)
+			end
+		end)
+	else
+		local b = button(actions, `Take the {what} out`, c.rankOk, UDim2.new(1, 0, 0, 0))
+		b.Size = UDim2.new(1, 0, 0, 28)
+		b.Activated:Connect(function()
+			if c.rankOk then
+				attempt(function()
+					return takeOutCraft:InvokeServer(c.type)
+				end, function()
+					DealerController.close()
+				end)
+			end
+		end)
+	end
+end
+
 refresh = function()
 	local current = mode
 	if not current then
@@ -218,14 +313,20 @@ refresh = function()
 		else `Clean money {Theme.money(v.clean)}`
 	if current == "garage" then
 		paintGarage(v)
+	elseif current == "craft" then
+		paintCraft(v)
 	else
 		paintShowroom(v)
 	end
 end
 
-function DealerController.open(which: string)
+function DealerController.open(which: string, at: BasePart?)
 	mode = which
-	title.Text = if which == "garage" then "Back-lot garage" else "Pinehaven Motors"
+	office = at
+	title.Text = if which == "garage"
+		then "Back-lot garage"
+		elseif which == "craft" and at then `{(at:GetAttribute("Lot") :: string?) or at.Name} office`
+		else "Pinehaven Motors"
 	setStatus("")
 	panel.Visible = true
 	task.spawn(refresh)
@@ -233,6 +334,7 @@ end
 
 function DealerController.close()
 	mode = nil
+	office = nil
 	panel.Visible = false
 end
 
@@ -281,6 +383,8 @@ function DealerController.init()
 			DealerController.open("dealer")
 		elseif parent and CollectionService:HasTag(parent, Config.Tags.ChopShop) then
 			DealerController.open("garage")
+		elseif parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.CraftDealer) then
+			DealerController.open("craft", parent)
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -294,7 +398,7 @@ function DealerController.init()
 			task.wait(0.5)
 			if mode then
 				local character = player.Character
-				local tag = if mode == "garage" then Config.Tags.ChopShop else Config.Tags.Dealer
+				local tag = if mode == "garage" then Config.Tags.ChopShop elseif mode == "craft" then Config.Tags.CraftDealer else Config.Tags.Dealer
 				local near = false
 				for _, part in CollectionService:GetTagged(tag) do
 					if character and part:IsA("BasePart") and (part.Position - character:GetPivot().Position).Magnitude <= Config.Dealership.Reach + 6 then

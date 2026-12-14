@@ -5,6 +5,11 @@
 -- car type. What's on sale is Config.Dealership; what the player owns is in their save (cars,
 -- paint, mods). VehicleService asks here whether a player may take a car from a spawn pad, what
 -- color to paint it and what's fitted to it.
+--
+-- v0.6 boats and planes are sold too, at their own offices (parts tagged CraftDealer: the
+-- marinas and the airstrip's hangar), to players of the type's rank (Config.Vehicles.Types
+-- Rank), for clean money (Config.Dealership.Craft). A wrecked one (VehicleService reports it)
+-- is marked in the save and has to be repaired at an office before it goes out again.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -15,12 +20,26 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local EconomyService = require(script.Parent.EconomyService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
+local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 local DEALER = Config.Dealership
 
 export type CarView = { type: string, price: number, owned: boolean, boost: boolean }
+-- v0.6 a boat or plane at its office: the price, the rank it needs (and whether the player has
+-- it), whether they own one, and whether it's wrecked (and what the repair costs)
+export type CraftView = {
+	type: string,
+	price: number,
+	owned: boolean,
+	rankName: string,
+	rankOk: boolean,
+	wrecked: boolean,
+	repairPrice: number,
+}
 export type DealerView = {
 	cars: { CarView },
+	craft: { CraftView },
 	paint: number,
 	paintPrice: number,
 	boostPrice: number,
@@ -38,7 +57,56 @@ local function priceOf(carType: string): number?
 			return car.Price
 		end
 	end
-	return nil
+	local craft = DEALER.Craft[carType]
+	return if craft then craft.Price else nil
+end
+
+-- Whether `vehicleType` is a boat or plane (sold at the offices) rather than a car.
+function DealershipService.isCraft(vehicleType: string): boolean
+	return DEALER.Craft[vehicleType] ~= nil
+end
+
+-- The rank a boat or plane needs, and whether the player has it.
+local function craftRank(player: Player, vehicleType: string): (string, boolean)
+	local tuning = Config.Vehicles.Types[vehicleType]
+	local rankId = tuning and tuning.Rank
+	if not rankId then
+		return "", true
+	end
+	local rank = Progression.get(rankId)
+	return if rank then rank.Name else rankId, ProgressionService.hasRank(player, rankId)
+end
+
+-- Whether the player's boat or plane of this type is wrecked and needs repairing.
+function DealershipService.isWrecked(player: Player, vehicleType: string): boolean
+	local data = PlayerDataService.get(player)
+	local wrecked = data and data.wrecked
+	return wrecked ~= nil and wrecked[vehicleType] == true
+end
+
+-- VehicleService: the player's boat or plane was wrecked (a crash, a sinking).
+function DealershipService.markWrecked(player: Player, vehicleType: string)
+	local data = PlayerDataService.get(player)
+	if data and DealershipService.isCraft(vehicleType) then
+		data.wrecked = data.wrecked or {}
+		data.wrecked[vehicleType] = true
+	end
+end
+
+-- Whether the player may take this boat or plane out now, and why not if they may not.
+function DealershipService.canTakeCraft(player: Player, vehicleType: string): (boolean, string?)
+	local rankName, rankOk = craftRank(player, vehicleType)
+	local what = string.lower(vehicleType)
+	if not rankOk then
+		return false, `Only a {rankName} takes a {what} out. You're a {ProgressionService.rank(player).Name}.`
+	end
+	if not DealershipService.owns(player, vehicleType) then
+		return false, `You don't own a {what}. Buy one at the office.`
+	end
+	if DealershipService.isWrecked(player, vehicleType) then
+		return false, `Your {what} is wrecked. Pay for the repair at the office first.`
+	end
+	return true, nil
 end
 
 function DealershipService.owns(player: Player, carType: string): boolean
@@ -96,9 +164,26 @@ function DealershipService.view(player: Player): DealerView
 			boost = DealershipService.hasMod(player, car.Type, "boost"),
 		})
 	end
+	local craft = {}
+	for _, vehicleType in { "Boat", "Plane" } do
+		local deal = DEALER.Craft[vehicleType]
+		if deal then
+			local rankName, rankOk = craftRank(player, vehicleType)
+			table.insert(craft, {
+				type = vehicleType,
+				price = deal.Price,
+				owned = DealershipService.owns(player, vehicleType),
+				rankName = rankName,
+				rankOk = rankOk,
+				wrecked = DealershipService.isWrecked(player, vehicleType),
+				repairPrice = deal.Repair,
+			})
+		end
+	end
 	local data = PlayerDataService.get(player)
 	return {
 		cars = cars,
+		craft = craft,
 		paint = if data then data.paint else 0,
 		paintPrice = DEALER.PaintPrice,
 		boostPrice = DEALER.Boost.Price,
@@ -133,6 +218,12 @@ function DealershipService.buyCar(player: Player, carType: unknown): (boolean, s
 	if DealershipService.owns(player, carType) then
 		return false, "You already own one"
 	end
+	if DealershipService.isCraft(carType) then
+		local rankName, rankOk = craftRank(player, carType)
+		if not rankOk then
+			return false, `Only sold to a {rankName}`
+		end
+	end
 	local err = ready(player)
 	if err then
 		return false, err
@@ -166,6 +257,44 @@ function DealershipService.buyPaint(player: Player, index: unknown): (boolean, s
 	return true, nil
 end
 
+-- Repairs the player's wrecked boat or plane, for clean money.
+function DealershipService.repair(player: Player, vehicleType: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
+	if typeof(vehicleType) ~= "string" or not DealershipService.isCraft(vehicleType) then
+		return false, "Bad request"
+	end
+	if not DealershipService.isWrecked(player, vehicleType) then
+		return false, "Nothing to repair"
+	end
+	local err = ready(player)
+	if err then
+		return false, err
+	end
+	if not EconomyService.spend(player, "clean", DEALER.Craft[vehicleType].Repair, "repair") then
+		return false, "Not enough clean money. Deposit some at the bank."
+	end
+	(PlayerDataService.get(player) :: PlayerDataService.Data).wrecked[vehicleType] = nil
+	return true, nil
+end
+
+-- The boat or plane office the player is standing at: its part (VehicleType and Lot
+-- attributes), if any.
+function DealershipService.craftOfficeAt(player: Player): BasePart?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local position = character:GetPivot().Position
+	for _, part in CollectionService:GetTagged(Config.Tags.CraftDealer) do
+		if part:IsA("BasePart") and (part.Position - position).Magnitude <= DEALER.Reach then
+			return part
+		end
+	end
+	return nil
+end
+
 -- Fits a mod (only "boost" so far) to the player's cars of a type they own, at the back-lot
 -- garage, for dirty cash. Their next car of that type comes with it.
 function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown): (boolean, string?)
@@ -175,7 +304,7 @@ function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown
 	if typeof(carType) ~= "string" or mod ~= "boost" then
 		return false, "Bad request"
 	end
-	if priceOf(carType) == nil then
+	if priceOf(carType) == nil or DealershipService.isCraft(carType) then
 		return false, "They don't touch those"
 	end
 	if not DealershipService.owns(player, carType) then
@@ -203,10 +332,25 @@ function DealershipService.init()
 		return DealershipService.view(player)
 	end
 	Remotes.func("BuyCar").OnServerInvoke = function(player: Player, carType: unknown)
+		-- boats and planes at their own office, cars at the showroom
+		if typeof(carType) == "string" and DealershipService.isCraft(carType) then
+			local office = DealershipService.craftOfficeAt(player)
+			if not office or office:GetAttribute("VehicleType") ~= carType then
+				return false, `Buy a {string.lower(carType)} at its office`
+			end
+			return DealershipService.buyCar(player, carType)
+		end
 		if not DealershipService.isAt(player, Config.Tags.Dealer) then
 			return false, "Buy cars at Pinehaven Motors"
 		end
 		return DealershipService.buyCar(player, carType)
+	end
+	Remotes.func("RepairCraft").OnServerInvoke = function(player: Player, vehicleType: unknown)
+		local office = DealershipService.craftOfficeAt(player)
+		if not office or office:GetAttribute("VehicleType") ~= vehicleType then
+			return false, "Repairs are done at the office"
+		end
+		return DealershipService.repair(player, vehicleType)
 	end
 	Remotes.func("BuyPaint").OnServerInvoke = function(player: Player, index: unknown)
 		if not DealershipService.isAt(player, Config.Tags.Dealer) then

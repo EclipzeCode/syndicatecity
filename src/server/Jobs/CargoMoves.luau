@@ -53,7 +53,7 @@ local function sceneFor(player: Player): Scene?
 		boot = nil,
 		bootStand = nil,
 	}
-	local car = VehicleService.getPlayerCar(player)
+	local car = VehicleService.nearestOwnVehicle(player, root.Position, math.huge)
 	local crate = car and car:FindFirstChild("CargoCrate") :: BasePart?
 	local chassis = car and car.PrimaryPart
 	if crate and chassis and (crate.Position - root.Position).Magnitude <= MOVES.CarReach then

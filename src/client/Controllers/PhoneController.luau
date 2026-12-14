@@ -172,7 +172,7 @@ local function pointPosition(name: string, tag: string): Vector3?
 	return nil
 end
 
--- The vehicle a contract's cargo has to go in, when it's one you can't buy (boat and plane jobs).
+-- The vehicle a contract's cargo has to go in, when it comes from an office (boat and plane jobs).
 local PAD_VEHICLES: { [string]: { vehicle: string, place: string } } = {
 	boat = { vehicle = "Boat", place = "marina" },
 	plane = { vehicle = "Plane", place = "airstrip" },
@@ -893,12 +893,12 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			place, placeAt = nearestPlace(needs.place, pickupAt)
 		end
 		if needs and place and placeAt then
-			-- boats and planes aren't sold: send them to where one's waiting first
+			-- boats and planes come from their office: send them there first
 			fetchVehicle = { vehicle = needs.vehicle, place = place, position = placeAt }
 			local what = string.lower(needs.vehicle)
 			HudController.setObjective(`Get a {what} at {place}, then meet the contact at {contract.pickupName}{code}`, "pickup")
 			GpsApp.setDestination(placeAt, place, C.Pickup)
-			HudController.notify("pickup", "Contract accepted", `First get a {what}: the GPS is taking you to {place}. Hold E on the glowing pad there, then meet the contact at {contract.pickupName}{code}.`, 10)
+			HudController.notify("pickup", "Contract accepted", `First get a {what}: the GPS is taking you to the {place} office. Buy one or take yours out there, then meet the contact at {contract.pickupName}{code}.`, 10)
 		else
 			HudController.setObjective(`Meet the contact at {contract.pickupName}{code}`, "pickup")
 			GpsApp.setDestination(pickupAt, contract.pickupName, C.Pickup)

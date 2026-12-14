@@ -78,7 +78,8 @@ local Config = {
 				Rank = "captain",
 				Vehicle = "Boat",
 				Points = "boat",
-				PayScale = 2.4,
+				-- (v0.6: boats are bought now, so they pay well over a van; see Dealership.Craft)
+				PayScale = 3.4,
 				UnitScale = 2.5,
 				RiskScale = 1.1,
 				RepScale = 2.2,
@@ -91,9 +92,10 @@ local Config = {
 				Rank = "kingpin",
 				Vehicle = "Plane",
 				Points = "plane",
-				-- (v0.4 M6 balance: 2.8 keeps a Kingpin at about 1.5x a Captain's money per minute,
-				-- like the other rank steps; flights are short)
-				PayScale = 2.8,
+				-- (v0.4 M6 balance: 2.8 kept a Kingpin at about 1.5x a Captain's money per minute,
+				-- like the other rank steps; flights are short. v0.6: planes are bought now and cost
+				-- the most of anything, so drops pay the most by far)
+				PayScale = 4.8,
 				UnitScale = 3,
 				RiskScale = 0.7,
 				RepScale = 3,
@@ -195,6 +197,13 @@ local Config = {
 	Vehicles = {
 		MphPerStud = 0.63,
 		SpawnCooldown = 5,
+		-- v0.6 a player has two vehicles out at most: a car (Sedan or Van) and a craft (Boat or
+		-- Plane). Taking a car out replaces their car, a craft their craft. A craft nobody's
+		-- sitting in for IdleSeconds is put away; its owner is warned WarnSeconds before.
+		Craft = {
+			IdleSeconds = 15 * 60,
+			WarnSeconds = 2 * 60,
+		},
 		-- Terrain water (MapBuilder's WATER_TOP is the same height). A car whose chassis floor goes
 		-- below the surface floods: the engine dies, everyone is put out on the surface after
 		-- ExitSeconds, and it sinks at SinkSpeed studs/s until it's removed after SinkSeconds.
@@ -252,8 +261,8 @@ local Config = {
 				Grip = 9,
 			},
 			-- v0.4 Captain's boat (shared/BoatPhysics): floats on the water (Config.Vehicles.Water
-			-- SurfaceY) at Draft, and runs aground off it. Not sold: any Captain takes one from a
-			-- marina (Rank). The wheel fields are unused.
+			-- SurfaceY) at Draft, and runs aground off it. v0.6: bought at a marina office by a
+			-- Captain or better (Rank; Dealership.Craft has the price). The wheel fields are unused.
 			Boat = {
 				Kind = "boat",
 				Rank = "captain",
@@ -272,8 +281,8 @@ local Config = {
 			},
 			-- v0.4 Kingpin's plane (shared/PlanePhysics), flown by the player: W/S set the
 			-- throttle, A/D bank, Space/E climbs and Shift/Q dives, G drops the cargo. It lifts
-			-- off the ground past TakeoffSpeed, and below StallSpeed in the air it sinks. Not
-			-- sold: any Kingpin takes one at the airstrip (Rank).
+			-- off the ground past TakeoffSpeed, and below StallSpeed in the air it sinks. v0.6:
+			-- bought at the airstrip's hangar office by a Kingpin (Rank; Dealership.Craft).
 			Plane = {
 				Kind = "plane",
 				Rank = "kingpin",
@@ -551,6 +560,15 @@ local Config = {
 		Cars = {
 			{ Type = "Sedan", Price = 0 },
 			{ Type = "Van", Price = 8000 },
+		},
+		-- v0.6 boats and planes: sold for clean money at their own offices (parts tagged
+		-- Tags.CraftDealer, with VehicleType and Lot attributes: the marinas and the airstrip),
+		-- only to a player of the type's Rank. Taken out from the same office, onto its Lot's pad.
+		-- One that's wrecked (a crashed plane, a sunk boat) has to be repaired there for Repair
+		-- before it goes out again.
+		Craft = {
+			Boat = { Price = 45000, Repair = 4500 },
+			Plane = { Price = 160000, Repair = 14000 },
 		},
 		-- picking a color from Palette.CarColors for your cars
 		PaintPrice = 1500,
@@ -1084,6 +1102,8 @@ local Config = {
 		-- Pinehaven Motors' counter, and the back-lot garage that fits mods (DealershipService)
 		Dealer = "DealerCounter",
 		ChopShop = "ChopShop",
+		-- v0.6 the marina and hangar offices that sell boats and planes (DealershipService)
+		CraftDealer = "CraftDealer",
 		-- where the player sits and the detective stands in each interview room
 		InterviewSeat = "InterviewSeat",
 		InterviewDetective = "InterviewDetective",

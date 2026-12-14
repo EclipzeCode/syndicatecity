@@ -3776,7 +3776,7 @@ local function signBoard(parent: Instance, name: string, cf: CFrame, size: Vecto
 end
 
 -- A prompt players use to open something (the dealership's panel, the garage's).
-local function counter(parent: Instance, name: string, tag: string, position: Vector3, action: string, color: Color3)
+local function counter(parent: Instance, name: string, tag: string, position: Vector3, action: string, color: Color3): BasePart
 	local pad = part(parent, {
 		Name = name,
 		Size = Vector3.new(8, 0.3, 8),
@@ -3797,6 +3797,7 @@ local function counter(parent: Instance, name: string, tag: string, position: Ve
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = pad
+	return pad
 end
 
 -- A town block: two rows of two low shops and houses round a sidewalk.
@@ -4686,11 +4687,101 @@ local AIR_POINTS = {
 	{ name = "Farmland Field", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1500, GROUND_Y, 1500) },
 	{ name = "South Pasture", tag = "Dropoff", district = "Outskirts", position = Vector3.new(600, GROUND_Y, 1800) },
 }
--- where Captains take a boat out: the pad over the water, and a jetty out to it from the bank
+-- where Captains keep their boats: the slip over the water, a jetty out to it from the bank, and
+-- (v0.6) the office on the bank that sells boats and takes them out: its footprint's center on
+-- the ground and the way its front (and counter) faces
 local MARINAS = {
-	{ lot = "Riverside Marina", pad = Vector3.new(1180, -2, 700), jettyFrom = Vector3.new(1094, 0, 700), jettyTo = Vector3.new(1172, 0, 700), yaw = 0 },
-	{ lot = "Harbor Moorings", pad = Vector3.new(3495, -2, -330), jettyFrom = Vector3.new(3478, 0, -330), jettyTo = Vector3.new(3486, 0, -330), yaw = 0 },
+	{
+		lot = "Riverside Marina",
+		pad = Vector3.new(1180, -2, 700),
+		jettyFrom = Vector3.new(1094, 0, 700),
+		jettyTo = Vector3.new(1172, 0, 700),
+		yaw = 0,
+		office = Vector3.new(1066, GROUND_Y, 682),
+		officeFacing = Vector3.new(1, 0, 0),
+	},
+	{
+		lot = "Harbor Moorings",
+		pad = Vector3.new(3495, -2, -330),
+		jettyFrom = Vector3.new(3478, 0, -330),
+		jettyTo = Vector3.new(3486, 0, -330),
+		yaw = 0,
+		office = Vector3.new(3452, SIDEWALK_TOP, -352),
+		officeFacing = Vector3.new(1, 0, 0),
+	},
 }
+-- v0.6 the airstrip: the plane waits on the apron in front of the hangar doors, nose to the
+-- runway, and the office counter is beside the doors
+local PLANE_SPOT = CFrame.new(1930, ROAD_TOP + 0.1, 1488)
+local PLANE_OFFICE = Vector3.new(1866, ROAD_TOP + 0.1, 1497)
+local OFFICE_COLOR = { Boat = Color3.fromRGB(80, 200, 255), Plane = Color3.fromRGB(255, 190, 70) }
+
+-- A boat or plane office's counter (v0.6): tagged CraftDealer, with the type it deals in and the
+-- Lot whose pad it takes them out onto (VehicleService.takeOutCraft).
+local function craftCounter(parent: Instance, lot: string, vehicleType: string, position: Vector3): BasePart
+	local pad = counter(parent, `{lot} office`, Config.Tags.CraftDealer, position, if vehicleType == "Boat" then "Boats" else "Planes", OFFICE_COLOR[vehicleType])
+	pad:SetAttribute("VehicleType", vehicleType)
+	pad:SetAttribute("Lot", lot)
+	return pad
+end
+
+-- The marina office: the MarinaOffice mesh (art/blender/buildings.py) when it's imported, else a
+-- small Part-built shed. Its counter stands in front of the door.
+local function marinaOffice(parent: Instance, def: any)
+	local holder = Instance.new("Model")
+	holder.Name = "MarinaOffice"
+	local base: Vector3 = def.office
+	local facing: Vector3 = def.officeFacing
+	local template = buildingTemplate("MarinaOffice")
+	if template then
+		placeTemplate(holder, template, base, facing, nil, "MarinaOfficeBuilding")
+		-- the name on a board standing on the porch roof's front edge
+		local frame = CFrame.lookAt(base, base + facing)
+		signBoard(holder, "OfficeSign", frame * CFrame.new(0, 9.5, -14.0), Vector3.new(14, 2.2, 0.3), Color3.fromRGB(46, 78, 120), string.upper(def.lot))
+	else
+		local frame = CFrame.lookAt(base, base + facing)
+		part(holder, { Name = "Walls", Size = Vector3.new(16, 10, 12), CFrame = frame * CFrame.new(0, 5, 0), Color = Color3.fromRGB(236, 232, 220) })
+		part(holder, { Name = "Roof", Size = Vector3.new(18, 1, 14), CFrame = frame * CFrame.new(0, 10.5, 0), Color = Color3.fromRGB(60, 110, 150) })
+		part(holder, { Name = "Door", Size = Vector3.new(4, 7, 0.4), CFrame = frame * CFrame.new(-3, 3.5, -6.1), Color = Color3.fromRGB(60, 110, 150) })
+		signBoard(holder, "OfficeSign", frame * CFrame.new(0, 12.6, -6.4), Vector3.new(15, 2.6, 0.4), Color3.fromRGB(40, 70, 110), string.upper(def.lot))
+	end
+	holder.Parent = parent
+	-- in front of the porch steps
+	local front = base + facing.Unit * 17
+	craftCounter(parent, def.lot, "Boat", Vector3.new(front.X, base.Y, front.Z))
+end
+
+-- A boat slip round the marina's pad: a finger dock down each long side on pilings, and a
+-- mooring post at each corner.
+local function boatSlip(parent: Instance, pad: Vector3, yaw: number)
+	-- level with the jetty that leads out to it
+	local frame = CFrame.new(pad.X, SIDEWALK_TOP, pad.Z) * CFrame.Angles(0, yaw, 0)
+	for _, side in { -1, 1 } do
+		part(parent, {
+			Name = "SlipFinger",
+			Size = Vector3.new(3, 1, 26),
+			CFrame = frame * CFrame.new(side * 8, -0.5, 0),
+			Color = Palette.Wood,
+		})
+		for _, along in { -1, 1 } do
+			local post = frame * CFrame.new(side * 8, 0, along * 12.5)
+			part(parent, {
+				Name = "MooringPost",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(12, 1.2, 1.2),
+				CFrame = post * CFrame.new(0, -3.5, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Palette.Trunk,
+			})
+			part(parent, {
+				Name = "PostCap",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(1.4, 1.4, 1.4),
+				CFrame = post * CFrame.new(0, 2.5, 0),
+				Color = Color3.fromRGB(236, 232, 220),
+			})
+		end
+	end
+end
 
 local function jobPad(holder: Instance, name: string, tag: string, district: string, kind: string, position: Vector3)
 	local isPickup = tag == "Pickup"
@@ -4787,6 +4878,8 @@ function MapBuilder.buildWaterways(): string
 		pad:SetAttribute("VehicleType", "Boat")
 		pad:SetAttribute("Lot", def.lot)
 		CollectionService:AddTag(pad, Config.Tags.CarSpawn)
+		boatSlip(holder, def.pad, def.yaw)
+		marinaOffice(holder, def)
 		holder.Parent = folder
 	end
 	local nature: { BasePart } = {}
@@ -4820,11 +4913,12 @@ function MapBuilder.buildWaterways(): string
 		end
 		holder.Parent = folder
 	end
-	-- the Kingpin's plane waits at the runway's west end, nose down the runway (+X)
+	-- a Kingpin's plane is rolled out in front of the hangar, nose to the runway (-Z); the hangar
+	-- office's counter is beside the doors
 	local planePad = part(folder, {
 		Name = "PlaneSpawn",
 		Size = Vector3.new(12, 0.2, 30),
-		CFrame = CFrame.new(1530, ROAD_TOP + 0.1, 1450) * CFrame.Angles(0, -math.pi / 2, 0),
+		CFrame = PLANE_SPOT,
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
@@ -4833,6 +4927,15 @@ function MapBuilder.buildWaterways(): string
 	planePad:SetAttribute("VehicleType", "Plane")
 	planePad:SetAttribute("Lot", "Old Airstrip")
 	CollectionService:AddTag(planePad, Config.Tags.CarSpawn)
+	local hangarOffice = Instance.new("Model")
+	hangarOffice.Name = "Old Airstrip office"
+	craftCounter(hangarOffice, "Old Airstrip", "Plane", PLANE_OFFICE)
+	-- a sign on two posts beside the counter
+	for _, dx in { -5, 5 } do
+		part(hangarOffice, { Name = "SignPost", Size = Vector3.new(0.6, 9, 0.6), Position = PLANE_OFFICE + Vector3.new(dx, 4.5, 6), Color = Palette.Roof })
+	end
+	signBoard(hangarOffice, "OfficeSign", CFrame.new(PLANE_OFFICE + Vector3.new(0, 8.4, 6)), Vector3.new(12, 2.6, 0.4), Color3.fromRGB(60, 52, 40), "AIRCRAFT SALES")
+	hangarOffice.Parent = folder
 	folder.Parent = map
 	return `Waterways built: {#WATER_POINTS} docks, {#MARINAS} marinas, {#AIR_POINTS} air points`
 end

@@ -454,8 +454,7 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 		end
 		HeatService.clear(player)
 		-- the plates stay on the car: whatever's recorded about it from now on counts for half
-		local car = VehicleService.getPlayerCar(player)
-		if car then
+		for _, car in VehicleService.getPlayerVehicles(player) do
 			car:SetAttribute("FakePlates", true)
 		end
 	elseif item.id == "disguise" then
@@ -472,10 +471,11 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 		end)
 	elseif item.id == "jerrycan" then
 		local cfg = MARKET.Items.jerrycan
-		local car = VehicleService.getPlayerCar(player)
-		local chassis = car and car.PrimaryPart
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		-- whichever of their vehicles they're standing by (their car, or their boat or plane)
+		local car = if root then VehicleService.nearestOwnVehicle(player, root.Position, math.huge) else nil
+		local chassis = car and car.PrimaryPart
 		if not car or not chassis or car:GetAttribute("Burning") == true then
 			return false, "You don't have a car to burn"
 		end
@@ -489,7 +489,7 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 			return false, "Not with the cargo in the boot"
 		end
 		local position = chassis.Position
-		local key = VehicleService.burn(player, cfg.BurnSeconds)
+		local key = VehicleService.burn(player, cfg.BurnSeconds, car)
 		if key then
 			EvidenceService.remove(player, function(piece)
 				return piece.car == key

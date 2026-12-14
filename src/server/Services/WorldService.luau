@@ -151,13 +151,21 @@ function WorldService.publishPlaces(): number
 	for _, p in tagged(T.CrashPad) do
 		add((p:GetAttribute("DisplayName") :: string?) or p.Name, "pad", p.Position)
 	end
+	-- v0.6 the boat and plane offices (where they're bought and taken out)
+	local offices = tagged(T.CraftDealer)
+	for _, p in offices do
+		local vehicleType = p:GetAttribute("VehicleType")
+		add((p:GetAttribute("Lot") :: string?) or p.Name, if vehicleType == "Boat" then "marina" else "airstrip", p.Position)
+	end
 	-- the motel's car bays (the dealership's own bays are the dealership)
 	local bays = {}
 	for _, p in tagged(T.CarSpawn) do
-		-- v0.4 boat and plane pads are their own places
+		-- v0.4 boat and plane pads are their own places (their offices, once there are any)
 		local vehicleType = p:GetAttribute("VehicleType")
 		if vehicleType == "Boat" or vehicleType == "Plane" then
-			add((p:GetAttribute("Lot") :: string?) or vehicleType, if vehicleType == "Boat" then "marina" else "airstrip", p.Position)
+			if #offices == 0 then
+				add((p:GetAttribute("Lot") :: string?) or vehicleType, if vehicleType == "Boat" then "marina" else "airstrip", p.Position)
+			end
 			continue
 		end
 		local nearDealer = false

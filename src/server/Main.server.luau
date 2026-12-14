@@ -116,6 +116,9 @@ if game:GetService("RunService"):IsStudio() then
 				RetaliationService.debugSetScore(player, "marlow", value or 110)
 			elseif command == "cash" then
 				EconomyService.grant(player, "dirty", value or 1000, "debug")
+			elseif command == "clean" then
+				-- Invoke("clean", 200000): clean money in the bank (v0.6: buying a boat or plane)
+				EconomyService.grant(player, "clean", value or 1000, "debug")
 			end
 		end
 		return true

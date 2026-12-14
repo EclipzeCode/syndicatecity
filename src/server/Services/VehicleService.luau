@@ -16,11 +16,16 @@
 -- (Config.Dealership.Boost). The server sets BoostUntil (server time); the driver's client
 -- drives faster until then.
 --
--- v0.4 boats and planes: a Captain takes a boat from a marina pad and a Kingpin a plane from the
--- airstrip (pads whose VehicleType is Boat or Plane; the tuning's Rank, not the dealership,
--- decides who may). Boats float (shared/BoatPhysics) and never flood; planes fly
+-- v0.4 boats and planes: boats float (shared/BoatPhysics) and never flood; planes fly
 -- (shared/PlanePhysics), and one that loses Config CrashSpeedLoss of its speed in half a second
 -- has hit something: it's wrecked like a sunk car (everyone's put out, the cargo's lost).
+--
+-- v0.6 two slots: a player has at most one car (Sedan, Van) and one craft (Boat, Plane) out at
+-- once. A car from a pad replaces their car only; a craft replaces their craft only. Boats and
+-- planes are bought (DealershipService) and taken out at their office (parts tagged
+-- CraftDealer, "TakeOutCraft"), onto the pad with the office's Lot. A wrecked craft is marked
+-- in the save until it's repaired at an office. A craft nobody's sitting in is put away after
+-- Config.Vehicles.Craft.IdleSeconds (its owner is warned first).
 
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -38,8 +43,6 @@ local DealershipService = require(script.Parent.DealershipService)
 local EconomyService = require(script.Parent.EconomyService)
 local EvidenceService = require(script.Parent.EvidenceService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
-local ProgressionService = require(script.Parent.ProgressionService)
-local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 local VehicleService = {}
 
@@ -50,7 +53,15 @@ local FUEL = Config.Vehicles.Fuel
 local BOOST = Config.Dealership.Boost
 
 local carsFolder: Folder
+-- each player's car (Sedan, Van) and craft (Boat, Plane)
 local playerCars: { [Player]: Model } = {}
+local playerCraft: { [Player]: Model } = {}
+-- crafts: since when nobody's been sitting in one, and whether its owner was warned
+local idleSince: { [Model]: number } = {}
+local idleWarned: { [Model]: boolean } = {}
+-- which of a player's vehicles the cargo crate went into
+local cargoVehicle: { [Player]: Model } = {}
+local CRAFT = Config.Vehicles.Craft
 local lastSpawn: { [Player]: number } = {}
 local aiInputs: { [Model]: VehiclePhysics.Input } = {}
 local upsideDownSince: { [Model]: number } = {}
@@ -106,8 +117,53 @@ function VehicleService.getDriver(car: Model): Player?
 	return if humanoid then Players:GetPlayerFromCharacter(humanoid.Parent) else nil
 end
 
+-- Whether a vehicle type is a craft (boat or plane) rather than a car.
+local function isCraftType(vehicleType: unknown): boolean
+	local tuning = if typeof(vehicleType) == "string" then Config.Vehicles.Types[vehicleType] else nil
+	return tuning ~= nil and (tuning.Kind == "boat" or tuning.Kind == "plane")
+end
+
+-- The slot a vehicle type goes in.
+local function slotFor(vehicleType: unknown): { [Player]: Model }
+	return if isCraftType(vehicleType) then playerCraft else playerCars
+end
+
+-- The player's car (Sedan or Van), if they have one out.
 function VehicleService.getPlayerCar(player: Player): Model?
 	return playerCars[player]
+end
+
+-- The player's craft (Boat or Plane), if they have one out.
+function VehicleService.getPlayerCraft(player: Player): Model?
+	return playerCraft[player]
+end
+
+-- Every vehicle the player has out (their car and their craft).
+function VehicleService.getPlayerVehicles(player: Player): { Model }
+	local list = {}
+	if playerCars[player] then
+		table.insert(list, playerCars[player])
+	end
+	if playerCraft[player] then
+		table.insert(list, playerCraft[player])
+	end
+	return list
+end
+
+-- The player's own vehicle nearest `position` within `reach` studs (of `vehicleType`, if given).
+function VehicleService.nearestOwnVehicle(player: Player, position: Vector3, reach: number, vehicleType: string?): Model?
+	local best: Model? = nil
+	local bestDistance = reach
+	for _, car in VehicleService.getPlayerVehicles(player) do
+		local chassis = car.PrimaryPart
+		if chassis and (vehicleType == nil or car:GetAttribute("VehicleType") == vehicleType) then
+			local distance = (chassis.Position - position).Magnitude
+			if distance <= bestDistance then
+				best, bestDistance = car, distance
+			end
+		end
+	end
+	return best
 end
 
 -- The car a player is currently sitting in, if any.
@@ -177,17 +233,24 @@ local function abandon(player: Player, car: Model)
 	EvidenceService.record(player, "car", strength, sighting)
 end
 
--- Removes a player's car. `left`: they're walking away from it (a new car, leaving the game), so
--- it may be evidence; not when it's impounded or replaced in a test.
-local function despawnPlayerCar(player: Player, left: boolean?)
-	local car = playerCars[player]
-	playerCars[player] = nil
+-- Removes a player's car or craft (`slot`, playerCars or playerCraft). `left`: they're walking
+-- away from it (a new one, leaving the game), so it may be evidence; not when it's impounded or
+-- replaced in a test.
+local function despawnSlot(slot: { [Player]: Model }, player: Player, left: boolean?)
+	local car = slot[player]
+	slot[player] = nil
 	if car then
 		if left then
 			abandon(player, car)
 		end
 		car:Destroy()
 	end
+end
+
+-- Removes both of a player's vehicles.
+local function despawnPlayerCar(player: Player, left: boolean?)
+	despawnSlot(playerCars, player, left)
+	despawnSlot(playerCraft, player, left)
 end
 
 -- The fuel a fresh car of this type starts with: what the player's last one had, if they've had
@@ -229,12 +292,25 @@ local function carKeyFor(player: Player, vehicleType: string, paint: number?): s
 	return Evidence.carKey(vehicleType, paint or (if data then data.paint else 0))
 end
 
+-- Shows the crate in whichever of the player's vehicles it went into (JobService sets
+-- CargoInBoot once the crate has actually been put in): the one nearest the player then.
 local function updateCargoVisual(player: Player)
-	local car = playerCars[player]
-	local crate = car and car:FindFirstChild("CargoCrate") :: BasePart?
-	if crate then
-		-- JobService sets CargoInBoot once the crate has actually been put in
-		crate.Transparency = if player:GetAttribute("CargoInBoot") == true then 0 else 1
+	local loaded = player:GetAttribute("CargoInBoot") == true
+	local into = cargoVehicle[player]
+	if loaded and not (into and into.Parent) then
+		local character = player.Character
+		local at = if character then character:GetPivot().Position else nil
+		into = if at then VehicleService.nearestOwnVehicle(player, at, math.huge) else nil
+		cargoVehicle[player] = into
+	elseif not loaded then
+		cargoVehicle[player] = nil
+		into = nil
+	end
+	for _, car in VehicleService.getPlayerVehicles(player) do
+		local crate = car:FindFirstChild("CargoCrate") :: BasePart?
+		if crate then
+			crate.Transparency = if car == into then 0 else 1
+		end
 	end
 end
 
@@ -281,16 +357,11 @@ local function setupPlayerCar(player: Player, car: Model)
 	updateCargoVisual(player)
 end
 
--- Whether the player may take a `vehicleType` from a pad: boats and planes by rank, cars by
--- owning one. Returns why not if they may not.
+-- Whether the player may take a `vehicleType` out: boats and planes by rank, owning one and it
+-- not being wrecked (v0.6), cars by owning one. Returns why not if they may not.
 function VehicleService.canTakeOut(player: Player, vehicleType: string): (boolean, string?)
-	local tuning = Config.Vehicles.Types[vehicleType]
-	if tuning and tuning.Rank then
-		if ProgressionService.hasRank(player, tuning.Rank) then
-			return true, nil
-		end
-		local needed = Progression.get(tuning.Rank)
-		return false, `Only a {if needed then needed.Name else tuning.Rank} takes a {string.lower(vehicleType)} out. You're a {ProgressionService.rank(player).Name}.`
+	if DealershipService.isCraft(vehicleType) then
+		return DealershipService.canTakeCraft(player, vehicleType)
 	end
 	-- cars that cost money have to be bought at the dealership first
 	if not DealershipService.owns(player, vehicleType) then
@@ -299,11 +370,21 @@ function VehicleService.canTakeOut(player: Player, vehicleType: string): (boolea
 	return true, nil
 end
 
--- The pad nearest `position` that gives out `vehicleType` (its Lot name and position), if any.
+-- Where to get a `vehicleType` nearest `position` (its Lot name and position), if anywhere: for
+-- boats and planes their office (v0.6), for cars the pad.
 function VehicleService.nearestPad(vehicleType: string, position: Vector3): (string?, Vector3?)
 	local best: BasePart? = nil
 	local bestDistance = math.huge
-	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
+	local tag = Config.Tags.CarSpawn
+	if DealershipService.isCraft(vehicleType) then
+		for _, office in CollectionService:GetTagged(Config.Tags.CraftDealer) do
+			if office:GetAttribute("VehicleType") == vehicleType then
+				tag = Config.Tags.CraftDealer
+				break
+			end
+		end
+	end
+	for _, pad in CollectionService:GetTagged(tag) do
 		if pad:IsA("BasePart") and pad:GetAttribute("VehicleType") == vehicleType then
 			local distance = (pad.Position - position).Magnitude
 			if distance < bestDistance then
@@ -328,83 +409,70 @@ local function padSpot(pad: BasePart, vehicleType: string): (CFrame, BasePart?)
 	return pad.CFrame * CFrame.new(0, 5, 0), pad
 end
 
--- Boat and plane pads are bare spots on the water and the runway: mark them so players can find
--- them (a glowing outline where the vehicle appears, and a sign over it that says who may take
--- one). Car pads are painted bays MapBuilder builds.
-local PAD_SIGNS: { [string]: { icon: string, title: string, color: Color3 } } = {
-	Boat = { icon = "⛵", title = "BOATS", color = Color3.fromRGB(80, 200, 255) },
-	Plane = { icon = "✈", title = "PLANES", color = Color3.fromRGB(255, 190, 70) },
-}
+-- Takes a `vehicleType` out for the player onto `pad`, replacing the one in its slot (their car,
+-- or their craft). Checks the cooldown and whether they may; returns why not if it didn't.
+local function takeOut(player: Player, vehicleType: string, pad: BasePart): (boolean, string?)
+	local now = os.clock()
+	if lastSpawn[player] and now - lastSpawn[player] < Config.Vehicles.SpawnCooldown then
+		return false, "Slow down"
+	end
+	local allowed, why = VehicleService.canTakeOut(player, vehicleType)
+	if not allowed then
+		return false, why or "You can't take that out"
+	end
+	local slot = slotFor(vehicleType)
+	-- a boat or plane spot holds one at a time: don't drop a new one onto someone else's
+	if isCraftType(vehicleType) then
+		for _, other in CollectionService:GetTagged(VEHICLE_TAG) do
+			local chassis = (other :: Model).PrimaryPart
+			if other ~= slot[player] and chassis and (chassis.Position - pad.Position).Magnitude < 24 then
+				local whose = if other:GetAttribute("OwnerUserId") == player.UserId then "Your" else "Someone's"
+				return false, `{whose} {string.lower((other :: Model).Name)} is in the way. Move it off the spot first.`
+			end
+		end
+	end
+	lastSpawn[player] = now
+	despawnSlot(slot, player, true)
+	local color = DealershipService.colorFor(player)
+	-- set down on its wheels in the bay rather than dropped in from above (boats: afloat)
+	local cframe, bay = padSpot(pad, vehicleType)
+	local car = VehicleService.spawn(vehicleType, color, cframe, bay)
+	car.Name = vehicleType
+	car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
+	if DealershipService.hasMod(player, vehicleType, "boost") then
+		car:SetAttribute("Boost", true)
+	end
+	slot[player] = car
+	setFuel(car, startingFuel(player, vehicleType))
+	setupPlayerCar(player, car)
+	return true, nil
+end
 
-local function markPad(pad: BasePart, vehicleType: string)
-	local sign = PAD_SIGNS[vehicleType]
-	local tuning = Config.Vehicles.Types[vehicleType]
-	if not sign or pad:FindFirstChild("PadMarker") then
-		return
+-- Takes the player's boat or plane out at the office they're standing at, onto that office's
+-- pad (the CarSpawn with its Lot and VehicleType).
+function VehicleService.takeOutCraft(player: Player, vehicleType: unknown): (boolean, string?)
+	if typeof(vehicleType) ~= "string" or not isCraftType(vehicleType) then
+		return false, "Bad request"
 	end
-	local surfaceY = if tuning and tuning.Kind == "boat" then WATER.SurfaceY + 0.15 else pad.Position.Y + 0.12
-	local flat = pad.CFrame.Rotation + Vector3.new(pad.Position.X, surfaceY, pad.Position.Z)
-	local marker = Instance.new("Model")
-	marker.Name = "PadMarker"
-	-- four glowing edges round the spot
-	local w, l, t = pad.Size.X + 2, pad.Size.Z + 2, 0.6
-	for _, edge in { { 0, l / 2, w, t }, { 0, -l / 2, w, t }, { w / 2, 0, t, l }, { -w / 2, 0, t, l } } do
-		local line = Instance.new("Part")
-		line.Name = "Edge"
-		line.Anchored = true
-		line.CanCollide = false
-		line.CanQuery = false
-		line.CanTouch = false
-		line.CastShadow = false
-		line.Material = Enum.Material.Neon
-		line.Color = sign.color
-		line.Transparency = 0.25
-		line.Size = Vector3.new(edge[3], 0.1, edge[4])
-		line.CFrame = flat * CFrame.new(edge[1], 0, edge[2])
-		line.Parent = marker
+	local office = DealershipService.craftOfficeAt(player)
+	if not office or office:GetAttribute("VehicleType") ~= vehicleType then
+		return false, `Take a {string.lower(vehicleType)} out at its office`
 	end
-	local post = Instance.new("Part")
-	post.Name = "SignAnchor"
-	post.Anchored = true
-	post.CanCollide = false
-	post.CanQuery = false
-	post.CanTouch = false
-	post.Transparency = 1
-	post.Size = Vector3.new(1, 1, 1)
-	post.CFrame = flat * CFrame.new(0, 9, 0)
-	post.Parent = marker
-	local board = Instance.new("BillboardGui")
-	board.Name = "PadSign"
-	board.Size = UDim2.fromOffset(200, 56)
-	board.LightInfluence = 0
-	board.MaxDistance = 300
-	board.Parent = post
-	local title = Instance.new("TextLabel")
-	title.BackgroundTransparency = 1
-	title.Size = UDim2.new(1, 0, 0, 32)
-	title.Font = Enum.Font.FredokaOne
-	title.TextSize = 28
-	title.TextColor3 = sign.color
-	title.TextStrokeTransparency = 0.3
-	title.Text = `{sign.icon} {sign.title}`
-	title.Parent = board
-	local needed = tuning and tuning.Rank and Progression.get(tuning.Rank)
-	local sub = Instance.new("TextLabel")
-	sub.BackgroundTransparency = 1
-	sub.Position = UDim2.fromOffset(0, 32)
-	sub.Size = UDim2.new(1, 0, 0, 20)
-	sub.Font = Enum.Font.FredokaOne
-	sub.TextSize = 16
-	sub.TextColor3 = Color3.new(1, 1, 1)
-	sub.TextStrokeTransparency = 0.3
-	sub.Text = if needed then `{needed.Name}s · hold E here` else "Hold E here"
-	sub.Parent = board
-	marker.Parent = pad
+	local lot = office:GetAttribute("Lot")
+	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
+		if pad:IsA("BasePart") and pad:GetAttribute("VehicleType") == vehicleType and pad:GetAttribute("Lot") == lot then
+			return takeOut(player, vehicleType, pad)
+		end
+	end
+	return false, "Nowhere to put it right now"
 end
 
 local function onSpawnPad(pad: BasePart)
 	local vehicleType = (pad:GetAttribute("VehicleType") :: string?) or "Sedan"
-	markPad(pad, vehicleType)
+	-- boats and planes are taken out at their office (VehicleService.takeOutCraft)
+	if isCraftType(vehicleType) then
+		return
+	end
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = `Get {vehicleType}`
 	prompt.ObjectText = (pad:GetAttribute("Lot") :: string?) or "Motel parking"
@@ -413,29 +481,10 @@ local function onSpawnPad(pad: BasePart)
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = pad
 	prompt.Triggered:Connect(function(player)
-		local now = os.clock()
-		if lastSpawn[player] and now - lastSpawn[player] < Config.Vehicles.SpawnCooldown then
-			return
+		local ok, why = takeOut(player, vehicleType, pad)
+		if not ok and why ~= "Slow down" then
+			notice:FireClient(player, "info", why or "You can't take that out")
 		end
-		local allowed, why = VehicleService.canTakeOut(player, vehicleType)
-		if not allowed then
-			Remotes.event("Notice"):FireClient(player, "info", why or "You can't take that out")
-			return
-		end
-		lastSpawn[player] = now
-		despawnPlayerCar(player, true)
-		local color = DealershipService.colorFor(player)
-		-- set down on its wheels in the bay rather than dropped in from above (boats: afloat)
-		local cframe, bay = padSpot(pad, vehicleType)
-		local car = VehicleService.spawn(vehicleType, color, cframe, bay)
-		car.Name = vehicleType
-		car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
-		if DealershipService.hasMod(player, vehicleType, "boost") then
-			car:SetAttribute("Boost", true)
-		end
-		playerCars[player] = car
-		setFuel(car, startingFuel(player, vehicleType))
-		setupPlayerCar(player, car)
 	end)
 end
 
@@ -481,12 +530,11 @@ end
 -- Fills the player's car at `pump` with as much as they can pay for (dirty cash first, then
 -- clean). Returns ok and the percent added, or false and why not.
 function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number | string)
-	local car = playerCars[player]
-	local chassis = car and car.PrimaryPart
-	if not car or not chassis or car:GetAttribute("Burning") == true then
+	if #VehicleService.getPlayerVehicles(player) == 0 then
 		return false, "You don't have a car here"
 	end
-	if (chassis.Position - pump.Position).Magnitude > FUEL.PumpReach then
+	local car = VehicleService.nearestOwnVehicle(player, pump.Position, FUEL.PumpReach)
+	if not car or car:GetAttribute("Burning") == true then
 		return false, "Bring your car up to the pump"
 	end
 	local fuel = VehicleService.getFuel(car)
@@ -565,9 +613,11 @@ local function checkAbandoned(car: Model, chassis: BasePart, owner: Player, now:
 end
 
 local function removeCar(car: Model)
-	for player, owned in playerCars do
-		if owned == car then
-			playerCars[player] = nil
+	for _, slot in { playerCars, playerCraft } do
+		for player, owned in slot do
+			if owned == car then
+				slot[player] = nil
+			end
 		end
 	end
 	car:Destroy()
@@ -655,12 +705,23 @@ local function startSinking(car: Model, chassis: BasePart, wrecked: boolean?)
 		end
 	end)
 	local vehicleType = car:GetAttribute("VehicleType")
+	local craft = isCraftType(vehicleType)
 	local again = if vehicleType == "Plane" then "the airstrip" elseif vehicleType == "Boat" then "the marina" else "the motel"
-	for player, owned in playerCars do
-		if owned == car then
-			notice:FireClient(player, "carSank", if wrecked then `The plane's wrecked. Get another at {again}.` else `Get another at {again}.`)
-			for _, listener in sankListeners do
-				task.spawn(listener, player)
+	for _, slot in { playerCars, playerCraft } do
+		for player, owned in slot do
+			if owned == car then
+				if craft then
+					-- v0.6 a boat or plane is the player's own: it has to be repaired, not replaced
+					DealershipService.markWrecked(player, vehicleType :: string)
+					local repair = Config.Dealership.Craft[vehicleType :: string].Repair
+					local what = if vehicleType == "Plane" then "plane's wrecked" else "boat's gone under"
+					notice:FireClient(player, "carSank", `Your {what}. Repair it at {again} for ${repair} before it goes out again.`)
+				else
+					notice:FireClient(player, "carSank", `Get another at {again}.`)
+				end
+				for _, listener in sankListeners do
+					task.spawn(listener, player)
+				end
 			end
 		end
 	end
@@ -707,6 +768,41 @@ local function checkCarHealth(car: Model, chassis: BasePart, now: number)
 		end
 	else
 		upsideDownSince[car] = nil
+	end
+end
+
+-- Whether anyone is sitting in the vehicle.
+local function occupied(car: Model): boolean
+	for _, seat in car:GetChildren() do
+		if (seat:IsA("Seat") or seat:IsA("VehicleSeat")) and seat.Occupant then
+			return true
+		end
+	end
+	return false
+end
+
+-- v0.6 run every half second for each player's craft: one nobody's sat in for
+-- CRAFT.IdleSeconds is put away (its owner warned CRAFT.WarnSeconds before).
+local function checkIdle(car: Model, owner: Player, now: number)
+	if occupied(car) or car:GetAttribute("Sinking") == true then
+		idleSince[car] = nil
+		idleWarned[car] = nil
+		return
+	end
+	local since = idleSince[car] or now
+	idleSince[car] = since
+	local idle = now - since
+	if idle >= CRAFT.IdleSeconds then
+		idleSince[car] = nil
+		idleWarned[car] = nil
+		if playerCraft[owner] == car then
+			despawnSlot(playerCraft, owner, true)
+			notice:FireClient(owner, "info", `Your {string.lower(car.Name)} was left too long and has been put away. Take it out again at its office.`)
+		end
+	elseif idle >= CRAFT.IdleSeconds - CRAFT.WarnSeconds and not idleWarned[car] then
+		idleWarned[car] = true
+		local minutes = math.max(1, math.floor((CRAFT.IdleSeconds - idle) / 60 + 0.5))
+		notice:FireClient(owner, "info", `Your {string.lower(car.Name)} gets put away in {minutes} minute{if minutes == 1 then "" else "s"} unless you get back in.`)
 	end
 end
 
@@ -759,8 +855,11 @@ local function simulate(dt: number)
 		end
 		if checkHealth then
 			checkCarHealth(car, chassis, now)
-			if owner and playerCars[owner] == car then
+			if owner and (playerCars[owner] == car or playerCraft[owner] == car) then
 				checkAbandoned(car, chassis, owner, now)
+			end
+			if owner and playerCraft[owner] == car and car.Parent then
+				checkIdle(car, owner, now)
 			end
 		end
 	end
@@ -806,7 +905,12 @@ function VehicleService.init()
 		lastSpot[instance :: Model] = nil
 		lastBoost[instance :: Model] = nil
 		planeSpeed[instance :: Model] = nil
+		idleSince[instance :: Model] = nil
+		idleWarned[instance :: Model] = nil
 	end)
+	Remotes.func("TakeOutCraft").OnServerInvoke = function(player: Player, vehicleType: unknown)
+		return VehicleService.takeOutCraft(player, vehicleType)
+	end
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
 		if pad:IsA("BasePart") then
@@ -834,33 +938,45 @@ function VehicleService.init()
 	end
 	-- leaving the game walks away from the car (while the save can still take the evidence)
 	PlayerDataService.onLeaving(function(player)
-		local car = playerCars[player]
-		if car then
+		for _, car in VehicleService.getPlayerVehicles(player) do
 			abandon(player, car)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		despawnPlayerCar(player)
 		lastSpawn[player] = nil
+		cargoVehicle[player] = nil
 	end)
 
 	RunService.PreSimulation:Connect(simulate)
 end
 
 -- Studio test hook: gives the player a car of their own at `cframe` (in `paint`, an index into
--- Palette.CarColors, if given). `walkAway`: the old car counts as left behind.
+-- Palette.CarColors, if given). `walkAway`: the old one counts as left behind. Replaces the
+-- vehicle in its slot (their car, or their craft).
 function VehicleService.debugGive(player: Player, vehicleType: string, cframe: CFrame, paint: number?, walkAway: boolean?): Model
-	despawnPlayerCar(player, walkAway)
+	local slot = slotFor(vehicleType)
+	despawnSlot(slot, player, walkAway)
 	local color = Palette.CarColors[paint or ((player.UserId % #Palette.CarColors) + 1)] or Palette.CarColors[1]
 	local car = VehicleService.spawn(vehicleType, color, cframe)
 	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, paint))
 	if DealershipService.hasMod(player, vehicleType, "boost") then
 		car:SetAttribute("Boost", true)
 	end
-	playerCars[player] = car
+	slot[player] = car
 	setFuel(car, 100)
 	setupPlayerCar(player, car)
 	return car
+end
+
+-- Studio test hook: runs the idle check on the player's craft as if nobody had sat in it for
+-- `seconds`.
+function VehicleService.debugIdle(player: Player, seconds: number)
+	local car = playerCraft[player]
+	if car then
+		idleSince[car] = os.clock() - seconds
+		checkIdle(car, player, os.clock())
+	end
 end
 
 -- Studio test hooks: the fuel a new car of this type would get; burning fuel as if the car had
@@ -895,9 +1011,13 @@ function VehicleService.onCarSank(listener: (owner: Player) -> ())
 end
 
 -- Sets fire to a player's car (the market's jerry can): it chars, burns for `seconds` and is
--- gone, and nothing is left to find. Returns the car's CarKey, or nil if they have no car.
-function VehicleService.burn(player: Player, seconds: number): string?
-	local car = playerCars[player]
+-- gone, and nothing is left to find. `car`: which of their vehicles (default their car). Returns
+-- its CarKey, or nil if they have no such vehicle.
+function VehicleService.burn(player: Player, seconds: number, which: Model?): string?
+	local car = which or playerCars[player]
+	if car and car ~= playerCars[player] and car ~= playerCraft[player] then
+		return nil
+	end
 	local chassis = car and car.PrimaryPart
 	if not car or not chassis or car:GetAttribute("Burning") == true then
 		return nil
@@ -926,15 +1046,12 @@ function VehicleService.burn(player: Player, seconds: number): string?
 	smoke.Parent = chassis
 	local key = car:GetAttribute("CarKey")
 	task.delay(seconds, function()
-		if playerCars[player] == car then
-			playerCars[player] = nil
-		end
-		car:Destroy()
+		removeCar(car)
 	end)
 	return if typeof(key) == "string" then key else nil
 end
 
--- Removes a player's car (impounded on arrest).
+-- Removes a player's car and craft (impounded on arrest).
 function VehicleService.impound(player: Player)
 	despawnPlayerCar(player)
 end

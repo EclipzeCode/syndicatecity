@@ -52,7 +52,10 @@ return function(helpers)
 		check("too high misses", not (K.dropHits(Vector3.new(100, D.MaxHeight + 10, 100), zone)))
 		local T = Config.Vehicles.Types
 		check("planes take off faster than they stall", T.Plane.TakeoffSpeed > T.Plane.StallSpeed and T.Plane.MaxSpeed > T.Plane.TakeoffSpeed)
-		check("boats and planes go by rank, not the dealership", T.Boat.Rank == "captain" and T.Plane.Rank == "kingpin" and T.Sedan.Rank == nil)
+		check("boats and planes need a rank", T.Boat.Rank == "captain" and T.Plane.Rank == "kingpin" and T.Sedan.Rank == nil)
+		local craft = Config.Dealership.Craft
+		check("and are sold, planes for the most", craft.Boat and craft.Plane and craft.Plane.Price > craft.Boat.Price
+			and craft.Boat.Price > Config.Dealership.Cars[#Config.Dealership.Cars].Price and craft.Plane.Repair < craft.Plane.Price)
 	end
 
 	-- v0.4 M4 live: the board's job sizes, rank gates, Courier backpacks and promotions, the van,
@@ -150,13 +153,53 @@ return function(helpers)
 		Jobs.debugFail(player)
 		check("a failed job takes the backpack too", player.Character:FindFirstChild("CargoBackpack") == nil)
 
-		-- rentals by rank
+		-- v0.6 boats and planes: a rank to buy one, owning one to take it out, and repairs
+		local Dealer = services.DealershipService
+		local savedCars, savedWrecked = table.clone(data.cars), table.clone(data.wrecked or {})
+		data.cars.Boat, data.cars.Plane = nil, nil
+		data.wrecked = {}
 		P.debugSet(player, runner.StreetRep, "runner")
 		local allowed, why = Vehicles.canTakeOut(player, "Boat")
 		check("a runner can't take a boat out", not allowed and typeof(why) == "string" and string.find(why, "Captain") ~= nil, why)
 		check("cars still go by the dealership", (Vehicles.canTakeOut(player, "Sedan")))
+		Dealer.debugReset(player)
+		services.EconomyService.grant(player, "clean", Config.Dealership.Craft.Boat.Price, "test")
+		local bought, buyWhy = Dealer.buyCar(player, "Boat")
+		check("nor buy one", not bought and typeof(buyWhy) == "string" and string.find(buyWhy, "Captain") ~= nil, buyWhy)
 		P.debugSet(player, 900, "kingpin")
-		check("a kingpin takes boats and planes", (Vehicles.canTakeOut(player, "Boat")) and (Vehicles.canTakeOut(player, "Plane")))
+		allowed, why = Vehicles.canTakeOut(player, "Plane")
+		check("a kingpin still has to own a plane", not allowed and typeof(why) == "string" and string.find(why, "own") ~= nil, why)
+		local cleanBefore = services.EconomyService.balance(player, "clean")
+		Dealer.debugReset(player)
+		check("buying a boat takes the price in clean money", (Dealer.buyCar(player, "Boat"))
+			and services.EconomyService.balance(player, "clean") == cleanBefore - Config.Dealership.Craft.Boat.Price)
+		data.cars.Plane = true
+		check("an owner takes boats and planes out", (Vehicles.canTakeOut(player, "Boat")) and (Vehicles.canTakeOut(player, "Plane")))
+		check("but only at the office", not (Vehicles.takeOutCraft(player, "Boat")))
+		Dealer.markWrecked(player, "Plane")
+		allowed, why = Vehicles.canTakeOut(player, "Plane")
+		check("a wrecked plane stays in until it's repaired", not allowed and typeof(why) == "string" and string.find(why, "repair") ~= nil, why)
+		services.EconomyService.grant(player, "clean", Config.Dealership.Craft.Plane.Repair, "test")
+		Dealer.debugReset(player)
+		check("the repair puts it back", (Dealer.repair(player, "Plane")) and (Vehicles.canTakeOut(player, "Plane")))
+
+		-- v0.6 slots: a car and a craft at once; a craft replaces a craft, never the car
+		local slotAt = rootOf(player).Position + Vector3.new(0, 4, 40)
+		local slotCar = Vehicles.debugGive(player, "Sedan", CFrame.new(slotAt))
+		local slotBoat = Vehicles.debugGive(player, "Boat", CFrame.new(1180, Config.Vehicles.Water.SurfaceY + 1, 300))
+		check("a car and a boat can both be out", slotCar.Parent ~= nil and slotBoat.Parent ~= nil
+			and Vehicles.getPlayerCar(player) == slotCar and Vehicles.getPlayerCraft(player) == slotBoat)
+		local slotPlane = Vehicles.debugGive(player, "Plane", CFrame.new(1530, 5.3, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+		check("a plane replaces the boat", slotBoat.Parent == nil and Vehicles.getPlayerCraft(player) == slotPlane)
+		check("and leaves the car", slotCar.Parent ~= nil and Vehicles.getPlayerCar(player) == slotCar)
+		local slotVan = Vehicles.debugGive(player, "Van", CFrame.new(slotAt))
+		check("a van replaces the car and leaves the plane", slotCar.Parent == nil and slotPlane.Parent ~= nil and Vehicles.getPlayerCar(player) == slotVan)
+		Vehicles.debugIdle(player, Config.Vehicles.Craft.IdleSeconds - 30)
+		check("a plane left alone is only warned about first", slotPlane.Parent ~= nil)
+		Vehicles.debugIdle(player, Config.Vehicles.Craft.IdleSeconds + 1)
+		check("and put away once it's been left long enough", slotPlane.Parent == nil and Vehicles.getPlayerCraft(player) == nil and slotVan.Parent ~= nil)
+		data.cars = savedCars
+		data.wrecked = savedWrecked
 
 		-- a van job: the contact won't load it into a sedan
 		local vanJob = Jobs.debugBoardKind("van")
@@ -561,7 +604,15 @@ return function(helpers)
 			last = kind.PayScale
 		end
 		check("every job size pays more than the one below", rising)
-		check("a plane drop isn't worth far more than a boat run", K.get("plane").PayScale / K.get("boat").PayScale <= 1.25)
+		-- v0.6 boats and planes are bought, so they pay well; each pays for itself in a fair number
+		-- of its best runs (a High-value job at the middle of its range)
+		check("a plane drop pays clearly more than a boat run", K.get("plane").PayScale / K.get("boat").PayScale >= 1.25)
+		local best = Config.Jobs.Tiers[#Config.Jobs.Tiers].Payout
+		local function runsToPayOff(kind: string, vehicle: string): number
+			return Config.Dealership.Craft[vehicle].Price / ((best[1] + best[2]) / 2 * K.get(kind).PayScale)
+		end
+		local boatRuns, planeRuns = runsToPayOff("boat", "Boat"), runsToPayOff("plane", "Plane")
+		check("a boat pays for itself in 5 to 25 runs, a plane in more", boatRuns >= 5 and boatRuns <= 25 and planeRuns > boatRuns and planeRuns <= 30, `{boatRuns} {planeRuns}`)
 		-- skims: one unit is a warning even for the most vengeful; greed is a fine from anyone
 		local mostVengeful, leastVengeful = 0, 1
 		for _, syndicate in require(ServerScriptService.Server.Jobs.Syndicates).List do

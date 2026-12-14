@@ -95,6 +95,8 @@ export type Data = {
 	phone: PhoneStyles.Settings,
 	-- car type -> the illegal mods fitted to it (DealershipService): { boost = true }
 	mods: { [string]: { [string]: boolean } },
+	-- v0.6 boats and planes that were wrecked and need repairing before they go out again
+	wrecked: { [string]: boolean },
 	-- seconds of jail the player still owes (online time; InterrogationService hands it out,
 	-- the jail serves it), and how many times they've been sentenced
 	sentence: number,
@@ -142,6 +144,7 @@ local TEMPLATE: Data = {
 	insiderUntil = 0,
 	phone = PhoneStyles.defaults(),
 	mods = {},
+	wrecked = {},
 	sentence = 0,
 	convictions = 0,
 	escaped = 0,

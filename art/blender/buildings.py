@@ -1525,6 +1525,103 @@ def town_sign(name):
     return b
 
 
+def marina_office(name):
+    """v0.6 marina office (20 wide, 14 deep, about 15 tall), where Captains buy and take out their
+    boats: white clapboard walls on a stone footing, a navy standing-seam gable roof, a plank
+    porch with railings and a lean-to roof (MapBuilder stands the marina's name sign on its
+    front edge, local (0, 9.5, -14) in Roblox studs), a navy door, sash windows, a life ring, a
+    lamp and a flagpole with a pennant."""
+    w, d, eave, rise = 20, 14, 10, 4.5
+    navy = rgb(46, 78, 120)
+    b = Building(name, rgb(238, 236, 228), seed=61)
+    b.batch("Siding", color=rgb(222, 220, 212), surface="Wall")
+    b.batch("Roof", color=navy, surface="Metal")
+    b.batch("Seams", color=rgb(38, 64, 100), surface="Metal")
+    b.batch("Navy", color=navy, surface="Accent", bevel=0.06)
+    b.batch("Deck", color=rgb(150, 108, 74), surface="Wood", bevel=0.05)
+    b.batch("Posts", color=rgb(236, 232, 220), surface="Frame", bevel=0.05)
+    b.batch("Stone", color=building.ROCK, surface="Concrete", bevel=0.12)
+    b.batch("Ring", color=rgb(236, 84, 56), surface="Accent")
+    b.batch("RingBand", color=rgb(240, 240, 236), surface="Accent")
+    b.batch("Pole", color=rgb(200, 200, 204), surface="Metal")
+    b.batch("Flag", color=rgb(220, 60, 50), surface="Accent")
+    b.box("Body", (w, d, eave), (0, 0, eave / 2))
+    wall = [(-d / 2, eave), (0, eave + rise), (d / 2, eave)]
+    _gable_infill(b, "Body", w, wall)
+    b.box("Stone", (w + 0.8, d + 0.8, 1.0), (0, 0, 0.5))
+    front = faces(w, d)[0]
+    # clapboard: a thin board edge every stud up the walls, clear of the door and windows
+    openings = {"front": [(-4, 1.8), (4, 2.9)], "back": [(0, 2.9)], "right": [(0, 2.4)], "left": [(0, 2.4)]}
+    for face in faces(w, d):
+        z = 1.6
+        while z < eave - 0.4:
+            gaps = [(u - hw - 0.4, u + hw + 0.4) for u, hw in openings[face[0]] if 1.0 < z < 8.0]
+            u0 = -face[4] / 2
+            for g0, g1 in sorted(gaps) + [(face[4] / 2, face[4] / 2)]:
+                if g0 - u0 > 0.3:
+                    b.face_box("Siding", face, (u0 + g0) / 2, z, g0 - u0, 0.12, 0.18, 0)
+                u0 = g1
+            z += 0.9
+    # door and windows
+    b.face_box("Navy", front, -4, 3.7, 3.6, 0.3, 7.0, 0)
+    b.face_box("Posts", front, -4, 7.45, 4.4, 0.4, 0.5, 0)
+    for side in (-1, 1):
+        b.face_box("Posts", front, -4 + side * 2.0, 3.7, 0.4, 0.4, 7.4, 0)
+    b.face_box("Frame", front, -2.8, 3.6, 0.3, 0.5, 0.3, 0)  # knob
+    b.window(front, 4, 3.2, 5.0, 4.0, frame=0.3, depth=0.5, mullions=1, transom=True, key="Posts")
+    for face in faces(w, d)[1:]:
+        hw = openings[face[0]][0][1]
+        b.window(face, 0, 3.4, hw * 2 - 0.8, 3.6, frame=0.3, depth=0.5, mullions=1, transom=True, key="Posts")
+    # a life ring on the front wall beside the window, in four red and white quarters
+    _, c, t, n, _ = front
+    center = c + t * 8.3 + n * 0.45 + Vector((0, 0, 5.2))
+    seg = 16
+    for k in range(seg):
+        a0, a1 = k / seg * math.tau, (k + 1) / seg * math.tau
+        p0 = center + t * math.cos(a0) * 1.05 + Vector((0, 0, math.sin(a0) * 1.05))
+        p1 = center + t * math.cos(a1) * 1.05 + Vector((0, 0, math.sin(a1) * 1.05))
+        _rod(b, "Ring" if (k // 4) % 2 == 0 else "RingBand", p0, p1, 0.32, segments=6)
+    # a lamp by the door
+    b.face_box("Navy", front, -6.6, 6.6, 0.6, 0.5, 0.6, 0)
+    b.face_box("Lamp", front, -6.6, 6.0, 0.5, 0.8, 0.7, 0)
+    # the porch: plank deck, steps down the middle, posts, railings and a lean-to roof
+    py = -d / 2 - 3.2
+    b.box("Deck", (w + 2, 6.4, 0.6), (0, py, 0.7))
+    for k in range(2):
+        b.box("Deck", (5, 1.1, 0.4), (0, -d / 2 - 6.95 - k * 1.1, 0.5 - k * 0.3))
+    for x in (-w / 2 - 0.6, -2.9, 2.9, w / 2 + 0.6):
+        _beam(b, "Posts", (x, -d / 2 - 6.1, 1.0), (x, -d / 2 - 6.1, 8.2), 0.45)
+    for x0, x1 in ((-w / 2 - 0.6, -2.9), (2.9, w / 2 + 0.6)):
+        _beam(b, "Posts", (x0, -d / 2 - 6.1, 3.6), (x1, -d / 2 - 6.1, 3.6), 0.3, 0.25)
+        k = int(abs(x1 - x0) // 0.8)
+        for i in range(1, k):
+            x = x0 + (x1 - x0) * i / k
+            _beam(b, "Posts", (x, -d / 2 - 6.1, 1.0), (x, -d / 2 - 6.1, 3.6), 0.16)
+    for x in (-w / 2 - 0.6, w / 2 + 0.6):
+        _beam(b, "Posts", (x, -d / 2 - 6.1, 3.6), (x, -d / 2, 3.6), 0.3, 0.25)
+    # sloping down from under the eaves to the posts
+    b.box("Roof", (w + 3, 7.6, 0.45), (0, -d / 2 - 3.5, 8.95), rot_x=math.radians(12))
+    b.box("Navy", (w + 3, 0.35, 1.0), (0, -d / 2 - 7.2, 7.95))  # fascia, under the sign
+    # the main roof, with standing seams down each slope
+    under = _profile_roof(b, "Roof", w, wall, overhang=1.3, thick=0.5, end_overhang=0.9)
+    for x in [-w / 2 - 0.6 + k * 1.6 for k in range(int((w + 1.2) // 1.6) + 1)]:
+        for p, q in zip(under, under[1:]):
+            _beam(b, "Seams", (x, p.x, p.y + 0.62), (x, q.x, q.y + 0.62), 0.16, 0.14)
+    _beam(b, "Seams", (-w / 2 - 0.9, 0, eave + rise + 0.62), (w / 2 + 0.9, 0, eave + rise + 0.62), 0.6, 0.3)
+    # a flagpole at the front corner with a pennant
+    fx, fy = w / 2 + 4.0, -d / 2 + 1.5
+    b.box("Stone", (1.4, 1.4, 0.8), (fx, fy, 0.4))
+    # (the cap first: _dome flattens everything already in its batch onto its base)
+    _dome(b, "Pole", (fx, fy, 17.5), 0.42)
+    _rod(b, "Pole", (fx, fy, 0.8), (fx, fy, 17.5), 0.26, segments=10)
+    bm = b.batch("Flag")
+    vs = [bm.verts.new(v) for v in ((fx, fy, 17.2), (fx, fy, 14.8), (fx - 4.2, fy, 16.0))]
+    bm.faces.new(vs)
+    vs = [bm.verts.new(v) for v in ((fx, fy + 0.05, 17.2), (fx - 4.2, fy + 0.05, 16.0), (fx, fy + 0.05, 14.8))]
+    bm.faces.new(vs)
+    return b
+
+
 # --- build everything ---------------------------------------------------------------------
 
 CATALOG = [
@@ -1554,6 +1651,7 @@ CATALOG = [
     lambda: jail("PinehavenJail"),
     lambda: showroom("Showroom"),
     lambda: auto_repair("AutoRepair"),
+    lambda: marina_office("MarinaOffice"),
 ]
 
 
