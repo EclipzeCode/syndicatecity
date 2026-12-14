@@ -10,6 +10,9 @@
 -- the garage, the motel, the jail; the server publishes them as ReplicatedStorage.GpsPlaces) show
 -- as pins, and the Places button lists them by distance: picking one routes there instead of the
 -- job until the player arrives or clears it.
+--
+-- v0.6: in a boat the route follows the water (BoatRoute keeps it and hands it over with
+-- setWaterRoute), and in a plane it's a straight line to the destination.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -109,6 +112,11 @@ local placePins: { Frame } = {}
 local arrivedUntil = 0
 local route: { Vector3 } = {}
 local routeTimer = math.huge
+-- what the route follows: the roads, the water (in a boat) or a straight line (in a plane)
+type RouteKind = "road" | "water" | "air"
+local routeKind: RouteKind = "road"
+-- the boat's route from BoatRoute: the boat, the corners still ahead, the destination
+local waterRoute: { Vector3 }? = nil
 
 -- UI
 local mapView: CanvasGroup
@@ -401,13 +409,15 @@ local function directions(path: { Vector3 }): (string, string, number, number)
 	if total < 30 then
 		return "Arriving", destinationName, 0, total
 	end
-	local traveled = flatDistance(path[1], path[2])
-	-- road nodes are path[3 .. #path - 2]
-	for i = 3, #path - 2 do
+	-- road nodes are path[3 .. #path - 2]; a water route's corners are path[2 .. #path - 2] (the
+	-- last one is where it leaves the water for the dock)
+	local first = if routeKind == "water" then 2 else 3
+	local traveled = if first == 3 then flatDistance(path[1], path[2]) else 0
+	for i = first, #path - 2 do
 		traveled += flatDistance(path[i - 1], path[i])
 		-- judge the first junction from where the player actually is, not from the point where the
 		-- route joins the road: that short stub would turn "straight on" into a left or right
-		local from = if i == 3 then path[1] else path[i - 1]
+		local from = if i == first then path[1] else path[i - 1]
 		local into = Vector3.new(path[i].X - from.X, 0, path[i].Z - from.Z)
 		local out = Vector3.new(path[i + 1].X - path[i].X, 0, path[i + 1].Z - path[i].Z)
 		if into.Magnitude > 1 and out.Magnitude > 1 then
@@ -426,6 +436,13 @@ end
 
 local function drawRoute()
 	routeLayer:ClearAllChildren()
+	if routeKind ~= "road" then
+		-- by water or air the whole way is the route
+		for i = 1, #route - 1 do
+			segment(routeLayer, route[i], route[i + 1], 12, routeColor)
+		end
+		return
+	end
 	for i = 2, #route - 1 do
 		segment(routeLayer, route[i], route[i + 1], 12, routeColor)
 	end
@@ -489,6 +506,13 @@ end
 -- color; nil when nowhere (v0.6: the flight display points at it).
 function GpsApp.destination(): (Vector3?, string, Color3)
 	return destination, destinationName, routeColor
+end
+
+-- The boat's route by water (BoatRoute), or nil when there's none: the GPS follows it while
+-- the player is in a boat.
+function GpsApp.setWaterRoute(path: { Vector3 }?)
+	waterRoute = path
+	routeTimer = math.huge
 end
 
 -- The places the GPS knows about (tests and the Places list).
@@ -895,7 +919,18 @@ function GpsApp.update(dt: number)
 	routeTimer += dt
 	if routeTimer > 0.5 then
 		routeTimer = 0
-		route = findRoute(position, target)
+		local vehicle = seat and seat.Parent
+		local kind = vehicle and vehicle:GetAttribute("VehicleType")
+		if kind == "Boat" and waterRoute and #waterRoute >= 2 then
+			routeKind = "water"
+			route = table.clone(waterRoute)
+		elseif kind == "Plane" then
+			routeKind = "air"
+			route = { position, target }
+		else
+			routeKind = "road"
+			route = findRoute(position, target)
+		end
 		drawRoute()
 	end
 	if #route >= 2 then

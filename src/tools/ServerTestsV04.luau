@@ -56,6 +56,44 @@ return function(helpers)
 		local craft = Config.Dealership.Craft
 		check("and are sold, planes for the most", craft.Boat and craft.Plane and craft.Plane.Price > craft.Boat.Price
 			and craft.Boat.Price > Config.Dealership.Cars[#Config.Dealership.Cars].Price and craft.Plane.Repair < craft.Plane.Price)
+
+		-- v0.6 boat routes keep to the water (MapBuilder's water grid)
+		local WaterRoute = require(ReplicatedStorage.Shared.WaterRoute)
+		local grid = WaterRoute.grid()
+		check("the map has a water grid", grid ~= nil)
+		local waterways = workspace.Map:FindFirstChild("Waterways")
+		local function dockAt(name: string): Vector3?
+			local holder = waterways and waterways:FindFirstChild(name)
+			return if holder and holder:IsA("Model") then holder:GetPivot().Position else nil
+		end
+		local docks = { "Mill Creek Landing", "Boathouse Pier", "West Cove Buoy", "Southern Buoy", "Riverside Wharf" }
+		local allFound, allWet, everyDock = true, true, true
+		for i = 1, #docks - 1 do
+			local a, b = dockAt(docks[i]), dockAt(docks[i + 1])
+			if not a or not b then
+				everyDock = false
+				continue
+			end
+			local path = WaterRoute.find(a, b)
+			if not path then
+				allFound = false
+				continue
+			end
+			-- every leg between the first and last open water stays on water
+			for k = 3, #path - 1 do
+				local from, to = path[k - 1], path[k]
+				local n = math.max(1, math.ceil((to - from).Magnitude / 8))
+				for s = 1, n - 1 do
+					if not WaterRoute.isWater(from:Lerp(to, s / n)) then
+						allWet = false
+					end
+				end
+			end
+		end
+		check("boat docks are on the map", everyDock)
+		check("there's a way by water between the docks", allFound)
+		check("and it never crosses land", allWet)
+		check("land isn't water", not WaterRoute.isWater(Vector3.new(0, 0, 0)) and WaterRoute.isWater(Vector3.new(1180, -8, -2700)))
 	end
 
 	-- v0.4 M4 live: the board's job sizes, rank gates, Courier backpacks and promotions, the van,

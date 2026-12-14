@@ -39,6 +39,7 @@ local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local CrewApp = require(script.Parent.Parent.UI.CrewApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
+local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Theme = require(script.Parent.Parent.UI.Theme)
@@ -1480,6 +1481,7 @@ end
 
 function PhoneController.init()
 	DropZoneMarker.init()
+	BoatRoute.init()
 	local gui = Theme.new("ScreenGui", {
 		Name = "Phone",
 		ResetOnSpawn = false,
