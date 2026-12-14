@@ -111,6 +111,12 @@ function HeatService.getSpeedOver(player: Player): number
 	if humanoid and humanoid.SeatPart and not humanoid.SeatPart:IsA("VehicleSeat") then
 		return 0
 	end
+	-- (v0.6) speed limits are for the roads: not in a plane or on a boat
+	local vehicle = humanoid and humanoid.SeatPart and humanoid.SeatPart.Parent
+	local tuning = vehicle and Config.Vehicles.Types[vehicle:GetAttribute("VehicleType") :: string]
+	if tuning and tuning.Kind ~= nil then
+		return 0
+	end
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	return math.max(0, speed - HEAT.SpeedingThreshold)

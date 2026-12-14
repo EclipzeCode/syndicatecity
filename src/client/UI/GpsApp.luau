@@ -485,6 +485,12 @@ function GpsApp.choosePlace(place: Place?)
 	applyTarget()
 end
 
+-- Where the GPS is taking the player now (a place they picked, else the job's), its name and
+-- color; nil when nowhere (v0.6: the flight display points at it).
+function GpsApp.destination(): (Vector3?, string, Color3)
+	return destination, destinationName, routeColor
+end
+
 -- The places the GPS knows about (tests and the Places list).
 function GpsApp.places(): { Place }
 	return places

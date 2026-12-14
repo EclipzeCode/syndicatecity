@@ -91,6 +91,11 @@ function DropZoneMarker.set(position: Vector3?)
 	refresh()
 end
 
+-- The drop zone the player is flying to, if they have one (v0.6: the flight display).
+function DropZoneMarker.target(): Vector3?
+	return target
+end
+
 -- Whether the marker is in the world right now (tests).
 function DropZoneMarker.shown(): boolean
 	return model ~= nil and model.Parent ~= nil

@@ -835,9 +835,11 @@ local function simulate(dt: number)
 			local input = aiInputs[car] or { throttle = 0, steer = 0, parked = true }
 			VehiclePhysics.stepAny(car, chassis, tuning, input, dt)
 		end
-		-- a plane that suddenly loses a lot of speed has hit something
+		-- a plane that suddenly loses a lot of forward speed has hit something (v0.6: not counting
+		-- the sink it stops as its wheels touch down)
 		if tuning.Kind == "plane" then
-			local speed = chassis.AssemblyLinearVelocity.Magnitude
+			local velocity = chassis.AssemblyLinearVelocity
+			local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 			local before = planeSpeed[car]
 			if not before or now - before.at >= 0.5 then
 				planeSpeed[car] = { at = now, speed = speed }

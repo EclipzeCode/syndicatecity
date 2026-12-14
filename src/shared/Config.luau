@@ -303,8 +303,13 @@ local Config = {
 				ClimbRate = 45,
 				SinkRate = 40,
 				MaxAltitude = 700,
-				-- a sudden loss of this much speed (studs/s, in half a second) is a crash
+				-- a sudden loss of this much forward speed (studs/s, in half a second) is a crash
 				CrashSpeedLoss = 55,
+				-- v0.6 landing help (shared/PlanePhysics): within FlareHeight studs of the ground
+				-- the wings and nose level out and the plane sinks no faster than TouchdownSink,
+				-- however it comes in, so touching down anywhere flat is safe
+				FlareHeight = 32,
+				TouchdownSink = 7,
 			},
 			Police = {
 				Size = Vector3.new(7.4, 2.4, 15.5),

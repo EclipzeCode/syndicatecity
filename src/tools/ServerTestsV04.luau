@@ -286,6 +286,30 @@ return function(helpers)
 		end))
 		Vehicles.setAIInput(plane, nil)
 
+		-- v0.6 landing help: a plane brought down hard over the runway still lands in one piece,
+		-- whether it dives at full throttle or stalls in a banked turn
+		local PT = Config.Vehicles.Types.Plane
+		local function landsSafely(label: string, input: { throttle: number, steer: number, pitch: number }, prime: number)
+			local lander = Vehicles.debugGive(player, "Plane", CFrame.new(1520, 140, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+			local lc = lander.PrimaryPart
+			lc.AssemblyLinearVelocity = lc.CFrame.LookVector * prime
+			Vehicles.setAIInput(lander, input)
+			local notSelf = RaycastParams.new()
+			notSelf.FilterType = Enum.RaycastFilterType.Exclude
+			notSelf.FilterDescendantsInstances = { lander }
+			local landed = waitFor(20, function()
+				local below = workspace:Raycast(lc.Position, Vector3.new(0, -12, 0), notSelf)
+				return lander:GetAttribute("Sinking") == true or (below ~= nil and lc.Position.Y - lc.Size.Y / 2 - below.Position.Y <= PT.RideHeight + 0.6)
+			end)
+			task.wait(1)
+			check(label, landed and lander.Parent ~= nil and lander:GetAttribute("Sinking") ~= true, `{lander:GetAttribute("Sinking")} {lc.Position}`)
+			Vehicles.setAIInput(lander, nil)
+		end
+		landsSafely("a full-throttle dive onto the runway lands safely", { throttle = 1, steer = 0, pitch = -1 }, PT.MaxSpeed)
+		landsSafely("so does a slow banked stall", { throttle = 0, steer = 1, pitch = 0 }, PT.StallSpeed - 10)
+		-- (the crash above marked the tester's plane wrecked)
+		data.wrecked = table.clone(savedWrecked)
+
 		-- plane drops: on target delivers, off target loses it
 		local function planeJob()
 			local job = Jobs.debugBoardKind("plane")

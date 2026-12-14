@@ -8,6 +8,11 @@
 -- dives, as fast as ClimbRate allows at full lift. Lift fades out between TakeoffSpeed and
 -- StallSpeed, and below that it sinks at SinkRate. The height is capped at MaxAltitude.
 --
+-- v0.6 landing help: within FlareHeight studs of the ground (measured straight down) the plane
+-- flares by itself. Its bank and nose-down pitch fade out, so a wingtip or the nose can't hit
+-- the runway first, and however steeply or slowly it comes in it sinks no faster than
+-- TouchdownSink as the wheels reach the ground. A stall close to the ground mushes down gently.
+--
 -- Everything is set directly on the chassis each step: the speed is read back from its
 -- velocity, so hitting something takes the speed off (VehicleService calls a big enough loss
 -- a crash).
@@ -71,6 +76,19 @@ local function groundBelow(plane: Model, chassis: BasePart, tuning: Tuning): num
 	return if hit then hit.Position.Y else nil
 end
 
+local FLARE_PROBE = 200
+
+-- How high the plane's wheels are over whatever is straight below it (the sea counts as
+-- nothing), up to FLARE_PROBE studs; nil if higher than that. Also for the flight display.
+function PlanePhysics.heightAboveGround(plane: Model, chassis: BasePart, tuning: Tuning): number?
+	local hit = workspace:Raycast(chassis.Position, Vector3.new(0, -FLARE_PROBE, 0), raycastParams(plane))
+	if not hit then
+		return nil
+	end
+	local gearBottom = chassis.Position.Y - chassis.Size.Y / 2 - tuning.RideHeight
+	return math.max(0, gearBottom - hit.Position.Y)
+end
+
 -- Returns whether the plane is on the ground, and its airspeed.
 function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, input: Input, dt: number): (boolean, number)
 	dt = math.min(dt, 1 / 20)
@@ -129,6 +147,17 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 		yawRate = -steer * tuning.TurnRate
 		roll = -steer * BANK
 		pitch = math.atan2(vy, math.max(speed, 20))
+		-- the landing help: close to the ground, level out and sink gently
+		local flare = tuning.FlareHeight or 0
+		local height = if flare > 0 then PlanePhysics.heightAboveGround(plane, chassis, tuning) else nil
+		if height and height < flare then
+			local k = height / flare
+			local gentle = tuning.TouchdownSink or 7
+			-- the sink allowed grows from TouchdownSink at the wheels to a steep dive at the top
+			vy = math.max(vy, -(gentle + k * k * (climb + (tuning.SinkRate or 35))))
+			roll *= 0.25 + 0.75 * k
+			pitch = math.max(math.atan2(vy, math.max(speed, 20)), -math.rad(3 + 25 * k))
+		end
 	end
 
 	local newYaw = yaw + yawRate * dt

@@ -135,6 +135,10 @@ export type VehicleTuning = {
 	SinkRate: number?,
 	MaxAltitude: number?,
 	CrashSpeedLoss: number?,
+	-- v0.6 the plane's landing help: below FlareHeight studs over the ground it levels its
+	-- wings and nose and comes down no faster than TouchdownSink studs/s
+	FlareHeight: number?,
+	TouchdownSink: number?,
 }
 
 return {}
