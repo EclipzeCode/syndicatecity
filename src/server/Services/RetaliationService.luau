@@ -6,8 +6,8 @@
 -- on the ladder: a warning call, a fine (a debt taken from later payouts), an armed hit-squad car,
 -- a bounty, a ban. Scores fade over time, slower for vengeful syndicates; a ban never lifts.
 --
--- The hit squad is a car in the syndicate's colours that hunts the player down along the roads.
--- It shoots only at players on foot, with the same stylised gunfire as the police, and can be
+-- The hit squad is a car in the syndicate's colors that hunts the player down along the roads.
+-- It shoots only at players on foot, with the same stylized gunfire as the police, and can be
 -- escaped (out-driven, hidden from, or its car shot out). Being caught (sitting still next to
 -- it, or knocked out by it) costs a share of the player's dirty cash, and settles the grudge
 -- down below the squad level. A bounty sends hunters the same way until it's collected or paid

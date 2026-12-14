@@ -524,7 +524,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	activeJobs[player] = nil
 	Handoff.release(player)
 	Collectors.release(player)
-	local change = repLoss(player, job, if status == "busted" then "busted" elseif status == "cancelled" then "abandoned" else "failed")
+	local change = repLoss(player, job, if status == "busted" then "busted" elseif status == "canceled" then "abandoned" else "failed")
 	local debt = owe(player, job)
 	if job.dropped then
 		job.dropped:Destroy()
@@ -545,7 +545,7 @@ local function onCancel(player: Player): (boolean, string?)
 	if job.dropping then
 		return false, "The crate's already on its way down"
 	end
-	failJob(player, "cancelled")
+	failJob(player, "canceled")
 	return true, nil
 end
 
@@ -805,7 +805,7 @@ local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 	collectorDialogue:FireClient(player, "open", view)
 end
 
--- the mark over the collector's head for each beat of their reaction, and its colour
+-- the mark over the collector's head for each beat of their reaction, and its color
 local BEAT_MARKS: { [string]: { mark: string, color: Color3 } } = {
 	pause = { mark = "...", color = Color3.fromRGB(235, 235, 235) },
 	recount = { mark = "?", color = Color3.fromRGB(255, 214, 92) },

@@ -47,7 +47,7 @@ type ItemView = {
 }
 
 type OrderView = { item: string, name: string, count: number, vendor: string, position: Vector3? }
-type VendorView = { name: string, position: Vector3, rumour: string, history: string, nearest: boolean }
+type VendorView = { name: string, position: Vector3, rumor: string, history: string, nearest: boolean }
 
 -- v0.4 vendor trust: who the next order goes to (nil: the nearest), and their rows
 local chosenVendor: string? = nil
@@ -471,7 +471,7 @@ local function paintVendors(vendors: { VendorView })
 			Parent = row,
 		})
 		Theme.label({
-			Text = `"{vendor.rumour}"`,
+			Text = `"{vendor.rumor}"`,
 			TextSize = 11,
 			TextColor3 = C.TextDim,
 			Size = UDim2.new(1, -20, 0, 14),
@@ -614,7 +614,7 @@ function MarketApp.update(dt: number)
 end
 
 -- The tab icon, drawn from plain shapes inside `holder` (20 x 18): a briefcase. Returns the
--- shapes PhoneController recolours.
+-- shapes PhoneController recolors.
 function MarketApp.drawIcon(holder: Frame): { GuiObject }
 	local shapes: { GuiObject } = {}
 	local function shape(size: UDim2, position: UDim2, radius: number): Frame

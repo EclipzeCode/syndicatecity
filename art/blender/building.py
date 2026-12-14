@@ -4,7 +4,7 @@ Roblox can't resize a MeshPart without stretching its windows, so buildings are 
 fixed set of variants (buildings.py) built from these pieces at the sizes MapBuilder.luau uses.
 
 Conventions on top of style.py:
-- Origin at the centre of the footprint, on the ground (MapBuilder's `base`).
+- Origin at the center of the footprint, on the ground (MapBuilder's `base`).
 - The street face is the front, -Y (Roblox -Z), like the cars.
 - Each Building collects geometry into a few batches, one material each, so a building imports
   as a handful of MeshParts: Body (tintable wall color), Trim, Windows, Roof and a few extras.
@@ -55,11 +55,11 @@ CURTAIN_GLASS = rgb(62, 98, 132)  # office glass, bluer than the dark punched wi
 AWNING_STRIPE = rgb(246, 242, 232)
 LAMP = rgb(255, 236, 200)
 
-FLOOR = 12.0  # studs per storey, as in MapBuilder
+FLOOR = 12.0  # studs per story, as in MapBuilder
 
 
 def faces(w, d):
-    """The four walls of a w x d footprint: (name, centre, tangent, outward normal, width).
+    """The four walls of a w x d footprint: (name, center, tangent, outward normal, width).
     tangent x up = normal, so (u, z) quads built from them face outward."""
     return [
         ("front", Vector((0, -d / 2, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), w),
@@ -70,7 +70,7 @@ def faces(w, d):
 
 
 def bays(width, spacing, margin=3.0):
-    """Centres of evenly spread bays along a wall of `width`."""
+    """Centers of evenly spread bays along a wall of `width`."""
     usable = width - 2 * margin
     n = max(1, int(usable / spacing))
     return [-usable / 2 + (i + 0.5) * usable / n for i in range(n)]

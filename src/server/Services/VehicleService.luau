@@ -639,7 +639,7 @@ local function startSinking(car: Model, chassis: BasePart, wrecked: boolean?)
 	bubbles.SpreadAngle = Vector2.new(20, 20)
 	bubbles.EmissionDirection = Enum.NormalId.Top
 	if wrecked then
-		-- stylised: a puff of grey smoke, nothing worse
+		-- stylized: a puff of gray smoke, nothing worse
 		bubbles.Name = "Smoke"
 		bubbles.Texture = "rbxasset://textures/particles/smoke_main.dds"
 		bubbles.Color = ColorSequence.new(Color3.fromRGB(120, 120, 128))

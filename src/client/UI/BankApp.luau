@@ -309,7 +309,7 @@ function BankApp.update(dt: number)
 end
 
 -- The tab icon, drawn from plain shapes inside `holder` (20 x 18): a bank with columns. Returns
--- the shapes PhoneController recolours.
+-- the shapes PhoneController recolors.
 function BankApp.drawIcon(holder: Frame): { GuiObject }
 	local shapes: { GuiObject } = {}
 	local function shape(size: UDim2, position: UDim2): Frame

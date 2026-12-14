@@ -37,7 +37,7 @@ local function build(npc: Model, head: BasePart): Bubble
 	local gui = Theme.new("BillboardGui", {
 		Name = "SpeechBubble",
 		Adornee = head,
-		-- room for a long line; the bubble sits at the bottom middle and grows upwards
+		-- room for a long line; the bubble sits at the bottom middle and grows upward
 		Size = UDim2.fromOffset(MAX_WIDTH + 20, 260),
 		-- above the name tag over their head
 		StudsOffsetWorldSpace = Vector3.new(0, 4.4, 0),

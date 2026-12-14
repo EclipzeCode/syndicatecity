@@ -34,7 +34,7 @@ local COAST_DECEL = 6
 local COAST_DRAG = 0.25
 -- Below this speed with no throttle the car holds still, like a car in gear with the brake on.
 local HOLD_SPEED = 1.5
--- Share of gravity's pull along the slope that's cancelled while the wheels are down: Roblox
+-- Share of gravity's pull along the slope that's canceled while the wheels are down: Roblox
 -- gravity is far stronger than a car's acceleration, so without help no car could climb a hill.
 local HILL_ASSIST = 0.85
 
@@ -59,7 +59,7 @@ end
 
 -- What a ray hit, as a surface name: "asphalt", "concrete" or "paved" (roads, lots, anything
 -- unlabelled), "dirt" (dirt roads and yards), "grass", "sand" or "water" (only for rays that
--- don't ignore it, like the tyre sounds). MapBuilder labels map
+-- don't ignore it, like the tire sounds). MapBuilder labels map
 -- parts with a Surface attribute; terrain goes by its material.
 function VehiclePhysics.surfaceOf(result: RaycastResult): string
 	local instance = result.Instance

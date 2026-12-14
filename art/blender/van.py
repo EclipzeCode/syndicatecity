@@ -1,9 +1,9 @@
-"""Van: polished-stylised replacement for the v0.1 graybox Van built by CarFactory.luau.
+"""Van: polished-stylized replacement for the v0.1 graybox Van built by CarFactory.luau.
 
 Sizes are Config.Vehicles.Types.Van. Like CarFactory, the cabin runs 78% of the length set back
 10%, with glass only on the front 4 studs of the sides. Split rear-door windows let cops see the
 cargo crate CarFactory parks behind them.
-Origin = Chassis centre; front = -Y (Roblox -Z); left = +X (Roblox -X).
+Origin = Chassis center; front = -Y (Roblox -Z); left = +X (Roblox -X).
 """
 
 import importlib

@@ -230,7 +230,7 @@ function CombatService.policeShoot(origin: Vector3, player: Player)
 	CombatService.npcShoot(origin, player, Config.Police.ShootAccuracy, Config.Police.ShootDamage)
 end
 
--- A shot from an NPC (police, a hit squad) at a player on foot, stylised like every other shot.
+-- A shot from an NPC (police, a hit squad) at a player on foot, stylized like every other shot.
 -- Returns whether it hit them.
 function CombatService.npcShoot(origin: Vector3, player: Player, baseAccuracy: number, damage: number): boolean
 	local character = player.Character

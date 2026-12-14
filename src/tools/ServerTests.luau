@@ -1277,7 +1277,7 @@ local function evidenceSourceTests(services, player)
 	Cameras.debugReset(player)
 end
 
--- Recognising someone with a warrant (pure).
+-- Recognizing someone with a warrant (pure).
 local function warrantRuleTests()
 	local Warrant = require(ServerScriptService.Server.Police.Warrant)
 	local E = Config.Evidence
@@ -1288,7 +1288,7 @@ local function warrantRuleTests()
 		FakePlatesFactor = E.FakePlatesFactor,
 		DisguiseFactor = E.DisguiseFactor,
 	}
-	check("a face on foot is recognised at a glance", Warrant.factor(true, false, false, false, cfg) == 1)
+	check("a face on foot is recognized at a glance", Warrant.factor(true, false, false, false, cfg) == 1)
 	check("a disguise makes it harder", Warrant.factor(true, true, false, false, cfg) == E.DisguiseFactor)
 	check("a car on file gives you away", Warrant.factor(false, false, true, false, cfg) == 1)
 	check("fake plates on it help", Warrant.factor(false, false, true, true, cfg) == E.FakePlatesFactor)
@@ -1304,7 +1304,7 @@ local function warrantRuleTests()
 	check("bands are found by name", Warrant.bandIndex(E.Bands, Config.Warrant.Band) == #E.Bands and Warrant.bandIndex(E.Bands, "nope") == 0)
 end
 
--- Warrants, live: patrols recognise a wanted face and move in; an arrest with an open case goes
+-- Warrants, live: patrols recognize a wanted face and move in; an arrest with an open case goes
 -- to the case handler instead of a fine.
 local function warrantTests(services, player)
 	local Police, Heat, Ev, Economy = services.PoliceService, services.HeatService, services.EvidenceService, services.EconomyService
@@ -1344,7 +1344,7 @@ local function warrantTests(services, player)
 	check("a disguise slows recognition down", not Heat.isWanted(player) and partly > 0 and partly < 1, partly)
 	player:SetAttribute("DisguiseUntil", nil)
 	standBy(Config.Warrant.RecognizeSeconds * 2 + 2)
-	check("with a warrant out, a patrol recognises you and moves in", Heat.isWanted(player))
+	check("with a warrant out, a patrol recognizes you and moves in", Heat.isWanted(player))
 	local cop = snapshotFor(services, player)
 	check("that patrol is after you", cop ~= nil and cop.target == player, cop and cop.state)
 	Heat.clear(player)
@@ -1766,7 +1766,7 @@ local function v03BalanceTests()
 	end
 	local weak, strong = I.SilentReleaseBelow - 10, I.MaxAt
 	check("a weak case: silence walks, every time", Interrogation.silent(weak, I) == nil and confessTime(weak) > 0)
-	check("a first offence: playing it sharp beats confessing", dumbTime(openAt + 10, 0) < confessTime(openAt + 10), `{dumbTime(openAt + 10, 0)} vs {confessTime(openAt + 10)}`)
+	check("a first offense: playing it sharp beats confessing", dumbTime(openAt + 10, 0) < confessTime(openAt + 10), `{dumbTime(openAt + 10, 0)} vs {confessTime(openAt + 10)}`)
 	check("a strong case and a record: confessing beats playing dumb", confessTime(strong) < dumbTime(strong, 3), `{confessTime(strong)} vs {dumbTime(strong, 3)}`)
 	check("silence on a strong case is the longest stay", (Interrogation.silent(strong, I) :: number) >= confessTime(strong) and (Interrogation.silent(strong, I) :: number) >= dumbTime(strong, 3))
 	check("a confession's bounty is about a Standard job's pay", Config.Retaliation.ConfessBounty >= Config.Jobs.Tiers[2].Payout[1] and Config.Retaliation.ConfessBounty <= Config.Jobs.Tiers[2].Payout[2])
@@ -2117,7 +2117,7 @@ local function insiderTests(services, player)
 	end
 	check("the lead stays and the bribe's on file", bribery == 1 and Ev.total(player) > before)
 	check("and the case goes dark again", player:GetAttribute("CaseBand") == nil)
-	check("no cop, no favours", not Insider.kill(player, view.leads[3].id, 0.99))
+	check("no cop, no favors", not Insider.kill(player, view.leads[3].id, 0.99))
 	Ev.debugClear(player)
 	data.dirtyCash = dirty
 	player:SetAttribute("DirtyCash", dirty)
@@ -2599,7 +2599,7 @@ local function marketTests(services, player)
 	check("buying plates works", ok, err)
 	check("buying places an order with a vendor", typeof(err) == "string" and Data.get(player).inventory.plates == nil
 		and #Data.get(player).orders == 1 and Data.get(player).orders[1].vendor == err, err)
-	check("an order counts towards what you can hold", Market.view(player).items[2].ordered == 1)
+	check("an order counts toward what you can hold", Market.view(player).items[2].ordered == 1)
 	Market.debugCollectAll(player)
 	check("it costs the shown price, in dirty cash", Economy.balance(player, "dirty") == 20000 - price, Economy.balance(player, "dirty"))
 	local ledger = Economy.ledger(player)
@@ -3213,8 +3213,8 @@ local function vendorRuleTests()
 	check("gear that isn't used up can't be a dud", (Vendors.roll(0, 2, false, 0.99, dudRoll)) == "short")
 	check("or the vendor doesn't show", (Vendors.roll(0, 2, true, 0.99, noShowRoll)) == "noShow")
 	check("trusted vendors are rarely trouble", Vendors.reliability("Alley off Sixth") > 0.9 and Vendors.reliability("Old Mill lay-by") < 0.7)
-	check("an honest rumour about a good vendor is good", Vendors.rumour(0.97, true) == Vendors.rumour(0.6, false))
-	check("and about a bad one, bad", Vendors.rumour(0.6, true) ~= Vendors.rumour(0.97, true) and Vendors.rumour(0.97, false) ~= Vendors.rumour(0.97, true))
+	check("an honest rumor about a good vendor is good", Vendors.rumor(0.97, true) == Vendors.rumor(0.6, false))
+	check("and about a bad one, bad", Vendors.rumor(0.6, true) ~= Vendors.rumor(0.97, true) and Vendors.rumor(0.97, false) ~= Vendors.rumor(0.97, true))
 	check("no history, no verdict", Vendors.historyText(nil) == "You haven't bought here yet")
 	local record = { orders = 0, shorted = 0, duds = 0, noShows = 0, at = 0 }
 	Vendors.note(record, "full", 5)
@@ -3301,7 +3301,7 @@ local function codeWordTests(services, player)
 end
 
 -- v0.4 M3: vendor trust at a live vendor: short pickups, no-shows, duds, picking a vendor, and
--- the Market app's rumours and history.
+-- the Market app's rumors and history.
 local function vendorTrustTests(services, player)
 	local M, Economy = services.MarketService, services.EconomyService
 	local data = services.PlayerDataService.get(player)
@@ -3377,11 +3377,11 @@ local function vendorTrustTests(services, player)
 	end
 	check("the Market lists every vendor", #view.vendors == #spots and nearest == 1)
 	check("with the player's own history", mine and string.find(mine.history, "short") ~= nil and string.find(mine.history, "dud") ~= nil, mine and mine.history)
-	local honest = M.debugRumour(name)
-	M.debugRumour(name, true)
-	local trueSay = Vendors.rumour(Vendors.reliability(name), true)
-	check("and what the street says", mine and (mine.rumour == trueSay or not honest))
-	M.debugRumour(name, honest)
+	local honest = M.debugRumor(name)
+	M.debugRumor(name, true)
+	local trueSay = Vendors.rumor(Vendors.reliability(name), true)
+	check("and what the street says", mine and (mine.rumor == trueSay or not honest))
+	M.debugRumor(name, honest)
 
 	data.vendorTrust = saved.trust
 	table.clear(data.inventory)

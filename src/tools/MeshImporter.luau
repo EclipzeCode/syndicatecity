@@ -2,8 +2,8 @@
 -- Edit-mode importer for the Blender meshes (art/blender). Studio's FBX importer only runs from its
 -- UI, so this rebuilds each part from the JSON written by art/blender/roblox_export.py, uploads it
 -- as a Mesh asset on your account and saves templates under ServerStorage.Assets:
---   Assets.Vehicles.<Sedan|Police|Van>   (origin = Chassis centre, front = -Z)
---   Assets.Buildings.<Name>               (origin = footprint centre on the ground, street = -Z)
+--   Assets.Vehicles.<Sedan|Police|Van>   (origin = Chassis center, front = -Z)
+--   Assets.Buildings.<Name>               (origin = footprint center on the ground, street = -Z)
 --   Assets.Nature.<Name>                  (trees, bush, rocks, grass tuft; origin on the ground)
 --   Assets.Environment.<Name>             (road tiles, sand, water, clouds; see art/blender/environment.py)
 -- Serve the JSON locally, then run from the command bar:
@@ -83,7 +83,7 @@ type PartData = {
 	-- smooth-shaded parts: unique normals (x, y, z, ...) and one index into them per corner
 	normals: { number }?,
 	normalIndex: { number }?,
-	-- spinning parts (propellers): the point they turn about, relative to the part's centre
+	-- spinning parts (propellers): the point they turn about, relative to the part's center
 	pivot: { number }?,
 }
 
@@ -356,7 +356,7 @@ function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imp
 			continue
 		end
 		byName[partName] = nil
-		-- the mesh's own extents, from the JSON (positions are centred on the bounding box)
+		-- the mesh's own extents, from the JSON (positions are centered on the bounding box)
 		local hi = Vector3.zero
 		for i = 1, #part.positions, 3 do
 			hi = hi:Max(Vector3.new(part.positions[i], part.positions[i + 1], part.positions[i + 2]))

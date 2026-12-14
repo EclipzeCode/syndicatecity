@@ -1,6 +1,6 @@
 --!strict
 -- The looks a player can pick for their phone in its Settings app: the wallpaper (the home
--- screen's two-colour gradient; apps draw on their own dark background) and the case (the body
+-- screen's two-color gradient; apps draw on their own dark background) and the case (the body
 -- and its edge). The first of each is the default: a white wallpaper in a black case.
 -- Shared: the server checks choices against these lists (SettingsService), the client draws them.
 -- Saves keep the choices as positions in these lists, so a reorder needs a save migration

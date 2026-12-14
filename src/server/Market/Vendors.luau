@@ -2,7 +2,7 @@
 -- Black-market vendor trust (v0.4), pure (no state) so ServerTests can check it directly. Every
 -- vendor (a VendorSpot, by name) has a hidden reliability: how often a collection goes exactly as
 -- ordered. The rest of the time the order comes up short, hands over duds (usable items that do
--- nothing when used), or the vendor doesn't show. Players learn who to trust from street rumours
+-- nothing when used), or the vendor doesn't show. Players learn who to trust from street rumors
 -- (mostly right) and their own history (Data.vendorTrust). Numbers in Config.VendorTrust; the
 -- reliabilities are here, on the server, where clients can't read them.
 
@@ -31,7 +31,7 @@ function Vendors.reliability(name: string): number
 	return RELIABILITY[name] or DEFAULT_RELIABILITY
 end
 
--- Whether a vendor is one players can trust (what an honest rumour says).
+-- Whether a vendor is one players can trust (what an honest rumor says).
 function Vendors.trusted(reliability: number): boolean
 	return reliability >= 0.9
 end
@@ -63,7 +63,7 @@ function Vendors.roll(reliability: number, count: number, usable: boolean, roll1
 end
 
 -- What the street says about a vendor: the truth when `honest`, the opposite otherwise.
-function Vendors.rumour(reliability: number, honest: boolean): string
+function Vendors.rumor(reliability: number, honest: boolean): string
 	local good = Vendors.trusted(reliability) == honest
 	if good then
 		return if reliability >= 0.95 or not honest then "Solid. Never heard a complaint." else "Mostly straight, people say."

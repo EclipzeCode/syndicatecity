@@ -1,6 +1,6 @@
 --!strict
 -- The three NPC syndicates. Server-only (it lives in ServerScriptService): players learn each one's
--- traits by working for it, so only the name, colour and home turf ever reach a client.
+-- traits by working for it, so only the name, color and home turf ever reach a client.
 --
 -- Traits, 0..1 unless noted:
 --   honesty         how often they pay as promised (v0.2 M2: scam odds)
@@ -56,7 +56,7 @@ local LIST: { Syndicate } = {
 			},
 			wrong = {
 				"Not quite, mate. Have another think.",
-				"That's not what the harbour master said. Try again.",
+				"That's not what the harbor master said. Try again.",
 			},
 		},
 	},

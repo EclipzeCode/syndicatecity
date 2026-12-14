@@ -1,6 +1,6 @@
 """Building variants for the v0.1 map, sized to the lots MapBuilder.luau builds on.
 
-Each variant is exported to art/export/buildings/<Name>.fbx with its origin at the centre of
+Each variant is exported to art/export/buildings/<Name>.fbx with its origin at the center of
 the footprint on the ground and its street face at -Y (Roblox -Z). Body is the tintable wall,
 so MapBuilder can keep picking colors from Palette.Buildings / Palette.Industrial.
 
@@ -1264,7 +1264,7 @@ def showroom(name):
 def auto_repair(name):
     """The back-lot garage (64 wide, 40 deep, 16 tall, its doors to the edge of town): rusty
     corrugated walls on a block base, a seamed gable roof, a big roll door and a side door, a
-    lean-to over the apron with the AUTO REPAIR sign hung from it, a two-post lift, tyre stacks,
+    lean-to over the apron with the AUTO REPAIR sign hung from it, a two-post lift, tire stacks,
     oil drums, a workbench and a toolbox, vents and a stove pipe. MapBuilder lifts a real car
     onto the lift."""
     w, d, h = 64, 40, 16
@@ -1334,7 +1334,7 @@ def auto_repair(name):
         _rod(b, "Steel", (x, -d / 2 - 13.6, 12.5), (x, -d / 2 - 13.6, 11.1 + 1.75), 0.08, 5)
     b.box("Steel", (22.6, 0.5, 4.0), (0, -d / 2 - 13.6, 11.1))
     b.box("Face", (21.6, 0.1, 3.2), (0, -d / 2 - 13.9, 11.1))
-    # the yard: a two-post lift, tyres, drums, workbench and toolbox (MapBuilder's layout)
+    # the yard: a two-post lift, tires, drums, workbench and toolbox (MapBuilder's layout)
     for x in (12.5, 27.5):
         b.box("Yellow", (1.2, 1.2, 11), (x, -d / 2 - 15, 5.5))
         b.box("Steel", (2.0, 2.0, 0.5), (x, -d / 2 - 15, 0.25))

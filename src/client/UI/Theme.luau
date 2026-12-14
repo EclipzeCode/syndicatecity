@@ -28,7 +28,7 @@ Theme.Colors = {
 	Pickup = Palette.Pickup,
 	Dropoff = Palette.Dropoff,
 	Danger = Color3.fromRGB(255, 108, 108),
-	-- the bright button colour (Theme.button { BackgroundColor3 = C.Accent }) and text on it
+	-- the bright button color (Theme.button { BackgroundColor3 = C.Accent }) and text on it
 	Accent = Color3.fromRGB(255, 204, 51),
 	OnAccent = Color3.fromRGB(32, 22, 48),
 }

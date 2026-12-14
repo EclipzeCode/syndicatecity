@@ -9,7 +9,7 @@ export type Node = {
 	id: string,
 	position: Vector3,
 	links: { string },
-	kinds: { [string]: string }, -- road kind of the link to each neighbour
+	kinds: { [string]: string }, -- road kind of the link to each neighbor
 	district: string,
 }
 

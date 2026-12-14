@@ -132,7 +132,7 @@ local function build(kind: string): Model?
 	return model
 end
 
--- The old stand-in: a blocky figure in the given colour, for when no avatar is ready.
+-- The old stand-in: a blocky figure in the given color, for when no avatar is ready.
 local function blocky(jacket: Color3?): Model
 	local model = Instance.new("Model")
 	local coat = jacket or Color3.fromRGB(46, 50, 60)
@@ -168,7 +168,7 @@ end
 
 -- A person of `kind` (a syndicate id, or "collector"), standing on `ground` (a CFrame at their
 -- feet, facing the way they look), in `parent`. Plays their idle once parented.
--- `jacket` colours the blocky fallback.
+-- `jacket` colors the blocky fallback.
 function Avatars.make(kind: string, ground: CFrame, parent: Instance, jacket: Color3?): Model
 	local ready = templates[kind]
 	local model = if ready and #ready > 0 then pick(ready):Clone() else blocky(jacket)

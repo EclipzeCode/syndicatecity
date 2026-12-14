@@ -165,7 +165,7 @@ function CrashEffects.play(position: Vector3, kind: string, strength: number)
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.7, 0), NumberSequenceKeypoint.new(1, 1) }),
 	}, math.round(10 * scale))
 
-	-- a puff of soft grey smoke that rolls up and thins out
+	-- a puff of soft gray smoke that rolls up and thins out
 	burst(attachment, {
 		Texture = "rbxasset://textures/particles/smoke_main.dds",
 		Color = ColorSequence.new(Color3.fromRGB(235, 235, 240), Color3.fromRGB(150, 150, 160)),

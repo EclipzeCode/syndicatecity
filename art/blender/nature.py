@@ -5,7 +5,7 @@ little chunky. Each prop is a few objects, one material each, so it imports as a
 trees are Trunk + Leaves (MapBuilder tints Leaves from Palette.Leaves), rocks are Rock and the
 tuft is Blades.
 
-Origins: on the ground at the centre of the footprint. Sizes are a typical instance in studs;
+Origins: on the ground at the center of the footprint. Sizes are a typical instance in studs;
 MapBuilder scales them.
 
     blender --background --python art/blender/nature.py

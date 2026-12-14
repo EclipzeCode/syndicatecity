@@ -5,7 +5,7 @@
 -- place afterwards. The layout is deterministic (fixed seed), so rebuilding gives the same map.
 --
 -- Three districts, laid out so the drive between them is part of the job:
---   Downtown (centre): a tight street grid, the police station and most of the patrols.
+--   Downtown (center): a tight street grid, the police station and most of the patrols.
 --   Industrial + docks (east, across the river): wide truck roads, big lots, the quay and piers.
 --   Outskirts (everywhere else): woods, hills, farmland and long country and dirt roads.
 --   Pinehaven (out west, in the pines inside the Old Mill Road loop): the second city, a small
@@ -126,7 +126,7 @@ local function link(a: string, b: string, kind: string, late: boolean?)
 	table.insert(edges, { a = a, b = b, kind = kind, late = late })
 end
 
--- Pinehaven: a grid in its own frame (PH_X across, PH_Z down), centred on PINEHAVEN_CENTER and
+-- Pinehaven: a grid in its own frame (PH_X across, PH_Z down), centered on PINEHAVEN_CENTER and
 -- turned PINEHAVEN_YAW. Block (1, 1) and (1, 2) are one (the police station and the jail).
 local PINEHAVEN_CENTER = Vector3.new(-2860, 0, -80)
 local PINEHAVEN_YAW = math.rad(45)
@@ -163,7 +163,7 @@ local function definePinehaven()
 			link(phNode(xi, zi), phNode(xi, zi + 1), "street", true)
 		end
 	end
-	-- out of town: north and east onto Old Mill Road, west towards the coast road, and south onto
+	-- out of town: north and east onto Old Mill Road, west toward the coast road, and south onto
 	-- the highway. The west road leaves from the town's corner, well clear of both streets there:
 	-- from the middle of the west side it ran almost alongside that street, and the asphalt
 	-- between them spread under the police station
@@ -305,6 +305,10 @@ local function defineRoads()
 	chain("street", { "HW3", "S1", "S2", "S3", "S4", "HE1" })
 	chain("dirt", { "H4", "S5", "S3" })
 	chain("street", { "S4", "S6", "HE2" })
+	-- the road into the Old Airstrip: off the farm road's corner, straight down to the runway's
+	-- edge (a dead end; "late", so the original random layout stays the same)
+	node("AP", 1700, 1416, "Outskirts")
+	link("S6", "AP", "street", true)
 
 	definePinehaven()
 end
@@ -415,7 +419,7 @@ local PAINT_LIFTS: { [string]: number } = {
 	Grate = PAINT_LIFT,
 	Gutter = 0.04,
 }
--- RoadCurve's centreline radius, round its origin
+-- RoadCurve's centerline radius, round its origin
 local CURVE_RADIUS = 36
 
 -- A clone of an environment template at `cf`, stretched by `sx` and `sz` along its own X and Z.
@@ -575,7 +579,7 @@ local function flatTriangle(parent: Instance, a: Vector3, b: Vector3, c: Vector3
 		local length = (corner - foot).Magnitude
 		if length > 0.05 then
 			-- a wedge's sloped face runs from its top-back edge (+Y, +Z) down to its bottom-front
-			-- edge (-Y, -Z): here "up" is towards a and "back" is towards the foot
+			-- edge (-Y, -Z): here "up" is toward a and "back" is toward the foot
 			local back = (foot - corner).Unit
 			local right = up:Cross(back)
 			local mid = (foot + corner) / 2 + up * height / 2 + Vector3.new(0, -0.5, 0)
@@ -640,14 +644,14 @@ local function jointPatch(parent: Instance, n: Node, joint: Joint, top: number, 
 		CastShadow = false,
 		Material = Enum.Material.SmoothPlastic,
 	}
-	local centre = Vector3.zero
+	local center = Vector3.zero
 	for _, p in hull do
-		centre += Vector3.new(p.X, top, p.Y)
+		center += Vector3.new(p.X, top, p.Y)
 	end
-	centre /= #hull
+	center /= #hull
 	for i = 1, #hull do
 		local p, q = hull[i], hull[i % #hull + 1]
-		flatTriangle(parent, centre, Vector3.new(p.X, top, p.Y), Vector3.new(q.X, top, q.Y), props :: any)
+		flatTriangle(parent, center, Vector3.new(p.X, top, p.Y), Vector3.new(q.X, top, q.Y), props :: any)
 	end
 end
 
@@ -663,8 +667,8 @@ local function tileJoint(parent: Instance, n: Node, joint: Joint)
 		if Vector3.yAxis:Cross(v):Dot(u) < 0 then
 			u, v = v, u
 		end
-		local centre = n.position + (u + v) * CURVE_RADIUS
-		placeTile(parent, envTemplate("RoadCurve") :: Model, CFrame.fromMatrix(Vector3.new(centre.X, y, centre.Z), v, Vector3.yAxis), 1, 1)
+		local center = n.position + (u + v) * CURVE_RADIUS
+		placeTile(parent, envTemplate("RoadCurve") :: Model, CFrame.fromMatrix(Vector3.new(center.X, y, center.Z), v, Vector3.yAxis), 1, 1)
 	end
 end
 
@@ -709,7 +713,7 @@ local function buildRoads(map: Instance)
 			local trimEnd = if piece == pieces then width / 2 + 2 else 0
 			local lineLength = length - trimStart - trimEnd
 			local lineCf = cf * CFrame.new(0, 0.55, (trimEnd - trimStart) / 2)
-			-- a painted strip along the road, `x` from its centre line, `z` along it
+			-- a painted strip along the road, `x` from its center line, `z` along it
 			local function stripe(name: string, stripeWidth: number, stripeLength: number, x: number, color: Color3, z: number?)
 				part(roads, {
 					Name = name,
@@ -743,7 +747,7 @@ local function buildRoads(map: Instance)
 							end
 						end
 					else
-						-- a dashed yellow centre line
+						-- a dashed yellow center line
 						local dashes = math.floor(lineLength / 22)
 						for i = 0, dashes - 1 do
 							stripe("CenterDash", 0.7, 10, 0, Palette.LineYellow, -lineLength / 2 + 11 + i * 22 + (lineLength - dashes * 22) / 2)
@@ -1733,7 +1737,7 @@ end
 
 -- The island's coast. The flat grass tiles cover the playable rectangle; around it, a band of
 -- terrain carries on as grass for a while, then slopes down through a sand beach into the sea.
--- How far out the beach is wanders with the direction from the island's centre, so the outline
+-- How far out the beach is wanders with the direction from the island's center, so the outline
 -- isn't a rectangle. The docks' quay is the one hard edge.
 local ISLAND_CENTER = Vector2.new((WORLD_X0 + COAST_X) / 2, (WORLD_Z0 + WORLD_Z1) / 2)
 local BEACH_WIDTH = 180
@@ -2304,7 +2308,7 @@ local function crane(parent: Instance, position: Vector3)
 	model.Parent = parent
 end
 
--- A flush concrete pad over the grass between four road centre lines, so trucks can drive straight in.
+-- A flush concrete pad over the grass between four road center lines, so trucks can drive straight in.
 local function lotPad(parent: Instance, x0: number, z0: number, x1: number, z1: number, color: Color3?): (number, number)
 	local inset = WIDE_WIDTH / 2 + 2
 	local sx, sz = (x1 - x0) - inset * 2, (z1 - z0) - inset * 2
@@ -2689,7 +2693,7 @@ local function buildSouthStrip(map: Instance)
 
 	-- the parking bays players take their cars from: painted lines and a little sign at the head
 	-- of each bay saying what's parked there. The tagged pad itself is invisible (VehicleService
-	-- sets the car down on it, facing -Z, out towards the road).
+	-- sets the car down on it, facing -Z, out toward the road).
 	for i, vehicleType in { "Sedan", "Sedan", "Van" } do
 		local x, z = -10 + (i - 1) * 22, 232
 		local pad = part(south, {
@@ -3092,16 +3096,7 @@ local function buildOutskirts(map: Instance)
 		Color = Palette.Asphalt,
 		CastShadow = false,
 	})
-	-- the way in: a taxiway from the farm road's corner junction straight down onto the runway
-	-- (an automatic driveway only clipped the runway's far corner)
-	local taxiway = part(outskirts, {
-		Name = "Taxiway",
-		Size = Vector3.new(30, 0.4, 106),
-		Position = Vector3.new(1700, ROAD_TOP - 0.12, 1366),
-		Color = Palette.Asphalt,
-		CastShadow = false,
-	})
-	taxiway:SetAttribute("Surface", "asphalt")
+	-- the way in is a street (node AP in defineRoads) from the farm road's corner to the runway
 	runway:SetAttribute("Surface", "asphalt")
 	for i = 0, 14 do
 		part(outskirts, {
@@ -3251,7 +3246,7 @@ local function buildDriveways(map: Instance)
 			local l = cf:PointToObjectSpace(point)
 			return cf:PointToWorldSpace(Vector3.new(math.clamp(l.X, -size.X / 2, size.X / 2), 0, math.clamp(l.Z, -size.Z / 2, size.Z / 2)))
 		end
-		-- the nearest road (a little in favour of points level with the middle of the lot)
+		-- the nearest road (a little in favor of points level with the middle of the lot)
 		local best, bestRoad, bestFoot = math.huge, nil :: BasePart?, Vector3.zero
 		local nearest = math.huge
 		for _, road in roads do
@@ -3352,7 +3347,6 @@ local GPS_AREAS: { [string]: string } = {
 	GasLot = "lot",
 	RestStopLot = "lot",
 	Runway = "lot",
-	Taxiway = "lot",
 	Field = "field",
 	Quay = "quay",
 	Pier = "pier",
@@ -3391,7 +3385,7 @@ end
 -- Security: cameras, the docks gate and shop and bank staff (v0.3)
 ---------------------------------------------------------------------------------------------------
 
--- Camera mounts: a grey pole with a bracket on top that looks at `target`. The bracket is tagged
+-- Camera mounts: a gray pole with a bracket on top that looks at `target`. The bracket is tagged
 -- Config.Tags.CameraMount; CameraService puts a camera on every Fixed one and moves a few roaming
 -- cameras between the rest. `place` is how the police file names the spot. `base` is the pole's
 -- foot; `height` defaults to 14.
@@ -3431,12 +3425,12 @@ local STAFF_SPOTS = {
 local function cameraMount(parent: Instance, def: MountDef)
 	local height = def.height or 14
 	local top = def.base + Vector3.new(0, height, 0)
-	local grey = Color3.fromRGB(120, 124, 130)
+	local gray = Color3.fromRGB(120, 124, 130)
 	part(parent, {
 		Name = "CameraPole",
 		Size = Vector3.new(0.7, height, 0.7),
 		Position = def.base + Vector3.new(0, height / 2, 0),
-		Color = grey,
+		Color = gray,
 		CastShadow = false,
 	})
 	local look = Vector3.new(def.target.X, top.Y - 4, def.target.Z)
@@ -3444,7 +3438,7 @@ local function cameraMount(parent: Instance, def: MountDef)
 		Name = "CameraMount",
 		Size = Vector3.new(1.2, 0.4, 1.2),
 		CFrame = CFrame.lookAt(top, look),
-		Color = grey,
+		Color = gray,
 		CanCollide = false,
 		CastShadow = false,
 	})
@@ -3758,7 +3752,7 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- Everything below is built in Pinehaven's own frame (x across, z down its grid, the origin at
--- its centre), inside one model that's then turned and moved into place. Its blocks are lower
+-- its center), inside one model that's then turned and moved into place. Its blocks are lower
 -- and smaller than downtown's.
 
 -- A sign: a panel with white text on both faces.
@@ -4022,7 +4016,7 @@ local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleTy
 	if template then
 		local car = template:Clone()
 		car.Name = "DisplayCar"
-		-- the template is laid out round the chassis centre; drop it so the tires touch the floor
+		-- the template is laid out round the chassis center; drop it so the tires touch the floor
 		local bottom = math.huge
 		for _, p in car:GetChildren() do
 			if p:IsA("BasePart") then
@@ -4318,7 +4312,7 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 	end
 
 	-- the yard in front of the doors: a patched concrete apron under a corrugated lean-to, a car
-	-- up on a two-post lift, stacks of old tyres and oil drums by the wall, a workbench, and lamps
+	-- up on a two-post lift, stacks of old tires and oil drums by the wall, a workbench, and lamps
 	-- over the doors for working late
 	local wall = bx + depth / 2
 	local apron = part(parent, {
@@ -4363,11 +4357,11 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 	end
 	part(parent, { Name = "LiftArm", Size = Vector3.new(8, 0.5, 15), Position = Vector3.new(wall + 15, SIDEWALK_TOP + 5.25, liftZ), Color = Color3.fromRGB(70, 70, 76), Material = Enum.Material.DiamondPlate })
 	displayCar(parent, CFrame.new(wall + 15, SIDEWALK_TOP + 5.5, liftZ) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(110, 120, 128))
-	-- tyres in stacks of four, and oil drums
+	-- tires in stacks of four, and oil drums
 	for s, at in { Vector2.new(wall + 4, cz + 26), Vector2.new(wall + 8.5, cz + 27), Vector2.new(wall + 4, cz + 30.5) } do
 		for k = 0, (if s == 3 then 1 else 3) do
 			part(parent, {
-				Name = "Tyre",
+				Name = "Tire",
 				Shape = Enum.PartType.Cylinder,
 				Size = Vector3.new(1.4, 4, 4),
 				CFrame = CFrame.new(at.X, SIDEWALK_TOP + 0.7 + k * 1.4, at.Y) * CFrame.Angles(0, 0, math.rad(90)),
@@ -4673,12 +4667,12 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- Boat job points sit on low docks just above the water (the boat pulls up alongside); plane
--- points are the airstrip apron (pickup) and drop zones in open fields, each marked with a
--- beacon that's easy to see from the air. Their pads are pickups and dropoffs like the road
+-- points are the airstrip apron (pickup) and drop zones in open fields (the pilot sees a beacon
+-- over theirs while flying). Their pads are pickups and dropoffs like the road
 -- ones, with a Kind attribute so only boat and plane jobs use them (JobService).
 local DOCK_TOP = WATER_TOP + 2
 local WATER_POINTS = {
-	-- name, tag, the dock's centre and size, and where on it the contact or collector stands
+	-- name, tag, the dock's center and size, and where on it the contact or collector stands
 	{ name = "Mill Creek Landing", tag = "Pickup", district = "Outskirts", dock = Vector3.new(1112, 0, -2000), size = Vector2.new(24, 24), stand = Vector3.new(1120, 0, -2000) },
 	{ name = "Freighter Buoy", tag = "Pickup", district = "Docks", dock = Vector3.new(4300, 0, -1600), size = Vector2.new(14, 26), stand = Vector3.new(4304, 0, -1600) },
 	{ name = "Boathouse Pier", tag = "Dropoff", district = "Docks", dock = Vector3.new(3772, 0, -100), size = Vector2.new(12, 26), stand = Vector3.new(3775, 0, -100) },
@@ -4695,7 +4689,7 @@ local AIR_POINTS = {
 -- where Captains take a boat out: the pad over the water, and a jetty out to it from the bank
 local MARINAS = {
 	{ lot = "Riverside Marina", pad = Vector3.new(1180, -2, 700), jettyFrom = Vector3.new(1094, 0, 700), jettyTo = Vector3.new(1172, 0, 700), yaw = 0 },
-	{ lot = "Harbour Moorings", pad = Vector3.new(3495, -2, -330), jettyFrom = Vector3.new(3478, 0, -330), jettyTo = Vector3.new(3486, 0, -330), yaw = 0 },
+	{ lot = "Harbor Moorings", pad = Vector3.new(3495, -2, -330), jettyFrom = Vector3.new(3478, 0, -330), jettyTo = Vector3.new(3486, 0, -330), yaw = 0 },
 }
 
 local function jobPad(holder: Instance, name: string, tag: string, district: string, kind: string, position: Vector3)
@@ -4816,29 +4810,8 @@ function MapBuilder.buildWaterways(): string
 			}):SetAttribute("Surface", "asphalt")
 			crateStack(holder, def.position + Vector3.new(14, 0, -8), 3)
 		else
-			-- the drop zone: an orange ring on the ground and a tall beam to aim for
-			part(holder, {
-				Name = "DropRing",
-				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(0.2, 40, 40),
-				CFrame = CFrame.new(def.position + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = Color3.fromRGB(255, 140, 60),
-				Material = Enum.Material.Neon,
-				CanCollide = false,
-				CanQuery = false,
-				CastShadow = false,
-			})
-			part(holder, {
-				Name = "DropBeam",
-				Size = Vector3.new(3, 400, 3),
-				Position = def.position + Vector3.new(0, 200, 0),
-				Color = Color3.fromRGB(255, 160, 80),
-				Material = Enum.Material.Neon,
-				Transparency = 0.55,
-				CanCollide = false,
-				CanQuery = false,
-				CastShadow = false,
-			})
+			-- the drop zone: open ground. Its ring and beam are drawn only for the pilot flying a
+			-- drop there (client UI.DropZoneMarker)
 			for _, p in nature do
 				if p.Parent and (Vector3.new(p.Position.X, 0, p.Position.Z) - Vector3.new(def.position.X, 0, def.position.Z)).Magnitude < 50 then
 					p:Destroy()
@@ -4945,6 +4918,29 @@ function MapBuilder.buildCrashPads(): string
 end
 
 ---------------------------------------------------------------------------------------------------
+
+-- Rebuilds Workspace.Map.Roads, the RoadGraph and the GpsAreas on an existing map, for a road
+-- added to defineRoads after the map was built. Returns the old Roads folder (unparented) so it
+-- can be compared or put back.
+function MapBuilder.rebuildRoads(): (string, Folder?)
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "Build the map first")
+	local old = map:FindFirstChild("Roads") :: Folder?
+	if old then
+		old.Parent = nil
+	end
+	for _, name in { "RoadGraph", "GpsAreas" } do
+		local folder = map:FindFirstChild(name)
+		if folder then
+			folder:Destroy()
+		end
+	end
+	defineRoads()
+	buildRoads(map)
+	buildGpsAreas(map)
+	local count = #(map:FindFirstChild("Roads") :: Folder):GetChildren()
+	return `Roads rebuilt: {count} parts (was {if old then #old:GetChildren() else 0})`, old
+end
 
 function MapBuilder.build()
 	local old = workspace:FindFirstChild("Map")

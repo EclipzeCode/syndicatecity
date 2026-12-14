@@ -1,6 +1,6 @@
 --!strict
 -- People hit by cars. A car going faster than Config.Impact.KnockSpeed that runs into a player on
--- foot knocks them down: they tumble away and get back up (stylised, no blood) and take a little
+-- foot knocks them down: they tumble away and get back up (stylized, no blood) and take a little
 -- damage that grows with speed. A player at the wheel gets heat for it, and anyone who sees it is
 -- a witness ("witness:hit"). Traffic, police and hit-squad cars knock people down the same way.
 --

@@ -2,7 +2,7 @@
 
 export type Contract = {
 	id: string,
-	-- who the job is for: display name, id and colour (server: Jobs/Syndicates)
+	-- who the job is for: display name, id and color (server: Jobs/Syndicates)
 	syndicate: string,
 	syndicateId: string?,
 	syndicateColor: Color3?,
@@ -19,7 +19,7 @@ export type Contract = {
 	goodsCount: number?,
 	-- what kind of job it is (Config.Jobs.Tiers): "Routine", "Standard" or "High-value"
 	tier: string?,
-	-- what's in the crate; flavour text
+	-- what's in the crate; flavor text
 	cargo: string?,
 	-- how much police attention the cargo draws (Config.Police.Detection scales by this)
 	risk: number?,
@@ -93,7 +93,7 @@ export type GrudgeView = {
 -- the fence pays for one kept unit and whether kept units are hot, and the collector's opening
 -- line (`wary`: they've said they count every unit, a warning sign)
 export type HandoverView = {
-	-- the syndicate's colour, for the name plate
+	-- the syndicate's color, for the name plate
 	color: Color3?,
 	collector: string,
 	syndicate: string,
@@ -108,7 +108,7 @@ export type HandoverView = {
 	npc: Model?,
 }
 
--- "accepted" | "pickedUp" | "delivered" | "failed" | "busted" | "cancelled"
+-- "accepted" | "pickedUp" | "delivered" | "failed" | "busted" | "canceled"
 export type JobStatus = string
 
 export type VehicleTuning = {

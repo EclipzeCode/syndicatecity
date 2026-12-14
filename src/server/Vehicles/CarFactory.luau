@@ -75,8 +75,8 @@ end
 -- pressing on the road instead of hovering a hair above it.
 local WHEEL_SINK = 0.3
 
--- `pivot` is the hub relative to the part's centre: a mesh hubcap sits on the tire's outer face, so
--- its centre isn't on the axle, and it must steer and spin about the tire's hub with it.
+-- `pivot` is the hub relative to the part's center: a mesh hubcap sits on the tire's outer face, so
+-- its center isn't on the axle, and it must steer and spin about the tire's hub with it.
 local function wheelMotor(chassis: BasePart, p: BasePart, offset: CFrame, isFront: boolean, radius: number, pivot: Vector3?)
 	local hub = pivot or Vector3.zero
 	local motor = Instance.new("Motor6D")
@@ -113,7 +113,7 @@ local function meshTemplate(vehicleType: string): Model?
 end
 
 -- Swaps the graybox visuals for the mesh template. Template parts are laid out around the
--- chassis centre, so each is placed relative to the chassis and welded to it.
+-- chassis center, so each is placed relative to the chassis and welded to it.
 local function applyMeshes(model: Model, chassis: BasePart, template: Model, color: Color3)
 	for _, child in model:GetChildren() do
 		if GRAYBOX_VISUALS[child.Name] then
@@ -250,8 +250,8 @@ end
 
 local HULL_WHITE = Color3.fromRGB(240, 238, 230)
 
--- v0.4 Captain's boat: a white hull with a raked bow, a stripe in the owner's colour, a console
--- and windscreen, and an outboard at the stern. The crate rides on the aft deck.
+-- v0.4 Captain's boat: a white hull with a raked bow, a stripe in the owner's color, a console
+-- and windshield, and an outboard at the stern. The crate rides on the aft deck.
 local function buildBoat(color: Color3, cframe: CFrame): Model
 	local size: Vector3 = Config.Vehicles.Types.Boat.Size
 	local half = size / 2
@@ -334,7 +334,7 @@ local function buildBoat(color: Color3, cframe: CFrame): Model
 	return model
 end
 
--- v0.4 Kingpin's plane: a fuselage in the owner's colour with a canopy, wings, a tail and a
+-- v0.4 Kingpin's plane: a fuselage in the owner's color with a canopy, wings, a tail and a
 -- propeller, on fixed gear (visual: the plane rides on raycasts like a car). The crate rides in
 -- the cabin behind the seats.
 local function buildPlane(color: Color3, cframe: CFrame): Model

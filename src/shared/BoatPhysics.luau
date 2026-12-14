@@ -57,7 +57,7 @@ function BoatPhysics.under(boat: Model, chassis: BasePart, tuning: Tuning): stri
 	return "land"
 end
 
--- The chassis height (centre) the boat floats at.
+-- The chassis height (center) the boat floats at.
 function BoatPhysics.floatY(chassis: BasePart, tuning: Tuning): number
 	return SURFACE_Y - (tuning.Draft or 1) + chassis.Size.Y / 2
 end

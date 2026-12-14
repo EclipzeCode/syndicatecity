@@ -207,7 +207,7 @@ local Config = {
 		-- Fuel (server: VehicleService, pumps tagged Tags.FuelPump). A player car's Fuel attribute
 		-- (0-100%) drains with distance: a full tank lasts TankStuds of driving (by car type). An
 		-- empty car won't drive. What's left is saved per car type, so a fresh car from the motel
-		-- comes with the fuel the last one had (at least MinStart). Refuelling at a pump fills the
+		-- comes with the fuel the last one had (at least MinStart). Refueling at a pump fills the
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
@@ -394,7 +394,7 @@ local Config = {
 	Driving = {
 		LookAhead = 18,
 		LookAheadPerSpeed = 1.1,
-		-- wide enough to catch a car drifting over the centre line, not one in the other lane
+		-- wide enough to catch a car drifting over the center line, not one in the other lane
 		LaneHalfWidth = 7.5,
 		StopGap = 6,
 		-- how hard they brake toward the obstacle (allowed speed per stud of gap)
@@ -552,7 +552,7 @@ local Config = {
 			{ Type = "Sedan", Price = 0 },
 			{ Type = "Van", Price = 8000 },
 		},
-		-- picking a colour from Palette.CarColors for your cars
+		-- picking a color from Palette.CarColors for your cars
 		PaintPrice = 1500,
 		Cooldown = 1,
 		-- Pinehaven Motors (parts tagged Tags.Dealer) sells the cars and the paint, in person:
@@ -670,7 +670,7 @@ local Config = {
 	},
 
 	-- Warrants (server: PoliceService, rules in Police/Warrant). Once a file reaches the Band
-	-- band, any patrol within RecognizeRange studs that can see the player starts to recognise
+	-- band, any patrol within RecognizeRange studs that can see the player starts to recognize
 	-- them: on foot by their face, in a car by the car if it's on file (or by a face behind glass,
 	-- InCarFace). After RecognizeSeconds of a clear look the patrol moves in to arrest them, heat
 	-- or no heat. An arrest with a file at InterrogateFrom or worse goes to interrogation instead
@@ -918,7 +918,7 @@ local Config = {
 		-- Perks, earned for good once the player has Reputation with at least Syndicates
 		-- syndicates. Trusted Courier: scams are kept only ScamFactor as often. Ghost: evidence
 		-- fades HalfLifeFactor times as slowly (so faster). Neutral Ground: a lieutenant's work
-		-- for other syndicates isn't penalised. Fixer: hand a board contract to an NPC crew and
+		-- for other syndicates isn't penalized. Fixer: hand a board contract to an NPC crew and
 		-- take Cut of its worth after BrokerSeconds; one at a time, CooldownSeconds apart.
 		Perks = {
 			{ Id = "trusted", Name = "Trusted Courier", Reputation = 15, Syndicates = 2, ScamFactor = 0.5 },
@@ -963,11 +963,11 @@ local Config = {
 		RivalChance = 0.5,
 		RivalShare = 0.6,
 		RivalRep = 2,
-		-- the hit squad (and bounty hunters): a car in the syndicate's colours. It comes out
+		-- the hit squad (and bounty hunters): a car in the syndicate's colors. It comes out
 		-- SquadFirstDelay seconds after the phone call that warns of it, then every SquadCooldown
 		-- while the grudge stays high; it gives up after SquadMaxSeconds, once it has lost sight
 		-- of the player for SquadLoseSeconds beyond SquadLoseDistance studs, or when its car
-		-- takes SquadHealth hits. It shoots (stylised, like the police) only at players on foot.
+		-- takes SquadHealth hits. It shoots (stylized, like the police) only at players on foot.
 		-- Sitting still within CatchDistance for CatchSeconds, or being knocked out by it, is
 		-- being caught: a hit squad takes RobShare of the player's dirty cash, hunters the bounty
 		-- (dirty cash first, then the bank). Either way the grudge drops below the squad level.
@@ -1033,13 +1033,13 @@ local Config = {
 	-- hidden reliability (kept server-side): a collection goes as ordered that often; otherwise it
 	-- comes up short (ShortShare of the order), is a dud (usable items that do nothing when used),
 	-- or the vendor doesn't show (try again after NoShowSeconds), by BadOutcomeWeights. The
-	-- Market app shows each vendor's street rumour (true RumourAccuracy of the time, per server)
+	-- Market app shows each vendor's street rumor (true RumorAccuracy of the time, per server)
 	-- and the player's own history with them, and lets them pick who to order from.
 	VendorTrust = {
 		ShortShare = 0.5,
 		NoShowSeconds = 240,
 		BadOutcomeWeights = { short = 0.4, dud = 0.35, noShow = 0.25 },
-		RumourAccuracy = 0.8,
+		RumorAccuracy = 0.8,
 	},
 
 	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing

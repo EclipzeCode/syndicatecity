@@ -7,7 +7,7 @@ Every asset script imports this module so models share one look and one set of c
   turns the model 180 degrees about up: Blender -Y becomes Roblox -Z (LookVector, where
   CarFactory puts the headlights) and Blender +X becomes Roblox -X (CarFactory's left side).
   Name sides by the vehicle's own left/right (L = +X), never by the Blender axis.
-- Origin: a vehicle's origin is the centre of its v0.1 Chassis part, so meshes line up with the
+- Origin: a vehicle's origin is the center of its v0.1 Chassis part, so meshes line up with the
   chassis CFrame when welded in Roblox.
 - One material per object. Roblox imports each object as one MeshPart and colors it with
   MeshPart.Color, so splitting by material keeps every piece tintable (car paint included).
@@ -48,7 +48,7 @@ PALETTE = {
     "Hubcap": rgb(196, 198, 204),
     "Headlight": rgb(255, 244, 214),
     "Taillight": rgb(220, 40, 40),
-    # v0.5 polished-stylised additions
+    # v0.5 polished-stylized additions
     "HullWhite": rgb(240, 238, 230),
     "Teak": rgb(176, 124, 78),
     "Vinyl": rgb(236, 230, 214),
@@ -256,7 +256,7 @@ def cylinder_y(radius, depth, center=(0, 0, 0), segments=16):
 
 
 def polish(obj, width=0.08, segments=2, angle=30):
-    """The polished-stylised finish: smooth shading, soft bevels on hard edges and weighted
+    """The polished-stylized finish: smooth shading, soft bevels on hard edges and weighted
     normals so big faces read flat while every edge catches a highlight."""
     for poly in obj.data.polygons:
         poly.use_smooth = True
@@ -358,7 +358,7 @@ def preview_setup(target_size=16.0):
 
 
 def preview_render(out_dir, prefix, shots, look_at=(0, 0, 0), ground_z=0.0, ground="water", lens=40):
-    """Sky, sun and a ground plane (water or tarmac), then one still per camera position in
+    """Sky, sun and a ground plane (water or asphalt), then one still per camera position in
     shots {name: (x, y, z)}, saved as out_dir/prefix_name.png. Call after export: the preview
     objects sit outside the asset's collection, but they do end up in the scene."""
     import math

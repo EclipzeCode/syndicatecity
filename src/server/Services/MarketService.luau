@@ -25,7 +25,7 @@
 -- Each vendor has a hidden reliability (Market/Vendors): a pickup can come up short, hand over
 -- duds (kept in the inventory as "<item>:dud@<vendor>", counted like the real thing until
 -- used, when they do nothing), or the vendor doesn't show for a while. The Market app shows a
--- street rumour about each vendor and the player's own history with them (Data.vendorTrust).
+-- street rumor about each vendor and the player's own history with them (Data.vendorTrust).
 --
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
@@ -98,7 +98,7 @@ export type GoodsView = {
 export type SaleResult = { sold: number, paid: number, fakes: number }
 
 -- a vendor as the player sees them: where, what the street says, and how it's gone for them
-export type VendorView = { name: string, position: Vector3, rumour: string, history: string, nearest: boolean }
+export type VendorView = { name: string, position: Vector3, rumor: string, history: string, nearest: boolean }
 
 export type MarketView = {
 	items: { ItemView },
@@ -123,8 +123,8 @@ local lastSale: { [Player]: number } = {}
 local fenceDrift: { [string]: { value: number, at: number } } = {}
 
 local scannerUpdate = Remotes.event("ScannerUpdate")
--- whether the street's rumour about each vendor is true, this server
-local rumourHonest: { [string]: boolean } = {}
+-- whether the street's rumor about each vendor is true, this server
+local rumorHonest: { [string]: boolean } = {}
 -- vendors not showing up for a player until a time (os.time), after a no-show
 local absentUntil: { [Player]: { [string]: number } } = {}
 local rng = Random.new()
@@ -314,7 +314,7 @@ function MarketService.view(player: Player): MarketView
 		table.insert(vendors, {
 			name = spot.Name,
 			position = spot.Position,
-			rumour = Vendors.rumour(Vendors.reliability(spot.Name), rumourHonest[spot.Name] ~= false),
+			rumor = Vendors.rumor(Vendors.reliability(spot.Name), rumorHonest[spot.Name] ~= false),
 			history = Vendors.historyText(record),
 			nearest = spot == nearest,
 		})
@@ -712,7 +712,7 @@ end
 function MarketService.init()
 	-- what the street says about each vendor is true most of the time (this server)
 	for _, spot in vendorSpots() do
-		rumourHonest[spot.Name] = rng:NextNumber() < Config.VendorTrust.RumourAccuracy
+		rumorHonest[spot.Name] = rng:NextNumber() < Config.VendorTrust.RumorAccuracy
 	end
 	-- the avatars take a moment to build (Jobs/Avatars); until then vendors would be blocky
 	task.spawn(function()
@@ -818,12 +818,12 @@ function MarketService.debugVendorsBack(player: Player)
 	absentUntil[player] = nil
 end
 
--- Whether the street's rumour about `vendorName` is true this server (sets it with `honest`).
-function MarketService.debugRumour(vendorName: string, honest: boolean?): boolean
+-- Whether the street's rumor about `vendorName` is true this server (sets it with `honest`).
+function MarketService.debugRumor(vendorName: string, honest: boolean?): boolean
 	if honest ~= nil then
-		rumourHonest[vendorName] = honest
+		rumorHonest[vendorName] = honest
 	end
-	return rumourHonest[vendorName] ~= false
+	return rumorHonest[vendorName] ~= false
 end
 
 function MarketService.debugCovered(player: Player): boolean

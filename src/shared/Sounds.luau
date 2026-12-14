@@ -27,7 +27,7 @@ local CUT_FADE = 0.15
 local DEFS: { [string]: Def } = {
 	-- engine loop (Roblox Resources "Car-Engine-Loop"); pitch follows speed and throttle
 	Engine = { id = "rbxassetid://80317022777602", volume = 0.45, near = 12, far = 220, looped = true },
-	-- tyres on the ground, one loop per kind of surface
+	-- tires on the ground, one loop per kind of surface
 	RollPaved = { id = "rbxassetid://6560398360", volume = 0.25, near = 10, far = 120, looped = true },
 	RollDirt = { id = "rbxassetid://9126157444", volume = 0.45, near = 10, far = 140, looped = true },
 	RollGrass = { id = "rbxassetid://100303349931924", volume = 0.5, near = 10, far = 110, looped = true },
@@ -49,7 +49,7 @@ local DEFS: { [string]: Def } = {
 	Gunshot = { id = "rbxassetid://127604219525464", volume = 0.8, near = 15, far = 400, length = 1.2 },
 	BulletHitMetal = { id = "rbxassetid://7046481261", volume = 0.8, near = 8, far = 160 },
 	-- a car breaking down (a police car shot out of action): the engine dying, then a hiss from
-	-- under the bonnet for as long as it's out
+	-- under the hood for as long as it's out
 	EngineDie = { id = "rbxassetid://4690541787", volume = 0.8, near = 12, far = 220 },
 	SteamHiss = { id = "rbxassetid://4772620521", volume = 0.35, near = 8, far = 120, looped = true },
 	-- phone notification ringer (flat, not 3D)

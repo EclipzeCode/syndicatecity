@@ -28,7 +28,7 @@ local REFRESH_SECONDS = 4
 type Lead = { id: string, text: string, weight: string, price: number }
 type InsiderView = { hired: boolean, left: number, hirePrice: number, retainer: number, band: string?, leads: { Lead } }
 
--- the band's colour, as on the Contracts screen's chip
+-- the band's color, as on the Contracts screen's chip
 local BAND_COLORS: { [string]: Color3 } = {
 	Quiet = C.TextDim,
 	Noticed = C.HeatLow,
@@ -119,7 +119,7 @@ local function bury(lead: Lead)
 		return
 	end
 	busy = true
-	setStatus("Asking a favour…")
+	setStatus("Asking a favor…")
 	local ok, result, outcome = pcall(function()
 		return killLead:InvokeServer(lead.id)
 	end)
@@ -288,7 +288,7 @@ function InsiderApp.update(dt: number)
 end
 
 -- The tab icon, drawn from plain shapes inside `holder` (20 x 18): a badge (a turned square with
--- a dot). Returns the shapes so the phone can recolour them.
+-- a dot). Returns the shapes so the phone can recolor them.
 function InsiderApp.drawIcon(holder: Frame): { GuiObject }
 	local shapes: { GuiObject } = {}
 	local badge = Theme.new("Frame", {
@@ -307,7 +307,7 @@ function InsiderApp.drawIcon(holder: Frame): { GuiObject }
 		ZIndex = 2,
 		Parent = holder,
 	}, { Theme.corner(2) })
-	-- the dot stays the screen colour (it's the hole in the badge), so it isn't returned
+	-- the dot stays the screen color (it's the hole in the badge), so it isn't returned
 	local _ = dot
 	return shapes
 end

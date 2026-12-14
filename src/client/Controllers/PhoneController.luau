@@ -4,11 +4,12 @@
 -- Contracts (jobs from the server, accept one, the job in progress), Market (UI.MarketApp: the
 -- black market and the fence), Bank (UI.BankApp: deposits), Inside (UI.InsiderApp: a bent cop on
 -- your payroll), GPS (UI.GpsApp: map, route and directions to the job's pickup or dropoff, speed
--- limit) and Settings (UI.SettingsApp: wallpaper, case colour, ringtone). Open with the Phone
+-- limit) and Settings (UI.SettingsApp: wallpaper, case color, ringtone). Open with the Phone
 -- button or P; getting into a car opens the GPS, and the bank teller's prompt opens Bank. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
 -- while it's open, or with the phone peeking up from the bottom of the screen while it's away.
--- The phone is the only navigation: nothing marks destinations in the world.
+-- The phone is the main navigation; the one world marker is a plane drop's zone, drawn only
+-- for its pilot while they're flying (UI.DropZoneMarker).
 --
 -- It's dressed like a modern smartphone: a case round a thin black bezel, an island at the top of
 -- the screen, a status bar that turns dark over a light wallpaper, a home screen with a wallet
@@ -37,6 +38,7 @@ local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local CrewApp = require(script.Parent.Parent.UI.CrewApp)
+local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Theme = require(script.Parent.Parent.UI.Theme)
@@ -95,7 +97,7 @@ local TIER_COLORS: { [string]: Color3 } = {
 	["High-value"] = C.Danger,
 }
 
--- the case-file chip's colour for each band (Config.Evidence.Bands)
+-- the case-file chip's color for each band (Config.Evidence.Bands)
 local CASE_COLORS: { [string]: Color3 } = {
 	Quiet = C.TextDim,
 	Noticed = C.HeatLow,
@@ -290,7 +292,7 @@ local function contractCard(contract: Types.Contract, index: number)
 		LayoutOrder = 1,
 		Parent = card,
 	})
-	-- who it's for, in their colour
+	-- who it's for, in their color
 	Theme.new("Frame", {
 		BackgroundColor3 = contract.syndicateColor or C.TextDim,
 		BorderSizePixel = 0,
@@ -539,7 +541,7 @@ local function render(contracts: { Types.Contract }, grudges: { Types.GrudgeView
 	end
 	refreshActiveCard()
 	statusLabel.TextColor3 = C.TextDim
-	-- the jobs you can take first, the ones you're still working towards after
+	-- the jobs you can take first, the ones you're still working toward after
 	local open, lockedCount = {}, 0
 	for _, contract in contracts do
 		if contract.locked then
@@ -587,7 +589,7 @@ end
 
 local pages: { [string]: Frame } = {}
 local currentApp = "home"
--- the parts the Settings app recolours, and whether the phone rings
+-- the parts the Settings app recolors, and whether the phone rings
 local screenGradient: UIGradient
 local deviceEdge: UIStroke
 local sideKeys: { Frame } = {}
@@ -595,7 +597,7 @@ local ringtoneOn = true
 -- set when getting into a car opened the GPS, so getting out can put the phone away again
 local autoOpened = false
 -- the black behind every app (the wallpaper only shows on the home screen), and what's drawn in
--- the wallpaper's contrast colour: the status bar, the home screen's labels, the home bar
+-- the wallpaper's contrast color: the status bar, the home screen's labels, the home bar
 local appBackground: Frame
 local wallpaperLight = true
 local chrome: { GuiObject } = {}
@@ -909,6 +911,7 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		local who = if activeCollector then ` · hand it to {activeCollector} only` else ""
 		HudController.setObjective(`Deliver to {contract.dropoffName}{who}`, "dropoff")
 		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
+		DropZoneMarker.set(if contract.kind == "plane" then pointPosition(contract.dropoffName, Config.Tags.Dropoff) else nil)
 		local paid = details and details.paid
 		if paid and paid > 0 then
 			HudController.notify("cash", `+{Theme.money(paid)} upfront`, `Cargo loaded · deliver to {contract.dropoffName}. Lose it and you owe them.`, 6, true)
@@ -924,11 +927,12 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		fetchVehicle = nil
 		HudController.setObjective("")
 		GpsApp.setDestination(nil)
-		if status == "cancelled" then
+		DropZoneMarker.set(nil)
+		if status == "canceled" then
 			local change = details and details.reputation
 			local debt = details and details.debt
 			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
-			HudController.notify("info", "Contract cancelled", `You dropped the job for {contract.syndicate}.{owes}{repText(change, contract.syndicate)}`, 6)
+			HudController.notify("info", "Contract canceled", `You dropped the job for {contract.syndicate}.{owes}{repText(change, contract.syndicate)}`, 6)
 		elseif status == "delivered" then
 			local change = details and details.reputation
 			local paid = (details and details.paid) or 0
@@ -1281,7 +1285,7 @@ local function buildContracts(page: Frame)
 end
 
 -- The home screen's apps: two on the grid under the wallet widget, the everyday four in the dock.
--- Each icon is a rounded tile in its colour, lit a little from the top, with its glyph in white.
+-- Each icon is a rounded tile in its color, lit a little from the top, with its glyph in white.
 local HOME_APPS = {
 	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60), glyph = "🏠" },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210), glyph = "🕵️" },
@@ -1297,7 +1301,7 @@ local DOCK_APPS = {
 local ICON_SIZE = 50
 local PRESS = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- An app icon in `parent`: a glossy squircle tile in the app's colour with an ink outline, its
+-- An app icon in `parent`: a glossy squircle tile in the app's color with an ink outline, its
 -- emoji glyph, and (on the grid, not in the dock) its name underneath. Pressing it dips the tile a
 -- little; letting go opens the app.
 local function appIcon(parent: Instance, app: { id: string, name: string, color: Color3, glyph: string }, order: number, named: boolean)
@@ -1386,7 +1390,7 @@ local function buildHome(page: Frame)
 	for _, label in { cash, bank } do
 		Theme.new("UITextSizeConstraint", { MaxTextSize = 18, Parent = label })
 	end
-	-- the two kinds of money keep their colours: dirty green, clean blue
+	-- the two kinds of money keep their colors: dirty green, clean blue
 	local cashDot = Theme.new("Frame", { BackgroundColor3 = C.Cash, BorderSizePixel = 0, Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(0, 70), Parent = widget }, { Theme.corner(3) })
 	local _ = cashDot
 	widgetText({ Text = "dirty", TextSize = 10, Size = UDim2.new(0.5, -12, 0, 12), Position = UDim2.fromOffset(10, 67) }).TextTransparency = 0.45
@@ -1475,6 +1479,7 @@ local function applySettings(settings: PhoneStyles.Settings)
 end
 
 function PhoneController.init()
+	DropZoneMarker.init()
 	local gui = Theme.new("ScreenGui", {
 		Name = "Phone",
 		ResetOnSpawn = false,
@@ -1508,7 +1513,7 @@ function PhoneController.init()
 	Theme.label({ Text = "P", Font = F.Mono, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = key })
 	button.Activated:Connect(PhoneController.toggle)
 
-	-- the device: the case (its colour from Settings), a thin black bezel, then the screen
+	-- the device: the case (its color from Settings), a thin black bezel, then the screen
 	phone = Theme.new("Frame", {
 		Name = "Device",
 		Visible = false,

@@ -1,6 +1,6 @@
 --!strict
 -- Black market prices (pure, so ServerTests can check them). Each item has a server-wide drift:
--- every unit bought raises it by DriftPerPurchase (up to MaxDrift) and it eases back towards 0,
+-- every unit bought raises it by DriftPerPurchase (up to MaxDrift) and it eases back toward 0,
 -- halving every DriftHalfLifeSeconds. A player's heat adds a premium on top: dealers charge more
 -- to someone the police are looking at.
 --

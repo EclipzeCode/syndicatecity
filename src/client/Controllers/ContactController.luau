@@ -2,7 +2,7 @@
 -- The pickup contact: shows a contact's Talk prompt only to the player whose contract uses that
 -- pickup (and the dropoff collector's Deliver prompt only to the player whose cargo goes there),
 -- and runs the short dialogue the server opens (a line from the contact and three
--- answers). The server decides everything; this only renders and forwards the choice.
+-- answers). The server decides everything; this only renders and forward the choice.
 -- What the contact says shows in a speech bubble over their head (UI/SpeechBubble); the panel
 -- at the bottom holds only their name and the answers. So do their one-off lines ("NpcSay",
 -- e.g. why they won't load the cargo yet).

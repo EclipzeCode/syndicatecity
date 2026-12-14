@@ -9,11 +9,11 @@ Sizes come from MapBuilder.luau. Road and water tiles are TILE studs long and re
 end to end (wave heights are periodic over the tile, and only interior vertices are jittered).
 
 Origins:
-- Road tiles: centre of the footprint, on the ground; the driving surface is ROAD_TOP above it.
-  RoadCurve's origin is the centre of its arc instead, so it can be turned in 90-degree steps.
-- Sand and beach pieces: on the ground at the centre of the footprint.
-- Water tiles: centre of the tile at mean water level.
-- Clouds: centre of the flat underside.
+- Road tiles: center of the footprint, on the ground; the driving surface is ROAD_TOP above it.
+  RoadCurve's origin is the center of its arc instead, so it can be turned in 90-degree steps.
+- Sand and beach pieces: on the ground at the center of the footprint.
+- Water tiles: center of the tile at mean water level.
+- Clouds: center of the flat underside.
 
     blender --background --python art/blender/environment.py
 """
@@ -93,7 +93,7 @@ def extrude_y(bm, profile, y0, y1, steps=1, warp=None):
     """Cross-section [(x, z), ...] (counter-clockwise seen from -Y) swept from y0 to y1.
 
     `warp(step, index, x, z)` may move interior rings' points (never the end rings, so tiles
-    still meet their neighbours)."""
+    still meet their neighbors)."""
     rings = []
     for k in range(steps + 1):
         y = y0 + (y1 - y0) * k / steps
@@ -172,8 +172,8 @@ def disc(bm, cx, cy, radius, z0, z1, segments=14):
                for k in range(segments)], z0, z1)
 
 
-def centre_dashes(bm, x, width=0.8, dash=12):
-    """Two rounded dashes per tile, centred in each half so the pattern continues across tiles."""
+def center_dashes(bm, x, width=0.8, dash=12):
+    """Two rounded dashes per tile, centered in each half so the pattern continues across tiles."""
     for c in (-TILE / 4, TILE / 4):
         capsule(bm, x, c, dash, width)
 
@@ -199,12 +199,12 @@ def drain(p, x, y, side):
 
 
 def road_street(name="RoadStreet"):
-    """Two-lane town street: chamfered asphalt, rounded yellow centre dashes, white edge lines and
+    """Two-lane town street: chamfered asphalt, rounded yellow center dashes, white edge lines and
     concrete gutters with a drain grate."""
     p = Prop(name, 21)
     hw = STREET_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -TILE / 2, TILE / 2)
-    centre_dashes(p.batch("LineYellow", LINE_YELLOW, "Paint"), 0)
+    center_dashes(p.batch("LineYellow", LINE_YELLOW, "Paint"), 0)
     white = p.batch("LineWhite", LINE_WHITE, "Paint")
     gutter = p.batch("Gutter", GUTTER, "Concrete")
     for side in (-1, 1):
@@ -217,12 +217,12 @@ def road_street(name="RoadStreet"):
 
 
 def road_highway(name="RoadHighway"):
-    """Four-lane highway: double solid yellow centre with reflective markers, rounded white lane
+    """Four-lane highway: double solid yellow center with reflective markers, rounded white lane
     dashes, rumble strips on the shoulders and a low rounded curb each side."""
     p = Prop(name, 22)
     hw = HIGHWAY_WIDTH / 2
     extrude_y(p.batch("Asphalt", ASPHALT, "Trim"), chamfer_profile(hw, ROAD_TOP, 0.35), -TILE / 2, TILE / 2)
-    lane = (hw - 4.5) / 2  # two lanes each way between the centre and the shoulder
+    lane = (hw - 4.5) / 2  # two lanes each way between the center and the shoulder
     yellow = p.batch("LineYellow", LINE_YELLOW, "Paint")
     for x in (-0.7, 0.7):
         line(yellow, x - 0.3, x + 0.3, -TILE / 2, TILE / 2)
@@ -232,7 +232,7 @@ def road_highway(name="RoadHighway"):
     white = p.batch("LineWhite", LINE_WHITE, "Paint")
     rumble = p.batch("Rumble", rgb(96, 98, 106), "Concrete")
     for side in (-1, 1):
-        centre_dashes(white, side * lane, width=0.6)
+        center_dashes(white, side * lane, width=0.6)
         x = side * (hw - 4.5)
         line(white, x - 0.35, x + 0.35, -TILE / 2, TILE / 2)
         xr = side * (hw - 3.2)
@@ -308,7 +308,7 @@ def road_intersection(name="RoadIntersection"):
 
 
 def road_curve(name="RoadCurve"):
-    """A quarter turn of street, centreline radius 36, arc centre at the origin. The road runs
+    """A quarter turn of street, centerline radius 36, arc center at the origin. The road runs
     from the +X axis round to the +Y axis."""
     p = Prop(name, 25)
     hw = STREET_WIDTH / 2
@@ -482,7 +482,7 @@ def shore_foam(name="ShoreFoam", seed=43):
     """A TILE-long strip of foam for the edge where water meets sand: a solid white band with
     rounded scallops out to sea, a pale aqua wash under it and a broken second line of foam
     further out. The waterline is at y = 0; the band reaches 4 studs inland so it tucks under
-    the sand wherever the shoreline wanders, and the scallops reach out towards -Y."""
+    the sand wherever the shoreline wanders, and the scallops reach out toward -Y."""
     p = Prop(name, seed)
     bm = p.batch("Foam", FOAM, "Paint")
     bumps = 4

@@ -29,11 +29,11 @@ export type Good = {
 
 local Goods = {}
 
--- what jobs on "items" terms pay with
+-- what jobs on "items" terms pay with (ids are saved in stashes: "jewellery" keeps its old id)
 Goods.Payments = {
 	{ id = "watch", name = "Gold watch", value = 900, icon = "W", color = Color3.fromRGB(240, 196, 64) },
 	{ id = "laptops", name = "Laptops", value = 1600, icon = "L", color = Color3.fromRGB(150, 170, 200) },
-	{ id = "jewellery", name = "Jewellery", value = 2200, icon = "J", color = Color3.fromRGB(110, 210, 220) },
+	{ id = "jewellery", name = "Jewelry", value = 2200, icon = "J", color = Color3.fromRGB(110, 210, 220) },
 	{ id = "painting", name = "Painting", value = 3500, icon = "P", color = Color3.fromRGB(220, 120, 90) },
 } :: { Good }
 

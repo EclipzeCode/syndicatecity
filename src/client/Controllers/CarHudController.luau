@@ -20,7 +20,7 @@ local F = Theme.Fonts
 local CarHudController = {}
 
 local DIAL_MAX_MPH = 80
-local DIAL_SWEEP = 240 -- degrees, centred on straight up
+local DIAL_SWEEP = 240 -- degrees, centered on straight up
 local DIAL_SIZE = 156
 local LIMIT_MPH = math.floor(Config.Heat.SpeedingThreshold * Config.Vehicles.MphPerStud + 0.5)
 
@@ -28,7 +28,7 @@ local function dialAngle(mph: number): number
 	return -DIAL_SWEEP / 2 + math.clamp(mph / DIAL_MAX_MPH, 0, 1) * DIAL_SWEEP
 end
 
--- A frame the size of the dial, turned about the dial's centre; children drawn at its top edge
+-- A frame the size of the dial, turned about the dial's center; children drawn at its top edge
 -- end up on the rim at that angle.
 local function spoke(dial: Frame, angle: number): Frame
 	return Theme.new("Frame", {
@@ -184,7 +184,7 @@ function CarHudController.init()
 		Parent = gui,
 	})
 	Theme.padding(12).Parent = panel
-	-- drawn at three quarters size, shrinking towards its bottom-left corner
+	-- drawn at three quarters size, shrinking toward its bottom-left corner
 	Theme.new("UIScale", { Scale = 0.75, Parent = panel })
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = panel })
 

@@ -49,7 +49,7 @@ local sightParams = RaycastParams.new()
 sightParams.FilterType = Enum.RaycastFilterType.Exclude
 sightParams.IgnoreWater = true
 
--- A camera head: a grey housing with a lens on the front (-Z of its pivot is the way it looks)
+-- A camera head: a gray housing with a lens on the front (-Z of its pivot is the way it looks)
 -- and a red light that's lit while it's working.
 local function buildHead(id: string): (Model, BasePart, BasePart)
 	local head = Instance.new("Model")

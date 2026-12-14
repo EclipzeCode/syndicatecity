@@ -8,10 +8,10 @@ Each file: {"name", "parts": [{"name", "color": [r, g, b] 0-255, "kind": "solid"
 "center": [x, y, z], "positions": [x, y, z, ...], "triangles": [a, b, c, ...],
 optionally "normals": [x, y, z, ...] and "normalIndex": [one per triangle corner], and for a
 spinning part (propeller, wheel, hubcap) "pivot": [x, y, z], the point it spins about relative to
-its centre}]}
+its center}]}
 Smooth-shaded parts carry normals; parts without them are shaded flat.
 Coordinates are Roblox studs relative to the asset origin (Roblox = (-x, z, y) of Blender, the
-same turn the FBX export makes), and positions are relative to the part's bounding-box centre,
+same turn the FBX export makes), and positions are relative to the part's bounding-box center,
 which is where Roblox puts a MeshPart's origin.
 
     blender --background --python art/blender/roblox_export.py
@@ -41,7 +41,7 @@ for mod in (style, car, sedan, police, van, boat, plane, buildings, nature, envi
     importlib.reload(mod)
 
 OUT_DIR = os.path.join(style.EXPORT_DIR, "roblox")
-# parts that spin about their Blender origin (the hub), which isn't always their box centre:
+# parts that spin about their Blender origin (the hub), which isn't always their box center:
 # a hubcap sits on the tire's outer face, a three-blade propeller is lopsided
 SPINNERS = ("Propeller", "Wheel", "Hubcap", "GearWheel")
 

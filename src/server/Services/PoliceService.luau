@@ -20,7 +20,7 @@
 -- (Police/Bribe). Bent cops look bored and mostly take it; straight ones look alert and mostly
 -- don't, and a refused bribe makes things worse.
 --
--- Warrants: a player whose file has reached the warrant band is recognised by any patrol that
+-- Warrants: a player whose file has reached the warrant band is recognized by any patrol that
 -- gets a good enough look at them (or at a car on file; Police/Warrant), and that patrol moves in
 -- to arrest them at once, heat or no heat. An arrest with an open case or worse isn't settled
 -- with a fine: it's handed to the case handler (interrogation; see setCaseHandler).
@@ -117,7 +117,7 @@ local attention: { [Player]: string } = {}
 local chaseCar: { [Player]: Model | false } = {}
 -- players being arrested right now (their wanted state ending isn't an escape)
 local busting: { [Player]: boolean } = {}
--- how close the patrols are to recognising each player with a warrant (0..1)
+-- how close the patrols are to recognizing each player with a warrant (0..1)
 local recognition: { [Player]: number } = {}
 -- players the warrant patrols leave alone until this time (os.clock): just walked out of an
 -- interview room
@@ -583,7 +583,7 @@ local function reactToDriving(cop: Cop, dt: number, now: number)
 end
 
 -- How easy a patrol finds it to place this player right now (Police/Warrant).
-local function recognisability(player: Player): number
+local function recognizability(player: Player): number
 	local car = VehicleService.getOccupiedCar(player)
 	local key = car and car:GetAttribute("CarKey")
 	local known = typeof(key) == "string" and EvidenceService.knowsCar(player, key)
@@ -591,7 +591,7 @@ local function recognisability(player: Player): number
 end
 
 -- Patrols looking for players with a warrant: the best look any free patrol in range has gets
--- them closer to being recognised; once they are, that patrol moves in.
+-- them closer to being recognized; once they are, that patrol moves in.
 local function lookForWanted(dt: number, now: number)
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
@@ -600,7 +600,7 @@ local function lookForWanted(dt: number, now: number)
 			recognition[player] = nil
 			continue
 		end
-		local factor = recognisability(player)
+		local factor = recognizability(player)
 		local seer: Cop? = nil
 		if factor > 0 then
 			for _, cop in cops do
@@ -618,7 +618,7 @@ local function lookForWanted(dt: number, now: number)
 		if seer and value >= 1 then
 			recognition[player] = nil
 			startPursuit(seer, player)
-			notice:FireClient(player, "warrant", "A patrol recognised you. There's a warrant out for your arrest.")
+			notice:FireClient(player, "warrant", "A patrol recognized you. There's a warrant out for your arrest.")
 			HeatService.raiseTo(player, Config.Heat.WantedThreshold + 5)
 		end
 	end
@@ -1112,13 +1112,13 @@ function PoliceService.releaseCFrame(): CFrame?
 	return releasePoint()
 end
 
--- Patrols won't recognise the player for `seconds`, warrant or not (let go after questioning).
+-- Patrols won't recognize the player for `seconds`, warrant or not (let go after questioning).
 function PoliceService.grace(player: Player, seconds: number)
 	graceUntil[player] = os.clock() + seconds
 	recognition[player] = nil
 end
 
--- How close the patrols are to recognising a player with a warrant (0..1). Tests and debugging.
+-- How close the patrols are to recognizing a player with a warrant (0..1). Tests and debugging.
 function PoliceService.debugRecognition(player: Player): number
 	return recognition[player] or 0
 end

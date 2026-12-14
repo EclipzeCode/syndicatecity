@@ -111,7 +111,7 @@ end
 -- Contact NPCs
 ---------------------------------------------------------------------------------------------------
 
--- Which way to face at a job point: towards the nearest road, so whoever stands there looks out
+-- Which way to face at a job point: toward the nearest road, so whoever stands there looks out
 -- at whoever pulls up. Shared with Jobs/Collectors.
 function Handoff.facingRoad(position: Vector3): Vector3
 	local facing = Vector3.new(0, 0, -1)
@@ -220,7 +220,7 @@ local function onTalk(player: Player, pickupName: string)
 		npc = contact.model,
 		line = job.line,
 		options = job.options,
-		-- who they speak for: the name plate's colour and caption
+		-- who they speak for: the name plate's color and caption
 		syndicate = if syndicate then syndicate.name else nil,
 		color = if syndicate then syndicate.color else nil,
 	})
@@ -233,7 +233,7 @@ local function addUser(pickupName: string, player: Player)
 		if not pickup then
 			return
 		end
-		-- the pickup's syndicate sends one of its own people, dressed in its colours
+		-- the pickup's syndicate sends one of its own people, dressed in its colors
 		local syndicate = Syndicates.forPickup(pickupName)
 		contact = buildContact(
 			pickup,

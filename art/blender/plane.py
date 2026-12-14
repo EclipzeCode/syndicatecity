@@ -1,15 +1,15 @@
-"""Plane: v0.5 polished-stylised high-wing bush plane replacing the Part-built plane in
+"""Plane: v0.5 polished-stylized high-wing bush plane replacing the Part-built plane in
 CarFactory.buildPlane.
 
 Sizes are Config.Vehicles.Types.Plane (6 x 4.5 x 30 chassis, RideHeight 2.6, WheelRadius 1).
 CarFactory layout, in Blender axes (Roblox z = Blender y, Roblox x = -Blender x):
-  tandem seats on the centreline at y -6 and -2.5 (z 0.05), crate at y +4,
+  tandem seats on the centerline at y -6 and -2.5 (z 0.05), crate at y +4,
   nose to y -17.8, propeller y -18.4, wing span 46 round y -3, tail at y +12.5,
   gear wheels at z -3.85: nose (0, -12), mains (+-4, -2).
 The cabin is taller than the graybox (its roof is the wing root) so seated players fit inside.
-Origin = Chassis centre; front = -Y; left = +X. Conventions in style.py.
+Origin = Chassis center; front = -Y; left = +X. Conventions in style.py.
 
-Parts: Fuselage, Body (owner's colour: cowling, cheatline, fin, wingtips, wheel spats), Windows,
+Parts: Fuselage, Body (owner's color: cowling, cheatline, fin, wingtips, wheel spats), Windows,
 Trim, Chrome, Vinyl, Engine, Tire wheels GearWheelN/L/R (spin), Propeller (spins), Headlight,
 NavRed, NavGreen.
 """
@@ -31,7 +31,7 @@ RING = 32
 WHEEL_Z = -3.85
 AXIS_Z = 0.1  # propeller shaft height
 
-# fuselage stations: y, width, height, centre z, squareness (superellipse exponent)
+# fuselage stations: y, width, height, center z, squareness (superellipse exponent)
 STATIONS = [
     (-17.6, 2.6, 2.4, 0.1, 2.0),
     (-17.0, 3.8, 3.4, 0.15, 2.3),
@@ -137,7 +137,7 @@ def build_fuselage(part, paint):
         p1 = (lambda y: hi(y) + 0.075) if not flip else (lambda y: math.pi - hi(y) - 0.05)
         part("Pinstripe", patch(-11.0, 12.0, p0, p1, ny=24, nth=2), "Paint", color=paint)
 
-    # windows: windscreen across the sloping nose, two side windows a side split by the door post
+    # windows: windshield across the sloping nose, two side windows a side split by the door post
     part("Windscreen", patch(-10.7, -8.2, 0.62, math.pi - 0.62, ny=10, nth=16), "Glass")
     for y0, y1 in ((-7.8, -4.6), (-4.2, -0.8)):
         part("SideWindow", patch(y0, y1, 0.12, 0.74, ny=6, nth=6), "Glass")
@@ -191,7 +191,7 @@ def build_wing(part, paint):
 
     xs = [-21.5 + 43 * i / 24 for i in range(25)]
     style.polish(part("Wing", style.loft(wing_rings(xs, chord, le, z, 0.1)), "HullWhite"), width=0.04, angle=40)
-    # wingtips in the owner's colour, rounded off
+    # wingtips in the owner's color, rounded off
     for side in (1, -1):
         tip = [21.45, 22.2, 22.8, 23.1]
         scale = [1.0, 0.97, 0.88, 0.7]
@@ -225,7 +225,7 @@ def build_tail(part, paint):
     xs = [-8 + 16 * i / 12 for i in range(13)]
     style.polish(part("Stabilizer", style.loft(wing_rings(xs, chord, le, lambda x: 1.55, 0.09)), "HullWhite"),
                  width=0.03, angle=40)
-    # fin: airfoil rings stacked up z, swept back, in the owner's colour
+    # fin: airfoil rings stacked up z, swept back, in the owner's color
     rings = []
     zs = [1.8 + 6.2 * i / 10 for i in range(11)]
     for zz in zs:
@@ -331,7 +331,7 @@ def build(paint=style.CAR_COLORS[0]):
 def preview(out_dir):
     shots = {"front": (-42, -52, 18), "rear": (40, 44, 16), "side": (-70, -2, 4)}
     return style.preview_render(out_dir, "plane", shots, look_at=(0, -2, 0.5), ground_z=WHEEL_Z - 1.0,
-                                ground="tarmac", lens=45)
+                                ground="asphalt", lens=45)
 
 
 if __name__ == "__main__":

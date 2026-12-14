@@ -1,5 +1,5 @@
 --!strict
--- The rules for a patrol recognising someone with a warrant out for them, as pure functions
+-- The rules for a patrol recognizing someone with a warrant out for them, as pure functions
 -- (PoliceService runs them). Recognition builds while a patrol can see the player, faster the
 -- easier they are to place, and fades when nobody can; when it fills up, the patrol moves in to
 -- arrest them, whatever their heat.
@@ -18,7 +18,7 @@ export type Config = {
 	DisguiseFactor: number,
 }
 
--- How easy the player is to recognise right now (0 = not at all, 1 = at a glance). On foot their
+-- How easy the player is to recognize right now (0 = not at all, 1 = at a glance). On foot their
 -- face gives them away (less in disguise). In a car the police know from the file, the car does
 -- (less with fake plates); in any other car, all they have is a face behind glass.
 function Warrant.factor(onFoot: boolean, disguised: boolean, knownCar: boolean, fakePlates: boolean, cfg: Config): number

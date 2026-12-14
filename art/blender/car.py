@@ -4,8 +4,8 @@ A car script calls dims() with its Config.Vehicles.Types sizes, start() to open 
 supplies its own side profiles (hull(), greenhouse()) and window layout (Glass), and finishes
 with trim_and_lights(), interior(), wheels() and finish(). Conventions are in style.py.
 
-v0.5 polished-stylised: the extruded profiles are cut into a grid and sculpted (corners rounded
-in plan, roof and hood crowned, sides leaning in towards the top), then smooth-shaded with soft
+v0.5 polished-stylized: the extruded profiles are cut into a grid and sculpted (corners rounded
+in plan, roof and hood crowned, sides leaning in toward the top), then smooth-shaded with soft
 bevels. Glass, door seams and trim strips are built flat and projected onto the sculpted body,
 so they follow its curves.
 """
@@ -33,7 +33,7 @@ def dims(width, height, length, cabin_height, ride_height, wheel_radius, cabin_l
                         wheel_radius=wheel_radius)
     d.hx, d.hz, d.hy = width / 2, height / 2, length / 2  # half extents (Blender X, Z, Y)
     d.cabin_length = length * cabin_length
-    d.cabin_offset = length * cabin_offset  # towards the rear (+Y)
+    d.cabin_offset = length * cabin_offset  # toward the rear (+Y)
     d.cabin_front = d.cabin_offset - d.cabin_length / 2 - 0.25
     d.cabin_rear = d.cabin_offset + d.cabin_length / 2
     d.cabin_top = d.hz + cabin_height + 0.2  # roof included, as in CarFactory
@@ -78,7 +78,7 @@ def _grid(bm, step_y=0.4, step_x=0.45):
 
 def sculpt(bm, plan=0.1, crown=0.12, tumble=0.04, plan_start=0.7):
     """plan: how much the corners pull in at the ends (fraction of width); crown: how far the
-    top domes up in the middle (studs); tumble: how much the sides lean in towards the top."""
+    top domes up in the middle (studs); tumble: how much the sides lean in toward the top."""
     _grid(bm)
     vs = bm.verts
     z0, z1 = min(v.co.z for v in vs), max(v.co.z for v in vs)
@@ -210,7 +210,7 @@ class Glass:
 
     def end_panel(self, front, z_lo, z_hi, margin, x_lo=None):
         """Windshield (front=True) or rear window across the end face. x_lo splits it into a
-        left and right pane with a centre bar of width 2 * x_lo."""
+        left and right pane with a center bar of width 2 * x_lo."""
         y_of = self.front_y if front else self.rear_y
         push = -self.OUT if front else self.OUT
         xs_lo = self.side_x(z_lo) - self.OUT - margin
@@ -336,7 +336,7 @@ def wheels(d):
             style.polish(tire, width=0.3, segments=3, angle=40)
 
             # cartoon hubcap on the outer face: a domed light dish with a fat lip, and a dark
-            # centre cap with five lug nuts (HubcapNut). Their origin is the hub, like the tire's,
+            # center cap with five lug nuts (HubcapNut). Their origin is the hub, like the tire's,
             # so all three steer and spin about the same point (roblox_export records it as each
             # part's pivot).
             out = sx  # outward along the axle
@@ -399,7 +399,7 @@ def finish(d, export_name):
         shots = {"front": (-L * 1.1, -L * 1.3, L * 0.45), "rear": (L * 1.0, L * 1.2, L * 0.4),
                  "side": (-L * 2.0, -0.5, L * 0.12)}
         print("rendered", style.preview_render(out, export_name.lower(), shots, look_at=(0, 0, 0.3),
-                                               ground_z=d.wheel_z - d.wheel_radius, ground="tarmac", lens=38))
+                                               ground_z=d.wheel_z - d.wheel_radius, ground="asphalt", lens=38))
 
 
 def join(target, others):

@@ -1,8 +1,8 @@
-"""Sedan: polished-stylised replacement for the v0.1 graybox Sedan built by CarFactory.luau.
+"""Sedan: polished-stylized replacement for the v0.1 graybox Sedan built by CarFactory.luau.
 
 Sizes are the v0.1 Sedan from src/shared/Config.luau, and part placement follows CarFactory, so
 the meshes drop onto the existing Chassis without moving seats, wheels or the cargo crate.
-Origin = Chassis centre; front = -Y (Roblox -Z); left = +X (Roblox -X).
+Origin = Chassis center; front = -Y (Roblox -Z); left = +X (Roblox -X).
 
 build() is shared with other sedan-bodied cars (police.py).
 """

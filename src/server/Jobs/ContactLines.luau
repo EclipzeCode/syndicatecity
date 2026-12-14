@@ -31,7 +31,7 @@ local CODES = {
 	"Copper Kettle",
 	"Velvet Road",
 	"Last Ferry",
-	"Grey Heron",
+	"Gray Heron",
 	"Salt Line",
 }
 
@@ -95,7 +95,7 @@ return {
 		marlow = {
 			"Mr. Marlow sends his regards. And expects the word.",
 			"Punctual. Good. The code, if you please.",
-			"Let's keep this civilised. The word?",
+			"Let's keep this civilized. The word?",
 		},
 		ridgeback = {
 			"Howdy, city slicker. Say the magic word.",

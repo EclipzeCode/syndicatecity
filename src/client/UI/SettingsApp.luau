@@ -1,5 +1,5 @@
 --!strict
--- The phone's Settings app: pick a wallpaper and a case colour (Shared/PhoneStyles), and sliding
+-- The phone's Settings app: pick a wallpaper and a case color (Shared/PhoneStyles), and sliding
 -- switches for the ringtone and for black-market gear the player may want off for a while (the
 -- police scanner's blips on the GPS, the hidden compartment). Each change is sent to the server (SettingsService),
 -- which saves it, and handed to PhoneController to show straight away.
@@ -25,7 +25,7 @@ local wallpaperRings: { UIStroke } = {}
 local caseRings: { UIStroke } = {}
 -- each on/off setting's switch and its knob
 local switches: { [string]: { button: TextButton, knob: Frame } } = {}
--- the switch's colour when it's on
+-- the switch's color when it's on
 local SWITCH_ON = Color3.fromRGB(48, 209, 88)
 
 -- Rings the chosen swatches, and labels the ringtone switch.
@@ -76,7 +76,7 @@ local function section(parent: Instance, title: string, order: number): Frame
 	return frame
 end
 
--- A row of round colour swatches; returns their selection rings.
+-- A row of round color swatches; returns their selection rings.
 local function swatches(parent: Frame, colors: { { Color3 } }, pick: (number) -> ()): { UIStroke }
 	local rings = {}
 	for i, pair in colors do

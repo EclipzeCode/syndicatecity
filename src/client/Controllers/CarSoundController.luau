@@ -1,8 +1,8 @@
 --!strict
 -- Local-only car sounds for every car near the camera, all 3D from the car's chassis:
 --   * engine: pitch rises with speed; pulling hard sounds louder and higher than coasting
---   * tyres: a different loop on pavement, dirt, grass and sand, louder the faster the car goes
---   * a tyre screech when braking hard or sliding sideways
+--   * tires: a different loop on pavement, dirt, grass and sand, louder the faster the car goes
+--   * a tire screech when braking hard or sliding sideways
 --   * the police siren while a patrol car's Siren attribute is on
 --   * crashes: a sudden knock plays a short bang (one for another car, one for anything else
 --     solid) and cartoon effects at the point of impact (CrashEffects)
@@ -24,7 +24,7 @@ local CarSoundController = {}
 local RANGE = 260
 local SIREN_RANGE = 600
 local SURFACE_INTERVAL = 0.2
--- which tyre loop plays on each surface
+-- which tire loop plays on each surface
 local ROLL_SOUNDS: { [string]: string } = {
 	asphalt = "RollPaved",
 	concrete = "RollPaved",
@@ -285,7 +285,7 @@ local function newCarSound(car: Model, chassis: BasePart): CarSound
 end
 
 -- A car that's broken down (a police car shot out of action): the engine dies once, then steam
--- hisses from under the bonnet until it's running again.
+-- hisses from under the hood until it's running again.
 local function updateBreakdown(fx: CarSound)
 	local broken = fx.car:GetAttribute("BrokenDown") == true
 	if broken and not fx.brokenDown then
@@ -390,7 +390,7 @@ local function updateCar(fx: CarSound, dt: number, now: number, eye: Vector3)
 		fx.engine:Stop()
 	end
 
-	-- tyres on the ground
+	-- tires on the ground
 	if now >= fx.nextSurfaceCheck then
 		fx.nextSurfaceCheck = now + SURFACE_INTERVAL
 		rayParams.FilterDescendantsInstances = { fx.car }

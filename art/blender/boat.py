@@ -1,12 +1,12 @@
-"""Boat: v0.5 polished-stylised speedboat replacing the Part-built boat in CarFactory.buildBoat.
+"""Boat: v0.5 polished-stylized speedboat replacing the Part-built boat in CarFactory.buildBoat.
 
 Sizes are Config.Vehicles.Types.Boat (8 x 2.2 x 20 chassis) plus the 6-stud bow CarFactory hangs
 off the front, so the hull runs from Blender y = -16 (bow) to +10 (transom). Seats, crate and
 outboard sit where CarFactory puts them:
   helm seats (+-1.3, y -1), console y -3.2, crate on the aft deck y +6, outboard y +10.8.
-Origin = Chassis centre; front = -Y (Roblox -Z); left = +X (Roblox -X). Conventions in style.py.
+Origin = Chassis center; front = -Y (Roblox -Z); left = +X (Roblox -X). Conventions in style.py.
 
-Parts (one MeshPart each in Roblox): Hull, Body (owner's colour: stripes, cowl, console cap),
+Parts (one MeshPart each in Roblox): Hull, Body (owner's color: stripes, cowl, console cap),
 Windows, Trim, Chrome, Vinyl, Teak, Engine, Propeller (spins), Headlight, NavRed, NavGreen.
 """
 
@@ -70,7 +70,7 @@ def deck_z(t):
 
 
 def ts():
-    # denser towards the bow where the lines curve
+    # denser toward the bow where the lines curve
     return [1 - (1 - i / (STATIONS - 1)) ** 1.0 if i < STATIONS - 1 else 0.995 for i in range(STATIONS)]
 
 
@@ -116,7 +116,7 @@ def build_hull(part):
 
 def build_stripes(part, paint):
     for side in (1, -1):
-        # main swoosh: wide at the stern, sweeping up to the sheer and thinning towards the bow
+        # main swoosh: wide at the stern, sweeping up to the sheer and thinning toward the bow
         rings = []
         for i in range(24):
             t = i / 23 * 0.8
@@ -159,7 +159,7 @@ def build_console(part, paint):
     cap.rotation_euler.x = math.radians(-8)
     style.polish(cap, width=0.04)
 
-    # wraparound windscreen and its frame
+    # wraparound windshield and its frame
     glass, rail = [], []
     for i in range(15):
         a = (i / 14 - 0.5) * math.radians(150)

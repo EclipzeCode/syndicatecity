@@ -40,7 +40,7 @@ local pending: { { any } } = {}
 local NOTICES: { [string]: { title: string, kind: string } } = {
 	busted = { title = "BUSTED", kind = "police" },
 	wanted = { title = "WANTED", kind = "danger" },
-	warrant = { title = "RECOGNISED", kind = "police" },
+	warrant = { title = "RECOGNIZED", kind = "police" },
 	ko = { title = "KNOCKED OUT", kind = "danger" },
 	-- the jail (JailService): going in, and getting out through the drain
 	jailed = { title = "JAILED", kind = "police" },
@@ -161,8 +161,8 @@ function HudController.init()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- status panel, bottom centre just above the backpack hotbar: heat, and the tail and wanted
-	-- strips while police are on you (it grows upwards)
+	-- status panel, bottom center just above the backpack hotbar: heat, and the tail and wanted
+	-- strips while police are on you (it grows upward)
 	local status = Theme.panel({
 		Name = "Status",
 		Size = UDim2.fromOffset(280, 0),
@@ -209,7 +209,7 @@ function HudController.init()
 	Theme.caption("Bust", { Size = UDim2.new(0, 40, 0, 14), Position = UDim2.fromOffset(0, 28), Parent = wantedRow })
 	local _, bustFill = Theme.bar({ Size = UDim2.new(1, -44, 0, 8), Position = UDim2.fromOffset(44, 31), Parent = wantedRow }, C.Police)
 
-	-- objective pill, top centre (clear of the car's dashboard, which sits there only while driving)
+	-- objective pill, top center (clear of the car's dashboard, which sits there only while driving)
 	objective = Theme.panel({
 		Name = "Objective",
 		AutomaticSize = Enum.AutomaticSize.X,

@@ -22,7 +22,7 @@ export type Item = {
 	kind: Kind,
 	price: number,
 	maxOwned: number,
-	-- the phone card's icon glyph and colour
+	-- the phone card's icon glyph and color
 	icon: string,
 	color: Color3,
 	-- Stolen goods the police look for (v0.2 M4: the fence). The market never sells hot items;

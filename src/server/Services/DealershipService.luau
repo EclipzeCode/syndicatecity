@@ -4,7 +4,7 @@
 -- tagged ChopShop) fits illegal mods for dirty cash: the boost (Config.Dealership.Boost), per
 -- car type. What's on sale is Config.Dealership; what the player owns is in their save (cars,
 -- paint, mods). VehicleService asks here whether a player may take a car from a spawn pad, what
--- colour to paint it and what's fitted to it.
+-- color to paint it and what's fitted to it.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -54,7 +54,7 @@ function DealershipService.owns(player: Player, carType: string): boolean
 	return data ~= nil and data.cars[carType] == true
 end
 
--- The colour the player's cars get: their paint, or one picked from their user id.
+-- The color the player's cars get: their paint, or one picked from their user id.
 function DealershipService.colorFor(player: Player): Color3
 	local data = PlayerDataService.get(player)
 	local paint = if data then data.paint else 0
@@ -153,7 +153,7 @@ function DealershipService.buyPaint(player: Player, index: unknown): (boolean, s
 	end
 	local data = PlayerDataService.get(player)
 	if data and data.paint == index then
-		return false, "Your cars are already that colour"
+		return false, "Your cars are already that color"
 	end
 	local err = ready(player)
 	if err then

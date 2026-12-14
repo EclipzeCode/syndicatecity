@@ -4,7 +4,7 @@
 -- along the road graph, turn-by-turn directions, and a speed limit sign beside the current speed.
 -- PhoneController builds it into a page and sets the destination from the active contract.
 -- With a police scanner from the black market, the server also sends every patrol car's position
--- and state ("ScannerUpdate"), drawn as coloured dots.
+-- and state ("ScannerUpdate"), drawn as colored dots.
 --
 -- Places: the spots worth knowing (fuel, the bank, police, black-market vendors, the dealership,
 -- the garage, the motel, the jail; the server publishes them as ReplicatedStorage.GpsPlaces) show
@@ -70,7 +70,7 @@ local PATROL_COLORS: { [string]: Color3 } = {
 }
 -- the scanner goes quiet (dots cleared) when no update has come for this long
 local SCANNER_STALE_SECONDS = 2
--- each kind of place: its pin's symbol, colour and what the list calls it
+-- each kind of place: its pin's symbol, color and what the list calls it
 local PLACE_STYLE: { [string]: { glyph: string, color: Color3, label: string } } = {
 	gas = { glyph = "⛽", color = Color3.fromRGB(255, 176, 60), label = "Fuel" },
 	bank = { glyph = "$", color = C.Cash, label = "Bank" },
@@ -401,10 +401,10 @@ local function directions(path: { Vector3 }): (string, string, number, number)
 	if total < 30 then
 		return "Arriving", destinationName, 0, total
 	end
-	local travelled = flatDistance(path[1], path[2])
+	local traveled = flatDistance(path[1], path[2])
 	-- road nodes are path[3 .. #path - 2]
 	for i = 3, #path - 2 do
-		travelled += flatDistance(path[i - 1], path[i])
+		traveled += flatDistance(path[i - 1], path[i])
 		-- judge the first junction from where the player actually is, not from the point where the
 		-- route joins the road: that short stub would turn "straight on" into a left or right
 		local from = if i == 3 then path[1] else path[i - 1]
@@ -415,9 +415,9 @@ local function directions(path: { Vector3 }): (string, string, number, number)
 			if cos < math.cos(math.rad(35)) then
 				local right = into:Cross(out).Y < 0
 				if cos < math.cos(math.rad(150)) then
-					return "Make a U-turn", `in {Theme.distance(travelled)}`, 180, total
+					return "Make a U-turn", `in {Theme.distance(traveled)}`, 180, total
 				end
-				return if right then "Turn right" else "Turn left", `in {Theme.distance(travelled)}`, if right then 90 else -90, total
+				return if right then "Turn right" else "Turn left", `in {Theme.distance(traveled)}`, if right then 90 else -90, total
 			end
 		end
 	end
