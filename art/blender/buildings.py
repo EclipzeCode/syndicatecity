@@ -85,6 +85,7 @@ def glass_shaft(b, w, d, z0, floors, chamfer, offset=(0, 0), bay=6.0):
         zf = z0 + f * FLOOR
         b.prism("Body", w + 0.5, d + 0.5, chamfer + 0.2, zf, zf + 2.4, offset)
         b.prism("Windows", w, d, chamfer, zf + 2.4, zf + FLOOR, offset)
+        b.lit_bays(w, d, zf + 2.7, zf + FLOOR - 0.3, bay, offset, straight=chamfer)
     top = z0 + floors * FLOOR
     b.prism("Body", w - 1, d - 1, chamfer, z0, top, offset)
     ox, oy = offset
@@ -109,7 +110,7 @@ def office_top(b, w, d, h, chamfer, offset=(0, 0), units=3):
 def lobby(b, w, d, height, chamfer, canopy_w=16):
     """Recessed double-height glass lobby under the first floor slab, with a front canopy."""
     b.batch("Door", color=PAL["Glass"], surface="Glass")
-    b.prism("Windows", w - 3, d - 3, max(0.5, chamfer - 1), 0, height)
+    b.prism("WindowsShop", w - 3, d - 3, max(0.5, chamfer - 1), 0, height)
     for name, c, t, n, width in faces(w - 3, d - 3):
         straight = width - 2 * chamfer
         for i in range(5):
@@ -164,7 +165,7 @@ def tower(name, wall, seed):
                 continue
             b.window(face, u, 3.0, 5.0, 8.0, mullions=1, key="Mullions")
             b.window(face, u, 15.0, 5.0, 7.0, mullions=1, key="Mullions")
-    b.face_quad("Windows", front, -20, 20, 0.6, 11.5, out=0.08)
+    b.face_quad("WindowsShop", front, -20, 20, 0.6, 11.5, out=0.08)
     for u in range(-20, 21, 5):
         b.face_box("Mullions", front, u, 6, 0.5, 0.35, 11.5, 0)
     b.face_box("Mullions", front, 0, 12.2, 46, 8, 0.9, 0)
@@ -396,7 +397,7 @@ def motel(name):
     # the office: a big window, a glass door and an OFFICE plate in teal
     b.window(front, office + 2.5, 2.4, 8.5, 6.0, mullions=2, transom=True)
     b.face_box("Sash", front, office - 4.2, 4.3, 3.8, 0.4, 8.6, 0)
-    b.face_quad("Windows", front, office - 5.8, office - 2.6, 0.7, 8.0, out=0.45)
+    b.face_quad("WindowsShop", front, office - 5.8, office - 2.6, 0.7, 8.0, out=0.45)
     b.face_box("Accent", front, office + 1.0, 9.4, 13, 0.8, 1.2, 0)
     b.face_box("Lamp", front, office + 1.0, 9.4, 11, 0.85, 0.5, 0.05)
     # balcony: slab with a teal fascia, square posts with bases and caps, white railing

@@ -107,11 +107,11 @@ LightingPresets.Twilight = {
 } :: Preset
 
 LightingPresets.Night = {
-	Brightness = 1.8,
-	ExposureCompensation = 0.3,
+	Brightness = 2.0,
+	ExposureCompensation = 0.4,
 	ColorShiftTop = rgb(150, 170, 230),
-	Ambient = rgb(46, 52, 82),
-	OutdoorAmbient = rgb(82, 94, 138),
+	Ambient = rgb(58, 64, 96),
+	OutdoorAmbient = rgb(94, 106, 150),
 	AtmosphereColor = rgb(70, 84, 128),
 	AtmosphereDecay = rgb(34, 40, 78),
 	AtmosphereDensity = 0.34,

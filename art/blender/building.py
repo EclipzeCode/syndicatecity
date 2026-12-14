@@ -76,6 +76,11 @@ def bays(width, spacing, margin=3.0):
     return [-usable / 2 + (i + 0.5) * usable / n for i in range(n)]
 
 
+# the night-light groups a building's glass is split into (see Building.lit_group); MapBuilder
+# picks which of them glow on each copy at night. WindowsShop is the street-level shop glass.
+LIT_GROUPS = ("WindowsLitA", "WindowsLitB", "WindowsLitC", "WindowsShop")
+
+
 class Building:
     def __init__(self, name, wall, seed=1):
         self.name = name
@@ -86,6 +91,9 @@ class Building:
         self.root.empty_display_type = "ARROWS"
         self.coll.objects.link(self.root)
         self.batches = {}
+        # which window panes light up at night: its own random numbers, so the rest of the
+        # building's layout (roof units, signs) doesn't move
+        self.lit_rng = random.Random(seed * 7919 + 13)
 
     # --- batches -------------------------------------------------------------------------------
     def batch(self, key, color=None, surface=None, bevel=0.0):
@@ -105,6 +113,10 @@ class Building:
                 "AwningStripe": (AWNING_STRIPE, "Accent", 0.0),
                 "Lamp": (LAMP, "Headlight", 0.0),
             }
+            if key in LIT_GROUPS:
+                # same glass as the dark panes by day; MapBuilder makes these glow at night
+                glass = self.batches.get("Windows")
+                defaults[key] = (glass["color"], glass["surface"], 0.0) if glass else defaults["Windows"]
             dc, ds, db = defaults.get(key, (None, "Accent", 0.0))
             self.batches[key] = {
                 "bm": bmesh.new(),
@@ -151,6 +163,17 @@ class Building:
         size = (su, sn, sz) if abs(t.x) > 0.5 else (sn, su, sz)
         self.box(key, size, center)
 
+    def lit_group(self, chance=0.6):
+        """The batch a window pane goes in: one of the night-light groups (MapBuilder lights a
+        random few of them on each copy of the building) or, often, the always-dark Windows."""
+        if self.lit_rng.random() < chance:
+            return self.lit_rng.choice(LIT_GROUPS[:3])
+        return "Windows"
+
+    def pane(self, face, u0, u1, z0, z1, out=0.06, chance=0.6):
+        """A window pane on a wall that may light up at night."""
+        self.face_quad(self.lit_group(chance), face, u0, u1, z0, z1, out=out)
+
     def face_quad(self, key, face, u0, u1, z0, z1, out=0.05):
         _, c, t, n, _ = face
         p = lambda u, z: c + t * u + n * out + Vector((0, 0, z))  # noqa: E731
@@ -171,7 +194,7 @@ class Building:
                sill=True, header=True, key="Sash"):
         """A framed window: glass pane, a raised frame with mullions and a transom bar, and a
         Trim sill and header. The frame's shadow on the glass is what gives it depth."""
-        self.face_quad("Windows", face, u - w / 2, u + w / 2, z, z + h, out=0.06)
+        self.pane(face, u - w / 2, u + w / 2, z, z + h, out=0.06)
         f = frame
         self.face_box(key, face, u - w / 2 + f / 2, z + h / 2, f, depth, h, 0)
         self.face_box(key, face, u + w / 2 - f / 2, z + h / 2, f, depth, h, 0)
@@ -186,12 +209,29 @@ class Building:
         if header:
             self.face_box("Trim", face, u, z + h + 0.35, w + 0.8, 0.45, 0.7, 0)
 
+    def lit_bays(self, w, d, z0, z1, bay, offset=(0, 0), straight=None, chance=0.6):
+        """Lit panes laid just over a floor's glass band, one per bay on each wall, so a glass
+        floor lights up office by office instead of all at once."""
+        ox, oy = offset
+        for face in faces(w, d):
+            span = face[4] if straight is None else face[4] - 2 * straight
+            k = max(1, int(span // bay))
+            step = span / k
+            c = face[1] + Vector((ox, oy, 0))
+            f = (face[0], c, *face[2:])
+            for i in range(k):
+                key = self.lit_group(chance)
+                if key != "Windows":
+                    u = -span / 2 + (i + 0.5) * step
+                    self.face_quad(key, f, u - step / 2 + 0.3, u + step / 2 - 0.3, z0, z1, out=0.1)
+
     def curtain_wall(self, w, d, z0, floors, bay=7.0, glass=0.62, offset=(0, 0)):
         """Office facade: glass band per floor, spandrel ledges between, pilasters between bays."""
         ox, oy = offset
         for f in range(floors):
             zf = z0 + f * FLOOR
             self.box("Windows", (w + 0.1, d + 0.1, FLOOR * glass), (ox, oy, zf + 1.6 + FLOOR * glass / 2))
+            self.lit_bays(w, d, zf + 1.8, zf + 1.4 + FLOOR * glass, bay, offset)
             self.box("Trim", (w + 0.7, d + 0.7, 0.7), (ox, oy, zf + 0.35))
         top = z0 + floors * FLOOR
         for face in faces(w, d):
@@ -320,7 +360,7 @@ class Building:
     def storefront(self, face, width, height=10.0, awning=None, door=True, z=0.0):
         """Ground-floor shop glass with mullions, a door and an optional sloped awning."""
         half = width / 2
-        self.face_quad("Windows", face, -half, half, z + 0.8, z + height - 1.0, out=0.08)
+        self.face_quad("WindowsShop", face, -half, half, z + 0.8, z + height - 1.0, out=0.08)
         self.face_box("Frame", face, 0, z + 0.4, width + 0.6, 0.5, 0.8, 0)
         self.face_box("Frame", face, 0, z + height - 0.8, width + 0.6, 0.5, 0.6, 0)
         for u in bays(width, 6.0, margin=0)[:-1]:

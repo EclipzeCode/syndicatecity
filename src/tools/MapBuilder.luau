@@ -62,6 +62,8 @@ local TERRAIN_DEPTH = 32
 local MAX_PART_LENGTH = 1800
 
 local rng = Random.new(1017)
+-- which windows light up at night: its own random numbers, so lighting them never moves the layout
+local nightRng = Random.new(4417)
 
 type Props = { [string]: any }
 
@@ -994,13 +996,78 @@ local function streetLight(parent: Instance, position: Vector3, facing: Vector3)
 	})
 	local light = Instance.new("SpotLight")
 	light.Face = Enum.NormalId.Bottom
-	light.Angle = 110
-	light.Range = 40
-	light.Brightness = 2.5
+	light.Angle = 120
+	light.Range = 48
+	light.Brightness = 3.2
 	light.Color = Color3.fromRGB(255, 220, 170)
 	light.Enabled = false
 	light.Parent = lamp
 	CollectionService:AddTag(lamp, "StreetLight")
+end
+
+-- The night light under a gas station canopy (`cf`: the canopy's underside, `size` its plan):
+-- an unseen panel shining down on the forecourt, and if `panels`, glowing light panels in rows
+-- under the roof (the canopy meshes have their own). Tagged StreetLight, so it comes on at dusk.
+local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: boolean?)
+	local emitter = part(parent, {
+		Name = "CanopyLight",
+		Size = Vector3.new(size.X - 4, 0.2, size.Y - 4),
+		CFrame = cf * CFrame.new(0, -0.2, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	local light = Instance.new("SurfaceLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 100
+	light.Range = 24
+	light.Brightness = 3
+	light.Color = Color3.fromRGB(240, 240, 255)
+	light.Enabled = false
+	light.Parent = emitter
+	CollectionService:AddTag(emitter, "StreetLight")
+	if not panels then
+		return
+	end
+	local cols = math.max(1, math.floor(size.X / 14))
+	for i = 1, cols do
+		for _, dz in { -size.Y / 4, size.Y / 4 } do
+			local panel = part(parent, {
+				Name = "CanopyPanel",
+				Size = Vector3.new(6, 0.15, 2.6),
+				CFrame = cf * CFrame.new(-size.X / 2 + (i - 0.5) * size.X / cols, -0.08, dz),
+				Color = Color3.fromRGB(246, 246, 236),
+				Material = Enum.Material.SmoothPlastic,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			})
+			CollectionService:AddTag(panel, "StreetLight")
+		end
+	end
+end
+
+-- A warm light over a shop door that's open all night (the gas stations).
+local function doorLight(parent: Instance, position: Vector3)
+	local holder = part(parent, {
+		Name = "DoorLight",
+		Size = Vector3.new(0.4, 0.4, 0.4),
+		Position = position,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	local light = Instance.new("PointLight")
+	light.Range = 22
+	light.Brightness = 1.6
+	light.Color = Color3.fromRGB(255, 214, 160)
+	light.Enabled = false
+	light.Parent = holder
+	CollectionService:AddTag(holder, "StreetLight")
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -1040,6 +1107,70 @@ local function buildingTemplate(name: string): Model?
 	return if buildings then buildings:FindFirstChild(name) :: Model? else nil
 end
 
+-- Night windows. A building mesh's glass comes in groups (art/blender/building.py LIT_GROUPS):
+-- Windows stays dark, and each copy of the building lights a random few of the others at night,
+-- each in its own color and from its own time, so no two copies of a building look the same and
+-- the city comes on window by window. WorldService switches them (tag NightWindow).
+local NIGHT_GROUPS = {
+	{ name = "WindowsLitA", chance = 0.5 },
+	{ name = "WindowsLitB", chance = 0.45 },
+	{ name = "WindowsLitC", chance = 0.4 },
+	{ name = "WindowsShop", chance = 0.75 },
+}
+-- lamp-lit rooms, mostly warm, some cool white offices and the odd TV blue; kept below full
+-- brightness so the glass glows without blowing out in the bloom
+local NIGHT_COLORS = {
+	Color3.fromRGB(196, 118, 48),
+	Color3.fromRGB(206, 146, 72),
+	Color3.fromRGB(196, 164, 112),
+	Color3.fromRGB(170, 166, 150),
+	Color3.fromRGB(116, 142, 188),
+	Color3.fromRGB(70, 96, 178),
+}
+local NIGHT_COLOR_WEIGHTS = { 3, 3, 2, 1.5, 1.2, 0.4 }
+
+local function nightColor(): Color3
+	local total = 0
+	for _, w in NIGHT_COLOR_WEIGHTS do
+		total += w
+	end
+	local roll = nightRng:NextNumber() * total
+	for i, w in NIGHT_COLOR_WEIGHTS do
+		roll -= w
+		if roll <= 0 then
+			return NIGHT_COLORS[i]
+		end
+	end
+	return NIGHT_COLORS[1]
+end
+
+-- `always`: light every group, from dusk till dawn (gas stations, which stay open all night).
+local function nightWindows(model: Model, always: boolean?)
+	for _, group in NIGHT_GROUPS do
+		local glass = model:FindFirstChild(group.name)
+		-- same draws whether or not the group's there, so one building can't shift the rest
+		local roll, colorAt = nightRng:NextNumber(), nightColor()
+		local onAt, late, offAt = 17.9 + nightRng:NextNumber() * 1.8, nightRng:NextNumber(), nightRng:NextNumber()
+		if not (glass and glass:IsA("BasePart")) or (not always and roll > group.chance) then
+			continue
+		end
+		local shop = group.name == "WindowsShop"
+		if shop and not always then
+			-- shop glass is lamp-lit, never office white or TV blue
+			colorAt = NIGHT_COLORS[1 + math.floor(roll / group.chance * 3) % 3]
+		end
+		glass:SetAttribute("DayColor", glass:GetAttribute("DayColor") or glass.Color)
+		glass:SetAttribute("NightColor", if always then Color3.fromRGB(196, 186, 160) else colorAt)
+		-- big shop panes glow through a little glass, so the room behind reads instead of a
+		-- solid block of light
+		glass:SetAttribute("NightTransparency", if shop then 0.45 else 0)
+		glass:SetAttribute("OnAt", if always then 18 else onAt)
+		-- some go dark after midnight (people turning in), the rest at dawn
+		glass:SetAttribute("OffAt", if always then 6.2 elseif late < 0.3 then 0.5 + offAt * 3 else 5.3 + offAt * 1.2)
+		CollectionService:AddTag(glass, "NightWindow")
+	end
+end
+
 -- Clones a template with its base at `base` and its street face (template -Z) toward `facing`.
 -- `color` tints the Body (wall) part.
 local function placeTemplate(
@@ -1053,6 +1184,7 @@ local function placeTemplate(
 	local model = template:Clone()
 	model.Name = name or template.Name
 	model:PivotTo(CFrame.lookAt(base, base + facing))
+	nightWindows(model)
 	-- Body is the wall; Body* parts (a warehouse's ribs) take the same tint
 	if color then
 		for _, child in model:GetChildren() do
@@ -1102,7 +1234,7 @@ end
 -- A stylized building: the matching mesh variant, or as a graybox a solid box with dark glass
 -- bands (one part per floor covers all four faces), a roof cap and an awning on the street side.
 -- `fit`: the most room the mesh may take (width, depth); it's shrunk to fit if it's bigger.
-local function building(parent: Instance, center: Vector3, size: Vector3, color: Color3, streetDir: Vector3?, fit: Vector2?)
+local function building(parent: Instance, center: Vector3, size: Vector3, color: Color3, streetDir: Vector3?, fit: Vector2?): Model
 	local template = buildingTemplate(buildingVariant(size))
 	if template then
 		-- same random draws as the graybox below, so the rest of the layout doesn't shift
@@ -1116,7 +1248,7 @@ local function building(parent: Instance, center: Vector3, size: Vector3, color:
 		if fit then
 			fitFootprint(placed, fit)
 		end
-		return
+		return placed
 	end
 	local model = Instance.new("Model")
 	model.Name = "Building"
@@ -1177,6 +1309,7 @@ local function building(parent: Instance, center: Vector3, size: Vector3, color:
 		})
 	end
 	model.Parent = parent
+	return model
 end
 
 local function blockBase(parent: Instance, x0: number, z0: number, x1: number, z1: number, color: Color3?)
@@ -2087,6 +2220,16 @@ local function buildDowntown(map: Instance)
 			streetLight(downtown, corner, Vector3.new(-1, 0, 0))
 		end
 	end
+	-- and halfway along each block, on the sidewalk's street edge, so the streets between the
+	-- corners aren't left dark
+	for xi = 1, #GRID_X - 1 do
+		for zi = 1, #GRID_Z - 1 do
+			local x0, x1 = GRID_X[xi], GRID_X[xi + 1]
+			local z0, z1 = GRID_Z[zi], GRID_Z[zi + 1]
+			streetLight(downtown, Vector3.new((x0 + x1) / 2, 0, z0 + STREET_WIDTH / 2 + 2), Vector3.new(0, 0, -1))
+			streetLight(downtown, Vector3.new(x0 + STREET_WIDTH / 2 + 2, 0, (z0 + z1) / 2 + 12), Vector3.new(-1, 0, 0))
+		end
+	end
 	flush(downtown, map)
 end
 
@@ -2433,6 +2576,7 @@ local function restStopCanopy(parent: Instance)
 		Position = center + Vector3.new(0, 16.4, 0),
 		Color = Palette.Containers[1],
 	})
+	canopyGlow(parent, CFrame.new(center + Vector3.new(0, 15.8, 0)), Vector2.new(70, 30), true)
 	for _, dz in { -9, 9 } do
 		part(parent, {
 			Name = "Pillar",
@@ -2659,6 +2803,19 @@ local function buildSouthStrip(map: Instance)
 			Reflectance = 0.2,
 		})
 	end
+	if gasTemplate then
+		-- open all night: the canopy's light panels and the shop glass come on at dusk
+		local lights = gas:FindFirstChild("Lights")
+		if lights then
+			CollectionService:AddTag(lights, "StreetLight")
+		end
+		nightWindows(gas, true)
+		canopyGlow(gas, gas:GetPivot() * CFrame.new(0, 16.4, 0), Vector2.new(56, 32))
+		doorLight(gas, gas:GetPivot():PointToWorldSpace(Vector3.new(0, 8.6, 35)))
+	else
+		canopyGlow(gas, CFrame.new(-330, 16.2, 240), Vector2.new(60, 36), true)
+		doorLight(gas, Vector3.new(-330, 8.6, 275))
+	end
 	gas.Parent = south
 	local gasLot = part(south, {
 		Name = "GasLot",
@@ -2680,7 +2837,9 @@ local function buildSouthStrip(map: Instance)
 		CastShadow = false,
 	})
 	restLot:SetAttribute("NeedsDriveway", true)
-	building(south, Vector3.new(-1950, ROAD_TOP, 630), Vector3.new(40, 14, 20), Palette.Buildings[5], Vector3.new(0, 0, -1))
+	local restStop = building(south, Vector3.new(-1950, ROAD_TOP, 630), Vector3.new(40, 14, 20), Palette.Buildings[5], Vector3.new(0, 0, -1))
+	nightWindows(restStop, true)
+	doorLight(south, Vector3.new(-1950, ROAD_TOP + 8.6, 617))
 	-- a canopy over the two pumps (Services), like the gas station's
 	restStopCanopy(south)
 	flush(south, map)
@@ -4284,7 +4443,10 @@ local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number
 			Color = Palette.Sidewalk,
 		})
 	end
-	building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 16), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 28))
+	canopyGlow(parent, CFrame.new(cx, SIDEWALK_TOP + 15.2, cz - 10), Vector2.new(56, 26), true)
+	local shop = building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 16), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 28))
+	nightWindows(shop, true)
+	doorLight(parent, Vector3.new(cx, SIDEWALK_TOP + 8.6, cz + sz / 2 - 29))
 end
 
 -- Builds Pinehaven into the map. Runs after the woods and before the driveways; uses its own
@@ -4343,6 +4505,14 @@ local function buildPinehaven(map: Instance)
 		for zi = 1, #PH_Z - 1 do
 			streetLight(town, Vector3.new(PH_X[xi] + STREET_WIDTH / 2 + 2, 0, PH_Z[zi] + STREET_WIDTH / 2 + 2), Vector3.new(-1, 0, 0))
 		end
+	end
+	-- and halfway along the town's own blocks (not the station, lots and forecourts, which have
+	-- driveways and their own lamps), front and back
+	for _, b in { { 1, 3 }, { 2, 1 }, { 2, 2 }, { 2, 3 }, { 3, 1 }, { 3, 2 }, { 3, 3 } } do
+		local x0, z0, x1, z1 = block(b[1], b[2])
+		local mx = (x0 + x1) / 2
+		streetLight(town, Vector3.new(mx, 0, z0 + STREET_WIDTH / 2 + 2), Vector3.new(0, 0, -1))
+		streetLight(town, Vector3.new(mx, 0, z1 - STREET_WIDTH / 2 - 2), Vector3.new(0, 0, 1))
 	end
 	-- a black-market vendor in the backstreet by the station
 	local vendorHolder = Instance.new("Model")

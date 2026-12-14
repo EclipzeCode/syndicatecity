@@ -1,6 +1,7 @@
 --!strict
 -- Day/night cycle. Street lights (tagged "StreetLight" by MapBuilder) switch on after dusk, and so
--- do the headlights of AI cars (police and traffic, registered with autoHeadlights).
+-- do the headlights of AI cars (police and traffic, registered with autoHeadlights) and, one by
+-- one, the lit windows of the buildings (tagged "NightWindow").
 --
 -- Also the GPS's places: the spots worth driving to (fuel, the bank, police, black-market
 -- vendors, the dealership and garage, the motel, the jail), found from the map's tags and
@@ -191,15 +192,54 @@ local function setStreetLights(on: boolean)
 	end
 end
 
+-- Building windows that glow at night (tagged NightWindow by MapBuilder, which gives each its
+-- OnAt and OffAt hours and its NightColor): they come on one by one through the dusk and some
+-- go dark again after midnight, so the city never switches on or off all at once.
+local function windowLit(glass: Instance, clock: number): boolean
+	local onAt = glass:GetAttribute("OnAt")
+	local offAt = glass:GetAttribute("OffAt")
+	if typeof(onAt) ~= "number" or typeof(offAt) ~= "number" then
+		return false
+	end
+	return clock >= onAt or clock < offAt
+end
+
+local function updateNightWindows(clock: number)
+	for _, glass in CollectionService:GetTagged("NightWindow") do
+		if not glass:IsA("BasePart") then
+			continue
+		end
+		local lit = windowLit(glass, clock)
+		if glass:GetAttribute("Lit") == lit then
+			continue
+		end
+		glass:SetAttribute("Lit", lit)
+		local color = glass:GetAttribute(if lit then "NightColor" else "DayColor")
+		if typeof(color) == "Color3" then
+			glass.Color = color
+		end
+		glass.Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		local seeThrough = glass:GetAttribute("NightTransparency")
+		glass.Transparency = if lit and typeof(seeThrough) == "number" then seeThrough else 0
+	end
+end
+
 function WorldService.init()
 	WorldService.publishPlaces()
 	Lighting.ClockTime = Config.DayNight.StartClockTime
 	local hoursPerSecond = 24 / (Config.DayNight.CycleMinutes * 60)
 	local lightsOn = isNight(Lighting.ClockTime)
 	setStreetLights(lightsOn)
+	updateNightWindows(Lighting.ClockTime)
 
+	local windowTimer = 0
 	RunService.Heartbeat:Connect(function(dt)
 		Lighting.ClockTime = (Lighting.ClockTime + dt * hoursPerSecond) % 24
+		windowTimer += dt
+		if windowTimer >= 1 then
+			windowTimer = 0
+			updateNightWindows(Lighting.ClockTime)
+		end
 		local night = isNight(Lighting.ClockTime)
 		if night ~= lightsOn then
 			lightsOn = night
