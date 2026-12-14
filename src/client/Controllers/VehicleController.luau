@@ -238,6 +238,9 @@ function VehicleController.init()
 			return
 		end
 		local tuning = Config.Vehicles.Types[car:GetAttribute("VehicleType") :: string]
+		if tuning then
+			tuning = VehiclePhysics.withParts(car, tuning)
+		end
 		-- while the boost the server granted lasts: a faster, punchier car
 		local boostUntil = car:GetAttribute("BoostUntil")
 		if tuning and typeof(boostUntil) == "number" and boostUntil > workspace:GetServerTimeNow() then

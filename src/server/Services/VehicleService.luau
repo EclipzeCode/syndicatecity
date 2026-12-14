@@ -314,6 +314,21 @@ local function updateCargoVisual(player: Player)
 	end
 end
 
+-- Puts what the garage has fitted to the player's cars of this type on a car of theirs: the
+-- boost, the tires ("offroad" or "sports") and the brakes, as attributes the physics reads
+-- (VehiclePhysics.withParts).
+local function fitParts(player: Player, car: Model, vehicleType: string)
+	car:SetAttribute("Boost", if DealershipService.hasMod(player, vehicleType, "boost") then true else nil)
+	car:SetAttribute(
+		"Tires",
+		if DealershipService.hasMod(player, vehicleType, "offroad")
+			then "offroad"
+			elseif DealershipService.hasMod(player, vehicleType, "sports") then "sports"
+			else nil
+	)
+	car:SetAttribute("Brakes", if DealershipService.hasMod(player, vehicleType, "brakes") then true else nil)
+end
+
 local function sit(player: Player, seat: Seat | VehicleSeat)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -439,9 +454,7 @@ local function takeOut(player: Player, vehicleType: string, pad: BasePart): (boo
 	local car = VehicleService.spawn(vehicleType, color, cframe, bay)
 	car.Name = vehicleType
 	car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
-	if DealershipService.hasMod(player, vehicleType, "boost") then
-		car:SetAttribute("Boost", true)
-	end
+	fitParts(player, car, vehicleType)
 	slot[player] = car
 	setFuel(car, startingFuel(player, vehicleType))
 	setupPlayerCar(player, car)
@@ -825,6 +838,7 @@ local function simulate(dt: number)
 		if not tuning then
 			continue
 		end
+		tuning = VehiclePhysics.withParts(car, tuning)
 		local flooded = sinking[car]
 		if flooded then
 			updateSinking(car, chassis, flooded, now, dt)
@@ -884,6 +898,13 @@ local function onToggleHeadlights(player: Player)
 end
 
 function VehicleService.init()
+	-- parts fitted at the garage go on the car that's out at once
+	DealershipService.onModsChanged(function(player, carType)
+		local car = playerCars[player]
+		if car and car.Parent and car:GetAttribute("VehicleType") == carType then
+			fitParts(player, car, carType)
+		end
+	end)
 	setupCollisionGroups()
 	Remotes.event("ToggleHeadlights").OnServerEvent:Connect(onToggleHeadlights)
 	Remotes.event("Boost").OnServerEvent:Connect(function(player)
@@ -962,9 +983,7 @@ function VehicleService.debugGive(player: Player, vehicleType: string, cframe: C
 	local color = Palette.CarColors[paint or ((player.UserId % #Palette.CarColors) + 1)] or Palette.CarColors[1]
 	local car = VehicleService.spawn(vehicleType, color, cframe)
 	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, paint))
-	if DealershipService.hasMod(player, vehicleType, "boost") then
-		car:SetAttribute("Boost", true)
-	end
+	fitParts(player, car, vehicleType)
 	slot[player] = car
 	setFuel(car, 100)
 	setupPlayerCar(player, car)

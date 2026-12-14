@@ -1,8 +1,8 @@
 --!strict
 -- The panel that opens at Pinehaven Motors (its counter's prompt) and at the back-lot garage next
--- door. The showroom sells cars and paint for clean money; the garage fits the boost mod for
--- dirty cash. The server decides everything (DealershipService checks the player is standing
--- there); this only shows what it says.
+-- door. The showroom sells cars and paint for clean money; the garage fits the boost and (v0.6)
+-- tires and brakes for dirty cash. The server decides everything (DealershipService checks the
+-- player is standing there); this only shows what it says.
 --
 -- v0.6 the same panel opens at the boat and plane offices (parts tagged CraftDealer: the marinas
 -- and the airstrip's hangar): buy the boat or plane (rank permitting), repair a wrecked one, and
@@ -34,7 +34,7 @@ local takeOutCraft = Remotes.func("TakeOutCraft")
 
 local DealerController = {}
 
-type CarView = { type: string, price: number, owned: boolean, boost: boolean }
+type CarView = { type: string, price: number, owned: boolean, boost: boolean, mods: { [string]: boolean }? }
 type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number }
 type DealerView = { cars: { CarView }, craft: { CraftView }, paint: number, paintPrice: number, boostPrice: number, clean: number, dirty: number }
 
@@ -164,45 +164,85 @@ local function paintShowroom(view: DealerView)
 	end
 end
 
+-- What the garage fits, in the order it lists them, and what each does in a line.
+local GARAGE_MODS: { { id: string, name: string, blurb: string } } = {
+	{
+		id = "boost",
+		name = "Boost",
+		blurb = `B at the wheel: {math.floor(Config.Dealership.Boost.SpeedMultiplier * 100 - 100)}% more top speed for {Config.Dealership.Boost.Seconds}s`,
+	},
+	{ id = "offroad", name = Config.Dealership.Parts.offroad.Name, blurb = "Much faster on grass and sand, a little slower on the road" },
+	{ id = "sports", name = Config.Dealership.Parts.sports.Name, blurb = "Sharper turns and more grip, but bogs down off-road" },
+	{ id = "brakes", name = Config.Dealership.Parts.brakes.Name, blurb = "Stops in much less distance" },
+}
+local function modPrice(id: string): number
+	return if id == "boost" then Config.Dealership.Boost.Price else (Config.Dealership.Parts :: any)[id].Price
+end
+
 local function paintGarage(view: DealerView)
-	local B = Config.Dealership.Boost
-	local info = row(1, 58)
-	Theme.label({
-		Text = `Boost: B at the wheel for {B.Seconds}s at {math.floor(B.SpeedMultiplier * 100 - 100)}% more top speed. Burns {B.FuelPerUse}% of the tank a go.`,
-		TextSize = 12,
-		TextColor3 = C.TextDim,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Size = UDim2.fromScale(1, 1),
-		Parent = info,
-	})
-	local order = 1
+	local order = 0
 	for _, car in view.cars do
 		if not car.owned then
 			continue
 		end
+		local fitted = car.mods or {}
 		order += 1
-		local r = row(order, 52)
-		Theme.label({ Text = car.type, Font = F.Bold, TextSize = 15, Size = UDim2.new(1, -120, 0, 18), Parent = r })
 		Theme.label({
-			Text = if car.boost then "Boost fitted" else `{Theme.money(view.boostPrice)} dirty`,
-			TextSize = 12,
-			TextColor3 = if car.boost then C.Cash else C.TextDim,
-			Size = UDim2.new(1, -120, 0, 14),
-			Position = UDim2.fromOffset(0, 19),
-			Parent = r,
+			LayoutOrder = order,
+			Text = `Your {car.type}`,
+			Font = F.Bold,
+			TextSize = 15,
+			Size = UDim2.new(1, 0, 0, 20),
+			Parent = body,
 		})
-		local canBuy = not car.boost and view.dirty >= view.boostPrice
-		local b = button(r, if car.boost then "Fitted" elseif view.dirty < view.boostPrice then "Can't afford" else "Fit boost", canBuy, UDim2.new(1, 0, 0, 4))
-		b.Activated:Connect(function()
-			if canBuy then
-				attempt(function()
-					return buyMod:InvokeServer(car.type, "boost")
-				end, function()
-					HudController.notify("cash", `Boost fitted to your {car.type}`, `-{Theme.money(view.boostPrice)} dirty. Your next {car.type} has it.`, 6)
-				end)
+		for _, mod in GARAGE_MODS do
+			order += 1
+			local price = modPrice(mod.id)
+			local has = fitted[mod.id] == true
+			-- new tires replace the other set
+			local swap = (mod.id == "offroad" and fitted.sports == true) or (mod.id == "sports" and fitted.offroad == true)
+			local r = row(order, 62)
+			Theme.label({ Text = mod.name, Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -116, 0, 16), Parent = r })
+			Theme.label({
+				Text = mod.blurb,
+				TextSize = 11,
+				TextColor3 = C.TextDim,
+				TextWrapped = true,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Size = UDim2.new(1, -116, 0, 28),
+				Position = UDim2.fromOffset(0, 17),
+				Parent = r,
+			})
+			local canBuy = not has and view.dirty >= price
+			local b = button(
+				r,
+				if has then "Fitted" elseif view.dirty < price then "Can't afford" elseif swap then `Swap · {Theme.money(price)}` else `Fit · {Theme.money(price)}`,
+				canBuy,
+				UDim2.new(1, 0, 0, 6)
+			)
+			if has then
+				b.TextColor3 = C.Cash
 			end
-		end)
+			b.Activated:Connect(function()
+				if canBuy then
+					attempt(function()
+						return buyMod:InvokeServer(car.type, mod.id)
+					end, function()
+						HudController.notify("cash", `{mod.name} fitted to your {car.type}`, `-{Theme.money(price)} dirty. Your {car.type} has it from now on.`, 6)
+					end)
+				end
+			end)
+		end
+	end
+	if order == 0 then
+		Theme.label({
+			Text = "You don't own a car they'll work on. Buy one at Pinehaven Motors next door.",
+			TextSize = 12,
+			TextColor3 = C.TextDim,
+			TextWrapped = true,
+			Size = UDim2.new(1, 0, 0, 40),
+			Parent = body,
+		})
 	end
 end
 

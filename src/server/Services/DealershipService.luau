@@ -10,6 +10,10 @@
 -- marinas and the airstrip's hangar), to players of the type's rank (Config.Vehicles.Types
 -- Rank), for clean money (Config.Dealership.Craft). A wrecked one (VehicleService reports it)
 -- is marked in the save and has to be repaired at an office before it goes out again.
+--
+-- v0.6 the garage also fits parts (Config.Dealership.Parts): off-road or sports tires (one set at
+-- a time) and improved brakes, per car type for dirty cash like the boost. VehicleService puts
+-- them on the car (Tires and Brakes attributes), the one out now included.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -25,7 +29,9 @@ local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 local DEALER = Config.Dealership
 
-export type CarView = { type: string, price: number, owned: boolean, boost: boolean }
+-- mods: what the garage has fitted to the player's cars of this type (boost, offroad, sports,
+-- brakes)
+export type CarView = { type: string, price: number, owned: boolean, boost: boolean, mods: { [string]: boolean } }
 -- v0.6 a boat or plane at its office: the price, the rank it needs (and whether the player has
 -- it), whether they own one, and whether it's wrecked (and what the repair costs)
 export type CraftView = {
@@ -155,6 +161,7 @@ function DealershipService.isAt(player: Player, tag: string): boolean
 end
 
 function DealershipService.view(player: Player): DealerView
+	local data = PlayerDataService.get(player)
 	local cars = {}
 	for _, car in DEALER.Cars do
 		table.insert(cars, {
@@ -162,6 +169,7 @@ function DealershipService.view(player: Player): DealerView
 			price = car.Price,
 			owned = DealershipService.owns(player, car.Type),
 			boost = DealershipService.hasMod(player, car.Type, "boost"),
+			mods = table.clone(data and data.mods[car.Type] or {}),
 		})
 	end
 	local craft = {}
@@ -295,13 +303,31 @@ function DealershipService.craftOfficeAt(player: Player): BasePart?
 	return nil
 end
 
--- Fits a mod (only "boost" so far) to the player's cars of a type they own, at the back-lot
--- garage, for dirty cash. Their next car of that type comes with it.
+-- What fitting a mod costs (dirty cash), or nil for one the garage doesn't fit.
+function DealershipService.modPrice(mod: unknown): number?
+	if mod == "boost" then
+		return DEALER.Boost.Price
+	end
+	local part = if typeof(mod) == "string" then (DEALER.Parts :: any)[mod] else nil
+	return if part then part.Price else nil
+end
+
+-- Called with (player, car type) when the garage fits something (VehicleService puts it on the
+-- car that's out).
+local modsListener: ((Player, string) -> ())? = nil
+function DealershipService.onModsChanged(listener: (Player, string) -> ())
+	modsListener = listener
+end
+
+-- Fits a mod (the boost, or a part: offroad or sports tires, brakes) to the player's cars of a
+-- type they own, at the back-lot garage, for dirty cash. New tires replace the other set. Their
+-- car out now and every one after has it.
 function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown): (boolean, string?)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
 	end
-	if typeof(carType) ~= "string" or mod ~= "boost" then
+	local price = DealershipService.modPrice(mod)
+	if typeof(carType) ~= "string" or typeof(mod) ~= "string" or not price then
 		return false, "Bad request"
 	end
 	if priceOf(carType) == nil or DealershipService.isCraft(carType) then
@@ -317,12 +343,22 @@ function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown
 	if err then
 		return false, err
 	end
-	if not EconomyService.spend(player, "dirty", DEALER.Boost.Price, "chopShop") then
+	if not EconomyService.spend(player, "dirty", price, "chopShop") then
 		return false, "Not enough dirty cash"
 	end
 	local data = PlayerDataService.get(player) :: PlayerDataService.Data
-	data.mods[carType] = data.mods[carType] or {}
-	data.mods[carType][mod] = true
+	local fitted = data.mods[carType] or {}
+	data.mods[carType] = fitted
+	-- one set of tires on a car
+	if mod == "offroad" then
+		fitted.sports = nil
+	elseif mod == "sports" then
+		fitted.offroad = nil
+	end
+	fitted[mod] = true
+	if modsListener then
+		modsListener(player, carType)
+	end
 	return true, nil
 end
 

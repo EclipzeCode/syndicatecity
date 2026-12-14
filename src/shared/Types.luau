@@ -139,6 +139,10 @@ export type VehicleTuning = {
 	-- wings and nose and comes down no faster than TouchdownSink studs/s
 	FlareHeight: number?,
 	TouchdownSink: number?,
+	-- v0.6 garage parts (VehiclePhysics.withParts): on grass and sand, these replace
+	-- Config.Vehicles.Offroad's speed and acceleration factors
+	OffroadSpeedFactor: number?,
+	OffroadAccelFactor: number?,
 }
 
 return {}

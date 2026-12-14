@@ -8,6 +8,9 @@
 -- Off the road (grass, sand, terrain) the car is much slower: each wheel checks what it's
 -- standing on, and the top speed and acceleration scale with the share of wheels off-road
 -- (Config.Vehicles.Offroad).
+--
+-- v0.6 garage parts (Tires and Brakes attributes on the car, Config.Dealership.Parts) change the
+-- tuning a car drives with: see withParts.
 
 local Config = require(script.Parent.Config)
 local Types = require(script.Parent.Types)
@@ -15,6 +18,7 @@ local BoatPhysics = require(script.Parent.BoatPhysics)
 local PlanePhysics = require(script.Parent.PlanePhysics)
 
 local OFFROAD = Config.Vehicles.Offroad
+local PARTS = Config.Dealership.Parts
 
 type Tuning = Types.VehicleTuning
 
@@ -134,9 +138,11 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 
 		-- off the road: lower top speed and weaker acceleration, by the share of wheels off it
 		local rough = offroad / grounded
-		local maxSpeed = tuning.MaxSpeed * (1 - rough * (1 - OFFROAD.SpeedFactor))
-		local reverseSpeed = tuning.ReverseSpeed * (1 - rough * (1 - OFFROAD.SpeedFactor))
-		local acceleration = tuning.Acceleration * (1 - rough * (1 - OFFROAD.AccelFactor))
+		local speedFactor = tuning.OffroadSpeedFactor or OFFROAD.SpeedFactor
+		local accelFactor = tuning.OffroadAccelFactor or OFFROAD.AccelFactor
+		local maxSpeed = tuning.MaxSpeed * (1 - rough * (1 - speedFactor))
+		local reverseSpeed = tuning.ReverseSpeed * (1 - rough * (1 - speedFactor))
+		local acceleration = tuning.Acceleration * (1 - rough * (1 - accelFactor))
 
 		-- slow toward 0 at `rate` without overshooting, so braking ends at exactly 0
 		local function brakeToStop(rate: number): number
@@ -181,10 +187,10 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 		chassis:ApplyImpulse(-right * sideways * grip * mass)
 
 		-- steering sets the yaw rate directly for a responsive arcade feel
-		local speedFactor = math.clamp(math.abs(forwardSpeed) / 20, 0, 1)
+		local turnFactor = math.clamp(math.abs(forwardSpeed) / 20, 0, 1)
 		local highSpeedDamp = 1 - 0.4 * math.clamp(math.abs(forwardSpeed) / tuning.MaxSpeed, 0, 1)
 		local direction = if forwardSpeed >= 0 then 1 else -1
-		local desiredYaw = -math.clamp(input.steer, -1, 1) * tuning.TurnRate * speedFactor * highSpeedDamp * direction
+		local desiredYaw = -math.clamp(input.steer, -1, 1) * tuning.TurnRate * turnFactor * highSpeedDamp * direction
 		local newYaw = yawRate + (desiredYaw - yawRate) * math.min(1, 8 * dt)
 		-- also calm roll and pitch so bumps don't flip the car
 		local tilt = angular - up * yawRate
@@ -192,6 +198,33 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 	end
 
 	return grounded
+end
+
+-- The tuning a car drives with once its garage parts are counted (v0.6): the car's Tires
+-- attribute ("offroad" or "sports") and Brakes (true). The same table when it has none.
+function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
+	if tuning.Kind then
+		return tuning
+	end
+	local tires = car:GetAttribute("Tires")
+	local brakes = car:GetAttribute("Brakes") == true
+	if tires ~= "offroad" and tires ~= "sports" and not brakes then
+		return tuning
+	end
+	local fitted = table.clone(tuning)
+	if tires == "offroad" then
+		fitted.OffroadSpeedFactor = PARTS.offroad.OffroadSpeed
+		fitted.OffroadAccelFactor = PARTS.offroad.OffroadAccel
+		fitted.MaxSpeed *= PARTS.offroad.RoadSpeed
+	elseif tires == "sports" then
+		fitted.TurnRate *= PARTS.sports.TurnRate
+		fitted.Grip *= PARTS.sports.Grip
+		fitted.OffroadSpeedFactor = PARTS.sports.OffroadSpeed
+	end
+	if brakes then
+		fitted.Brake *= PARTS.brakes.Brake
+	end
+	return fitted
 end
 
 -- Steps any vehicle by its kind: cars here, boats in BoatPhysics and planes in PlanePhysics

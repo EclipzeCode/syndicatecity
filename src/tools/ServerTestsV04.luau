@@ -699,7 +699,70 @@ return function(helpers)
 		check("a lieutenant's bonus is modest", CC.Lieutenant.PayBonus <= 0.25 and CC.Lieutenant.RivalRepFactor >= 0.5)
 	end
 
+	-- v0.6 the garage's tires and brakes: what they do to the car (pure), and fitting them (live).
+	local function garageTests(services, player)
+		local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
+		local PARTS = Config.Dealership.Parts
+		local OFF = Config.Vehicles.Offroad
+		local stock = Config.Vehicles.Types.Sedan
+		local function tuned(attributes: { [string]: any })
+			local car = Instance.new("Model")
+			for key, value in attributes do
+				car:SetAttribute(key, value)
+			end
+			local t = VehiclePhysics.withParts(car, stock)
+			car:Destroy()
+			return t
+		end
+		check("a car with no parts drives stock", tuned({}) == stock)
+		local offroad, sports, brakes = tuned({ Tires = "offroad" }), tuned({ Tires = "sports" }), tuned({ Brakes = true })
+		check("off-road tires are faster on grass and sand", offroad.MaxSpeed * (offroad.OffroadSpeedFactor or 0) > 1.8 * stock.MaxSpeed * OFF.SpeedFactor
+			and (offroad.OffroadAccelFactor or 0) > OFF.AccelFactor)
+		check("for a little top speed on the road", offroad.MaxSpeed < stock.MaxSpeed and offroad.MaxSpeed >= 0.9 * stock.MaxSpeed)
+		check("sports tires turn sharper and grip harder", sports.TurnRate > stock.TurnRate and sports.Grip > stock.Grip and sports.MaxSpeed == stock.MaxSpeed)
+		check("but bog down off-road", (sports.OffroadSpeedFactor or 1) < OFF.SpeedFactor)
+		check("brakes stop harder", brakes.Brake > stock.Brake and brakes.TurnRate == stock.TurnRate)
+		check("parts don't touch boats", VehiclePhysics.withParts(Instance.new("Model"), Config.Vehicles.Types.Boat) == Config.Vehicles.Types.Boat)
+
+		local Dealer, Vehicles = services.DealershipService, services.VehicleService
+		local CollectionService = game:GetService("CollectionService")
+		local data = services.PlayerDataService.get(player)
+		local saved = { dirty = data.dirtyCash, mods = data.mods }
+		data.mods = {}
+		data.dirtyCash = PARTS.offroad.Price + PARTS.sports.Price + PARTS.brakes.Price + PARTS.offroad.Price
+		local garage = CollectionService:GetTagged(Config.Tags.ChopShop)[1]
+		if not garage then
+			check("the map has the garage", false)
+			return
+		end
+		teleport(player, garage.Position)
+		task.wait(0.2)
+		Dealer.debugReset(player)
+		check("off-road tires are fitted for dirty cash", (Dealer.buyMod(player, "Sedan", "offroad")) and Dealer.hasMod(player, "Sedan", "offroad")
+			and data.dirtyCash == PARTS.sports.Price + PARTS.brakes.Price + PARTS.offroad.Price)
+		Dealer.debugReset(player)
+		check("sports tires replace them", (Dealer.buyMod(player, "Sedan", "sports")) and Dealer.hasMod(player, "Sedan", "sports")
+			and not Dealer.hasMod(player, "Sedan", "offroad"))
+		Dealer.debugReset(player)
+		check("brakes go on as well", (Dealer.buyMod(player, "Sedan", "brakes")) and Dealer.hasMod(player, "Sedan", "brakes") and Dealer.hasMod(player, "Sedan", "sports"))
+		local view = Dealer.view(player)
+		check("the garage shows what's fitted", view.cars[1].mods.sports == true and view.cars[1].mods.brakes == true and view.cars[1].mods.offroad == nil)
+		local spot = garage.Position + Vector3.new(0, 3, 30)
+		local car = Vehicles.debugGive(player, "Sedan", CFrame.new(spot), 2)
+		check("the car comes with its parts", car:GetAttribute("Tires") == "sports" and car:GetAttribute("Brakes") == true)
+		Dealer.debugReset(player)
+		check("tires fitted while it's out go straight on", (Dealer.buyMod(player, "Sedan", "offroad")) and car:GetAttribute("Tires") == "offroad")
+		Dealer.debugReset(player)
+		check("no parts for boats, nor parts the garage doesn't sell", not Dealer.buyMod(player, "Boat", "offroad") and not Dealer.buyMod(player, "Sedan", "nitro"))
+		data.dirtyCash, data.mods = saved.dirty, saved.mods
+		player:SetAttribute("DirtyCash", saved.dirty)
+		Dealer.debugReset(player)
+		-- a fresh car with the player's own parts
+		Vehicles.debugGive(player, "Sedan", CFrame.new(spot), 2)
+	end
+
 	return {
+		garageTests = garageTests,
 		balanceTests = balanceTests,
 		jobKindRuleTests = jobKindRuleTests,
 		jobKindTests = jobKindTests,

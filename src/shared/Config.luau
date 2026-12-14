@@ -593,6 +593,16 @@ local Config = {
 			FuelPerUse = 3,
 			Cooldown = 8,
 		},
+		-- v0.6 parts from the same garage, also fitted per car type for dirty cash. One set of tires
+		-- at a time: off-road tires (OffroadSpeed and OffroadAccel replace Vehicles.Offroad's
+		-- factors on grass and sand, for RoadSpeed of the top speed on the road) or sports tires
+		-- (TurnRate and Grip multiplied, but OffroadSpeed on grass and sand). Brakes multiply
+		-- Brake. Fitting the other tires swaps them.
+		Parts = {
+			offroad = { Name = "Off-road tires", Price = 3000, OffroadSpeed = 0.75, OffroadAccel = 0.9, RoadSpeed = 0.95 },
+			sports = { Name = "Sports tires", Price = 3500, TurnRate = 1.35, Grip = 1.6, OffroadSpeed = 0.25 },
+			brakes = { Name = "Improved brakes", Price = 2000, Brake = 1.6 },
+		},
 	},
 
 	-- Reputation with each syndicate (server: Jobs/Reputation, Services/ReputationService). Mirrored

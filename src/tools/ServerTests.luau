@@ -3502,6 +3502,7 @@ end
 local V04 = require(script.Parent.ServerTestsV04)({ check = check, teleport = teleport, rootOf = rootOf, waitFor = waitFor })
 local jobKindRuleTests, jobKindTests, crewRuleTests, crewTests = V04.jobKindRuleTests, V04.jobKindTests, V04.crewRuleTests, V04.crewTests
 local balanceV04Tests = V04.balanceTests
+local garageTests = V04.garageTests
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -3558,6 +3559,8 @@ return function(services, mode: string?)
 		services.JobService.debugFail(player)
 		ok, err = pcall(crewTests, services, player)
 		check("crew tests ran", ok, err)
+		ok, err = pcall(garageTests, services, player)
+		check("garage tests ran", ok, err)
 		services.JobService.debugFail(player)
 		-- the collectors from those deliveries would stand in for the next ones
 		Collectors.debugDismissIdle()
