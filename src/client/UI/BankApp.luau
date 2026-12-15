@@ -6,6 +6,7 @@
 -- paint at Pinehaven Motors, out west, bought in person (DealerController). The server decides
 -- everything (BankService); this shows what it says, and warns before a deposit that would be
 -- flagged.
+-- v0.6 withdrawals at the same teller: clean money back out as cash on you.
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while it's
 -- showing.
 
@@ -27,6 +28,7 @@ local BANK = Config.Bank
 
 local getBank = Remotes.func("GetBank")
 local deposit = Remotes.func("Deposit")
+local withdraw = Remotes.func("Withdraw")
 
 local BankApp = {}
 
@@ -54,6 +56,8 @@ local meterFill: Frame
 local meterText: TextLabel
 local depositHint: TextLabel
 local depositButtons: { { button: TextButton, amount: number? } } = {}
+local withdrawButtons: { { button: TextButton, amount: number? } } = {}
+local withdrawHint: TextLabel
 local directions: TextButton
 local bank: BankView? = nil
 local busy = false
@@ -108,6 +112,15 @@ local function amountFor(entry: { button: TextButton, amount: number? }): number
 	return math.min(entry.amount or view.dirty, view.dirty)
 end
 
+-- How much a withdraw button takes out: its amount, or all of it, never more than the balance.
+local function withdrawalFor(entry: { button: TextButton, amount: number? }): number
+	local view = bank
+	if not view then
+		return 0
+	end
+	return math.min(entry.amount or view.clean, view.clean)
+end
+
 local refresh: () -> ()
 
 -- Buttons and labels from the last views.
@@ -137,6 +150,20 @@ local function paint()
 	depositHint.Text = if view.nearBank
 		then "Red means the bank will flag it: heat now, and a record the police can read later."
 		else "Deposits are made in person at Island Savings Bank, downtown, across from the police."
+	for _, entry in withdrawButtons do
+		local amount = withdrawalFor(entry)
+		local ok = view.nearBank and not busy and amount >= BANK.MinWithdrawal
+		entry.button.Visible = view.nearBank
+		entry.button.Text = if entry.amount then Theme.money(entry.amount) else "All"
+		entry.button.BackgroundColor3 = if ok then P.Accent else P.Hairline
+		entry.button.TextColor3 = if ok then P.OnAccent else C.TextDim
+		entry.button.AutoButtonColor = ok
+		entry.button.Active = ok
+	end
+	withdrawHint.Position = UDim2.fromOffset(0, if view.nearBank then 36 else 0)
+	withdrawHint.Text = if view.nearBank
+		then "Comes out as cash on you: the black market takes it, and so can a bust. Never flagged."
+		else "Withdrawals are made at the same teller. The cash is yours to carry, and to lose."
 end
 
 local function onDeposit(entry: { button: TextButton, amount: number? })
@@ -164,6 +191,31 @@ local function onDeposit(entry: { button: TextButton, amount: number? })
 		setStatus("Done", C.Cash)
 	else
 		setStatus(if ok then (if typeof(info) == "string" then info else "Didn't go through") else "No signal. Try again.", C.Danger)
+	end
+	refresh()
+end
+
+local function onWithdraw(entry: { button: TextButton, amount: number? })
+	local view = bank
+	if busy or not view or not view.nearBank then
+		return
+	end
+	local amount = withdrawalFor(entry)
+	if amount < BANK.MinWithdrawal then
+		return
+	end
+	busy = true
+	paint()
+	setStatus("Withdrawing…")
+	local ok, result, err = pcall(function()
+		return withdraw:InvokeServer(amount)
+	end)
+	busy = false
+	if ok and result then
+		HudController.notify("cash", `+{Theme.money(amount)} cash`, "Withdrawn at Island Savings Bank. Don't get caught with it.", 5, true)
+		setStatus("Done", C.Cash)
+	else
+		setStatus(if ok then (if typeof(err) == "string" then err else "Didn't go through") else "No signal. Try again.", C.Danger)
 	end
 	refresh()
 end
@@ -283,11 +335,38 @@ function BankApp.build(into: Frame)
 		Parent = depositCard,
 	})
 
+	-- withdrawals, at the same teller
+	section("Withdraw", 5)
+	local withdrawCard = card(6, 92)
+	local withdrawSlots = #BANK.WithdrawAmounts + 1
+	for i = 1, withdrawSlots do
+		local button = Theme.button({
+			TextSize = 13,
+			Size = UDim2.new(1 / withdrawSlots, -6, 0, 30),
+			Position = UDim2.new((i - 1) / withdrawSlots, 0, 0, 0),
+			Parent = withdrawCard,
+		})
+		local entry = { button = button, amount = BANK.WithdrawAmounts[i] }
+		table.insert(withdrawButtons, entry)
+		button.Activated:Connect(function()
+			onWithdraw(entry)
+		end)
+	end
+	withdrawHint = Theme.label({
+		TextSize = 11,
+		TextColor3 = C.TextDim,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Size = UDim2.new(1, 0, 0, 40),
+		Position = UDim2.fromOffset(0, 36),
+		Parent = withdrawCard,
+	})
+
 	-- what clean money buys, and where
-	section("Spending it", 5)
-	local spend = card(6, 64)
+	section("Spending it", 7)
+	local spend = card(8, 74)
 	Theme.label({
-		Text = "Cars and paint jobs are sold for clean money at Pinehaven Motors, out west. In person.",
+		Text = "Cars and paint at Pinehaven Motors, boats at the marinas and planes at the airstrip take clean money. In person.",
 		TextSize = 12,
 		TextColor3 = C.TextDim,
 		TextWrapped = true,

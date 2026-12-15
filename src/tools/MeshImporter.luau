@@ -52,6 +52,7 @@ MeshImporter.Buildings = {
 	"Showroom",
 	"AutoRepair",
 	"MarinaOffice",
+	"Bank",
 }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {

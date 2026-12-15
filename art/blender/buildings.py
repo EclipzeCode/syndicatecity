@@ -1622,6 +1622,109 @@ def marina_office(name):
     return b
 
 
+def bank(name):
+    """v0.6 Island Savings Bank (76 wide, 56 deep, 30 tall), downtown across from the police: a
+    pale stone hall on a rusticated ground floor, tall windows, a dentil cornice and a flat roof
+    with a skylight. In front, a portico of six columns on a stepped base under a pediment with a
+    gold medallion; its frieze carries a "Face" panel MapBuilder letters ISLAND SAVINGS BANK.
+    Bronze doors behind the columns and a bronze lantern on a pedestal either side of the steps.
+    The portico and steps stand 11 studs out from the front wall (local -Y)."""
+    w, d, h = 76, 56, 30
+    stone = rgb(226, 220, 204)
+    trim = rgb(196, 188, 170)
+    bronze = rgb(112, 80, 46)
+    gold = rgb(214, 176, 86)
+    b = Building(name, stone, seed=83)
+    b.batch("Trim", color=trim, surface="Concrete")
+    b.batch("Rustic", color=rgb(214, 207, 190), surface="Wall", bevel=0.08)
+    b.batch("Columns", color=rgb(236, 232, 220), surface="Wall")
+    b.batch("Steps", color=rgb(184, 178, 166), surface="Concrete", bevel=0.06)
+    b.batch("Bronze", color=bronze, surface="Metal", bevel=0.05)
+    b.batch("Gold", color=gold, surface="Metal")
+    b.batch("Face", color=rgb(32, 70, 56), surface="Accent")
+    b.batch("Medallion", color=rgb(32, 70, 56), surface="Accent")  # apart from Face: MapBuilder letters all of Face
+    b.batch("Windows", color=rgb(70, 96, 112), surface="Glass")
+    b.box("Body", (w, d, h), (0, 0, h / 2))
+    # the ground floor: a plinth, then rusticated courses up to a string course
+    b.band("Trim", w, d, 0, 1.4, 0.6)
+    z = 1.4
+    while z < 11.6:
+        b.band("Rustic", w, d, z + 0.12, z + 1.48, 0.28)
+        z += 1.6
+    b.band("Trim", w, d, 12.0, 13.0, 0.7)
+    front = faces(w, d)[0]
+    # tall windows: a ground row and an upper row, clear of the portico on the front
+    for face in faces(w, d):
+        for u in building.bays(face[4], 9.0, margin=5.0):
+            if face[0] == "front" and abs(u) < 24:
+                continue
+            b.window(face, u, 3.0, 4.2, 7.6, frame=0.35, depth=0.6, mullions=1, transom=True, key="Bronze")
+            b.pane(face, u - 2.1, u + 2.1, 3.0, 10.6, out=0.34)  # in front of the rustication
+            b.window(face, u, 15.5, 4.6, 9.0, frame=0.35, depth=0.6, mullions=1, transom=True, key="Bronze")
+            b.face_box("Trim", face, u, 25.4, 6.6, 0.8, 0.6, 0)  # hood over the upper window
+    b.parapet(w, d, h, height=2.0)
+    # the portico: a stepped base, six columns, an entablature with the lettered frieze, and a
+    # pediment with a raking cornice
+    pw, py0, py1 = 48, -d / 2, -d / 2 - 9.0
+    b.box("Steps", (pw, py0 - py1, 3.0), (0, (py0 + py1) / 2, 1.5))
+    for k in range(3):
+        top = 3.0 - k
+        b.box("Steps", (pw + 2 + k * 2, 1.4, top), (0, py1 - 0.7 - k * 1.4, top / 2))
+    for i in range(6):
+        x = -17.5 + i * 7
+        y = py1 + 2.0
+        b.box("Trim", (3.2, 3.2, 0.8), (x, y, 3.4))
+        b.box("Trim", (2.8, 2.8, 0.5), (x, y, 4.05))
+        _cone(b, "Columns", (x, y, 4.3), 19.0, 1.3, 1.08, segments=20)
+        b.box("Trim", (2.6, 2.6, 0.5), (x, y, 23.55))
+        b.box("Trim", (3.4, 3.4, 0.7), (x, y, 24.15))
+    ey = (py0 + py1 - 1.0) / 2
+    b.box("Trim", (pw + 1, py0 - py1 + 1.0, 1.2), (0, ey, 25.1))
+    b.box("Columns", (pw, py0 - py1, 2.6), (0, (py0 + py1) / 2, 27.0))
+    b.box("Trim", (pw + 2, py0 - py1 + 1.6, 0.9), (0, ey - 0.3, 28.75))
+    b.box("Face", (34, 0.1, 2.0), (0, py1 - 0.06, 27.0))
+    peak = 36.0
+    _xz_prism(b, "Columns", [(-pw / 2, 29.2), (pw / 2, 29.2), (0, peak)], py1 + 0.4, py0 + 1.0)
+    run = math.hypot(pw / 2, peak - 29.2)
+    for s in (-1, 1):
+        mid = (s * pw / 4, (29.2 + peak) / 2 + 0.45)
+        ang = math.atan2(peak - 29.2, pw / 2) * s
+        bm = b.batch("Trim")
+        m = (Matrix.Translation((mid[0], (py1 + py0) / 2 - 0.2, mid[1]))
+             @ Matrix.Rotation(ang, 4, "Y") @ Matrix.Diagonal((run + 1.6, py0 - py1 + 1.8, 0.9, 1)))
+        bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+    # the gold medallion in the pediment
+    _rod(b, "Gold", (0, py1 + 0.1, 31.6), (0, py1 + 0.6, 31.6), 2.0, segments=24)
+    _rod(b, "Medallion", (0, py1 - 0.05, 31.6), (0, py1 + 0.2, 31.6), 1.4, segments=24)
+    # bronze doors with a glass transom in a stone surround, on the front wall behind the columns
+    b.face_box("Trim", front, 0, 9.0, 14.0, 0.6, 12.0, 0)
+    b.face_box("Bronze", front, 0, 7.5, 10.0, 0.8, 9.0, 0)
+    b.face_box("Trim", front, 0, 7.5, 0.3, 0.9, 9.0, 0)
+    for u in (-2.5, 2.5):
+        b.face_box("Gold", front, u * 0.5, 7.5, 0.25, 1.0, 1.6, 0)  # handles
+    b.face_quad("Windows", front, -5, 5, 12.3, 14.6, out=0.66)
+    b.face_box("Bronze", front, 0, 12.15, 10.4, 0.9, 0.3, 0)
+    for u in (-2.5, 0, 2.5):
+        b.face_box("Bronze", front, u, 13.45, 0.2, 0.8, 2.3, 0)
+    # lanterns on stone pedestals either side of the steps
+    for x in (-pw / 2 - 4.5, pw / 2 + 4.5):
+        y = py1 - 2.0
+        b.box("Trim", (2.4, 2.4, 3.2), (x, y, 1.6))
+        b.box("Trim", (2.8, 2.8, 0.4), (x, y, 3.4))
+        _rod(b, "Bronze", (x, y, 3.6), (x, y, 8.0), 0.22, segments=8)
+        b.box("Bronze", (1.5, 1.5, 0.3), (x, y, 8.1))
+        b.box("Lamp", (1.1, 1.1, 1.8), (x, y, 9.15))
+        _cone(b, "Bronze", (x, y, 10.05), 0.9, 1.0, 0.1, segments=4)
+    # a glass skylight on the roof, and a couple of plant units behind it
+    b.box("Trim", (24, 16, 1.2), (0, 4, h + 0.9))
+    b.box("Windows", (22, 14, 2.2), (0, 4, h + 2.6))
+    for k in range(5):
+        b.box("Bronze", (0.3, 14.2, 0.3), (-8.8 + k * 4.4, 4, h + 3.8))
+    b.box("Bronze", (22.4, 14.4, 0.3), (0, 4, h + 3.8))
+    b.roof_units(w, d, h, count=2)
+    return b
+
+
 # --- build everything ---------------------------------------------------------------------
 
 CATALOG = [
@@ -1652,6 +1755,7 @@ CATALOG = [
     lambda: showroom("Showroom"),
     lambda: auto_repair("AutoRepair"),
     lambda: marina_office("MarinaOffice"),
+    lambda: bank("Bank"),
 ]
 
 

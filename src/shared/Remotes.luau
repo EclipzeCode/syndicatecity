@@ -23,6 +23,7 @@ local FUNCTIONS = {
 	-- the bank and the dealership (server: BankService, DealershipService)
 	"GetBank", -- () -> BankView
 	"Deposit", -- (amount: number) -> (ok: boolean, result: DepositResult | string)
+	"Withdraw", -- (amount: number) -> (ok: boolean, err: string?)  clean money out as cash on you (v0.6)
 	"GetDealer", -- () -> DealerView
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
 	"BuyPaint", -- (index: number) -> (ok: boolean, err: string?)

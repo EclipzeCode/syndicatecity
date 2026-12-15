@@ -5,6 +5,9 @@
 -- (Shared/BankRules): a deposit that's too big, or one too many lately, is flagged, adds heat,
 -- stays on record in the player's save (deposits) and goes into their police file as evidence
 -- (EvidenceService; bigger deposits are stronger evidence).
+--
+-- v0.6 withdrawals: clean money comes back out at the same teller as cash on you, the cash a
+-- bust can take and the black market takes. Nobody looks twice at money leaving a bank.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -39,6 +42,7 @@ export type DepositResult = { amount: number, flagged: boolean, heat: number, re
 local BankService = {}
 
 local lastDeposit: { [Player]: number } = {}
+local lastWithdrawal: { [Player]: number } = {}
 -- seconds added to os.time() (tests move the clock forward instead of waiting half an hour)
 local clockOffset = 0
 
@@ -145,6 +149,34 @@ function BankService.deposit(player: Player, amount: unknown): (boolean, Deposit
 	}
 end
 
+-- Takes `amount` of clean money out as cash on the player (v0.6).
+function BankService.withdraw(player: Player, amount: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
+	if typeof(amount) ~= "number" or amount ~= amount or amount % 1 ~= 0 or amount < BANK.MinWithdrawal or amount > 1e9 then
+		return false, `Withdrawals start at {BANK.MinWithdrawal}`
+	end
+	if not PlayerDataService.get(player) then
+		return false, "Still loading your save"
+	end
+	if not BankService.isNearBank(player) then
+		return false, "Withdrawals are made at the bank, downtown"
+	end
+	if HeatService.isWanted(player) then
+		return false, "The teller won't serve you with the police after you"
+	end
+	local clock = os.clock()
+	if clock - (lastWithdrawal[player] or -math.huge) < BANK.Cooldown then
+		return false, "Slow down"
+	end
+	if not EconomyService.convert(player, "clean", "dirty", amount :: number, "withdrawal") then
+		return false, "You don't have that much in the bank"
+	end
+	lastWithdrawal[player] = clock
+	return true, nil
+end
+
 function BankService.init()
 	Remotes.func("GetBank").OnServerInvoke = function(player: Player)
 		return BankService.view(player)
@@ -152,14 +184,19 @@ function BankService.init()
 	Remotes.func("Deposit").OnServerInvoke = function(player: Player, amount: unknown)
 		return BankService.deposit(player, amount)
 	end
+	Remotes.func("Withdraw").OnServerInvoke = function(player: Player, amount: unknown)
+		return BankService.withdraw(player, amount)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		lastDeposit[player] = nil
+		lastWithdrawal[player] = nil
 	end)
 end
 
 -- Studio test hooks (see Tools.ServerTests).
 function BankService.debugReset(player: Player)
 	lastDeposit[player] = nil
+	lastWithdrawal[player] = nil
 end
 
 -- Moves the bank's clock forward, as if `seconds` had passed.

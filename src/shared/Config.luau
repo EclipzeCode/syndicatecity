@@ -557,6 +557,10 @@ local Config = {
 		Cooldown = 2,
 		-- the phone's deposit buttons (and "all")
 		Amounts = { 500, 1000, 2500 },
+		-- v0.6 withdrawals: clean money out at the teller as cash on you (which a bust can take),
+		-- MinWithdrawal at a time, never flagged; the phone's buttons (and "all")
+		MinWithdrawal = 100,
+		WithdrawAmounts = { 500, 2500, 10000 },
 	},
 
 	-- The dealership (server: DealershipService): legal cars and paint, bought with clean money

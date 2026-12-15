@@ -26,6 +26,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
+local WaterGrid = require(script.Parent.WaterGrid)
 
 local MapBuilder = {}
 
@@ -1541,68 +1542,107 @@ local function bankBlock(parent: Instance, x0: number, z0: number, x1: number, z
 	local depth, width, height = 56, 76, 30
 	local front = x0 + STREET_WIDTH / 2 + 34
 	local bx = front + depth / 2
+	-- v0.6 the bank mesh (art/blender/buildings.py bank) draws the hall, the portico, the doors
+	-- and lanterns; invisible parts under it do the colliding
+	local bankTemplate = buildingTemplate("Bank")
+	local meshed = bankTemplate ~= nil
+	if bankTemplate then
+		local look = placeTemplate(model, bankTemplate, Vector3.new(bx, SIDEWALK_TOP, cz), Vector3.new(-1, 0, 0), nil, "BankBuilding")
+		lookOnly(look)
+		local face = look:FindFirstChild("Face") :: BasePart?
+		if face then
+			letterSign(face, Enum.NormalId.Front, Vector2.new(850, 50), "ISLAND SAVINGS BANK", Enum.Font.GothamBlack, Color3.fromRGB(240, 214, 140))
+		end
+	end
 	part(model, {
 		Name = "Body",
 		Size = Vector3.new(depth, height, width),
 		Position = Vector3.new(bx, SIDEWALK_TOP + height / 2, cz),
 		Color = stone,
+		Transparency = if meshed then 1 else 0,
 	})
 	part(model, {
 		Name = "Roof",
 		Size = Vector3.new(depth + 4, 3, width + 4),
 		Position = Vector3.new(bx, SIDEWALK_TOP + height + 1.5, cz),
 		Color = trim,
+		Transparency = if meshed then 1 else 0,
 	})
-	-- a porch of columns under a pediment, up three steps
-	for i = 0, 2 do
+	if meshed then
+		-- the portico's stepped base (9 deep, 3 up) and three steps down to the sidewalk, and its
+		-- six columns, as in the mesh
+		local hidden = { Color = trim, Transparency = 1 }
+		local function solid(props: { [string]: any })
+			for k, v in hidden do
+				props[k] = v
+			end
+			part(model, props)
+		end
+		solid({ Name = "Portico", Size = Vector3.new(9, 3, 48), Position = Vector3.new(front - 4.5, SIDEWALK_TOP + 1.5, cz) })
+		for k = 0, 2 do
+			local top = 3 - k
+			solid({ Name = "Step", Size = Vector3.new(1.4, top, 50 + k * 2), Position = Vector3.new(front - 9.7 - k * 1.4, SIDEWALK_TOP + top / 2, cz) })
+		end
+		for i = 0, 5 do
+			solid({
+				Name = "Column",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(21, 2.6, 2.6),
+				CFrame = CFrame.new(front - 7, SIDEWALK_TOP + 13.5, cz - 17.5 + i * 7) * CFrame.Angles(0, 0, math.rad(90)),
+			})
+		end
+	else
+		-- a porch of columns under a pediment, up three steps
+		for i = 0, 2 do
+			part(model, {
+				Name = "Step",
+				Size = Vector3.new(14 - i * 4, 1, width * 0.6),
+				Position = Vector3.new(front - 7 + i * 2, SIDEWALK_TOP + 0.5 + i, cz),
+				Color = trim,
+			})
+		end
+		for i = 0, 4 do
+			local z = cz - width * 0.24 + i * width * 0.12
+			part(model, {
+				Name = "Column",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(height - 4, 3, 3),
+				CFrame = CFrame.new(front - 4, SIDEWALK_TOP + 3 + (height - 4) / 2, z) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = stone,
+			})
+		end
 		part(model, {
-			Name = "Step",
-			Size = Vector3.new(14 - i * 4, 1, width * 0.6),
-			Position = Vector3.new(front - 7 + i * 2, SIDEWALK_TOP + 0.5 + i, cz),
+			Name = "Porch",
+			Size = Vector3.new(8, 2, width * 0.62),
+			Position = Vector3.new(front - 4, SIDEWALK_TOP + height - 0.2, cz),
 			Color = trim,
 		})
-	end
-	for i = 0, 4 do
-		local z = cz - width * 0.24 + i * width * 0.12
 		part(model, {
-			Name = "Column",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(height - 4, 3, 3),
-			CFrame = CFrame.new(front - 4, SIDEWALK_TOP + 3 + (height - 4) / 2, z) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = stone,
+			Name = "Door",
+			Size = Vector3.new(0.4, 10, 10),
+			Position = Vector3.new(front - 0.1, SIDEWALK_TOP + 8, cz),
+			Color = Palette.Glass,
+			Reflectance = 0.1,
 		})
+		local sign = part(model, {
+			Name = "Sign",
+			Size = Vector3.new(0.6, 5, 30),
+			Position = Vector3.new(front - 8.4, SIDEWALK_TOP + height - 3.5, cz),
+			Color = Palette.PoliceNavy:Lerp(Color3.fromRGB(30, 80, 60), 0.6),
+		})
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Left
+		gui.CanvasSize = Vector2.new(600, 100)
+		gui.Parent = sign
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Text = "ISLAND SAVINGS BANK"
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(240, 226, 180)
+		label.Parent = gui
 	end
-	part(model, {
-		Name = "Porch",
-		Size = Vector3.new(8, 2, width * 0.62),
-		Position = Vector3.new(front - 4, SIDEWALK_TOP + height - 0.2, cz),
-		Color = trim,
-	})
-	part(model, {
-		Name = "Door",
-		Size = Vector3.new(0.4, 10, 10),
-		Position = Vector3.new(front - 0.1, SIDEWALK_TOP + 8, cz),
-		Color = Palette.Glass,
-		Reflectance = 0.1,
-	})
-	local sign = part(model, {
-		Name = "Sign",
-		Size = Vector3.new(0.6, 5, 30),
-		Position = Vector3.new(front - 8.4, SIDEWALK_TOP + height - 3.5, cz),
-		Color = Palette.PoliceNavy:Lerp(Color3.fromRGB(30, 80, 60), 0.6),
-	})
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Left
-	gui.CanvasSize = Vector2.new(600, 100)
-	gui.Parent = sign
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Text = "ISLAND SAVINGS BANK"
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.TextColor3 = Color3.fromRGB(240, 226, 180)
-	label.Parent = gui
 	model.Parent = parent
 
 	-- the teller: persistent, so the phone can always find it, with a prompt that opens the
@@ -1613,7 +1653,7 @@ local function bankBlock(parent: Instance, x0: number, z0: number, x1: number, z
 	local teller = part(holder, {
 		Name = "Island Savings Bank",
 		Size = Vector3.new(10, 0.3, 14),
-		Position = Vector3.new(front - 13, SIDEWALK_TOP + 0.15, cz),
+		Position = Vector3.new(if meshed then front - 19 else front - 13, SIDEWALK_TOP + 0.15, cz),
 		Color = Color3.fromRGB(120, 210, 150),
 		Material = Enum.Material.Neon,
 		Transparency = 0.6,
@@ -4944,82 +4984,19 @@ end
 -- v0.6 water grid (boat routes)
 ---------------------------------------------------------------------------------------------------
 
--- The squares of the grid, in studs: small enough that the river is several squares wide
-local WATER_CELL = 24
--- a square is open water when the sea bed is at least this far under the surface
-local WATER_MIN_DEPTH = 3
-
--- Samples the sea, the river and the harbor into Workspace.Map.WaterGrid, the StringValue
--- WaterRoute reads (shared/WaterRoute.luau): "1" for open water, "0" for land, shallows, docks,
--- piers and bridge piers. Run after buildWaterways, since the docks block water too.
+-- Samples the water into Workspace.Map.WaterGrid for boat routes (Tools.WaterGrid, which lives
+-- apart to keep this script under Studio's size limit). Run after buildWaterways.
 function MapBuilder.buildWaterGrid(): string
-	local map = workspace:FindFirstChild("Map")
-	assert(map, "Build the map first")
-	local terrain = workspace.Terrain
-	local reach = COAST_MAX + OCEAN_MARGIN
-	local x0, x1 = WORLD_X0 - reach, COAST_X + reach
-	local z0, z1 = WORLD_Z0 - reach, WORLD_Z1 + reach
-	local width = math.floor((x1 - x0) / WATER_CELL) + 1
-	local height = math.floor((z1 - z0) / WATER_CELL) + 1
-
-	local surfaceRay = RaycastParams.new()
-	surfaceRay.FilterType = Enum.RaycastFilterType.Include
-	surfaceRay.FilterDescendantsInstances = { terrain }
-	surfaceRay.IgnoreWater = false
-	local bedRay = RaycastParams.new()
-	bedRay.FilterType = Enum.RaycastFilterType.Include
-	bedRay.FilterDescendantsInstances = { terrain }
-	bedRay.IgnoreWater = true
-	local overlap = OverlapParams.new()
-	overlap.FilterType = Enum.RaycastFilterType.Exclude
-	overlap.FilterDescendantsInstances = { terrain }
-	overlap.RespectCanCollide = true
-	local box = Vector3.new(WATER_CELL * 0.8, 3, WATER_CELL * 0.8)
-
-	local rows = table.create(height)
-	local open = 0
-	for zi = 0, height - 1 do
-		local z = z0 + zi * WATER_CELL
-		local row = table.create(width)
-		for xi = 0, width - 1 do
-			local x = x0 + xi * WATER_CELL
-			local water = false
-			-- the grass rectangle is land, except where the river runs through it
-			local inside = x > WORLD_X0 and x < COAST_X and z > WORLD_Z0 and z < WORLD_Z1
-			if not inside or (x > RIVER_X0 and x < RIVER_X1) then
-				local top = workspace:Raycast(Vector3.new(x, 60, z), Vector3.new(0, -120, 0), surfaceRay)
-				if top and top.Material == Enum.Material.Water and math.abs(top.Position.Y - WATER_TOP) < 3 then
-					local bed = workspace:Raycast(Vector3.new(x, 60, z), Vector3.new(0, -120, 0), bedRay)
-					if not bed or bed.Position.Y <= WATER_TOP - WATER_MIN_DEPTH then
-						water = #workspace:GetPartBoundsInBox(CFrame.new(x, WATER_TOP + 1.5, z), box, overlap) == 0
-					end
-				end
-			end
-			row[xi + 1] = if water then "1" else "0"
-			if water then
-				open += 1
-			end
-		end
-		rows[zi + 1] = table.concat(row)
-		if zi % 8 == 0 then
-			task.wait()
-		end
-	end
-
-	local old = map:FindFirstChild("WaterGrid")
-	if old then
-		old:Destroy()
-	end
-	local value = Instance.new("StringValue")
-	value.Name = "WaterGrid"
-	value.Value = table.concat(rows)
-	value:SetAttribute("Width", width)
-	value:SetAttribute("Height", height)
-	value:SetAttribute("Cell", WATER_CELL)
-	value:SetAttribute("OriginX", x0)
-	value:SetAttribute("OriginZ", z0)
-	value.Parent = map
-	return `Water grid built: {width}x{height} squares of {WATER_CELL}, {open} open`
+	return WaterGrid.build({
+		x0 = WORLD_X0,
+		z0 = WORLD_Z0,
+		z1 = WORLD_Z1,
+		coastX = COAST_X,
+		reach = COAST_MAX + OCEAN_MARGIN,
+		riverX0 = RIVER_X0,
+		riverX1 = RIVER_X1,
+		waterTop = WATER_TOP,
+	})
 end
 
 ---------------------------------------------------------------------------------------------------
