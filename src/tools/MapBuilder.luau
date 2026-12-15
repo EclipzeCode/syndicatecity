@@ -8,6 +8,9 @@
 --   Downtown (center): a tight street grid, the police station and most of the patrols.
 --   Industrial + docks (east, across the river): wide truck roads, big lots, the quay and piers.
 --   Outskirts (everywhere else): woods, hills, farmland and long country and dirt roads.
+--   v0.7 the city's outer blocks (Tools.CityBlocks), Joule Junction (Tools.JouleJunction: the rich
+--   town south of the highway, behind the motel) and the docks' clutter (Tools.DocksDetail) are
+--   built last, each with its own random seed; their roads are "late" like Pinehaven's.
 --   Pinehaven (out west, in the pines inside the Old Mill Road loop): the second city, a small
 --   grid turned 45 degrees round a town square, with its own police station and jail, Pinehaven
 --   Motors and the back-lot garage, and a gas station. It's built after the woods (its roads
@@ -28,6 +31,11 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 local WaterGrid = require(script.Parent.WaterGrid)
 local RoadFit = require(script.Parent.RoadFit)
+local MapRooms = require(script.Parent.MapRooms)
+-- v0.7 the rest of the city, the rich town behind the motel and what fills up the docks
+local CityBlocks = require(script.Parent.CityBlocks)
+local JouleJunction = require(script.Parent.JouleJunction)
+local DocksDetail = require(script.Parent.DocksDetail)
 
 local MapBuilder = {}
 
@@ -121,6 +129,10 @@ local function node(id: string, x: number, z: number, district: string)
 	nodes[id] = { id = id, position = Vector3.new(x, ROAD_TOP, z), links = {}, district = district }
 end
 
+-- Roads that were there when the trees and hills were laid out but have since been rerouted: the
+-- woods still keep off them, so the original random layout stays the same.
+local pastRoads: { { a: Vector3, b: Vector3, width: number } } = {}
+
 local function link(a: string, b: string, kind: string, late: boolean?)
 	assert(nodes[a] and nodes[b], `missing road node {a} or {b}`)
 	table.insert(nodes[a].links, b)
@@ -143,6 +155,35 @@ end
 -- A point in Pinehaven's frame, in the world.
 local function phWorld(x: number, z: number): Vector3
 	return PINEHAVEN_FRAME:PointToWorldSpace(Vector3.new(x, 0, z))
+end
+
+-- Takes the road between two nodes back out.
+local function unlink(a: string, b: string): string
+	for i, edge in edges do
+		if (edge.a == a and edge.b == b) or (edge.a == b and edge.b == a) then
+			table.remove(edges, i)
+			table.remove(nodes[a].links, table.find(nodes[a].links, b) :: number)
+			table.remove(nodes[b].links, table.find(nodes[b].links, a) :: number)
+			if not edge.late then
+				local width = ({ highway = HIGHWAY_WIDTH, dirt = DIRT_WIDTH, wide = WIDE_WIDTH } :: any)[edge.kind] or STREET_WIDTH
+				table.insert(pastRoads, { a = nodes[a].position, b = nodes[b].position, width = width })
+			end
+			return edge.kind
+		end
+	end
+	error(`no road {a} - {b}`)
+end
+
+-- Puts a new node on the road between two others, at its point nearest (x, z), so a side road
+-- can join there.
+local function split(a: string, b: string, id: string, x: number, z: number, district: string)
+	local pa, pb = nodes[a].position, nodes[b].position
+	local ab = pb - pa
+	local at = pa + ab * math.clamp((Vector3.new(x, pa.Y, z) - pa):Dot(ab) / ab:Dot(ab), 0, 1)
+	local kind = unlink(a, b)
+	node(id, at.X, at.Z, district)
+	link(a, id, kind, true)
+	link(id, b, kind, true)
 end
 
 local function definePinehaven()
@@ -199,6 +240,7 @@ end
 local function defineRoads()
 	table.clear(nodes)
 	table.clear(edges)
+	table.clear(pastRoads)
 
 	-- Downtown: a full grid, so there's always another street to turn down
 	for xi, x in GRID_X do
@@ -313,6 +355,10 @@ local function defineRoads()
 	link("S6", "AP", "street", true)
 
 	definePinehaven()
+	-- v0.7
+	local plan = { node = node, link = link, unlink = unlink, split = split, nodes = nodes }
+	CityBlocks.roads(plan)
+	JouleJunction.roads(plan)
 end
 
 -- Where roads of different kinds meet, their ends overlap (each piece runs a little past its
@@ -342,6 +388,11 @@ local function nearRoad(p: Vector3, margin: number): boolean
 		end
 		local a, b = nodes[edge.a].position, nodes[edge.b].position
 		if distanceToSegment(p, a, b) < edgeWidth(edge.kind) / 2 + margin then
+			return true
+		end
+	end
+	for _, road in pastRoads do
+		if distanceToSegment(p, road.a, road.b) < road.width / 2 + margin then
 			return true
 		end
 	end
@@ -3167,7 +3218,7 @@ local function buildOutskirts(map: Instance)
 
 	-- landmarks to steer by
 	radioTower(outskirts, Vector3.new(650, GROUND_Y, -1150))
-	billboard(outskirts, Vector3.new(760, GROUND_Y, 360), Vector3.new(0, 0, 1), "PORT EAST · NEXT EXIT")
+	billboard(outskirts, Vector3.new(700, GROUND_Y, 372), Vector3.new(0, 0, 1), "PORT EAST · NEXT EXIT")
 	billboard(outskirts, Vector3.new(-1300, GROUND_Y, 400), Vector3.new(0, 0, 1), "PINE RIDGE CABINS")
 	flush(outskirts, map)
 end
@@ -3197,6 +3248,8 @@ local JOB_POINTS = {
 	{ name = "Farmstead Barn", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-900, GROUND_Y + 0.3, 1860) },
 	{ name = "Old Airstrip", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1840, ROAD_TOP + 0.1, 1540) },
 }
+
+table.move(JouleJunction.JOB_POINTS, 1, #JouleJunction.JOB_POINTS, #JOB_POINTS + 1, JOB_POINTS)
 
 local function buildJobPoints(map: Instance)
 	local points = Instance.new("Folder")
@@ -3411,7 +3464,7 @@ local function buildGpsAreas(map: Instance)
 		end
 	end
 	-- the two cities' names, for the map
-	for _, city in { { "Syndicate City", Vector3.new(0, 0, -160) }, { "Pinehaven", PINEHAVEN_CENTER } } do
+	for _, city in { { "Syndicate City", Vector3.new(0, 0, -240) }, { "Pinehaven", PINEHAVEN_CENTER }, { "Joule Junction", JouleJunction.CENTER } } do
 		local label = Instance.new("Vector3Value")
 		label.Name = city[1]
 		label.Value = city[2]
@@ -3450,7 +3503,7 @@ local CAMERA_MOUNTS: { MountDef } = {
 	{ place = "Police station junction", base = corner(GRID_X[3], GRID_Z[4], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[3], 1, GRID_Z[4]), fixed = false },
 	{ place = "Motel junction", base = corner(GRID_X[5], GRID_Z[5], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[5], 1, GRID_Z[5]), fixed = false },
 	{ place = "Highway by downtown", base = Vector3.new(-120, GROUND_Y, 452), target = Vector3.new(-160, 1, 420), fixed = false },
-	{ place = "Harbor Road", base = Vector3.new(850, GROUND_Y, -196), target = Vector3.new(850, 1, -160), fixed = false },
+	{ place = "Harbor Road", base = Vector3.new(1040, GROUND_Y, -217), target = Vector3.new(1040, 1, -181), fixed = false },
 	{ place = "Ridge Road", base = Vector3.new(30, GROUND_Y, -930), target = Vector3.new(0, 1, -950), fixed = false },
 	{ place = "Industrial crossroads", base = corner(IND_X[2], IND_Z[3], 30, GROUND_Y), target = Vector3.new(IND_X[2], 1, IND_Z[3]), fixed = false },
 	{ place = "Warehouse road", base = corner(IND_X[3], IND_Z[4], 30, GROUND_Y), target = Vector3.new(IND_X[3], 1, IND_Z[4]), fixed = false },
@@ -3697,95 +3750,13 @@ function MapBuilder.buildServices(): string
 	return `Services built: {#FUEL_PUMPS} pumps, {#VENDOR_SPOTS} vendors`
 end
 
----------------------------------------------------------------------------------------------------
--- Interview rooms
----------------------------------------------------------------------------------------------------
-
--- The interview rooms where arrested players are questioned (InterrogationService): a row of
--- closed concrete rooms deep under the downtown police station, each with a table, a hanging
--- lamp, a mirror on the wall, the player's seat on one side and the detective's on the other
--- (parts tagged InterviewSeat and InterviewDetective, with their room number).
-local INTERVIEW_FLOOR = -120
-local INTERVIEW_SIZE = Vector3.new(30, 14, 24)
-
--- Builds (or rebuilds) Workspace.Map.InterviewRooms on its own; no random numbers.
+-- The interview rooms and the crash pads' doors: Tools.MapRooms.
 function MapBuilder.buildInterview(): string
-	local map = workspace:FindFirstChild("Map")
-	assert(map, "Build the map first")
-	local old = map:FindFirstChild("InterviewRooms")
-	if old then
-		old:Destroy()
-	end
-	local folder = Instance.new("Folder")
-	folder.Name = "InterviewRooms"
-	local concrete = Color3.fromRGB(116, 118, 122)
-	local w, h, d = INTERVIEW_SIZE.X, INTERVIEW_SIZE.Y, INTERVIEW_SIZE.Z
-	for room = 1, Config.Interrogation.Rooms do
-		local model = Instance.new("Model")
-		model.Name = `InterviewRoom{room}`
-		local c = Vector3.new(-454 + (room - 1) * (w + 6), INTERVIEW_FLOOR, -80)
-		local function slab(name: string, size: Vector3, offset: Vector3, color: Color3?, props: Props?)
-			local p: Props = {
-				Name = name,
-				Size = size,
-				Position = c + offset,
-				Color = color or concrete,
-				Material = Enum.Material.Concrete,
-			}
-			for k, v in props or {} do
-				p[k] = v
-			end
-			return part(model, p)
-		end
-		slab("Floor", Vector3.new(w, 1, d), Vector3.new(0, -0.5, 0), Color3.fromRGB(70, 72, 78))
-		slab("Ceiling", Vector3.new(w, 1, d), Vector3.new(0, h + 0.5, 0))
-		slab("Wall", Vector3.new(1, h, d), Vector3.new(-w / 2 - 0.5, h / 2, 0))
-		slab("Wall", Vector3.new(1, h, d), Vector3.new(w / 2 + 0.5, h / 2, 0))
-		slab("Wall", Vector3.new(w + 2, h, 1), Vector3.new(0, h / 2, -d / 2 - 0.5))
-		slab("Wall", Vector3.new(w + 2, h, 1), Vector3.new(0, h / 2, d / 2 + 0.5))
-		slab("Mirror", Vector3.new(0.2, 5, 12), Vector3.new(w / 2 - 0.1, 6, 0), Color3.fromRGB(30, 34, 42), { Material = Enum.Material.Glass, Reflectance = 0.35 })
-		slab("Table", Vector3.new(10, 0.6, 6), Vector3.new(0, 3.2, 0), Color3.fromRGB(96, 82, 66), { Material = Enum.Material.Wood })
-		for _, x in { -4.4, 4.4 } do
-			for _, z in { -2.4, 2.4 } do
-				slab("TableLeg", Vector3.new(0.4, 2.9, 0.4), Vector3.new(x, 1.45, z), Color3.fromRGB(60, 60, 64), { Material = Enum.Material.Metal })
-			end
-		end
-		local lamp = slab("Lamp", Vector3.new(2.4, 0.6, 2.4), Vector3.new(0, h - 2, 0), Color3.fromRGB(255, 236, 190), { Material = Enum.Material.Neon, CastShadow = false })
-		local light = Instance.new("PointLight")
-		light.Range = 28
-		light.Brightness = 1.6
-		light.Color = Color3.fromRGB(255, 226, 180)
-		light.Parent = lamp
-		slab("LampCord", Vector3.new(0.15, 1.6, 0.15), Vector3.new(0, h - 0.9, 0), Color3.fromRGB(20, 20, 20))
-		-- where each of them stands: facing each other across the table
-		local seatAt = c + Vector3.new(0, 0.1, -6)
-		local seat = part(model, {
-			Name = "InterviewSeat",
-			Size = Vector3.new(2, 0.2, 2),
-			CFrame = CFrame.lookAt(seatAt, seatAt + Vector3.new(0, 0, 1)),
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CastShadow = false,
-		})
-		seat:SetAttribute("Room", room)
-		CollectionService:AddTag(seat, Config.Tags.InterviewSeat)
-		local detectiveAt = c + Vector3.new(0, 0.1, 6)
-		local detective = part(model, {
-			Name = "InterviewDetective",
-			Size = Vector3.new(2, 0.2, 2),
-			CFrame = CFrame.lookAt(detectiveAt, detectiveAt + Vector3.new(0, 0, -1)),
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CastShadow = false,
-		})
-		detective:SetAttribute("Room", room)
-		CollectionService:AddTag(detective, Config.Tags.InterviewDetective)
-		model.Parent = folder
-	end
-	folder.Parent = map
-	return `Interview rooms built: {Config.Interrogation.Rooms}`
+	return MapRooms.buildInterview(part)
+end
+
+function MapBuilder.buildCrashPads(): string
+	return MapRooms.buildCrashPads(part)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -4504,6 +4475,12 @@ local function buildPinehaven(map: Instance)
 		if math.abs(l.X) <= PH_X[#PH_X] + 60 + m and math.abs(l.Z) <= PH_Z[#PH_Z] + 60 + m then
 			return true
 		end
+		-- (v0.7) the same goes for the city's new blocks and Joule Junction
+		for _, r in { CityBlocks.GROUND, JouleJunction.GROUND } do
+			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
+				return true
+			end
+		end
 		for _, edge in lateEdges do
 			if distanceToSegment(p, nodes[edge.a].position, nodes[edge.b].position) < STREET_WIDTH / 2 + 12 + m then
 				return true
@@ -5010,86 +4987,6 @@ function MapBuilder.buildWaterGrid(): string
 end
 
 ---------------------------------------------------------------------------------------------------
--- v0.4 M5 crash pads
----------------------------------------------------------------------------------------------------
-
--- The doors of the places a player can rent (CrewService): a motel room on the Sunset Motel's
--- front and an apartment at the foot of a downtown tower. Each door is tagged CrashPad (Name =
--- its Config.Crew.CrashPads key) and faces out: the player spawns in front of it, and its
--- prompts work the stash.
-local CRASH_PADS = {
-	-- the motel mesh leaves this ground-floor doorway open (art/blender/buildings.py MOTEL_PAD_ROOM):
-	-- the door fills it, flush with the wall (the motel stands on its lot, ROAD_TOP)
-	{ id = "motel", name = "Sunset Motel room", sign = "ROOM 7", position = Vector3.new(60, ROAD_TOP + 0.6, 286.7), facing = Vector3.new(0, 0, -1), color = Color3.fromRGB(196, 92, 70), signLift = 0.9 },
-	{ id = "apartment", name = "Downtown apartment", sign = "APARTMENTS", position = Vector3.new(-108, SIDEWALK_TOP, -26.1), facing = Vector3.new(0, 0, 1), color = Color3.fromRGB(70, 92, 150) },
-}
-
--- Builds (or rebuilds) Workspace.Map.CrashPads on an existing map; no random numbers.
-function MapBuilder.buildCrashPads(): string
-	local map = workspace:FindFirstChild("Map")
-	assert(map, "Build the map first")
-	local old = map:FindFirstChild("CrashPads")
-	if old then
-		old:Destroy()
-	end
-	local folder = Instance.new("Folder")
-	folder.Name = "CrashPads"
-	for _, def in CRASH_PADS do
-		local holder = Instance.new("Model")
-		holder.Name = def.name
-		holder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
-		local base = def.position + Vector3.new(0, 4, 0)
-		local doorPart = part(holder, {
-			Name = def.id,
-			Size = Vector3.new(5, 8, 0.6),
-			CFrame = CFrame.lookAt(base, base + def.facing),
-			Color = def.color,
-		})
-		doorPart:SetAttribute("DisplayName", def.name)
-		CollectionService:AddTag(doorPart, Config.Tags.CrashPad)
-		part(holder, {
-			Name = "Knob",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(0.5, 0.5, 0.5),
-			CFrame = doorPart.CFrame * CFrame.new(1.7, -0.5, -0.45),
-			Color = Palette.LineWhite,
-			CanCollide = false,
-		})
-		part(holder, {
-			Name = "Doormat",
-			Size = Vector3.new(4, 0.1, 2.4),
-			CFrame = CFrame.new(def.position + def.facing * 1.8 + Vector3.new(0, 0.05, 0)) * doorPart.CFrame.Rotation,
-			Color = Color3.fromRGB(120, 92, 60),
-			CanCollide = false,
-			CastShadow = false,
-		})
-		local sign = part(holder, {
-			Name = "Sign",
-			Size = Vector3.new(6, 1.4, 0.3),
-			-- signLift: clear of a door header the building has (the motel's)
-			CFrame = doorPart.CFrame * CFrame.new(0, 4.9 + ((def :: any).signLift or 0), -0.2),
-			Color = Color3.fromRGB(32, 28, 40),
-		})
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = Enum.NormalId.Front
-		gui.CanvasSize = Vector2.new(600, 140)
-		gui.LightInfluence = 0
-		gui.Parent = sign
-		local label = Instance.new("TextLabel")
-		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
-		label.Font = Enum.Font.FredokaOne
-		label.TextScaled = true
-		label.TextColor3 = Color3.fromRGB(255, 214, 92)
-		label.Text = def.sign
-		label.Parent = gui
-		holder.Parent = folder
-	end
-	folder.Parent = map
-	return `Crash pads built: {#CRASH_PADS}`
-end
-
----------------------------------------------------------------------------------------------------
 
 -- Rebuilds Workspace.Map.Roads, the RoadGraph and the GpsAreas on an existing map, for a road
 -- added to defineRoads after the map was built. Returns the old Roads folder (unparented) so it
@@ -5112,6 +5009,41 @@ function MapBuilder.rebuildRoads(): (string, Folder?)
 	buildGpsAreas(map)
 	local count = #(map:FindFirstChild("Roads") :: Folder):GetChildren()
 	return `Roads rebuilt: {count} parts (was {if old then #old:GetChildren() else 0})`, old
+end
+
+-- MapBuilder's helpers, for the districts built in modules of their own. withRng runs `fn` with
+-- its own random numbers behind the helpers and puts the map's back after.
+local function builderKit()
+	return {
+		part = part,
+		building = building,
+		blockBase = blockBase,
+		parkBlock = parkBlock,
+		parkingBlock = parkingBlock,
+		lowBlock = lowBlock,
+		streetLight = streetLight,
+		lampPost = lampPost,
+		letterSign = letterSign,
+		signBoard = signBoard,
+		buildingTemplate = buildingTemplate,
+		placeTemplate = placeTemplate,
+		displayCar = displayCar,
+		cameraMount = cameraMount,
+		container = container,
+		crateStack = crateStack,
+		trailer = trailer,
+		warehouse = warehouse,
+		tree = tree,
+		smallProp = smallProp,
+		rock = rock,
+		flush = flush,
+		withRng = function(seed: number, fn: () -> ())
+			local outer = rng
+			rng = Random.new(seed)
+			fn()
+			rng = outer
+		end,
+	}
 end
 
 function MapBuilder.build()
@@ -5139,6 +5071,10 @@ function MapBuilder.build()
 	buildSouthStrip(map)
 	buildOutskirts(map)
 	buildPinehaven(map)
+	local kit = builderKit()
+	CityBlocks.build(map, kit)
+	JouleJunction.build(map, kit)
+	DocksDetail.build(map, kit)
 	buildDriveways(map)
 	-- (v0.6) round the block corners the curves cut across, and list what else is on one
 	local curves = {}

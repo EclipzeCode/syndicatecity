@@ -43,8 +43,9 @@ Code lives in `src/` and syncs into Studio. Save the place as `SmugglingGame.rbx
 
 | District | What it's like | Job points |
 | --- | --- | --- |
-| Downtown (centre) | Street grid, police station, 3 of the 6 patrols | Parking Lot B; Sunset Motel, Gas Station, Back Alley |
+| Downtown (centre) | A 12 by 7 street grid round a core of skyscrapers, police station, five patrols | Parking Lot B; Sunset Motel, Gas Station, Back Alley |
 | Industrial + docks (east, across the river) | Wide truck roads, big lots, quay and piers | Rail Yard, Cold Storage, Pier 4; Warehouse 9, Container Yard |
+| Joule Junction (south, behind the Sunset Motel) | Where the money lives: jeweler, vault, gallery, casino and walled villas, all of them worth robbing; two patrols | Halcyon Gallery, Golden Volt Casino; Joule Heights, Joule Tower (always high-value work) |
 | Outskirts | Woods, hills, farmland, long country and dirt roads | Old Sawmill, Pine Ridge Cabins, Gravel Quarry; Highway Rest Stop, Farmstead Barn, Old Airstrip |
 
 Downtown to the docks: the **highway** (fast, open, one patrol), **Harbor Road** (direct two-lane) or **Ridge Road** (long and quiet, north). The south farm roads and the western loop make longer, calmer routes. Estimated drives (lawful speeds): 15-40 s routine, 40-90 s standard, 90-120 s long.
@@ -61,6 +62,8 @@ Tag parts in Studio with the Tag Editor (Properties → Tags):
 | `CarSpawn` | Player car spawn pad; `VehicleType` attribute is `Sedan` or `Van` |
 | `PoliceRelease` | Where busted players are released |
 | `StreetLight` | Lamps that switch on at night |
+| `RobSpot` | Something to rob: `Kind` attribute (a key of `Robbery.Kinds`) and `Venue`. Children named `Loot` vanish while it's empty; one named `Door` swings open |
+| `RobAlarm` | A lamp that flashes when the place named by its `Venue` attribute is robbed |
 
 Map parts can carry a `Surface` attribute (`asphalt`, `dirt`, `grass`; unlabelled parts count as paved) that car physics and tire trails read; terrain goes by its material. Job point parts also carry a `District` attribute, and MapBuilder puts each in a Persistent model so the phone and GPS find it while the place streams. Road graph nodes have `Links`, `LinkKinds` and `District` attributes; police patrol beats use `District`.
 
@@ -83,5 +86,7 @@ Everything is in `src/shared/Config.luau`:
 | How AI cars brake, pass and notice being rammed | `Driving` |
 | Ramming and blocking a patrol | `Police.Detection.RamSuspicion`, `RamFullImpact`, `BlockPatienceSeconds`, `BlockSuspicionPerSecond` |
 | Civilian traffic: count, speeds, where it spawns | `Traffic` |
+| Districts with only high-value work, and what extra it pays | `Jobs.Premium` |
+| Robberies: hold time, heat, what's inside, restocking | `Robbery` |
 
 Contact lines, questions, decoy answers and code words are server-only, in `src/server/Jobs/ContactLines.luau`.

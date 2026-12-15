@@ -151,6 +151,21 @@ function WorldService.publishPlaces(): number
 	for _, p in tagged(T.CrashPad) do
 		add((p:GetAttribute("DisplayName") :: string?) or p.Name, "pad", p.Position)
 	end
+	-- v0.7 what can be robbed: one pin per place, the villas together
+	local venues: { [string]: { Vector3 } } = {}
+	for _, p in tagged(T.RobSpot) do
+		local venue = (p:GetAttribute("Venue") :: string?) or p.Name
+		local name = if string.sub(venue, 1, 6) == "Villa " then "Villas" else venue
+		venues[name] = venues[name] or {}
+		table.insert(venues[name], p.Position)
+	end
+	for name, positions in venues do
+		local sum = Vector3.zero
+		for _, position in positions do
+			sum += position
+		end
+		add(name, "rob", sum / #positions)
+	end
 	-- v0.6 the boat and plane offices (where they're bought and taken out)
 	local offices = tagged(T.CraftDealer)
 	for _, p in offices do

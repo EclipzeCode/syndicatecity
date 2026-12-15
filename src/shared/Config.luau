@@ -164,6 +164,11 @@ local Config = {
 				Cargo = { "Forged paintings", "Uncut gems", "Rare whiskey", "Prototype chips" },
 			},
 		},
+		-- v0.7 Districts whose work is always in one tier however short the drive, and pays
+		-- PayScale times the tier's payout (a pickup or dropoff part's District attribute).
+		Premium = {
+			["Joule Junction"] = { Tier = "High-value", PayScale = 1.3 },
+		} :: { [string]: { Tier: string, PayScale: number } },
 		-- carrying the crate between the car and the contact or dropoff (server: Jobs/CargoMoves,
 		-- client: ActionController). Seconds, except CarReach (studs: how close the car must be to
 		-- walk to it) and CrateSize.
@@ -329,10 +334,10 @@ local Config = {
 
 	Police = {
 		-- the most police cars at once, patrols plus backup called in for pursuits
-		MaxCops = 11,
+		MaxCops = 15,
 		-- patrol cars per district (RoadGraph node District); they mostly stay on their beat, so
 		-- downtown is the most watched and the outskirts the least
-		Beats = { Downtown = 3, Industrial = 1, Highway = 1, Outskirts = 1, Pinehaven = 2 },
+		Beats = { Downtown = 5, Industrial = 1, Highway = 1, Outskirts = 1, Pinehaven = 2, ["Joule Junction"] = 2 } :: { [string]: number },
 		BeatStayChance = 0.9,
 		PursuersPerPlayer = 2,
 		PatrolSpeed = 42,
@@ -427,9 +432,29 @@ local Config = {
 		ImpactClosingSpeed = 8,
 	},
 
+	-- v0.7 Robbing the places in Joule Junction (server: RobberyService). Each Kind is what a
+	-- tagged part is: how long the prompt is held, the heat it brings, how long it then stays
+	-- empty (for everyone), and what's in it: Cash (a range, dirty) or Goods (hot, one of these
+	-- Market/Goods ids, Count of them).
+	Robbery = {
+		Reach = 9,
+		AlarmSeconds = 45,
+		-- an arrest this soon after takes back what's left of the haul
+		SeizeSeconds = 300,
+		Kinds = {
+			display = { Action = "Smash and grab", Object = "Display case", Hold = 2.5, Heat = 18, Restock = 300, Goods = { "watch", "watch", "jewellery" }, Count = { 1, 1 } },
+			painting = { Action = "Cut from the frame", Object = "Painting", Hold = 6, Heat = 22, Restock = 600, Goods = { "painting" }, Count = { 1, 1 } },
+			jewelbox = { Action = "Empty", Object = "Jewelry box", Hold = 3, Heat = 10, Restock = 480, Goods = { "watch", "jewellery" }, Count = { 1, 1 } },
+			cash = { Action = "Empty", Object = "Cashier's drawer", Hold = 5, Heat = 25, Restock = 480, Cash = { 800, 1400 } },
+			deposit = { Action = "Drill open", Object = "Deposit boxes", Hold = 7, Heat = 18, Restock = 480, Cash = { 500, 1000 } },
+			safe = { Action = "Crack", Object = "Safe", Hold = 12, Heat = 25, Restock = 600, Cash = { 800, 1500 } },
+			vault = { Action = "Load up", Object = "Vault cash", Hold = 20, Heat = 50, Restock = 1200, Cash = { 4000, 6500 } },
+		},
+	},
+
 	-- Civilian cars that cruise the roads around players.
 	Traffic = {
-		Count = 10,
+		Count = 14,
 		-- new cars appear on a road this far from some player (out of sight), and are removed
 		-- once every player is further than DespawnDistance
 		SpawnRange = NumberRange.new(250, 900),
@@ -908,6 +933,8 @@ local Config = {
 			WipeSeconds = 600,
 			-- seconds after a shot that a player still counts as shooting
 			ShotMemory = 4,
+			-- and one who just robbed somewhere for this long (v0.7)
+			RobberyMemory = 10,
 		},
 	},
 
@@ -1123,6 +1150,10 @@ local Config = {
 		ChopShop = "ChopShop",
 		-- v0.6 the marina and hangar offices that sell boats and planes (DealershipService)
 		CraftDealer = "CraftDealer",
+		-- v0.7 what can be robbed in Joule Junction (attributes Kind, Venue) and the lamps that
+		-- flash when a place's alarm goes off (RobberyService)
+		RobSpot = "RobSpot",
+		RobAlarm = "RobAlarm",
 		-- where the player sits and the detective stands in each interview room
 		InterviewSeat = "InterviewSeat",
 		InterviewDetective = "InterviewDetective",

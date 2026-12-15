@@ -81,6 +81,9 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	-- v0.4 M5: a Fixer's brokered job paying out (JobService)
 	broker = { kind = "cash", title = "Your cut" },
 	bribe = { kind = "police", title = "Bribe" },
+	-- v0.7: something robbed, and the alarm it set off (RobberyService)
+	robbed = { kind = "cash", title = "Got it" },
+	alarm = { kind = "danger", title = "Alarm" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).

@@ -78,6 +78,19 @@ function JobKinds.streetRep(kind: Kind, tierName: string?): number
 	return math.max(1, math.floor(Progression.gainFor(tierName) * kind.RepScale + 0.5))
 end
 
+-- v0.7 A route to or from a premium district (Config.Jobs.Premium, by the points' District
+-- attribute): the tier it's always in and how much more it pays. Nil for any other route.
+function JobKinds.premium(pickup: Instance, dropoff: Instance): { Tier: string, PayScale: number }?
+	for _, point in { pickup, dropoff } do
+		local district = point:GetAttribute("District")
+		local premium = if typeof(district) == "string" then Config.Jobs.Premium[district] else nil
+		if premium then
+			return premium
+		end
+	end
+	return nil
+end
+
 -- The estimated time of a route with no roads (boats and planes): straight-line distance at the
 -- kind's speed.
 function JobKinds.openRouteSeconds(points: string, distance: number): number

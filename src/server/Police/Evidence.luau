@@ -171,6 +171,8 @@ function Evidence.describe(piece: Piece): string
 		return `A driver you hit described {yourCar}.`
 	elseif kind == "witness:arson" then
 		return "Somebody saw you set a car on fire."
+	elseif kind == "witness:robbery" then
+		return "Somebody saw you robbing a place in Joule Junction."
 	elseif string.sub(kind, 1, 8) == "witness:" then
 		return "A witness gave the police a description."
 	elseif kind == "informant" then

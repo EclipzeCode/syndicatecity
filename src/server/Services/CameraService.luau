@@ -6,7 +6,7 @@
 -- between the other mounts every few minutes, so players can't learn where they all are.
 --
 -- A camera records a player it can see (in range, inside its field of view, nothing in the way)
--- who's up to something: carrying cargo, wanted, shooting, or speeding. Each sighting is a piece
+-- who's up to something: carrying cargo, wanted, shooting, robbing, or speeding. Each sighting is a piece
 -- of evidence about the car they're in (fake plates halve it) or, on foot, about them (a disguise
 -- cuts it), at most once per camera every Cooldown seconds. A camera can be shot out; it stays
 -- dark for RepairSeconds, and what it recorded of the shooter in the last WipeSeconds is gone.
@@ -145,6 +145,10 @@ local function upToSomething(player: Player): boolean
 	end
 	local lastShot = player:GetAttribute("LastShot")
 	if typeof(lastShot) == "number" and workspace:GetServerTimeNow() - lastShot <= CAMERAS.ShotMemory then
+		return true
+	end
+	local lastRobbery = player:GetAttribute("LastRobbery")
+	if typeof(lastRobbery) == "number" and workspace:GetServerTimeNow() - lastRobbery <= CAMERAS.RobberyMemory then
 		return true
 	end
 	return HeatService.getSpeedOver(player) > 0

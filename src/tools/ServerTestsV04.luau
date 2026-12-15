@@ -761,8 +761,114 @@ return function(helpers)
 		Vehicles.debugGive(player, "Sedan", CFrame.new(spot), 2)
 	end
 
+	-- v0.7: Joule Junction's roads and contracts, and robbing it.
+	local function jouleTests(services, player)
+		local CollectionService = game:GetService("CollectionService")
+		local Goods = require(ServerScriptService.Server.Market.Goods)
+		local RoadGraph = require(ServerScriptService.Server.Navigation.RoadGraph)
+		local Robbery, Jobs, Heat, GoodsService = services.RobberyService, services.JobService, services.HeatService, services.GoodsService
+		local ROB = Config.Robbery
+		local data = services.PlayerDataService.get(player)
+
+		-- contracts
+		local points = {}
+		for _, tag in { Config.Tags.Pickup, Config.Tags.Dropoff } do
+			for _, part in CollectionService:GetTagged(tag) do
+				if part:GetAttribute("District") == "Joule Junction" then
+					table.insert(points, part)
+				end
+			end
+		end
+		check("Joule Junction has two pickups and two dropoffs", #points == 4, #points)
+		local plain, rich = Instance.new("Part"), Instance.new("Part")
+		plain:SetAttribute("District", "Downtown")
+		rich:SetAttribute("District", "Joule Junction")
+		local premium = JobKinds.premium(plain, rich)
+		check("its work is always high-value and pays more", premium and premium.Tier == "High-value" and premium.PayScale > 1
+			and JobKinds.premium(rich, plain) == premium and JobKinds.premium(plain, plain) == nil)
+		local motel, reachable = nil, true
+		for _, part in CollectionService:GetTagged(Config.Tags.Dropoff) do
+			if part.Name == "Sunset Motel" then
+				motel = part
+			end
+		end
+		for _, part in points do
+			local seconds = motel and RoadGraph.routeTime(motel.Position, part.Position, Config.Jobs.RouteSpeeds) or math.huge
+			reachable = reachable and seconds < 90
+		end
+		check("it's a short drive from the motel", reachable)
+
+		-- what there is to rob
+		Robbery.debugReset(player)
+		local spots = Robbery.debugSpots()
+		local byKind, venues, complete = {}, {}, true
+		for _, spot in spots do
+			byKind[spot.kind] = byKind[spot.kind] or spot
+			venues[spot.venue] = true
+			complete = complete and spot.loot > 0 and not spot.empty and spot.part:FindFirstChild("RobPrompt") ~= nil
+		end
+		local kinds, missing = 0, nil
+		for kind in ROB.Kinds do
+			kinds += 1
+			missing = if byKind[kind] then missing else kind
+		end
+		check("there's one of everything to rob", missing == nil and kinds >= 7, missing)
+		check("every spot has loot on show and a prompt", complete and #spots >= 20, #spots)
+		check("in the jeweler's, the vault, the gallery, the casino and five villas", venues["Joule Jewelers"] and venues["Crown Vault"]
+			and venues["Halcyon Gallery"] and venues["Golden Volt Casino"] and venues["Villa Ampere"] and venues["Villa Curie"])
+		local pins = 0
+		for _, value in ReplicatedStorage.GpsPlaces:GetChildren() do
+			pins += if value:GetAttribute("Kind") == "rob" then 1 else 0
+		end
+		check("they're on the GPS", pins == 5, pins)
+		if missing then
+			return
+		end
+
+		-- robbing it
+		local saved = { dirty = data.dirtyCash, goods = table.clone(data.goods) }
+		data.goods = {}
+		Heat.clear(player)
+		services.PoliceService.grace(player, 60)
+		local case, drawer = byKind.display.part, byKind.cash.part
+		teleport(player, case.Position + Vector3.new(0, 80, 0))
+		check("you have to be in reach", not Robbery.debugRob(player, case))
+		teleport(player, case.Position + Vector3.new(0, 1, -4))
+		task.wait(0.2)
+		local ok = Robbery.debugRob(player, case)
+		check("a display case gives hot goods", ok and GoodsService.hotCount(player) == 1
+			and (GoodsService.count(player, Goods.key("watch", "hot")) + GoodsService.count(player, Goods.key("jewellery", "hot"))) == 1)
+		check("and heat", Heat.getHeat(player) >= ROB.Kinds.display.Heat * 0.8, Heat.getHeat(player))
+		check("and sets the alarm off", Robbery.debugAlarm(case:GetAttribute("Venue")))
+		local hidden = true
+		for _, piece in case:GetChildren() do
+			hidden = hidden and (piece.Name ~= "Loot" or piece.Transparency == 1)
+		end
+		check("then it's empty", hidden and not case.RobPrompt.Enabled and case:GetAttribute("Empty") == true and not Robbery.debugRob(player, case))
+		teleport(player, drawer.Position + Vector3.new(0, 1, -4))
+		task.wait(0.2)
+		local before = data.dirtyCash
+		check("a cash drawer gives dirty cash", Robbery.debugRob(player, drawer) and data.dirtyCash - before >= ROB.Kinds.cash.Cash[1]
+			and data.dirtyCash - before <= ROB.Kinds.cash.Cash[2], data.dirtyCash - before)
+		Robbery.debugSeize(player)
+		check("an arrest takes the haul back", data.dirtyCash == before and GoodsService.hotCount(player) == 0, data.dirtyCash - before)
+		Robbery.debugReset(player)
+		check("and places restock", case.RobPrompt.Enabled and case:GetAttribute("Empty") == false)
+		check("a vault is worth more than anything else", ROB.Kinds.vault.Cash[1] > ROB.Kinds.safe.Cash[2])
+
+		data.goods = saved.goods
+		data.dirtyCash = saved.dirty
+		player:SetAttribute("DirtyCash", saved.dirty)
+		GoodsService.take(player, "watch", 0)
+		Heat.clear(player)
+		services.EvidenceService.debugClear(player)
+		services.PoliceService.debugReset(player)
+		Jobs.debugFail(player)
+	end
+
 	return {
 		garageTests = garageTests,
+		jouleTests = jouleTests,
 		balanceTests = balanceTests,
 		jobKindRuleTests = jobKindRuleTests,
 		jobKindTests = jobKindTests,

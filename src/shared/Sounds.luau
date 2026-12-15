@@ -36,6 +36,8 @@ local DEFS: { [string]: Def } = {
 	Screech = { id = "rbxassetid://109487442763183", volume = 0.6, near = 15, far = 260, looped = true },
 	-- police wail, carries a long way
 	Siren = { id = "rbxassetid://4832498807", volume = 0.6, near = 30, far = 600, looped = true },
+	-- v0.7 a robbed place's alarm: the siren again, quicker (RobberyService sets the pitch)
+	Alarm = { id = "rbxassetid://4832498807", volume = 0.35, near = 20, far = 260, looped = true },
 	-- crashes, short and loud from the first frame: one for hitting another car, one for anything
 	-- else solid (buildings, trees, rocks)
 	CrashCar = { id = "rbxassetid://7340406550", volume = 1.1, near = 20, far = 350, length = 0.7 },

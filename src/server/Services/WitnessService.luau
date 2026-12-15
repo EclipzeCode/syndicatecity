@@ -77,7 +77,7 @@ local function queue(player: Player, kind: string, strength: number, sighting: E
 	table.insert(pending, { player = player, kind = kind, strength = strength, sighting = sighting, at = os.clock() + delaySeconds })
 end
 
--- Something happened at `position` that people would remember (`what`: "shooting", "crash"; the
+-- Something happened at `position` that people would remember (`what`: "shooting", "crash", "robbery"; the
 -- evidence's kind is "witness:<what>"). `car` is the player's car if it's what was seen;
 -- otherwise the car they're sitting in, if any. `seenBy` is a witness who certainly saw it (the
 -- driver they hit), checked first. Returns how many witnesses will report it.

@@ -1470,7 +1470,7 @@ local function pinehavenTests(services)
 	for _, value in (map and map:FindFirstChild("GpsAreas") or Instance.new("Folder")):GetChildren() do
 		labels += if value:GetAttribute("Kind") == "label" then 1 else 0
 	end
-	check("both cities are named on the GPS", labels == 2, labels)
+	check("the towns are named on the GPS", labels == 3, labels)
 end
 
 -- Buying in person at Pinehaven Motors and the garage, and the boost mod.
@@ -2889,7 +2889,8 @@ local function skimTests(services, player)
 	check("a caught skim is paid only for what was handed over", Economy.balance(player, "dirty") == cash + math.floor(contract.payout * (units - 1) / units), Economy.balance(player, "dirty") - cash)
 	check("and costs reputation", Rep.get(player, "marlow") < rep)
 	grudge = data.grudges.marlow
-	check("and raises the grudge", grudge and grudge.level == 1 and grudge.score > 0 and grudge.skims[2].caught)
+	check("and raises the grudge", grudge and grudge.level >= 1 -- (a unit of a small job is a bigger share: level 2)
+		and grudge.level == Retaliation.levelFor(grudge.score) and grudge.skims[2].caught, grudge and grudge.level)
 	check("the kept unit is still theirs", GoodsService.count(player, goodsKey(contract)) >= 1)
 	task.wait(3)
 
@@ -3517,7 +3518,7 @@ end
 local V04 = require(script.Parent.ServerTestsV04)({ check = check, teleport = teleport, rootOf = rootOf, waitFor = waitFor })
 local jobKindRuleTests, jobKindTests, crewRuleTests, crewTests = V04.jobKindRuleTests, V04.jobKindTests, V04.crewRuleTests, V04.crewTests
 local balanceV04Tests = V04.balanceTests
-local garageTests = V04.garageTests
+local garageTests, jouleTests = V04.garageTests, V04.jouleTests
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -3576,6 +3577,8 @@ return function(services, mode: string?)
 		check("crew tests ran", ok, err)
 		ok, err = pcall(garageTests, services, player)
 		check("garage tests ran", ok, err)
+		ok, err = pcall(jouleTests, services, player)
+		check("Joule Junction tests ran", ok, err)
 		services.JobService.debugFail(player)
 		-- the collectors from those deliveries would stand in for the next ones
 		Collectors.debugDismissIdle()

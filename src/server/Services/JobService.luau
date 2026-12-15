@@ -212,8 +212,10 @@ local function sortRoutes()
 			if tooClose and not pickup:GetAttribute("TestPoint") then
 				continue
 			end
+			-- (a premium district's routes are all in its tier, however short)
+			local premium = JobKinds.premium(pickup, dropoff)
 			for _, tier in Config.Jobs.Tiers do
-				if seconds <= tier.MaxSeconds then
+				if if premium then tier.Name == premium.Tier else seconds <= tier.MaxSeconds then
 					routesByTier[tier.Name] = routesByTier[tier.Name] or {}
 					table.insert(routesByTier[tier.Name], { pickup = pickup, dropoff = dropoff, seconds = seconds })
 					break
@@ -305,7 +307,11 @@ local function generateContract(forceKind: string?): Contract?
 	local route = routes[rng:NextInteger(1, #routes)]
 	-- the pickup's owner; points nobody claims go to anyone
 	local syndicate = Syndicates.forPickup(route.pickup.Name) or Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
-	local base = JobKinds.payout(kind, Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity))
+	local premium = JobKinds.premium(route.pickup, route.dropoff)
+	local base = JobKinds.payout(
+		kind,
+		Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity * (if premium then premium.PayScale else 1))
+	)
 
 	local terms = Payments.pickTerms(rng, false)
 	local scam = rng:NextNumber() < Payments.scamChance(syndicate.honesty, 0, terms)

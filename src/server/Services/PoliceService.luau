@@ -124,6 +124,8 @@ local recognition: { [Player]: number } = {}
 local graceUntil: { [Player]: number } = {}
 -- what an arrest with an open case turns into (interrogation); nil: a fine like any other bust
 local caseHandler: ((player: Player, knockedOut: boolean) -> ())? = nil
+-- told about every arrest, before the fine or the interview (v0.7 RobberyService)
+local bustListeners: { (player: Player) -> () } = {}
 local rng = Random.new()
 
 local notice = Remotes.event("Notice")
@@ -388,6 +390,9 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	JobService.bust(player)
 	VehicleService.impound(player)
 	recognition[player] = nil
+	for _, listener in bustListeners do
+		listener(player)
+	end
 	-- a real case against them (or a jailbreak, whatever the file says): not a fine, an interview
 	-- room or straight back to jail
 	local handler = caseHandler
@@ -1094,6 +1099,11 @@ function PoliceService.init()
 	end
 
 	RunService.Heartbeat:Connect(update)
+end
+
+-- Calls `listener` at every arrest, before the fine or the interview.
+function PoliceService.onBust(listener: (player: Player) -> ())
+	table.insert(bustListeners, listener)
 end
 
 -- Sets what an arrest with an open case (or worse) turns into instead of a fine: the handler gets
