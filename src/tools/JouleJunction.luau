@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
+local Fountains = require(script.Parent.Fountains)
 
 local JouleJunction = {}
 
@@ -430,13 +431,8 @@ function JouleJunction.build(map: Instance, kit)
 			end
 		end
 		-- the fountain, and the cut jewel the town is named for over it
-		local basin = { Transparency = 0.2, CastShadow = false }
-		disk(town, frame, "Fountain", Vector3.zero, 2.2, 26, MARBLE)
-		disk(town, frame, "FountainTrim", Vector3.new(0, 1.2, 0), 0.5, 26.6, GOLD)
-		disk(town, frame, "FountainWater", Vector3.new(0, 2, 0), 0.4, 23, Palette.Water, basin)
-		disk(town, frame, "FountainStem", Vector3.new(0, 2.4, 0), 5, 4, MARBLE)
-		disk(town, frame, "FountainBowl", Vector3.new(0, 7.4, 0), 1, 11, MARBLE)
-		disk(town, frame, "FountainWater", Vector3.new(0, 8.1, 0), 0.4, 9.8, Palette.Water, basin)
+		Fountains.build(kit, town, frame.Position, MARBLE, true)
+		disk(town, frame, "FountainTrim", Vector3.zero, 0.3, 30.6, GOLD)
 		for i = 0, 3 do
 			part(town, {
 				Name = "Jewel",

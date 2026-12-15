@@ -89,7 +89,7 @@ LightingPresets.Golden = {
 
 LightingPresets.Twilight = {
 	Brightness = 2.0,
-	ExposureCompensation = 0.08,
+	ExposureCompensation = 0.12,
 	ColorShiftTop = rgb(200, 150, 190),
 	Ambient = rgb(70, 62, 96),
 	OutdoorAmbient = rgb(110, 100, 150),
@@ -101,8 +101,8 @@ LightingPresets.Twilight = {
 	Saturation = 0.12,
 	Contrast = 0.12,
 	Tint = rgb(230, 214, 255),
-	BloomIntensity = 0.4,
-	BloomThreshold = 1.5,
+	BloomIntensity = 0.55,
+	BloomThreshold = 1.3,
 	SunRays = 0,
 } :: Preset
 
@@ -122,8 +122,8 @@ LightingPresets.Night = {
 	Saturation = -0.06,
 	Contrast = 0.04,
 	Tint = rgb(226, 232, 250),
-	BloomIntensity = 0.3,
-	BloomThreshold = 1.7,
+	BloomIntensity = 0.5,
+	BloomThreshold = 1.35,
 	SunRays = 0,
 } :: Preset
 

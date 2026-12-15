@@ -38,6 +38,7 @@ local JouleJunction = require(script.Parent.JouleJunction)
 local DocksDetail = require(script.Parent.DocksDetail)
 -- v0.8 part-built towers; the mountains, riverbanks and greenery
 local Towers = require(script.Parent.Towers)
+local Fountains = require(script.Parent.Fountains)
 local Landscape = require(script.Parent.Landscape)
 
 local MapBuilder = {}
@@ -1059,7 +1060,7 @@ local function streetLight(parent: Instance, position: Vector3, facing: Vector3)
 		Name = "Lamp",
 		Size = Vector3.new(2, 0.6, 3),
 		CFrame = CFrame.lookAt(armEnd - Vector3.new(0, 0.4, 0), armEnd - Vector3.new(0, 0.4, 0) + facing),
-		Color = Color3.fromRGB(214, 190, 148),
+		Color = Color3.fromRGB(235, 213, 169),
 		Material = Enum.Material.Neon,
 		CastShadow = false,
 	})
@@ -1067,7 +1068,7 @@ local function streetLight(parent: Instance, position: Vector3, facing: Vector3)
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 120
 	light.Range = 48
-	light.Brightness = 1.7
+	light.Brightness = 2.4
 	light.Color = Color3.fromRGB(255, 226, 188)
 	light.Enabled = false
 	light.Parent = lamp
@@ -1092,7 +1093,7 @@ local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: b
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 100
 	light.Range = 24
-	light.Brightness = 0.8
+	light.Brightness = 1.6
 	light.Color = Color3.fromRGB(255, 244, 226)
 	light.Enabled = false
 	light.Parent = emitter
@@ -1107,7 +1108,7 @@ local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: b
 				Name = "CanopyPanel",
 				Size = Vector3.new(6, 0.15, 2.6),
 				CFrame = cf * CFrame.new(-size.X / 2 + (i - 0.5) * size.X / cols, -0.08, dz),
-				Color = Color3.fromRGB(176, 170, 154),
+				Color = Color3.fromRGB(212, 208, 195),
 				Material = Enum.Material.SmoothPlastic,
 				CanCollide = false,
 				CanQuery = false,
@@ -1132,7 +1133,7 @@ local function doorLight(parent: Instance, position: Vector3)
 	})
 	local light = Instance.new("PointLight")
 	light.Range = 20
-	light.Brightness = 0.7
+	light.Brightness = 1.1
 	light.Color = Color3.fromRGB(255, 214, 160)
 	light.Enabled = false
 	light.Parent = holder
@@ -1181,20 +1182,20 @@ end
 -- each in its own color and from its own time, so no two copies of a building look the same and
 -- the city comes on window by window. WorldService switches them (tag NightWindow).
 local NIGHT_GROUPS = {
-	{ name = "WindowsLitA", chance = 0.5 },
-	{ name = "WindowsLitB", chance = 0.45 },
-	{ name = "WindowsLitC", chance = 0.4 },
+	{ name = "WindowsLitA", chance = 0.62 },
+	{ name = "WindowsLitB", chance = 0.55 },
+	{ name = "WindowsLitC", chance = 0.5 },
 	{ name = "WindowsShop", chance = 0.75 },
 }
 -- lamp-lit rooms, mostly warm, some cool white offices and the odd TV blue; kept below full
 -- brightness so the glass glows without blowing out in the bloom
 local NIGHT_COLORS = {
-	Color3.fromRGB(172, 126, 82),
-	Color3.fromRGB(176, 142, 96),
-	Color3.fromRGB(168, 150, 116),
-	Color3.fromRGB(148, 146, 136),
-	Color3.fromRGB(114, 128, 152),
-	Color3.fromRGB(92, 108, 146),
+	Color3.fromRGB(190, 126, 68),
+	Color3.fromRGB(196, 148, 86),
+	Color3.fromRGB(188, 160, 116),
+	Color3.fromRGB(164, 160, 146),
+	Color3.fromRGB(118, 138, 172),
+	Color3.fromRGB(84, 104, 164),
 }
 local NIGHT_COLOR_WEIGHTS = { 3, 3, 2, 1.5, 1.2, 0.4 }
 
@@ -1229,7 +1230,7 @@ local function nightWindows(model: Model, always: boolean?)
 			colorAt = NIGHT_COLORS[1 + math.floor(roll / group.chance * 3) % 3]
 		end
 		glass:SetAttribute("DayColor", glass:GetAttribute("DayColor") or glass.Color)
-		glass:SetAttribute("NightColor", if always then Color3.fromRGB(138, 124, 98) else colorAt)
+		glass:SetAttribute("NightColor", if always then Color3.fromRGB(168, 156, 130) else colorAt)
 		-- big shop panes glow through a little glass, so the room behind reads instead of a
 		-- solid block of light
 		glass:SetAttribute("NightTransparency", if shop then 0.45 else 0)
@@ -1406,8 +1407,8 @@ local function blockBase(parent: Instance, x0: number, z0: number, x1: number, z
 	return sx, sz
 end
 
--- (v0.8) some downtown lots get a part-built tower instead, with its own random numbers
-local downtownTowers = Towers.dealer(part, 6061)
+-- (v0.8) some downtown lots get one of Towers' designs instead, with its own random numbers
+local downtownTowers = Towers.dealer({ buildingTemplate = buildingTemplate, placeTemplate = placeTemplate, building = building }, 6061)
 
 local DOWNTOWN_CENTER = Vector3.new(-160, 0, -240)
 
@@ -1487,22 +1488,7 @@ local function parkBlock(parent: Instance, x0: number, z0: number, x1: number, z
 		CastShadow = false,
 	})
 	lawn:SetAttribute("Surface", "grass")
-	part(parent, {
-		Name = "Fountain",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(2.5, 26, 26),
-		CFrame = CFrame.new(cx, SIDEWALK_TOP + 1.2, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Palette.Sidewalk,
-	})
-	part(parent, {
-		Name = "FountainWater",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.4, 22, 22),
-		CFrame = CFrame.new(cx, SIDEWALK_TOP + 2.4, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Palette.Water,
-		Transparency = 0.2,
-		CastShadow = false,
-	})
+	Fountains.build({ part = part, buildingTemplate = buildingTemplate }, parent, Vector3.new(cx, SIDEWALK_TOP + 0.4, cz))
 	-- trees round the fountain, none in another's crown: each is still grown (so the random
 	-- numbers drawn, and everything built after, stay the same), then dropped if it stands too
 	-- close to one already planted
@@ -2944,7 +2930,7 @@ local function buildSouthStrip(map: Instance)
 		-- open all night: the canopy's light panels and the shop glass come on at dusk
 		local lights = gas:FindFirstChild("Lights")
 		if lights then
-			(lights :: BasePart).Color = Color3.fromRGB(176, 170, 154)
+			(lights :: BasePart).Color = Color3.fromRGB(212, 208, 195)
 			CollectionService:AddTag(lights, "StreetLight")
 		end
 		nightWindows(gas, true)
@@ -4135,7 +4121,7 @@ local function lampPost(parent: Instance, position: Vector3, height: number, col
 	})
 	local light = Instance.new("PointLight")
 	light.Range = 32
-	light.Brightness = 1
+	light.Brightness = 1.5
 	light.Color = Color3.fromRGB(255, 230, 196)
 	light.Enabled = false
 	light.Parent = head

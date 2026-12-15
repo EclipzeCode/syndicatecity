@@ -213,18 +213,18 @@ function CityBlocks.build(map: Instance, kit)
 		})
 	end
 
-	-- One of the part-built towers (Tools.Towers)
-	local dealer = Towers.dealer(kit.part, rng)
+	-- One of the other skyscrapers (Tools.Towers)
+	local dealer = Towers.dealer(kit, rng)
 	local function special(x: number, z: number, width: number, height: number, facing: Vector3)
 		return dealer.build(city, Vector3.new(x, TOP, z), width, height, pick(WALLS), facing)
 	end
 
-	-- Four buildings back to back, facing the streets east and west. "Special" is a part-built one.
+	-- Four buildings back to back, facing the streets east and west. "Special" is one of Towers'.
 	local function quad(cx: number, cz: number, names: { string }, low: number, high: number)
 		for _, sx in { -1, 1 } do
 			for _, sz in { -1, 1 } do
 				local name, stretch = pick(names), rng:NextNumber(low, high)
-				local x, z, facing = cx + sx * 30.5, cz + sz * 28, Vector3.new(sx, 0, 0)
+				local x, z, facing = cx + sx * 30.5, cz + sz * 28.5, Vector3.new(sx, 0, 0)
 				if name == "Special" then
 					special(x, z, 48, 118 * stretch, facing)
 				else

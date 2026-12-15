@@ -53,6 +53,24 @@ MeshImporter.Buildings = {
 	"AutoRepair",
 	"MarinaOffice",
 	"Bank",
+	"Fountain",
+	-- art/blender/towers.py
+	"TowerDeco",
+	"TowerDrum",
+	"TowerTwist",
+	"TowerTwin",
+	"TowerSlant",
+	"TowerCopper",
+	"TowerTerrace",
+	"TowerFins",
+	"TowerDecoBig",
+	"TowerDrumBig",
+	"TowerTwistBig",
+	"TowerTwinBig",
+	"TowerSlantBig",
+	"TowerCopperBig",
+	"TowerTerraceBig",
+	"TowerFinsBig",
 }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
@@ -101,6 +119,8 @@ local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
 		Legs = Enum.CollisionFidelity.Default,
 		Pylon = Enum.CollisionFidelity.Box,
 		Post = Enum.CollisionFidelity.Box,
+		-- the solid inside a skyscraper (towers.py), setbacks and all
+		Core = Enum.CollisionFidelity.PreciseConvexDecomposition,
 		-- porches players walk on (v0.6 the marina office)
 		Deck = Enum.CollisionFidelity.Default,
 	},
@@ -250,9 +270,20 @@ local function fetch(baseUrl: string, name: string): { name: string, parts: { Pa
 	return HttpService:JSONDecode(HttpService:GetAsync(`{baseUrl}/{name}.json`))
 end
 
+-- How a part collides, or nil if it doesn't. An asset with a Core collides by that alone.
+local function fidelityOf(data: { name: string, parts: { PartData } }, part: PartData, category: string): Enum.CollisionFidelity?
+	if part.name ~= "Core" then
+		for _, other in data.parts do
+			if other.name == "Core" then
+				return nil
+			end
+		end
+	end
+	return COLLISION[category][part.name]
+end
+
 -- Places, colors and sets collision on one template part from its JSON entry.
-local function styleTemplatePart(mp: MeshPart, part: PartData, category: string)
-	local fidelity = COLLISION[category][part.name]
+local function styleTemplatePart(mp: MeshPart, part: PartData, fidelity: Enum.CollisionFidelity?)
 	mp.Name = part.name
 	mp.Anchored = true
 	mp.CFrame = CFrame.new(part.center[1], part.center[2], part.center[3])
@@ -322,9 +353,9 @@ function MeshImporter.importData(data: { name: string, parts: { PartData } }, ca
 	model.Name = name
 	for _, part in data.parts do
 		local assetId = upload(part, name)
-		local fidelity = COLLISION[category][part.name]
+		local fidelity = fidelityOf(data, part, category)
 		local mp = meshPart(assetId, fidelity or Enum.CollisionFidelity.Box)
-		styleTemplatePart(mp, part, category)
+		styleTemplatePart(mp, part, fidelity)
 		mp:SetAttribute("MeshAssetId", assetId)
 		mp.Parent = model
 	end
@@ -380,7 +411,7 @@ function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imp
 		mp.Size = expected:Max(Vector3.one * 0.05)
 		-- File > Import 3D leaves meshes on Automatic, which coarsens them with distance
 		mp.RenderFidelity = Enum.RenderFidelity.Precise
-		styleTemplatePart(mp, part, category)
+		styleTemplatePart(mp, part, fidelityOf(data, part, category))
 		mp.Parent = model
 	end
 	for partName in byName do
