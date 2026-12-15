@@ -27,6 +27,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 local WaterGrid = require(script.Parent.WaterGrid)
+local RoadFit = require(script.Parent.RoadFit)
 
 local MapBuilder = {}
 
@@ -4141,7 +4142,8 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 	-- the showroom mesh (art/blender/buildings.py): glass box, red fascia, canopy, turntables
 	local showroomTemplate = buildingTemplate("Showroom")
 	if showroomTemplate then
-		local look = placeTemplate(showroom, showroomTemplate, Vector3.new(cx, SIDEWALK_TOP, front + 24), Vector3.new(0, 0, -1), nil, "ShowroomBuilding")
+		-- (v0.6 4 studs further back than the graybox: its corner reached the curve)
+		local look = placeTemplate(showroom, showroomTemplate, Vector3.new(cx, SIDEWALK_TOP, front + 28), Vector3.new(0, 0, -1), nil, "ShowroomBuilding")
 		lookOnly(look)
 		local glass = look:FindFirstChild("Windows") :: BasePart?
 		if glass then
@@ -4155,12 +4157,12 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 		part(showroom, {
 			Name = "ShowroomFloor",
 			Size = Vector3.new(sx - 20, 0.4, 32),
-			Position = Vector3.new(cx, SIDEWALK_TOP + 0.2, front + 24),
+			Position = Vector3.new(cx, SIDEWALK_TOP + 0.2, front + 28),
 			Transparency = 1,
 		})
 		-- the turntables' tops are 0.75 up
 		for i, x in { -half / 2, half / 2 } do
-			local at = Vector3.new(cx + x, SIDEWALK_TOP + 0.75, front + 25)
+			local at = Vector3.new(cx + x, SIDEWALK_TOP + 0.75, front + 29)
 			displayCar(showroom, CFrame.new(at) * CFrame.Angles(0, math.rad(if i == 1 then 30 else -30), 0), Palette.CarColors[i * 3], if i == 1 then "Sedan" else "Van")
 		end
 	end
@@ -4220,7 +4222,7 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 	end
 	end
 	showroom.Parent = parent
-	counter(parent, "Pinehaven Motors", Config.Tags.Dealer, Vector3.new(cx, SIDEWALK_TOP, front + 4), "Showroom", Color3.fromRGB(110, 220, 130))
+	counter(parent, "Pinehaven Motors", Config.Tags.Dealer, Vector3.new(cx, SIDEWALK_TOP, front + if showroomTemplate then 8 else 4), "Showroom", Color3.fromRGB(110, 220, 130))
 	-- the lot out back, with a bay for each kind of car
 	local lot = part(parent, {
 		Name = "Lot",
@@ -4496,18 +4498,26 @@ local function buildPinehaven(map: Instance)
 			table.insert(lateEdges, edge)
 		end
 	end
-	local function inTheWay(p: Vector3): boolean
+	local function inTheWay(p: Vector3, margin: number?): boolean
+		local m = margin or 0
 		local l = PINEHAVEN_FRAME:PointToObjectSpace(Vector3.new(p.X, 0, p.Z))
-		if math.abs(l.X) <= PH_X[#PH_X] + 60 and math.abs(l.Z) <= PH_Z[#PH_Z] + 60 then
+		if math.abs(l.X) <= PH_X[#PH_X] + 60 + m and math.abs(l.Z) <= PH_Z[#PH_Z] + 60 + m then
 			return true
 		end
 		for _, edge in lateEdges do
-			if distanceToSegment(p, nodes[edge.a].position, nodes[edge.b].position) < STREET_WIDTH / 2 + 12 then
+			if distanceToSegment(p, nodes[edge.a].position, nodes[edge.b].position) < STREET_WIDTH / 2 + 12 + m then
 				return true
 			end
 		end
 		return false
 	end
+	-- (v0.6) hills that rise into the town or onto its roads go first, and what stood on them
+	-- comes down with them: out to where a hill is 0.3 high
+	RoadFit.dropHills(hills, function(h)
+		return h.height > 0.3 and inTheWay(h.center, h.radius / math.pi * math.acos(0.6 / h.height - 1))
+	end, groundHeight, function(h)
+		writeHill(workspace.Terrain, h)
+	end, { map }, NATURE_NAMES)
 	for _, d in map:GetDescendants() do
 		if not NATURE_NAMES[d.Name] or not d:IsDescendantOf(map) then
 			continue
@@ -4575,7 +4585,7 @@ local function buildPinehaven(map: Instance)
 		cameraMount(town, def)
 	end
 	-- the town sign beside the road in from the highway, across it so drivers coming in read it
-	local signAt = Vector3.new(-314, 9, 161)
+	local signAt = Vector3.new(-309, 9, 166)
 	local across = CFrame.lookAt(signAt, signAt + Vector3.new(-1, 0, 1))
 	local townTemplate = buildingTemplate("TownSign")
 	if townTemplate then
@@ -5130,6 +5140,23 @@ function MapBuilder.build()
 	buildOutskirts(map)
 	buildPinehaven(map)
 	buildDriveways(map)
+	-- (v0.6) round the block corners the curves cut across, and list what else is on one
+	local curves = {}
+	for _, n in nodes do
+		local joint = jointOf(n)
+		if joint.style == "curve" then
+			table.insert(curves, { center = n.position + (joint.dirs[1] + joint.dirs[2]) * CURVE_RADIUS, u = joint.dirs[1], v = joint.dirs[2] })
+		end
+	end
+	local roots = {}
+	for _, c in map:GetChildren() do
+		if c.Name ~= "Roads" and c.Name ~= "Ground" then
+			table.insert(roots, c)
+		end
+	end
+	for _, line in RoadFit.roundCorners(roots, curves, CURVE_RADIUS - STREET_WIDTH / 2, CURVE_RADIUS + STREET_WIDTH / 2) do
+		print(`RoadFit: {line}`)
+	end
 	buildJobPoints(map)
 	buildGpsAreas(map)
 	MapBuilder.buildSecurity()
