@@ -136,10 +136,7 @@ local function paintShowroom(view: DealerView)
 	for i, color in Palette.CarColors do
 		local chosen = view.paint == i
 		local swatch = Theme.new("TextButton", {
-			Text = if chosen then "✓" else "",
-			Font = F.Heavy,
-			TextSize = 14,
-			TextColor3 = if color.R + color.G + color.B > 2.2 then P.Screen else Color3.new(1, 1, 1),
+			Text = "",
 			BackgroundColor3 = color,
 			BorderSizePixel = 0,
 			AutoButtonColor = not chosen,
@@ -147,6 +144,16 @@ local function paintShowroom(view: DealerView)
 			Position = UDim2.fromOffset((i - 1) * 34, 22),
 			Parent = paintRow,
 		}, { Theme.corner(14), Theme.stroke(if chosen then 0 else 0.7) })
+		if chosen then
+			local mark = Theme.new("Frame", {
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(14, 14),
+				Parent = swatch,
+			})
+			Theme.check(mark, if color.R + color.G + color.B > 2.2 then P.Screen else Color3.new(1, 1, 1))
+		end
 		swatch.Activated:Connect(function()
 			if chosen then
 				return
@@ -395,9 +402,7 @@ function DealerController.init()
 	Theme.padding(16).Parent = panel
 	title = Theme.label({ Font = F.Bold, TextSize = 22, Size = UDim2.new(1, -40, 0, 26), Parent = panel })
 	subtitle = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, -40, 0, 16), Position = UDim2.fromOffset(0, 28), Parent = panel })
-	local close = Theme.button({
-		Text = "✕",
-		TextSize = 16,
+	local close = Theme.closeButton({
 		Size = UDim2.fromOffset(30, 30),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),

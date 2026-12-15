@@ -218,6 +218,72 @@ function Theme.button(props: Props?): TextButton
 	return Theme.new("TextButton", p, { Theme.corner(12), Theme.ink(2.5) })
 end
 
+-- v0.6 symbols drawn from shapes: the UI font (FredokaOne) has no glyph for ✕ or ✓, so text
+-- ones show up empty.
+
+-- A cross of two rounded bars filling `holder`, `thickness` pixels thick, in `color`.
+function Theme.cross(holder: GuiObject, color: Color3, thickness: number?): { Frame }
+	local bars = {}
+	for _, angle in { 45, -45 } do
+		table.insert(bars, Theme.new("Frame", {
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1.2, 0, 0, thickness or 2.5),
+			Rotation = angle,
+			ZIndex = holder.ZIndex,
+			Parent = holder,
+		}, { Theme.corner(2) }))
+	end
+	return bars
+end
+
+-- A check mark filling `holder` (a short and a long stroke), in `color`.
+function Theme.check(holder: GuiObject, color: Color3, thickness: number?): { Frame }
+	local t = thickness or 2.5
+	local short = Theme.new("Frame", {
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.3, 0.62),
+		Size = UDim2.new(0.42, 0, 0, t),
+		Rotation = 45,
+		ZIndex = holder.ZIndex,
+		Parent = holder,
+	}, { Theme.corner(2) })
+	local long = Theme.new("Frame", {
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.6, 0.48),
+		Size = UDim2.new(0.72, 0, 0, t),
+		Rotation = -50,
+		ZIndex = holder.ZIndex,
+		Parent = holder,
+	}, { Theme.corner(2) })
+	return { short, long }
+end
+
+-- A round close button with a drawn cross.
+function Theme.closeButton(props: Props?): TextButton
+	local p: Props = { Text = "", Size = UDim2.fromOffset(30, 30) }
+	for key, value in props or {} do
+		p[key] = value
+	end
+	local button = Theme.button(p)
+	local holder = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.42, 0.42),
+		ZIndex = button.ZIndex,
+		Parent = button,
+	})
+	Theme.cross(holder, button.TextColor3)
+	return button
+end
+
 -- "$1,250"
 function Theme.money(amount: number): string
 	local s = tostring(math.floor(math.abs(amount)))

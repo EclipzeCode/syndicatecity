@@ -13,10 +13,12 @@
 --
 -- It's dressed like a modern smartphone: a case round a thin black bezel, an island at the top of
 -- the screen, a status bar that turns dark over a light wallpaper, a home screen with a wallet
--- widget (cash and bank, rolling to each new amount), a grid of rounded app icons, page dots and
--- a frosted dock, and apps on their own black background. Small animations: apps open with a
--- quick zoom from their icon's size, the home screen settles back when you return to it, icons
--- dip when pressed.
+-- widget (cash and bank, rolling to each new amount) over one grid of named app icons (v0.6:
+-- drawn from shapes, UI.PhoneIcons), and apps on their own black background with a Home button
+-- where the clock was. Small animations: apps open with a quick zoom from their icon's size, the
+-- home screen settles back when you return to it, icons dip when pressed.
+-- v0.6: the Map icon (and M) opens the full-screen map (UI.FullMap), and a pin in the world
+-- marks where the GPS is going (UI.WaypointPin, switchable in Settings).
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -41,6 +43,9 @@ local CrewApp = require(script.Parent.Parent.UI.CrewApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
+local PhoneIcons = require(script.Parent.Parent.UI.PhoneIcons)
+local FullMap = require(script.Parent.Parent.UI.FullMap)
+local WaypointPin = require(script.Parent.Parent.UI.WaypointPin)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
@@ -70,6 +75,8 @@ local phone: Frame
 local list: ScrollingFrame
 local statusLabel: TextLabel
 local clockLabel: TextLabel
+-- v0.6 back to the home screen, in the status bar where the clock is while an app is open
+local backButton: TextButton
 local activeCard: Frame
 local activeTitle: TextLabel
 local activeBody: TextLabel
@@ -605,7 +612,6 @@ local chrome: { GuiObject } = {}
 local chromeStrokes: { UIStroke } = {}
 local homeLabels: { TextLabel } = {}
 local homeBar: Frame
-local dock: Frame
 local widget: TextButton
 local widgetTexts: { TextLabel } = {}
 
@@ -627,17 +633,19 @@ local function paintChrome()
 	if homeBar then
 		homeBar.BackgroundColor3 = ink
 	end
+	if backButton then
+		backButton.Visible = currentApp ~= "home"
+		clockLabel.Visible = currentApp == "home"
+	end
 	for _, label in homeLabels do
 		label.TextColor3 = if wallpaperLight then Color3.fromRGB(28, 28, 30) else Color3.new(1, 1, 1)
 	end
-	-- the widget and dock are frosted glass: light over a light wallpaper, dark over a dark one
+	-- the widget is frosted glass: light over a light wallpaper, dark over a dark one
 	widget.BackgroundColor3 = if wallpaperLight then Color3.new(1, 1, 1) else Color3.fromRGB(40, 40, 44)
 	widget.BackgroundTransparency = if wallpaperLight then 0.2 else 0.25
 	for _, label in widgetTexts do
 		label.TextColor3 = if wallpaperLight then Color3.fromRGB(28, 28, 30) else Color3.new(1, 1, 1)
 	end
-	dock.BackgroundColor3 = if wallpaperLight then Color3.new(1, 1, 1) else Color3.fromRGB(60, 60, 66)
-	dock.BackgroundTransparency = if wallpaperLight then 0.45 else 0.5
 end
 
 local APP_IN = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -1028,6 +1036,33 @@ local function buildStatusBar(screen: Frame)
 		Parent = bar,
 	})
 	table.insert(chrome, clockLabel)
+	-- (v0.6) in an app, a Home button takes the clock's place: a chevron and the word
+	backButton = Theme.new("TextButton", {
+		Name = "Back",
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(78, 30),
+		Position = UDim2.fromOffset(10, 0),
+		ZIndex = 6,
+		Parent = bar,
+	})
+	for _, angle in { -45, 45 } do
+		table.insert(chrome, Theme.new("Frame", {
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(12, if angle < 0 then 12 else 18),
+			Size = UDim2.fromOffset(9, 2.5),
+			Rotation = angle,
+			ZIndex = 6,
+			Parent = backButton,
+		}, { Theme.corner(1) }))
+	end
+	table.insert(chrome, Theme.label({ Text = "Home", Font = F.Bold, TextSize = 14, Size = UDim2.fromOffset(50, 30), Position = UDim2.fromOffset(20, 0), ZIndex = 6, Parent = backButton }))
+	backButton.Activated:Connect(function()
+		PhoneController.showApp("home")
+	end)
 
 	-- signal bars, then "5G", then the battery; small enough to stay clear of the island
 	local icons = Theme.new("Frame", {
@@ -1285,39 +1320,42 @@ local function buildContracts(page: Frame)
 	Theme.new("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = list })
 end
 
--- The home screen's apps: two on the grid under the wallet widget, the everyday four in the dock.
--- Each icon is a rounded tile in its color, lit a little from the top, with its glyph in white.
-local HOME_APPS = {
-	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60), glyph = "🏠" },
-	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210), glyph = "🕵️" },
-	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160), glyph = "⚙️" },
-}
-local DOCK_APPS = {
-	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(255, 159, 10), glyph = "📋" },
-	{ id = "market", name = "Market", color = Color3.fromRGB(150, 96, 230), glyph = "🛒" },
-	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 190, 96), glyph = "🏦" },
-	{ id = "gps", name = "GPS", color = Color3.fromRGB(255, 69, 58), glyph = "🗺️" },
+-- The home screen's apps, in one grid with their names (v0.6: the dock's icons had none). Each
+-- icon is a rounded tile in its color, lit a little from the top, with its drawing in white.
+-- Map isn't a page: it opens the full-screen map.
+type App = { id: string, name: string, color: Color3 }
+local HOME_APPS: { App } = {
+	{ id = "contracts", name = "Contracts", color = Color3.fromRGB(255, 159, 10) },
+	{ id = "gps", name = "GPS", color = Color3.fromRGB(255, 69, 58) },
+	{ id = "map", name = "Map", color = Color3.fromRGB(52, 160, 120) },
+	{ id = "market", name = "Market", color = Color3.fromRGB(150, 96, 230) },
+	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 190, 96) },
+	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60) },
+	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
+	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
 }
 
-local ICON_SIZE = 50
+local ICON_SIZE = 58
 local PRESS = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- An app icon in `parent`: a glossy squircle tile in the app's color with an ink outline, its
--- emoji glyph, and (on the grid, not in the dock) its name underneath. Pressing it dips the tile a
--- little; letting go opens the app.
-local function appIcon(parent: Instance, app: { id: string, name: string, color: Color3, glyph: string }, order: number, named: boolean)
+-- An app icon in `parent` (a grid cell): a glossy squircle tile in the app's color with an ink
+-- outline, its drawing and its name underneath. Pressing it dips the tile a little; letting go
+-- opens the app.
+local function appIcon(parent: Instance, app: App, order: number)
 	local cell = Theme.new("TextButton", {
+		Name = app.name,
 		Text = "",
 		AutoButtonColor = false,
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(ICON_SIZE, if named then ICON_SIZE + 18 else ICON_SIZE),
 		Parent = parent,
 	})
 	local tile = Theme.new("Frame", {
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0),
 		Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
+		Position = UDim2.fromScale(0.5, 0),
 		Parent = cell,
 	}, {
 		Theme.corner(14),
@@ -1334,25 +1372,15 @@ local function appIcon(parent: Instance, app: { id: string, name: string, color:
 		Position = UDim2.fromOffset(4, 3),
 		Parent = tile,
 	}, { Theme.corner(11) })
-	Theme.label({
-		Name = "Glyph",
-		Text = app.glyph,
-		TextSize = 28,
+	PhoneIcons.draw(app.id, tile, Color3.new(1, 1, 1), app.color, 34)
+	table.insert(homeLabels, Theme.label({
+		Text = app.name,
+		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextTruncate = Enum.TextTruncate.None,
-		Size = UDim2.fromScale(1, 1),
-		Parent = tile,
-	})
-	if named then
-		table.insert(homeLabels, Theme.label({
-			Text = app.name,
-			TextSize = 11,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.new(1, 12, 0, 14),
-			Position = UDim2.fromOffset(-6, ICON_SIZE + 3),
-			Parent = cell,
-		}))
-	end
+		Size = UDim2.new(1, 0, 0, 16),
+		Position = UDim2.fromOffset(0, ICON_SIZE + 4),
+		Parent = cell,
+	}))
 	cell.MouseButton1Down:Connect(function()
 		TweenService:Create(press, PRESS, { Scale = 0.9 }):Play()
 	end)
@@ -1361,7 +1389,11 @@ local function appIcon(parent: Instance, app: { id: string, name: string, color:
 	end)
 	cell.Activated:Connect(function()
 		TweenService:Create(press, PRESS, { Scale = 1 }):Play()
-		PhoneController.showApp(app.id)
+		if app.id == "map" then
+			FullMap.open()
+		else
+			PhoneController.showApp(app.id)
+		end
 	end)
 end
 
@@ -1416,51 +1448,22 @@ local function buildHome(page: Frame)
 		PhoneController.showApp("bank")
 	end)
 
-	-- the grid of icons under it
+	-- every app, in a grid under it
 	local grid = Theme.new("Frame", {
+		Name = "Apps",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -28, 0, ICON_SIZE + 18),
-		Position = UDim2.fromOffset(14, 126),
+		Size = UDim2.new(1, -28, 1, -136),
+		Position = UDim2.fromOffset(14, 128),
 		Parent = page,
 	})
-	Theme.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 18),
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.new(1 / 3, -6, 0, ICON_SIZE + 24),
+		CellPadding = UDim2.fromOffset(9, 14),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = grid,
 	})
 	for i, app in HOME_APPS do
-		appIcon(grid, app, i, true)
-	end
-
-	-- the page dot, and the dock along the bottom
-	local dot = Theme.new("Frame", {
-		BackgroundColor3 = Color3.new(0.5, 0.5, 0.5),
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(6, 6),
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -88),
-		Parent = page,
-	}, { Theme.corner(3) })
-	local _ = dot
-	dock = Theme.new("Frame", {
-		Name = "Dock",
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, -16, 0, 72),
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -8),
-		Parent = page,
-	}, { Theme.corner(26) })
-	Theme.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = dock,
-	})
-	for i, app in DOCK_APPS do
-		appIcon(dock, app, i, false)
+		appIcon(grid, app, i)
 	end
 end
 
@@ -1476,12 +1479,15 @@ local function applySettings(settings: PhoneStyles.Settings)
 		key.BackgroundColor3 = case.edge
 	end
 	ringtoneOn = settings.ringtone
+	WaypointPin.setEnabled((settings :: any).waypoint ~= false)
 	paintChrome()
 end
 
 function PhoneController.init()
 	DropZoneMarker.init()
 	BoatRoute.init()
+	FullMap.init()
+	WaypointPin.init()
 	local gui = Theme.new("ScreenGui", {
 		Name = "Phone",
 		ResetOnSpawn = false,
@@ -1620,7 +1626,7 @@ function PhoneController.init()
 	InsiderApp.build(pages.insider)
 	CrewApp.build(pages.crew)
 	SettingsApp.build(pages.settings, applySettings)
-	GpsApp.build(pages.gps)
+	GpsApp.build(pages.gps, FullMap.open)
 	-- the player's saved look, once the server has it
 	task.spawn(function()
 		local ok, settings = pcall(function()
@@ -1802,6 +1808,8 @@ function PhoneController.init()
 		end
 		if input.KeyCode == Enum.KeyCode.P then
 			PhoneController.toggle()
+		elseif input.KeyCode == Enum.KeyCode.M then
+			FullMap.toggle()
 		elseif input.KeyCode == Enum.KeyCode.Escape and isOpen then
 			PhoneController.close()
 		end

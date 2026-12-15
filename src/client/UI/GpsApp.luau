@@ -12,7 +12,9 @@
 -- job until the player arrives or clears it.
 --
 -- v0.6: in a boat the route follows the water (BoatRoute keeps it and hands it over with
--- setWaterRoute), and in a plane it's a straight line to the destination.
+-- setWaterRoute), and in a plane it's a straight line to the destination. The full-screen map
+-- (UI.FullMap) draws the same map (drawBase), routes with routeBetween, and can set a waypoint
+-- anywhere (chooseWaypoint).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -98,6 +100,11 @@ type GraphNode = { id: string, position: Vector3, links: { string }, kinds: { st
 local nodes: { [string]: GraphNode } = {}
 local edgeList: { { a: string, b: string, kind: string } } = {}
 local mapBuilt = false
+-- what the map is drawn from, kept so the full-screen map can draw it too
+local areaList: { Area } = {}
+local labelList: { { text: string, position: Vector3 } } = {}
+-- a waypoint the player set on the full map: its color
+local WAYPOINT_COLOR = Color3.fromRGB(255, 255, 255)
 
 local destination: Vector3? = nil
 local destinationName = ""
@@ -210,6 +217,40 @@ local function loadGraph(): boolean
 	return next(nodes) ~= nil
 end
 
+-- The map itself into `layer` (map pixels at SCALE): the ground and areas, the roads and the
+-- place names. Needs the map loaded (buildMap).
+local function drawBase(layer: Instance)
+	for _, area in areaList do
+		Theme.new("Frame", {
+			BackgroundColor3 = MAP_COLORS[area.kind],
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = toMap(area.position),
+			Size = UDim2.fromOffset(area.size.X * SCALE, area.size.Y * SCALE),
+			Rotation = -math.deg(area.yaw),
+			Parent = layer,
+		}, { Theme.corner(if area.name == "Grass" then 0 else 3) })
+	end
+	for _, edge in edgeList do
+		segment(layer, nodes[edge.a].position, nodes[edge.b].position, ROAD_WIDTH[edge.kind], MAP_COLORS[edge.kind])
+	end
+	for _, label in labelList do
+		Theme.label({
+			Text = string.upper(label.text),
+			Font = F.Heavy,
+			TextSize = 26,
+			TextColor3 = C.Text,
+			TextStrokeTransparency = 0.4,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = toMap(label.position),
+			Size = UDim2.fromOffset(300, 30),
+			ZIndex = 3,
+			Parent = layer,
+		})
+	end
+end
+
 local function buildMap()
 	local map = workspace:FindFirstChild("Map")
 	if not map or not loadGraph() then
@@ -218,52 +259,39 @@ local function buildMap()
 	mapBuilt = true
 	-- areas, biggest first so blocks and lots land on top of the ground; place names (the two
 	-- cities) go on top of everything
-	local areas: { Area } = {}
-	local labels: { { text: string, position: Vector3 } } = {}
+	table.clear(areaList)
+	table.clear(labelList)
 	local published = map:FindFirstChild("GpsAreas")
 	if published then
 		for _, value in published:GetChildren() do
 			local kind = value:GetAttribute("Kind")
 			local text = value:GetAttribute("Text")
 			if value:IsA("Vector3Value") and kind == "label" and typeof(text) == "string" then
-				table.insert(labels, { text = text, position = value.Value })
+				table.insert(labelList, { text = text, position = value.Value })
 				continue
 			end
 			local size = value:GetAttribute("Size")
 			if value:IsA("Vector3Value") and typeof(kind) == "string" and MAP_COLORS[kind] and typeof(size) == "Vector2" then
 				local yaw = value:GetAttribute("Yaw")
-				table.insert(areas, { name = value.Name, kind = kind, position = value.Value, size = size, yaw = if typeof(yaw) == "number" then yaw else 0 })
+				table.insert(areaList, { name = value.Name, kind = kind, position = value.Value, size = size, yaw = if typeof(yaw) == "number" then yaw else 0 })
 			end
 		end
 	else
 		for _, part in map:GetDescendants() do
 			if part:IsA("BasePart") and AREAS[part.Name] then
 				local _, yaw, _ = part.CFrame:ToOrientation()
-				table.insert(areas, { name = part.Name, kind = AREAS[part.Name], position = part.Position, size = Vector2.new(part.Size.X, part.Size.Z), yaw = yaw })
+				table.insert(areaList, { name = part.Name, kind = AREAS[part.Name], position = part.Position, size = Vector2.new(part.Size.X, part.Size.Z), yaw = yaw })
 			end
 		end
 	end
-	table.sort(areas, function(a, b)
+	table.sort(areaList, function(a, b)
 		return a.size.X * a.size.Y > b.size.X * b.size.Y
 	end)
-	for _, area in areas do
-		Theme.new("Frame", {
-			BackgroundColor3 = MAP_COLORS[area.kind],
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = toMap(area.position),
-			Size = UDim2.fromOffset(area.size.X * SCALE, area.size.Y * SCALE),
-			Rotation = -math.deg(area.yaw),
-			Parent = roadLayer,
-		}, { Theme.corner(if area.name == "Grass" then 0 else 3) })
-	end
 	-- roads: wide ones first so highways sit on top of the streets that meet them
 	table.sort(edgeList, function(a, b)
 		return ROAD_WIDTH[a.kind] < ROAD_WIDTH[b.kind]
 	end)
-	for _, edge in edgeList do
-		segment(roadLayer, nodes[edge.a].position, nodes[edge.b].position, ROAD_WIDTH[edge.kind], MAP_COLORS[edge.kind])
-	end
+	drawBase(roadLayer)
 	-- the places worth knowing, as pins (they turn to stay upright: see update)
 	local published = ReplicatedStorage:FindFirstChild("GpsPlaces")
 	table.clear(places)
@@ -298,21 +326,6 @@ local function buildMap()
 			Parent = pinFrame,
 		})
 		table.insert(placePins, pinFrame)
-	end
-	for _, label in labels do
-		Theme.label({
-			Text = string.upper(label.text),
-			Font = F.Heavy,
-			TextSize = 26,
-			TextColor3 = C.Text,
-			TextStrokeTransparency = 0.4,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = toMap(label.position),
-			Size = UDim2.fromOffset(300, 30),
-			ZIndex = 3,
-			Parent = roadLayer,
-		})
 	end
 end
 
@@ -520,6 +533,48 @@ function GpsApp.places(): { Place }
 	return places
 end
 
+-- (v0.6) Routes to a spot the player picked on the full map, or clears it with nil.
+function GpsApp.chooseWaypoint(position: Vector3?)
+	chosenTarget = if position then { position = position, name = "Waypoint", color = WAYPOINT_COLOR } else nil
+	applyTarget()
+end
+
+-- Whether the player picked somewhere (a place or a waypoint) the GPS goes to before the job.
+function GpsApp.hasChoice(): boolean
+	return chosenTarget ~= nil
+end
+
+-- Loads the map if it isn't yet; whether it's there (the full map waits on it).
+function GpsApp.ensureMap(): boolean
+	if not mapBuilt and roadLayer then
+		buildMap()
+	end
+	return mapBuilt
+end
+
+-- Draws the map into `layer`, at GpsApp.SCALE map pixels per stud (the full map).
+function GpsApp.drawBase(layer: Instance)
+	drawBase(layer)
+end
+
+GpsApp.SCALE = SCALE
+GpsApp.PLACE_STYLE = PLACE_STYLE
+
+-- The road route between two points (the full map draws it).
+function GpsApp.routeBetween(from: Vector3, to: Vector3): { Vector3 }
+	return findRoute(from, to)
+end
+
+-- Clears a picked place or waypoint once the player has reached it (every frame, phone open or
+-- not, so the pin in the world goes when they get there).
+function GpsApp.checkArrival(position: Vector3)
+	if chosenTarget and flatDistance(position, chosenTarget.position) <= ARRIVE_DISTANCE then
+		chosenTarget = nil
+		arrivedUntil = os.clock() + 3
+		applyTarget()
+	end
+end
+
 local function closePlaces()
 	if placesPanel then
 		placesPanel.Visible = false
@@ -603,7 +658,7 @@ function GpsApp.setPatrols(list: { { position: Vector3, state: string } })
 	end
 end
 
-function GpsApp.build(page: Frame)
+function GpsApp.build(page: Frame, openFullMap: (() -> ())?)
 	-- next-turn card
 	local card = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Phone.Card,
@@ -716,6 +771,22 @@ function GpsApp.build(page: Frame)
 		ZIndex = 6,
 		Parent = mapView,
 	})
+	-- (v0.6) the whole map, full screen, top left
+	local fullButton = Theme.button({
+		Name = "FullMapButton",
+		Text = "Full map",
+		TextSize = 13,
+		AnchorPoint = Vector2.new(0, 0),
+		Size = UDim2.fromOffset(78, 28),
+		Position = UDim2.fromOffset(8, 8),
+		ZIndex = 6,
+		Parent = mapView,
+	})
+	fullButton.Activated:Connect(function()
+		if openFullMap then
+			openFullMap()
+		end
+	end)
 	placesButton.Activated:Connect(function()
 		if chosenTarget then
 			GpsApp.choosePlace(nil)
@@ -861,11 +932,7 @@ function GpsApp.update(dt: number)
 		pinFrame.Size = UDim2.fromOffset(18 / zoom.Scale, 18 / zoom.Scale)
 	end
 	-- got to the place the player picked: back to the job
-	if chosenTarget and flatDistance(position, chosenTarget.position) <= ARRIVE_DISTANCE then
-		chosenTarget = nil
-		arrivedUntil = os.clock() + 3
-		applyTarget()
-	end
+	GpsApp.checkArrival(position)
 	local targetZoom = if seat then ZOOM_DRIVING + (ZOOM_ON_FOOT - ZOOM_DRIVING) * (1 - math.clamp(speed / 80, 0, 1)) else ZOOM_ON_FOOT
 	zoom.Scale += (targetZoom - zoom.Scale) * math.min(1, dt * 2)
 	-- the N badge rides the map edge on the north side: screen up turned by the map's rotation
@@ -896,9 +963,12 @@ function GpsApp.update(dt: number)
 		scannerChip.TextColor3 = if chasing > 0 then C.Wanted else C.Police
 	end
 
-	-- speed against the limit
+	-- speed against the limit (v0.6 a road limit: no sign in a boat or plane, where there's none)
 	local mph = math.floor(speed * Config.Vehicles.MphPerStud + 0.5)
-	local over = seat ~= nil and speed > Config.Heat.SpeedingThreshold
+	local craftType = seat and seat.Parent and seat.Parent:GetAttribute("VehicleType")
+	local craft = craftType == "Boat" or craftType == "Plane"
+	local over = seat ~= nil and not craft and speed > Config.Heat.SpeedingThreshold
+	limitSign.Visible = not craft
 	speedValue.Text = tostring(mph)
 	speedValue.TextColor3 = if over then C.Wanted else C.Text
 	limitStroke.Color = if over then C.Wanted else Color3.new(0, 0, 0)

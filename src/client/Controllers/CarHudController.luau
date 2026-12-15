@@ -326,7 +326,9 @@ function CarHudController.init()
 		gearCaption.Text = "GEAR"
 		brake.Text = "BRAKE"
 		setIndicator(brake, state.handbrake, C.Wanted)
-		setIndicator(speeding, over, C.Wanted)
+		-- (v0.6 no road limit on the water)
+		speeding.Visible = state.car:GetAttribute("VehicleType") ~= "Boat"
+		setIndicator(speeding, over and speeding.Visible, C.Wanted)
 	end)
 end
 

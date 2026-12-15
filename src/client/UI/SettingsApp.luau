@@ -1,7 +1,8 @@
 --!strict
 -- The phone's Settings app: pick a wallpaper and a case color (Shared/PhoneStyles), and sliding
 -- switches for the ringtone and for black-market gear the player may want off for a while (the
--- police scanner's blips on the GPS, the hidden compartment). Each change is sent to the server (SettingsService),
+-- police scanner's blips on the GPS, the hidden compartment) and the map's pin in the world at
+-- the destination. Each change is sent to the server (SettingsService),
 -- which saves it, and handed to PhoneController to show straight away.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -174,6 +175,11 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 	gear.Size = UDim2.new(1, 0, 0, 96)
 	switchRow(gear, "Police scanner on the GPS", "scanner", 16)
 	switchRow(gear, "Hidden compartment", "compartment", 52)
+
+	-- (v0.6) the pin in the world over where the GPS is going
+	local map = section(list, "Map", 5)
+	map.Size = UDim2.new(1, 0, 0, 60)
+	switchRow(map, "Pin at your destination", "waypoint", 16)
 	paint()
 end
 
