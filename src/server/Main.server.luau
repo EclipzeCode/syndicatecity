@@ -122,6 +122,9 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "clean" then
 				-- Invoke("clean", 200000): clean money in the bank (v0.6: buying a boat or plane)
 				EconomyService.grant(player, "clean", value or 1000, "debug")
+			elseif command == "boat" then
+				-- Invoke("boat", 600): a boat on the river at that z
+				VehicleService.debugGive(player, "Boat", CFrame.new(1180, -6, value or 600))
 			end
 		end
 		return true

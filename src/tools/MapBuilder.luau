@@ -36,6 +36,9 @@ local MapRooms = require(script.Parent.MapRooms)
 local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local DocksDetail = require(script.Parent.DocksDetail)
+-- v0.8 part-built towers; the mountains, riverbanks and greenery
+local Towers = require(script.Parent.Towers)
+local Landscape = require(script.Parent.Landscape)
 
 local MapBuilder = {}
 
@@ -57,8 +60,8 @@ local COAST_X = 3480
 local RIVER_X0, RIVER_X1 = 1100, 1260
 -- water surfaces sit this far below the ground, like the old harbor
 local WATER_TOP = -8
--- the sea's own color: richer and less neon than Palette.Water, which the map UI keeps
-local WATER_SURFACE = Color3.fromRGB(22, 132, 168)
+-- the sea's own color: deeper (it draws a lot brighter than this) than Palette.Water, which the map UI keeps
+local WATER_SURFACE = Color3.fromRGB(24, 112, 150)
 -- the terrain ground. Not Grass: Grass grows blades (Terrain.Decoration, which scripts can't turn
 -- off) that poke up through roads and lots, and the style is flat
 local GROUND_MATERIAL = Enum.Material.LeafyGrass
@@ -404,12 +407,12 @@ local function bridge(parent: Instance, a: Vector3, b: Vector3, width: number)
 	if math.min(a.X, b.X) > RIVER_X1 or math.max(a.X, b.X) < RIVER_X0 then
 		return
 	end
-	-- the stretch of the edge over the water, with a little extra on each bank
+	-- the stretch of the edge over the water, with enough extra to reach past the ragged banks
 	local function at(x: number): Vector3
 		local t = math.clamp((x - a.X) / (b.X - a.X), 0, 1)
 		return a:Lerp(b, t)
 	end
-	local p0, p1 = at(RIVER_X0 - 12), at(RIVER_X1 + 12)
+	local p0, p1 = at(RIVER_X0 - 30), at(RIVER_X1 + 30)
 	local length = (p1 - p0).Magnitude
 	local mid = (p0 + p1) / 2
 	local cf = CFrame.lookAt(Vector3.new(mid.X, ROAD_TOP, mid.Z), Vector3.new(p1.X, ROAD_TOP, p1.Z))
@@ -419,12 +422,21 @@ local function bridge(parent: Instance, a: Vector3, b: Vector3, width: number)
 	local deckWidth = width + 4
 	part(parent, {
 		Name = "BridgeDeck",
-		Size = Vector3.new(deckWidth, 3, length),
-		CFrame = cf * CFrame.new(0, deckTop - 1.5, 0),
+		Size = Vector3.new(deckWidth, 0.8, length),
+		CFrame = cf * CFrame.new(0, deckTop - 0.4, 0),
 		Color = Palette.Curb,
 	})
+	-- the solid deck is thin so boats (and whoever's standing in one) fit under; the beams down
+	-- its sides that make it look thicker don't collide
 	local railHeight = 3.6
 	for _, side in { -1, 1 } do
+		part(parent, {
+			Name = "BridgeBeam",
+			Size = Vector3.new(2, 1.7, length),
+			CFrame = cf * CFrame.new(side * (deckWidth / 2 - 1), deckTop - 1.6, 0),
+			Color = Palette.Curb,
+			CanCollide = false,
+		})
 		part(parent, {
 			Name = "BridgeRail",
 			Size = Vector3.new(1.2, railHeight, length),
@@ -1047,7 +1059,7 @@ local function streetLight(parent: Instance, position: Vector3, facing: Vector3)
 		Name = "Lamp",
 		Size = Vector3.new(2, 0.6, 3),
 		CFrame = CFrame.lookAt(armEnd - Vector3.new(0, 0.4, 0), armEnd - Vector3.new(0, 0.4, 0) + facing),
-		Color = Color3.fromRGB(255, 236, 190),
+		Color = Color3.fromRGB(214, 190, 148),
 		Material = Enum.Material.Neon,
 		CastShadow = false,
 	})
@@ -1055,8 +1067,8 @@ local function streetLight(parent: Instance, position: Vector3, facing: Vector3)
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 120
 	light.Range = 48
-	light.Brightness = 3.2
-	light.Color = Color3.fromRGB(255, 220, 170)
+	light.Brightness = 1.7
+	light.Color = Color3.fromRGB(255, 226, 188)
 	light.Enabled = false
 	light.Parent = lamp
 	CollectionService:AddTag(lamp, "StreetLight")
@@ -1080,8 +1092,8 @@ local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: b
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 100
 	light.Range = 24
-	light.Brightness = 3
-	light.Color = Color3.fromRGB(240, 240, 255)
+	light.Brightness = 0.8
+	light.Color = Color3.fromRGB(255, 244, 226)
 	light.Enabled = false
 	light.Parent = emitter
 	CollectionService:AddTag(emitter, "StreetLight")
@@ -1095,7 +1107,7 @@ local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: b
 				Name = "CanopyPanel",
 				Size = Vector3.new(6, 0.15, 2.6),
 				CFrame = cf * CFrame.new(-size.X / 2 + (i - 0.5) * size.X / cols, -0.08, dz),
-				Color = Color3.fromRGB(246, 246, 236),
+				Color = Color3.fromRGB(176, 170, 154),
 				Material = Enum.Material.SmoothPlastic,
 				CanCollide = false,
 				CanQuery = false,
@@ -1119,8 +1131,8 @@ local function doorLight(parent: Instance, position: Vector3)
 		CastShadow = false,
 	})
 	local light = Instance.new("PointLight")
-	light.Range = 22
-	light.Brightness = 1.6
+	light.Range = 20
+	light.Brightness = 0.7
 	light.Color = Color3.fromRGB(255, 214, 160)
 	light.Enabled = false
 	light.Parent = holder
@@ -1177,12 +1189,12 @@ local NIGHT_GROUPS = {
 -- lamp-lit rooms, mostly warm, some cool white offices and the odd TV blue; kept below full
 -- brightness so the glass glows without blowing out in the bloom
 local NIGHT_COLORS = {
-	Color3.fromRGB(196, 118, 48),
-	Color3.fromRGB(206, 146, 72),
-	Color3.fromRGB(196, 164, 112),
-	Color3.fromRGB(170, 166, 150),
-	Color3.fromRGB(116, 142, 188),
-	Color3.fromRGB(70, 96, 178),
+	Color3.fromRGB(172, 126, 82),
+	Color3.fromRGB(176, 142, 96),
+	Color3.fromRGB(168, 150, 116),
+	Color3.fromRGB(148, 146, 136),
+	Color3.fromRGB(114, 128, 152),
+	Color3.fromRGB(92, 108, 146),
 }
 local NIGHT_COLOR_WEIGHTS = { 3, 3, 2, 1.5, 1.2, 0.4 }
 
@@ -1217,7 +1229,7 @@ local function nightWindows(model: Model, always: boolean?)
 			colorAt = NIGHT_COLORS[1 + math.floor(roll / group.chance * 3) % 3]
 		end
 		glass:SetAttribute("DayColor", glass:GetAttribute("DayColor") or glass.Color)
-		glass:SetAttribute("NightColor", if always then Color3.fromRGB(196, 186, 160) else colorAt)
+		glass:SetAttribute("NightColor", if always then Color3.fromRGB(138, 124, 98) else colorAt)
 		-- big shop panes glow through a little glass, so the room behind reads instead of a
 		-- solid block of light
 		glass:SetAttribute("NightTransparency", if shop then 0.45 else 0)
@@ -1242,6 +1254,18 @@ local function placeTemplate(
 	model.Name = name or template.Name
 	model:PivotTo(CFrame.lookAt(base, base + facing))
 	nightWindows(model)
+	-- (v0.8) the offices' wall mesh starts above their glass lobby, which doesn't collide: fill it
+	local body, shop = model:FindFirstChild("Body") :: BasePart?, model:FindFirstChild("WindowsShop") :: BasePart?
+	local gap = if body and shop then body.Position.Y - body.Size.Y / 2 - base.Y else 0
+	if gap > 2 and shop then
+		part(model, {
+			Name = "LobbyCore",
+			Size = Vector3.new(shop.Size.X - 1, gap + 1, shop.Size.Z - 1),
+			CFrame = model:GetPivot().Rotation + Vector3.new(shop.Position.X, base.Y + (gap + 1) / 2, shop.Position.Z),
+			Transparency = 1,
+			CastShadow = false,
+		})
+	end
 	-- Body is the wall; Body* parts (a warehouse's ribs) take the same tint
 	if color then
 		for _, child in model:GetChildren() do
@@ -1382,6 +1406,9 @@ local function blockBase(parent: Instance, x0: number, z0: number, x1: number, z
 	return sx, sz
 end
 
+-- (v0.8) some downtown lots get a part-built tower instead, with its own random numbers
+local downtownTowers = Towers.dealer(part, 6061)
+
 local DOWNTOWN_CENTER = Vector3.new(-160, 0, -240)
 
 local function downtownBlock(parent: Instance, x0: number, z0: number, x1: number, z1: number)
@@ -1395,6 +1422,12 @@ local function downtownBlock(parent: Instance, x0: number, z0: number, x1: numbe
 	-- either one tower or a 2x2 grid of smaller buildings
 	if rng:NextNumber() < 0.3 then
 		local h = maxHeight * rng:NextNumber(0.8, 1.1)
+		if h > 60 then
+			local color = pick(Palette.Buildings)
+			rng:NextNumber() -- (the draw building() would make)
+			downtownTowers.build(parent, Vector3.new(cx, SIDEWALK_TOP, cz), 96, math.max(h * 1.3, 130), color, Vector3.new(0, 0, -1))
+			return
+		end
 		building(parent, Vector3.new(cx, SIDEWALK_TOP, cz), Vector3.new(usable.X, h, usable.Y), pick(Palette.Buildings), nil)
 		return
 	end
@@ -1408,7 +1441,16 @@ local function downtownBlock(parent: Instance, x0: number, z0: number, x1: numbe
 			local h = rng:NextNumber(0.45, 1) * maxHeight
 			-- face the awning toward the nearer street on the x axis
 			local streetDir = Vector3.new(if ix == 0 then -1 else 1, 0, 0)
-			building(parent, Vector3.new(lx, SIDEWALK_TOP, lz), Vector3.new(w, h, d), pick(Palette.Buildings), streetDir)
+			local color = pick(Palette.Buildings)
+			local at, size = Vector3.new(lx, SIDEWALK_TOP, lz), Vector3.new(w, h, d)
+			if h > 60 and downtownTowers.rng:NextNumber() < 0.55 then
+				-- (the draws building() would make)
+				rng:NextNumber()
+				pick(Palette.Containers)
+				downtownTowers.build(parent, at, 48, h * 1.15, color, streetDir)
+			else
+				building(parent, at, size, color, streetDir)
+			end
 		end
 	end
 end
@@ -1984,10 +2026,10 @@ local function buildGround(map: Instance)
 	-- wave crests on top). A part plane can't do this: Roblox draws parts that sit inside solid
 	-- terrain through the ground.
 	terrain.WaterColor = WATER_SURFACE
-	terrain.WaterTransparency = 0.15
-	terrain.WaterReflectance = 0.2
-	terrain.WaterWaveSize = 0.12
-	terrain.WaterWaveSpeed = 8
+	terrain.WaterTransparency = 0.22
+	terrain.WaterReflectance = 0.1
+	terrain.WaterWaveSize = 0.25
+	terrain.WaterWaveSpeed = 11
 	terrain:SetMaterialColor(GROUND_MATERIAL, Palette.TerrainGrass)
 	terrain:SetMaterialColor(Enum.Material.Sand, Palette.Sand)
 	-- cartoon ground: grass and sand are overridden by untextured variants, so terrain draws in
@@ -2612,7 +2654,7 @@ local function buildIndustrial(map: Instance)
 		if lamp then
 			local light = Instance.new("PointLight")
 			light.Range = 60
-			light.Brightness = 3
+			light.Brightness = 1.6
 			light.Color = Color3.fromRGB(255, 220, 170)
 			light.Enabled = false
 			light.Parent = lamp
@@ -2647,7 +2689,7 @@ local function buildIndustrial(map: Instance)
 	})
 	local light = Instance.new("PointLight")
 	light.Range = 60
-	light.Brightness = 3
+	light.Brightness = 1.6
 	light.Color = Color3.fromRGB(255, 220, 170)
 	light.Enabled = false
 	light.Parent = lamp
@@ -2756,12 +2798,11 @@ local function buildSouthStrip(map: Instance)
 	end
 	motel.Parent = south
 
-	-- the lot runs back under the motel and past it (the building ends at z 313), so it stands on
-	-- pavement rather than grass
+	-- the lot is the whole block, street to street (Landscape.forecourts dresses it)
 	local motelLot = part(south, {
 		Name = "MotelLot",
-		Size = Vector3.new(150, 0.4, 126),
-		Position = Vector3.new(40, ROAD_TOP - 0.2, 258),
+		Size = Vector3.new(284, 0.4, 214),
+		Position = Vector3.new(0, ROAD_TOP - 0.2, 285),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
@@ -2903,6 +2944,7 @@ local function buildSouthStrip(map: Instance)
 		-- open all night: the canopy's light panels and the shop glass come on at dusk
 		local lights = gas:FindFirstChild("Lights")
 		if lights then
+			(lights :: BasePart).Color = Color3.fromRGB(176, 170, 154)
 			CollectionService:AddTag(lights, "StreetLight")
 		end
 		nightWindows(gas, true)
@@ -2915,8 +2957,8 @@ local function buildSouthStrip(map: Instance)
 	gas.Parent = south
 	local gasLot = part(south, {
 		Name = "GasLot",
-		Size = Vector3.new(100, 0.4, 100),
-		Position = Vector3.new(-330, ROAD_TOP - 0.2, 250),
+		Size = Vector3.new(284, 0.4, 214),
+		Position = Vector3.new(-320, ROAD_TOP - 0.2, 285),
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
@@ -3217,7 +3259,7 @@ local function buildOutskirts(map: Instance)
 	end
 
 	-- landmarks to steer by
-	radioTower(outskirts, Vector3.new(650, GROUND_Y, -1150))
+	radioTower(outskirts, Vector3.new(740, GROUND_Y, -1610))
 	billboard(outskirts, Vector3.new(700, GROUND_Y, 372), Vector3.new(0, 0, 1), "PORT EAST · NEXT EXIT")
 	billboard(outskirts, Vector3.new(-1300, GROUND_Y, 400), Vector3.new(0, 0, 1), "PINE RIDGE CABINS")
 	flush(outskirts, map)
@@ -4092,9 +4134,9 @@ local function lampPost(parent: Instance, position: Vector3, height: number, col
 		Material = Enum.Material.Neon,
 	})
 	local light = Instance.new("PointLight")
-	light.Range = 34
-	light.Brightness = 2
-	light.Color = Color3.fromRGB(255, 230, 190)
+	light.Range = 32
+	light.Brightness = 1
+	light.Color = Color3.fromRGB(255, 230, 196)
 	light.Enabled = false
 	light.Parent = head
 	CollectionService:AddTag(head, "StreetLight")
@@ -4476,7 +4518,7 @@ local function buildPinehaven(map: Instance)
 			return true
 		end
 		-- (v0.7) the same goes for the city's new blocks and Joule Junction
-		for _, r in { CityBlocks.GROUND, JouleJunction.GROUND } do
+		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND } do
 			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
 				return true
 			end
@@ -5037,6 +5079,35 @@ local function builderKit()
 		smallProp = smallProp,
 		rock = rock,
 		flush = flush,
+		roadTop = ROAD_TOP,
+		riverX0 = RIVER_X0,
+		riverX1 = RIVER_X1,
+		worldZ0 = WORLD_Z0,
+		worldZ1 = WORLD_Z1,
+		groundHeight = groundHeight,
+		-- the default terrain slots of the ground and the beaches
+		grassSlot = Landscape.slotOf(GROUND_MATERIAL),
+		sandSlot = Landscape.slotOf(Enum.Material.Sand),
+		-- how high the land is at a point, on the island or on its coast
+		landHeight = function(x: number, z: number): number
+			return if z > WORLD_Z0 and z < WORLD_Z1 then groundHeight(x, z) else coastHeight(x, z)
+		end,
+		isNature = function(name: string): boolean
+			return NATURE_NAMES[name] == true
+		end,
+		natureTemplate = natureTemplate,
+		offRoads = function(p: Vector3, room: number): boolean
+			for _, edge in edges do
+				if distanceToSegment(p, nodes[edge.a].position, nodes[edge.b].position) < edgeWidth(edge.kind) / 2 + room then
+					return false
+				end
+			end
+			return true
+		end,
+		-- off the clearings and the river
+		isClear = function(p: Vector3, room: number): boolean
+			return not inClearing(p, room) and not inRiver(p, 28)
+		end,
 		withRng = function(seed: number, fn: () -> ())
 			local outer = rng
 			rng = Random.new(seed)
@@ -5075,6 +5146,8 @@ function MapBuilder.build()
 	CityBlocks.build(map, kit)
 	JouleJunction.build(map, kit)
 	DocksDetail.build(map, kit)
+	Landscape.materials()
+	Landscape.build(map, kit)
 	buildDriveways(map)
 	-- (v0.6) round the block corners the curves cut across, and list what else is on one
 	local curves = {}

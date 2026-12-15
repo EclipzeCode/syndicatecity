@@ -18,7 +18,10 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local JouleJunction = {}
 
 local X = { -420, -290, -160, -30, 100 }
-local Z = { 600, 730, 860, 990 }
+-- how far south of the highway it stands, past a stretch of open country (its places below were
+-- measured from a first row at z 600)
+local SOUTH = 330
+local Z = { 600 + SOUTH, 730 + SOUTH, 860 + SOUTH, 990 + SOUTH }
 local TOP = 1.2 -- the sidewalk
 local rgb = Color3.fromRGB
 
@@ -30,16 +33,16 @@ local GLASS = rgb(150, 196, 214)
 local HEDGE = rgb(66, 122, 70)
 local CASH = rgb(112, 168, 104)
 
-JouleJunction.CENTER = Vector3.new(-160, 0, 795)
+JouleJunction.CENTER = Vector3.new(-160, 0, 795 + SOUTH)
 -- { x0, z0, x1, z1 }: trees and hills are cleared off this ground
-JouleJunction.GROUND = { X[1] - 70, 450, X[5] + 45, Z[4] + 60 }
+JouleJunction.GROUND = { X[1] - 70, 450 + SOUTH, X[5] + 45, Z[4] + 60 }
 
 -- Contracts here are always High-value ones (Config.Jobs.Premium, by the District attribute).
 JouleJunction.JOB_POINTS = {
-	{ name = "Halcyon Gallery", tag = "Pickup", district = "Joule Junction", position = Vector3.new(-72, TOP, 629) },
-	{ name = "Golden Volt Casino", tag = "Pickup", district = "Joule Junction", position = Vector3.new(-76, TOP, 758) },
-	{ name = "Joule Heights", tag = "Dropoff", district = "Joule Junction", position = Vector3.new(9, TOP + 0.2, 893) },
-	{ name = "Joule Tower", tag = "Dropoff", district = "Joule Junction", position = Vector3.new(58, TOP, 760) },
+	{ name = "Halcyon Gallery", tag = "Pickup", district = "Joule Junction", position = Vector3.new(-72, TOP, 629 + SOUTH) },
+	{ name = "Golden Volt Casino", tag = "Pickup", district = "Joule Junction", position = Vector3.new(-76, TOP, 758 + SOUTH) },
+	{ name = "Joule Heights", tag = "Dropoff", district = "Joule Junction", position = Vector3.new(9, TOP + 0.2, 893 + SOUTH) },
+	{ name = "Joule Tower", tag = "Dropoff", district = "Joule Junction", position = Vector3.new(58, TOP, 760 + SOUTH) },
 }
 
 local function id(xi: number, zi: number): string
@@ -66,7 +69,7 @@ function JouleJunction.roads(plan)
 	-- farm track
 	plan.link("H3", id(3, 1), "street", true)
 	plan.link(id(1, 2), "HW4", "street", true)
-	plan.split("H4", "S5", "JE", 160, Z[3], "Outskirts")
+	plan.split("S5", "S3", "JE", 170, Z[3], "Outskirts")
 	plan.link(id(5, 3), "JE", "street", true)
 end
 
@@ -182,7 +185,7 @@ function JouleJunction.build(map: Instance, kit)
 				local light = Instance.new("PointLight")
 				light.Range = 36
 				-- (gentle: the night's exposure is high enough to wash a small white room out)
-				light.Brightness = if w < 60 then 0.2 else 0.35
+				light.Brightness = if w < 60 then 0.25 else 0.4
 				light.Color = rgb(255, 236, 206)
 				light.Parent = lamp
 			end
@@ -622,7 +625,7 @@ function JouleJunction.build(map: Instance, kit)
 
 	-- the arch over the avenue in from the highway, and palms along it
 	local function arch()
-		local frame = CFrame.new(-160, 0, 560)
+		local frame = CFrame.new(-160, 0, 560 + SOUTH)
 		for _, side in { -1, 1 } do
 			box(town, frame, "ArchFoot", Vector3.new(side * 25, 0, 0), Vector3.new(7, 3, 7), MARBLE)
 			box(town, frame, "ArchPillar", Vector3.new(side * 25, 3, 0), Vector3.new(5, 19, 5), MARBLE)
@@ -630,7 +633,7 @@ function JouleJunction.build(map: Instance, kit)
 			local lamp = box(town, frame, "ArchLamp", Vector3.new(side * 25, 28.8, 0), Vector3.new(3, 3, 3), rgb(255, 232, 180), { Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, CastShadow = false })
 			nightLight(lamp, 40, 1.5, rgb(255, 220, 170))
 			for i = 0, 2 do
-				palm(town, Vector3.new(-160 + side * 30, 0, 476 + i * 26), 20)
+				palm(town, Vector3.new(-160 + side * 30, 0, 476 + SOUTH + i * 26), 20)
 			end
 		end
 		local board = box(town, frame, "ArchSign", Vector3.new(0, 19.4, 0), Vector3.new(50, 8, 2), NAVY)
@@ -672,11 +675,11 @@ function JouleJunction.build(map: Instance, kit)
 	end)
 
 	for _, def in {
-		{ place = "Joule Jewelers", base = Vector3.new(-311, TOP, 622), target = Vector3.new(-355, 1, 640), fixed = true },
-		{ place = "Crown Vault", base = Vector3.new(-181, TOP, 622), target = Vector3.new(-225, 1, 638), fixed = true },
-		{ place = "Golden Volt Casino", base = Vector3.new(-51, TOP, 752), target = Vector3.new(-95, 1, 768), fixed = true },
-		{ place = "Joule Junction avenue", base = Vector3.new(-138, TOP, 626), target = Vector3.new(-160, 1, 600), fixed = false },
-		{ place = "Joule Heights", base = Vector3.new(-8, TOP, 886), target = Vector3.new(-30, 1, 860), fixed = false },
+		{ place = "Joule Jewelers", base = Vector3.new(-311, TOP, 622 + SOUTH), target = Vector3.new(-355, 1, 640 + SOUTH), fixed = true },
+		{ place = "Crown Vault", base = Vector3.new(-181, TOP, 622 + SOUTH), target = Vector3.new(-225, 1, 638 + SOUTH), fixed = true },
+		{ place = "Golden Volt Casino", base = Vector3.new(-51, TOP, 752 + SOUTH), target = Vector3.new(-95, 1, 768 + SOUTH), fixed = true },
+		{ place = "Joule Junction avenue", base = Vector3.new(-138, TOP, 626 + SOUTH), target = Vector3.new(-160, 1, 600 + SOUTH), fixed = false },
+		{ place = "Joule Heights", base = Vector3.new(-8, TOP, 886 + SOUTH), target = Vector3.new(-30, 1, 860 + SOUTH), fixed = false },
 	} do
 		kit.cameraMount(town, def)
 	end

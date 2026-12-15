@@ -37,15 +37,15 @@ Code lives in `src/` and syncs into Studio. Save the place as `SmugglingGame.rbx
 
 **Notifications** (contracts, police, busts) pop up on the phone, which peeks up from the bottom of the screen when it's put away. The speedometer has no number; the exact speed is on the phone's GPS.
 
-**Studio debug:** while playing, from the server command bar: `game.ServerStorage.Debug:Invoke("heat", 60)` or `("cash", 1000)`; `print(game.ServerStorage.Debug:Invoke("test"))` runs the server tests (`src/tools/ServerTests.luau`); `game.ServerStorage.Debug:Invoke("contact")` accepts a contract and opens its contact's dialogue. Police cars carry a `PoliceState` attribute (and `Suspicion` in Studio) for watching the AI.
+**Studio debug:** while playing, from the server command bar: `game.ServerStorage.Debug:Invoke("heat", 60)` or `("cash", 1000)`; `("boat", 600)` puts your boat on the river at that z; `print(game.ServerStorage.Debug:Invoke("test"))` runs the server tests (`src/tools/ServerTests.luau`); `game.ServerStorage.Debug:Invoke("contact")` accepts a contract and opens its contact's dialogue. Police cars carry a `PoliceState` attribute (and `Suspicion` in Studio) for watching the AI.
 
 ## The map
 
 | District | What it's like | Job points |
 | --- | --- | --- |
-| Downtown (centre) | A 12 by 7 street grid round a core of skyscrapers, police station, five patrols | Parking Lot B; Sunset Motel, Gas Station, Back Alley |
-| Industrial + docks (east, across the river) | Wide truck roads, big lots, quay and piers | Rail Yard, Cold Storage, Pier 4; Warehouse 9, Container Yard |
-| Joule Junction (south, behind the Sunset Motel) | Where the money lives: jeweler, vault, gallery, casino and walled villas, all of them worth robbing; two patrols | Halcyon Gallery, Golden Volt Casino; Joule Heights, Joule Tower (always high-value work) |
+| Downtown (center) | A 12 by 7 street grid around a core of skyscrapers, three more rows of blocks to the north, police station, five patrols | Parking Lot B; Sunset Motel, Gas Station, Back Alley |
+| Industrial + docks (east, across the river) | Wide truck roads, big lots, quay and piers, with a low mountain range to the north-west | Rail Yard, Cold Storage, Pier 4; Warehouse 9, Container Yard |
+| Joule Junction (south, out on its own past the Sunset Motel) | Where the money lives: jeweler, vault, gallery, casino and walled villas, all of them worth robbing; two patrols | Halcyon Gallery, Golden Volt Casino; Joule Heights, Joule Tower (always high-value work) |
 | Outskirts | Woods, hills, farmland, long country and dirt roads | Old Sawmill, Pine Ridge Cabins, Gravel Quarry; Highway Rest Stop, Farmstead Barn, Old Airstrip |
 
 Downtown to the docks: the **highway** (fast, open, one patrol), **Harbor Road** (direct two-lane) or **Ridge Road** (long and quiet, north). The south farm roads and the western loop make longer, calmer routes. Estimated drives (lawful speeds): 15-40 s routine, 40-90 s standard, 90-120 s long.

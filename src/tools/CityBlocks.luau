@@ -1,21 +1,25 @@
 --!nocheck
 -- v0.7 Syndicate City's outer blocks. The original downtown (MapBuilder's 6 by 4 grid) sits in the
 -- middle; this carries its streets on west to the woods, east toward the river and north toward
--- Ridge Road, with a short row of blocks down to the highway on each side, about three times as
--- many blocks again. They're the same building meshes in new mixes, stretched to different heights
--- and colors, so the skyline has peaks (PEAKS) that fall away to brick and shops at the edges.
+-- Ridge Road, with a short row of blocks down to the highway on each side, and (v0.8) three rows further
+-- north up to Ridge Road. They're the same building meshes in new mixes, stretched to different heights
+-- and colors, between towers of eight other shapes (Tools.Towers), so the skyline has
+-- peaks (PEAKS) that fall away to brick and shops at the edges.
 --
 -- MapBuilder passes in its helpers (`kit`), and the road helpers (`plan`).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Palette = require(ReplicatedStorage.Shared.Palette)
+local Towers = require(script.Parent.Towers)
 
 local CityBlocks = {}
 
 local STEP = 160
 local X0, X1 = -960, 960
 local Z0, Z1 = -800, 160
+-- the north side: three more rows up to Ridge Road, from the old grid's west edge to the river
+local NORTH_X, NORTH_Z = -480, -1280
 -- the old grid's edges, and the extra row of blocks between it and the highway
 local OLD_X, OLD_Z = 480, -480
 local SOUTH_Z = 320
@@ -24,6 +28,7 @@ local TOP = 1.2 -- the sidewalk
 
 -- { x0, z0, x1, z1 }: trees and hills are cleared off this ground
 CityBlocks.GROUND = { X0 - 45, Z0 - 45, X1 + 45, SOUTH_Z + 45 }
+CityBlocks.NORTH = { NORTH_X - 45, NORTH_Z - 45, X1 + 45, Z0 }
 
 local function isOld(x: number, z: number): boolean
 	return math.abs(x) <= OLD_X and z >= OLD_Z and z <= Z1
@@ -34,7 +39,16 @@ local function id(x: number, z: number): string
 	if isOld(x, z) then
 		return `G{(x + OLD_X) / STEP + 1}_{(z - OLD_Z) / STEP + 1}`
 	end
-	return `C{(x - X0) / STEP + 1}_{(z - Z0) / STEP + 1}`
+	return `C{(x - X0) / STEP + 1}_{(z - NORTH_Z) / STEP + 1}`
+end
+
+-- Whether there's a street corner at (x, z): the north side is narrower, and the last row south
+-- is only either side of the motel.
+local function hasCorner(x: number, z: number): boolean
+	if z < Z0 then
+		return x >= NORTH_X
+	end
+	return z <= Z1 or math.abs(x) > OLD_X
 end
 
 function CityBlocks.roads(plan)
@@ -47,8 +61,8 @@ function CityBlocks.roads(plan)
 	plan.nodes.HR1 = nil
 
 	for x = X0, X1, STEP do
-		for z = Z0, SOUTH_Z, STEP do
-			if not isOld(x, z) and (z <= Z1 or math.abs(x) > OLD_X) then
+		for z = NORTH_Z, SOUTH_Z, STEP do
+			if not isOld(x, z) and hasCorner(x, z) then
 				plan.node(id(x, z), x, z, "Downtown")
 			end
 		end
@@ -65,7 +79,7 @@ function CityBlocks.roads(plan)
 		plan.link(a, b, "street", true)
 	end
 	for x = X0, X1, STEP do
-		for z = Z0, SOUTH_Z, STEP do
+		for z = NORTH_Z, SOUTH_Z, STEP do
 			-- (not across the motel's side of town, between the two south rows)
 			if not (z == SOUTH_Z and x == -480) then
 				join(x, z, x + STEP, z)
@@ -76,7 +90,15 @@ function CityBlocks.roads(plan)
 
 	plan.link(id(-960, -160), "W1", "street", true)
 	plan.link(id(-960, -800), "WD", "dirt", true)
-	plan.link(id(0, -800), "N1", "street", true)
+	-- Ridge Road runs past the city's north edge: two streets go up to it, and the dirt road from
+	-- the quarry comes in between the towers
+	plan.unlink("N1", "N2")
+	plan.unlink("D5", "N1")
+	plan.nodes.N1 = nil
+	plan.link(id(480, NORTH_Z), "N2", "street", true)
+	plan.split("N2", "N3", "N2B", 960, -1556, "Outskirts")
+	plan.link(id(960, NORTH_Z), "N2B", "street", true)
+	plan.link(id(0, NORTH_Z), "D5", "dirt", true)
 	plan.link(id(960, -160), "HR2", "street", true)
 	-- two more ways down to the highway
 	plan.split("HW4", "H2", "HWC", -800, 440, "Highway")
@@ -91,6 +113,8 @@ local PEAKS = {
 	{ at = Vector2.new(720, -400), reach = 430 },
 	{ at = Vector2.new(-720, -240), reach = 400 },
 	{ at = Vector2.new(240, -680), reach = 330 },
+	{ at = Vector2.new(400, -1040), reach = 420 },
+	{ at = Vector2.new(-160, -1060), reach = 300 },
 }
 
 -- Blocks with something particular on them, by their middle.
@@ -109,6 +133,12 @@ local SPECIAL: { [string]: string } = {
 	["-880,240"] = "brick",
 	["560,240"] = "low",
 	["880,240"] = "low",
+	["80,-1040"] = "park",
+	["400,-1040"] = "plaza",
+	["-400,-1200"] = "parking",
+	["880,-1200"] = "park",
+	["720,-880"] = "parking",
+	["240,-1200"] = "shops",
 }
 
 -- walls: the palette's, plus darker and paler towers
@@ -119,6 +149,9 @@ for _, c in {
 	Color3.fromRGB(226, 228, 232),
 	Color3.fromRGB(126, 92, 84),
 	Color3.fromRGB(88, 126, 132),
+	Color3.fromRGB(176, 92, 78),
+	Color3.fromRGB(96, 132, 168),
+	Color3.fromRGB(214, 178, 120),
 } do
 	table.insert(WALLS, c)
 end
@@ -180,11 +213,23 @@ function CityBlocks.build(map: Instance, kit)
 		})
 	end
 
-	-- Four buildings back to back, facing the streets east and west.
+	-- One of the part-built towers (Tools.Towers)
+	local dealer = Towers.dealer(kit.part, rng)
+	local function special(x: number, z: number, width: number, height: number, facing: Vector3)
+		return dealer.build(city, Vector3.new(x, TOP, z), width, height, pick(WALLS), facing)
+	end
+
+	-- Four buildings back to back, facing the streets east and west. "Special" is a part-built one.
 	local function quad(cx: number, cz: number, names: { string }, low: number, high: number)
 		for _, sx in { -1, 1 } do
 			for _, sz in { -1, 1 } do
-				put(pick(names), cx + sx * 30.5, cz + sz * 28, Vector3.new(sx, 0, 0), rng:NextNumber(low, high))
+				local name, stretch = pick(names), rng:NextNumber(low, high)
+				local x, z, facing = cx + sx * 30.5, cz + sz * 28, Vector3.new(sx, 0, 0)
+				if name == "Special" then
+					special(x, z, 48, 118 * stretch, facing)
+				else
+					put(name, x, z, facing, stretch)
+				end
 			end
 		end
 	end
@@ -253,16 +298,18 @@ function CityBlocks.build(map: Instance, kit)
 
 		kit.blockBase(city, x0, z0, x1, z1)
 		if kind == "tower" then
-			local model = put("Tower", cx, cz, pick({ Vector3.new(0, 0, -1), Vector3.new(0, 0, 1) }), rng:NextNumber(0.8, 1.05) + height * 0.25)
-			if rng:NextNumber() < 0.7 then
-				mast(model)
+			local facing, stretch = pick({ Vector3.new(0, 0, -1), Vector3.new(0, 0, 1) }), rng:NextNumber(0.8, 1.05) + height * 0.25
+			if rng:NextNumber() < 0.75 then
+				special(cx, cz, rng:NextNumber(84, 100), 190 * stretch, facing)
+			else
+				mast(put("Tower", cx, cz, facing, stretch))
 			end
 		elseif kind == "plaza" then
 			plaza(cx, cz, 0.95 + height * 0.3)
 		elseif kind == "high" then
-			quad(cx, cz, { "OfficeTall", "OfficeTall", "Office" }, 0.85, 1.3)
+			quad(cx, cz, { "OfficeTall", "Special", "Special", "Special", "Office" }, 0.85, 1.35)
 		elseif kind == "mid" then
-			quad(cx, cz, { "Office", "Midrise", "Office", "OfficeTall" }, 0.75, 1.15)
+			quad(cx, cz, { "Office", "Midrise", "Special", "Special", "OfficeTall" }, 0.7, 1.15)
 		elseif kind == "brick" then
 			put("BrickBlock", cx, cz, pick({ Vector3.new(0, 0, -1), Vector3.new(0, 0, 1) }), rng:NextNumber(0.7, 1.1), pick(Palette.Industrial))
 		else
@@ -272,7 +319,10 @@ function CityBlocks.build(map: Instance, kit)
 
 	kit.withRng(2078, function()
 		for x0 = X0, X1 - STEP, STEP do
-			for z0 = Z0, SOUTH_Z - STEP, STEP do
+			for z0 = NORTH_Z, SOUTH_Z - STEP, STEP do
+				if z0 < Z0 and x0 < NORTH_X then
+					continue
+				end
 				local old = x0 >= -OLD_X and x0 < OLD_X and z0 >= OLD_Z
 				if old or (z0 >= Z1 and math.abs(x0 + STEP / 2) < OLD_X) then
 					continue

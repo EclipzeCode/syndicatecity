@@ -321,7 +321,22 @@ local function nearestFreeCop(services, player)
 	return target
 end
 
--- Keeps the player pinned beside `car` (on its right) with the given apparent velocity until
+-- The spot 16 studs to the right of a patrol car, or to its left where a building or a wall would
+-- hide the right one from the car.
+local function besideCar(player, car)
+	local cf = car.PrimaryPart.CFrame
+	local eye = cf.Position + cf.UpVector * 4
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { car, player.Character }
+	local right = cf.Position + cf.RightVector * 16 + Vector3.new(0, 2, 0)
+	local left = cf.Position - cf.RightVector * 16 + Vector3.new(0, 2, 0)
+	if workspace:Raycast(eye, right - eye, params) and not workspace:Raycast(eye, left - eye, params) then
+		return left
+	end
+	return right
+end
+
+-- Keeps the player pinned beside `car` (on its right if that's in the open) with the given apparent velocity until
 -- `done()` is true or `timeout` seconds pass (with no `done`, for the whole time). If a patrol
 -- starts watching the player the player sticks with that one, so the encounter being tested keeps
 -- its line of sight even when a different car noticed first. Returns the car it ended beside.
@@ -339,8 +354,7 @@ local function shadow(services, player, car, velocity, timeout, done)
 		if (done and done()) or os.clock() >= deadline then
 			return car
 		end
-		local cf = car.PrimaryPart.CFrame
-		player.Character:PivotTo(CFrame.new(cf.Position + cf.RightVector * 16 + Vector3.new(0, 2, 0)))
+		player.Character:PivotTo(CFrame.new(besideCar(player, car)))
 		root.AssemblyLinearVelocity = velocity
 		task.wait(0.05)
 	end

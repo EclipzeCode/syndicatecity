@@ -316,7 +316,7 @@ function DocksDetail.build(map: Instance, kit)
 			light.Face = Enum.NormalId.Bottom
 			light.Angle = 130
 			light.Range = 60
-			light.Brightness = 4
+			light.Brightness = 2
 			light.Color = rgb(255, 232, 196)
 			light.Enabled = false
 			light.Parent = lamps[1]
@@ -554,7 +554,7 @@ function DocksDetail.build(map: Instance, kit)
 				local lamp = box(docks, cf, "PierLamp", Vector3.new(0, 11, 0), Vector3.new(1.8, 1.6, 1.8), rgb(255, 232, 180), { Material = Enum.Material.Neon, CastShadow = false })
 				local light = Instance.new("PointLight")
 				light.Range = 30
-				light.Brightness = 1.6
+				light.Brightness = 0.9
 				light.Color = rgb(255, 220, 170)
 				light.Enabled = false
 				light.Parent = lamp

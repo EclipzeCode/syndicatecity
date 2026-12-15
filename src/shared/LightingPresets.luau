@@ -89,7 +89,7 @@ LightingPresets.Golden = {
 
 LightingPresets.Twilight = {
 	Brightness = 2.0,
-	ExposureCompensation = 0.15,
+	ExposureCompensation = 0.08,
 	ColorShiftTop = rgb(200, 150, 190),
 	Ambient = rgb(70, 62, 96),
 	OutdoorAmbient = rgb(110, 100, 150),
@@ -101,27 +101,29 @@ LightingPresets.Twilight = {
 	Saturation = 0.12,
 	Contrast = 0.12,
 	Tint = rgb(230, 214, 255),
-	BloomIntensity = 0.75,
-	BloomThreshold = 1.1,
+	BloomIntensity = 0.4,
+	BloomThreshold = 1.5,
 	SunRays = 0,
 } :: Preset
 
 LightingPresets.Night = {
-	Brightness = 2.0,
-	ExposureCompensation = 0.4,
-	ColorShiftTop = rgb(150, 170, 230),
-	Ambient = rgb(58, 64, 96),
-	OutdoorAmbient = rgb(94, 106, 150),
-	AtmosphereColor = rgb(70, 84, 128),
-	AtmosphereDecay = rgb(34, 40, 78),
+	Brightness = 2.3,
+	ExposureCompensation = 0.35,
+	ColorShiftTop = rgb(160, 174, 220),
+	Ambient = rgb(98, 102, 126),
+	OutdoorAmbient = rgb(132, 140, 172),
+	AtmosphereColor = rgb(76, 90, 132),
+	AtmosphereDecay = rgb(38, 46, 84),
 	AtmosphereDensity = 0.34,
 	Glare = 0,
 	Haze = 1.4,
-	Saturation = 0.05,
-	Contrast = 0.14,
-	Tint = rgb(208, 220, 255),
-	BloomIntensity = 0.9,
-	BloomThreshold = 0.95,
+	-- low bloom over a high threshold and gentle contrast: lamps and windows read as lit without
+	-- glaring
+	Saturation = -0.06,
+	Contrast = 0.04,
+	Tint = rgb(226, 232, 250),
+	BloomIntensity = 0.3,
+	BloomThreshold = 1.7,
 	SunRays = 0,
 } :: Preset
 
