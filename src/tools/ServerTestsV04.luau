@@ -381,7 +381,8 @@ return function(helpers)
 			Jobs.debugSetScam(player, false)
 			local apron = point(Config.Tags.Pickup, job.pickupName)
 			teleport(player, apron.Position)
-			Vehicles.debugGive(player, "Plane", CFrame.new(1530, groundY, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+			-- (on the runway beside whichever airfield's apron the job leaves from)
+			Vehicles.debugGive(player, "Plane", CFrame.new(apron.Position.X - 70, groundY, apron.Position.Z + 55) * CFrame.Angles(0, -math.pi / 2, 0))
 			task.wait(0.3)
 			return job
 		end

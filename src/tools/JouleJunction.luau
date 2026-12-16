@@ -1,9 +1,11 @@
 --!nocheck
 -- v0.7 Joule Junction: the rich part of the island, in its southwest corner (v0.9: it used to be a
 -- few blocks behind the Sunset Motel). Two places close together:
---   * the town, five blocks by three: walk-in places worth robbing (a jeweler, a vault, a gallery, a
---     casino), a hotel, a restaurant, a nightclub, a boutique, a car showroom, a square with a
---     fountain, a sculpture garden and four towers
+--   * the town, six blocks by six, down to the beach on its west and south: walk-in places worth
+--     robbing (a jeweler, a vault, a gallery, a casino), a hotel, a restaurant, a nightclub, a
+--     boutique, a library, a car showroom, a square with a fountain, gardens, shops, apartments and
+--     towers. A park and a promenade run along the shore, with a beach club on it, and a fence goes
+--     round the whole town
 --   * Joule Heights, a few hundred studs east of it: seven walled villas and a tennis court
 --
 -- What can be robbed is a part tagged Config.Tags.RobSpot with a Kind (Config.Robbery.Kinds) and a
@@ -27,12 +29,14 @@ local Meshes = require(script.Parent.Meshes)
 local JouleJunction = {}
 
 -- the town's streets, and Joule Heights'
-local X = { -3660, -3530, -3400, -3270, -3140, -3010 }
-local Z = { 1400, 1530, 1660, 1790 }
+local X = { -3790, -3660, -3530, -3400, -3270, -3140, -3010 }
+local Z = { 1400, 1530, 1660, 1790, 1920, 2050, 2180 }
+-- where the fence goes: { x0, z0, x1, z1 }. Past it on the west and south is the beach
+local FENCE = { -3950, 1355, -2974, 2344 }
 local VX = { -2760, -2630, -2500, -2370, -2240 }
 local VZ = { 1400, 1530, 1660 }
 -- the avenue in, under the arch, is on this street; the road it comes off runs across at z CROSS
-local AVENUE = 3
+local AVENUE = 4
 local CROSS = 1180
 local TOP = 1.2 -- the sidewalk
 local rgb = Color3.fromRGB
@@ -50,17 +54,17 @@ local function middle(xs, zs, xi: number, zi: number, dx: number, dz: number, y:
 	return Vector3.new((xs[xi] + xs[xi + 1]) / 2 + dx, y or TOP, (zs[zi] + zs[zi + 1]) / 2 + dz)
 end
 
-JouleJunction.CENTER = middle(X, Z, 3, 2, 0, 0, 0)
+JouleJunction.CENTER = middle(X, Z, 4, 2, 0, 0, 0)
 -- { x0, z0, x1, z1 }: trees and hills are cleared off this ground, the town's and Joule Heights'
-JouleJunction.GROUND = { X[1] - 70, CROSS + 60, X[#X] + 60, Z[#Z] + 60 }
+JouleJunction.GROUND = { FENCE[1] - 8, CROSS + 60, FENCE[3] + 24, FENCE[4] + 8 }
 JouleJunction.HEIGHTS = { VX[1] - 60, VZ[1] - 70, VX[#VX] + 60, VZ[#VZ] + 60 }
 
 -- Contracts here are always High-value ones (Config.Jobs.Premium, by the District attribute).
 JouleJunction.JOB_POINTS = {
-	{ name = "Halcyon Gallery", tag = "Pickup", district = "Joule Junction", position = middle(X, Z, 3, 1, 23, -36) },
-	{ name = "Golden Volt Casino", tag = "Pickup", district = "Joule Junction", position = middle(X, Z, 2, 2, 19, -37) },
+	{ name = "Halcyon Gallery", tag = "Pickup", district = "Joule Junction", position = middle(X, Z, 4, 1, 23, -36) },
+	{ name = "Golden Volt Casino", tag = "Pickup", district = "Joule Junction", position = middle(X, Z, 3, 2, 19, -37) },
 	{ name = "Joule Heights", tag = "Dropoff", district = "Joule Junction", position = middle(VX, VZ, 4, 2, -26, -32, TOP + 0.2) },
-	{ name = "Joule Tower", tag = "Dropoff", district = "Joule Junction", position = middle(X, Z, 5, 2, 23, -35) },
+	{ name = "Joule Tower", tag = "Dropoff", district = "Joule Junction", position = middle(X, Z, 6, 2, 23, -35) },
 }
 
 local function grid(plan, prefix: string, xs, zs)
@@ -890,6 +894,253 @@ function JouleJunction.build(map: Instance, kit)
 		end
 	end
 
+	-- Blocks of apartments or shops: two rows back to back, the front one facing -Z and the back one
+	-- +Z, with a planted passage between. Each row is { template, wall color, ... } from west to east.
+	local function rows(xi: number, zi: number, front, back)
+		local frame = block(xi, zi)
+		for i, row in { front, back } do
+			local side = if i == 1 then -1 else 1
+			local count = #row / 2
+			local w = 88 / count
+			for k = 1, count do
+				local template = kit.buildingTemplate(row[k * 2 - 1])
+				if template then
+					local at = frame.Position + Vector3.new((k - (count + 1) / 2) * w, 0, side * 24.5)
+					local placed = kit.placeTemplate(town, template, at, Vector3.new(0, 0, side), row[k * 2], "Building")
+					local size = template:GetExtentsSize()
+					placed:ScaleTo(placed:GetScale() * math.min((w - 3) / size.X, 39 / size.Z))
+					-- (the scaling is about its pivot, so set it back down on the sidewalk)
+					local cf, now = placed:GetBoundingBox()
+					placed:PivotTo(placed:GetPivot() + Vector3.new(at.X - cf.X, at.Y - (cf.Y - now.Y / 2), at.Z - cf.Z))
+				end
+			end
+		end
+		for _, dx in { -36, -12, 12, 36 } do
+			Meshes.place(town, "JouleTopiary", frame * CFrame.new(dx, 0, 0))
+		end
+	end
+
+	-- A reading room under the vault's dome.
+	local function library(xi: number, zi: number)
+		local frame = block(xi, zi)
+		planter(frame, -42, -40)
+		planter(frame, 42, -40)
+		local at = frame * CFrame.new(0, 0, 14)
+		local model = hall("JouleLibrary", at, Vector3.new(80, 20, 56), rgb(232, 224, 206), rgb(150, 108, 76), rgb(190, 180, 158), nil, "CrownVaultShell")
+		nameplate(model, at, Vector3.new(0, 18.3, -35.8), Vector2.new(44, 2), "JOULE LIBRARY", rgb(40, 60, 54), rgb(250, 218, 140))
+		staff(model, at, "Librarian", Vector3.new(0, 0.3, 19))
+		box(model, at, "Carpet", Vector3.new(0, 0.3, -6), Vector3.new(12, 0.08, 38), rgb(44, 92, 78), DECOR)
+		local things = { { "ReceptionDesk", 0, 15, 0, 0.8 }, { "PottedPlant", -36, -24 }, { "PottedPlant", 36, -24 }, { "VaseStand", -12, 24 }, { "VaseStand", 12, 24 } }
+		for _, side in { -1, 1 } do
+			for i = 0, 4 do
+				table.insert(things, { "Bookshelf", side * 38.4, -15 + i * 8.6, side * 90 })
+			end
+			for i = 0, 2 do
+				table.insert(things, { "Bookshelf", side * (19 + i * 8.2), 26.6 })
+			end
+			for _, dz in { -13, 3 } do
+				table.insert(things, { "DiningTable", side * 20, dz, 45, 0.95, { Cushion = rgb(44, 92, 78) } })
+			end
+			table.insert(things, { "Armchair", side * 30, 15, side * 35, 1, { Cushion = rgb(120, 60, 50) } })
+		end
+		furnish(model, at, things)
+		chandelier(model, at, 0, 20, -8, 1.5)
+		chandelier(model, at, -22, 20, -5, 1)
+		chandelier(model, at, 22, 20, -5, 1)
+	end
+
+	---------------------------------------------------------------------------------------------
+	-- The seafront
+	---------------------------------------------------------------------------------------------
+
+	-- Between the last streets and the beach: grass with a path on from every street end, and a paved
+	-- promenade along the fence.
+	local WALK = 40 -- how wide the promenade is
+	local function seafront()
+		local x0, x1, z1 = FENCE[1] + 2, FENCE[3] - 2, FENCE[4] - 2
+		local west, south = X[1] - 19, Z[#Z] + 19
+		local function pave(ax: number, az: number, bx: number, bz: number)
+			box(town, CFrame.new((ax + bx) / 2, 0, (az + bz) / 2), "Promenade", Vector3.new(0, -1, 0), Vector3.new(bx - ax, 1.8, bz - az), PAVING, { CastShadow = false })
+		end
+		pave(x0, FENCE[2] + 2, x0 + WALK, z1)
+		pave(x0 + WALK, z1 - WALK, x1, z1)
+		-- a darker band down the middle of it
+		local band = rgb(196, 178, 150)
+		local mid = WALK / 2
+		box(town, CFrame.new(x0 + mid, 0, (FENCE[2] + z1 - mid) / 2), "PromenadeBand", Vector3.new(0, 0.8, 0), Vector3.new(8, 0.06, z1 - mid - FENCE[2] - 4), band, DECOR)
+		box(town, CFrame.new((x0 + mid + x1) / 2, 0, z1 - mid), "PromenadeBand", Vector3.new(0, 0.8, 0), Vector3.new(x1 - x0 - mid, 0.07, 8), band, DECOR)
+		for zi = 2, #Z - 1 do
+			pave(x0 + WALK, Z[zi] - 7, west, Z[zi] + 7)
+		end
+		for xi = 2, #X - 1 do
+			pave(X[xi] - 7, south, X[xi] + 7, z1 - WALK)
+		end
+
+		-- lamps, benches looking out to sea and palms down the promenade
+		local function furniture(at: CFrame, i: number)
+			-- (the frame's -Z is out to sea)
+			if i % 2 == 0 then
+				Meshes.place(town, "JouleLamp", at * CFrame.new(0, 0.8, 16), { light = { 34, 1.5, rgb(255, 230, 196) } })
+			else
+				Meshes.place(town, "JouleBench", at * CFrame.new(0, 0.8, -12))
+				Meshes.place(town, "JoulePlanter", at * CFrame.new(0, 0.8, 15))
+				palm(town, (at * CFrame.new(0, 2.4, 15)).Position, 18 + i % 3)
+			end
+		end
+		for i = 0, 28 do
+			furniture(CFrame.new(x0 + mid, 0, FENCE[2] + 30 + i * 32) * CFrame.Angles(0, math.rad(90), 0), i)
+		end
+		for i = 0, 27 do
+			furniture(CFrame.new(x0 + 60 + i * 32.5, 0, z1 - mid) * CFrame.Angles(0, math.pi, 0), i)
+		end
+
+		-- the lawns: a hedge on the street side, palms, and something different in the middle of each
+		local function lawn(at: CFrame, i: number)
+			hedge(at * CFrame.new(0, 0, 36), 92)
+			for _, side in { -1, 1 } do
+				palm(town, (at * CFrame.new(side * 42, 0, 14)).Position, 19 + side + i % 2)
+				palm(town, (at * CFrame.new(side * 38, 0, -22)).Position, 18 - side)
+				Meshes.place(town, "JouleTopiary", at * CFrame.new(side * 18, 0, 26))
+			end
+			if i % 3 == 0 then
+				disk(town, at, "Plinth", Vector3.new(0, 0, 0), 0.8, 26, MARBLE)
+				Meshes.place(town, "SculptureLoop", at * CFrame.new(0, 0.8, 0), { scale = Vector3.one * 2 })
+			elseif i % 3 == 1 then
+				for k = 0, 3 do
+					hedge(at * CFrame.Angles(0, k * math.pi / 2, 0) * CFrame.new(0, 0, 16), 20, 2.4)
+				end
+				palm(town, at.Position, 22)
+			else
+				disk(town, at, "Plinth", Vector3.new(0, 0, 0), 0.8, 26, MARBLE)
+				Meshes.place(town, "SculptureStack", at * CFrame.new(0, 0.8, 0), { scale = Vector3.one * 2 })
+			end
+		end
+		local lx, lz = (x0 + WALK + west) / 2, (south + z1 - WALK) / 2
+		for zi = 1, #Z - 1 do
+			lawn(CFrame.new(lx, 0, (Z[zi] + Z[zi + 1]) / 2) * CFrame.Angles(0, math.rad(90), 0), zi)
+		end
+		for xi = 1, #X - 1 do
+			if xi ~= 3 then -- (the beach club's)
+				lawn(CFrame.new((X[xi] + X[xi + 1]) / 2, 0, lz) * CFrame.Angles(0, math.pi, 0), xi + 1)
+			end
+		end
+
+		-- the beach club: a low white bar with a pool in front, open toward the sea
+		local club3 = CFrame.new((X[3] + X[4]) / 2, 0, lz) * CFrame.Angles(0, math.pi, 0)
+		box(town, club3, "ClubDeck", Vector3.new(0, -1, 0), Vector3.new(112, 1.8, 102), rgb(206, 176, 136), { CastShadow = false })
+		local at = club3 * CFrame.new(0, 0.8, 28)
+		local blue = rgb(60, 128, 150)
+		local model = hall("TidewaterClub", at, Vector3.new(84, 13, 36), rgb(246, 242, 234), rgb(206, 176, 136), blue, 16)
+		box(model, at, "Awning", Vector3.new(0, 12.2, -22), Vector3.new(88, 0.8, 9), blue)
+		for _, dx in { -42, -14, 14, 42 } do
+			disk(model, at, "AwningPost", Vector3.new(dx, 0, -25.5), 12.2, 0.9, rgb(246, 242, 234))
+		end
+		nameplate(model, at, Vector3.new(0, 13.2, -24), Vector2.new(36, 3.4), "TIDEWATER CLUB", blue, rgb(255, 246, 224))
+		staff(model, at, "Host", Vector3.new(-9, 0.3, -12))
+		local sea = { Cushion = blue }
+		furnish(model, at, {
+			{ "CocktailBar", 0, 11, 0, 0.9 }, { "DiningTable", -30, -7, 20, 0.9, sea }, { "DiningTable", -18, 0, 45, 0.9, sea }, { "DiningTable", 18, 0, 45, 0.9, sea },
+			{ "DiningTable", 30, -7, 20, 0.9, sea }, { "RoundBooth", -33, 10, -45, 0.8, sea }, { "RoundBooth", 33, 10, 45, 0.8, sea }, { "PottedPlant", -39, -15 }, { "PottedPlant", 39, -15 },
+		})
+		for _, s in { -1, 1 } do
+			box(town, club3, "PoolRim", Vector3.new(0, 0.8, -22 + s * 13), Vector3.new(60, 0.9, 2), MARBLE)
+			box(town, club3, "PoolRim", Vector3.new(s * 29, 0.8, -22), Vector3.new(2, 0.9, 24), MARBLE)
+		end
+		box(town, club3, "PoolWater", Vector3.new(0, 0.8, -22), Vector3.new(56, 0.6, 24), Palette.Water, { Transparency = 0.15, Reflectance = 0.1, CastShadow = false })
+		for _, side in { -1, 1 } do
+			for _, dz in { -38, -24, -10 } do -- parasols and loungers
+				local here = club3 * CFrame.new(side * 42, 0.8, dz)
+				disk(town, here, "ParasolPole", Vector3.zero, 8, 0.4, MARBLE)
+				disk(town, here, "Parasol", Vector3.new(0, 7.6, 0), 0.5, 10, if dz == -24 then rgb(250, 244, 230) else blue, { CanCollide = false })
+				for _, dx in { -3.4, 3.4 } do
+					box(town, here, "Lounger", Vector3.new(dx, 0.5, 0), Vector3.new(2.6, 0.5, 7), rgb(250, 246, 238))
+					box(town, here * CFrame.new(dx, 1, 2.6) * CFrame.Angles(math.rad(35), 0, 0), "LoungerBack", Vector3.new(0, 0, 0.6), Vector3.new(2.6, 0.4, 2.8), rgb(250, 246, 238), DECOR)
+				end
+			end
+			palm(town, (club3 * CFrame.new(side * 50, 0.8, -44)).Position, 20)
+		end
+	end
+
+	-- The beach comes right up to the fence: sand for grass from there to the shore, narrowing to
+	-- nothing a little way past the town's corners.
+	local function sand()
+		local terrain = workspace.Terrain
+		local STRIP = 16
+		local function turn(ax: number, az: number, bx: number, bz: number)
+			local region = Region3.new(Vector3.new(ax, -12, az), Vector3.new(bx, 12, bz)):ExpandToGrid(4)
+			terrain:ReplaceMaterial(region, 4, kit.groundMaterial, Enum.Material.Sand)
+		end
+		-- (past the beach's own edge both ways; what's already sand stays as it is)
+		local west, south = -4260, FENCE[4] + 216
+		for z = FENCE[2] - 160, south - STRIP, STRIP do
+			local past = math.max(0, FENCE[2] - z)
+			local x = FENCE[1] - (if past > 0 then past * 0.8 + math.noise(z / 40, 1.5) * 10 else 0)
+			turn(west, z, math.min(x, FENCE[1]), z + STRIP)
+		end
+		for x = FENCE[1], FENCE[3] + 320, STRIP do
+			local past = math.max(0, x - FENCE[3])
+			local z = FENCE[4] + (if past > 0 then past * 0.5 + math.noise(x / 40, 7.5) * 10 else 0)
+			turn(x, math.max(z, FENCE[4]), x + STRIP, south)
+		end
+	end
+
+	---------------------------------------------------------------------------------------------
+	-- The fence
+	---------------------------------------------------------------------------------------------
+
+	-- Dark railings between marble posts on a low marble wall. Open where the streets and the paths to
+	-- the beach go through, with a taller post either side.
+	local function fence()
+		local x0, z0, x1, z1 = FENCE[1], FENCE[2], FENCE[3], FENCE[4]
+		local iron = rgb(38, 46, 66)
+		local function post(at: Vector3, tall: boolean?)
+			local frame = CFrame.new(at)
+			local w, h = if tall then 3.4 else 2.2, if tall then 10 else 7.4
+			box(town, frame, "FencePost", Vector3.new(0, -1, 0), Vector3.new(w, h + 1, w), MARBLE)
+			box(town, frame, "FenceCap", Vector3.new(0, h, 0), Vector3.new(w + 0.8, 0.6, w + 0.8), if tall then GOLD else PAVING, { CastShadow = false })
+			if tall then
+				local globe = box(town, frame, "FenceLamp", Vector3.new(0, h + 0.6, 0), Vector3.one * 2.4, rgb(255, 236, 206), { Shape = Enum.PartType.Ball, CastShadow = false })
+				nightLight(globe, 30, 1.2, rgb(255, 230, 196))
+			end
+		end
+		-- from `a` to `b`; `gaps`: { distance from a, half width }, in order
+		local function side(a: Vector3, b: Vector3, gaps)
+			local length = (b - a).Magnitude
+			local along = CFrame.lookAt(a, b)
+			local from = 0
+			local function run(s0: number, s1: number, openStart: boolean, openEnd: boolean)
+				local count = math.max(1, math.round((s1 - s0) / 22))
+				local bay = (s1 - s0) / count
+				for i = 0, count - 1 do
+					local frame = along * CFrame.new(0, 0, -(s0 + (i + 0.5) * bay))
+					post((along * CFrame.new(0, 0, -(s0 + i * bay))).Position, i == 0 and openStart)
+					box(town, frame, "FenceWall", Vector3.new(0, -1, 0), Vector3.new(1.2, 2.6, bay), MARBLE, { CastShadow = false })
+					for _, y in { 2.3, 6 } do
+						box(town, frame, "FenceRail", Vector3.new(0, y, 0), Vector3.new(0.5, 0.4, bay), iron, { CastShadow = false })
+					end
+					local bars = math.round(bay / 2.4)
+					for k = 1, bars - 1 do
+						box(town, frame, "FenceBar", Vector3.new(0, 1.6, (k / bars - 0.5) * bay), Vector3.new(0.3, 5.2, 0.3), iron, DECOR)
+					end
+				end
+				if openEnd then
+					post((along * CFrame.new(0, 0, -s1)).Position, true)
+				end
+			end
+			for i, gap in gaps do
+				run(from, gap[1] - gap[2], i > 1, true)
+				from = gap[1] + gap[2]
+			end
+			run(from, length, #gaps > 0, false)
+			task.wait()
+		end
+		local nw, ne, se, sw = Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z0), Vector3.new(x1, 0, z1), Vector3.new(x0, 0, z1)
+		side(nw, ne, { { X[AVENUE] - x0, 30 } }) -- the arch
+		side(ne, se, { { Z[2] - z0, 24 } }) -- the street to Joule Heights
+		side(se, sw, { { x1 - X[5], 8 }, { x1 - X[3], 8 } }) -- the beach
+		side(sw, nw, { { z1 - Z[5], 8 }, { z1 - Z[3], 8 } })
+	end
+
 	-- an arch over a street in from the north, and palms along it
 	local function arch(x: number, z: number, name: string)
 		local frame = CFrame.new(x, 0, z - 45)
@@ -908,24 +1159,55 @@ function JouleJunction.build(map: Instance, kit)
 	kit.withRng(7300, function()
 		arch(X[AVENUE], Z[1], "JOULE JUNCTION")
 		arch(VX[#VX], VZ[1], "JOULE HEIGHTS")
-		jeweler(1, 1)
-		vault(2, 1)
-		gallery(3, 1)
-		hotel(4, 1)
-		showroom(5, 1)
+		jeweler(2, 1)
+		vault(3, 1)
+		gallery(4, 1)
+		hotel(5, 1)
+		showroom(6, 1)
 		task.wait()
-		tower(1, 2, "AmpereHouse", "TowerSlant", 0.9, rgb(226, 232, 236), rgb(98, 164, 144))
-		casino(2, 2)
-		square(3, 2)
-		restaurant(4, 2)
-		tower(5, 2, "JouleTower", "TowerTwist", 1.12, rgb(240, 232, 214), GOLD)
+		tower(2, 2, "AmpereHouse", "TowerSlant", 0.9, rgb(226, 232, 236), rgb(98, 164, 144))
+		casino(3, 2)
+		square(4, 2)
+		restaurant(5, 2)
+		tower(6, 2, "JouleTower", "TowerTwist", 1.12, rgb(240, 232, 214), GOLD)
 		task.wait()
-		boutique(1, 3)
-		tower(2, 3, "CoulombPlace", "TowerTerrace", 0.92, rgb(236, 220, 200), rgb(188, 116, 82))
-		club(3, 3)
-		garden(4, 3)
-		tower(5, 3, "FaradayHouse", "TowerCopper", 0.9, rgb(206, 186, 156), rgb(98, 164, 144))
+		boutique(2, 3)
+		tower(3, 3, "CoulombPlace", "TowerTerrace", 0.92, rgb(236, 220, 200), rgb(188, 116, 82))
+		club(4, 3)
+		garden(5, 3)
+		tower(6, 3, "FaradayHouse", "TowerCopper", 0.9, rgb(206, 186, 156), rgb(98, 164, 144))
 		task.wait()
+		-- the new streets toward the sea
+		local cream, stone, blush, sage, mist = rgb(240, 230, 210), rgb(214, 206, 192), rgb(232, 206, 192), rgb(204, 214, 198), rgb(206, 216, 226)
+		local copper = rgb(188, 116, 82)
+		rows(1, 2, { "Midrise", cream, "Office", mist }, { "Midrise", sage, "Midrise", blush })
+		tower(1, 1, "HenryHouse", "TowerDrum", 0.8, rgb(232, 226, 214), copper)
+		garden(1, 3)
+		task.wait()
+		rows(1, 4, { "Office", stone, "Midrise", cream }, { "Midrise", mist, "Midrise", sage })
+		rows(2, 4, { "Shop", blush, "ShopTall", cream, "Shop", sage }, { "ShopTall", mist, "Shop", cream, "ShopTall", blush })
+		tower(3, 4, "OhmTower", "TowerFins", 1, rgb(222, 230, 236), GOLD)
+		library(4, 4)
+		rows(5, 4, { "Midrise", sage, "Midrise", cream }, { "Office", blush, "Midrise", stone })
+		rows(6, 4, { "ShopTall", cream, "Shop", mist, "ShopTall", stone }, { "Shop", sage, "ShopTall", blush, "Shop", cream })
+		task.wait()
+		rows(1, 5, { "ShopTall", sage, "Shop", cream, "ShopTall", blush }, { "Shop", mist, "ShopTall", stone, "Shop", cream })
+		tower(1, 6, "GalvaniTowers", "TowerTwin", 0.85, rgb(240, 232, 214), rgb(98, 164, 144))
+		rows(3, 5, { "Midrise", blush, "Office", cream }, { "Office", sage, "Midrise", mist })
+		garden(4, 5)
+		tower(5, 5, "HertzHouse", "TowerSlant", 1.05, rgb(236, 220, 200), copper)
+		kit.parkingBlock(town, X[6], Z[5], X[7], Z[6])
+		task.wait()
+		rows(2, 5, { "Midrise", mist, "Midrise", cream }, { "Midrise", blush, "Office", stone })
+		rows(2, 6, { "Shop", cream, "ShopTall", sage, "Shop", blush }, { "Shop", mist, "Shop", cream, "Shop", sage })
+		garden(3, 6)
+		rows(4, 6, { "ShopTall", stone, "Shop", blush, "ShopTall", mist }, { "Shop", cream, "Shop", sage, "Shop", blush })
+		rows(5, 6, { "Office", cream, "Midrise", sage }, { "Midrise", cream, "Midrise", mist })
+		tower(6, 6, "WattHouse", "TowerTwist", 0.8, rgb(226, 232, 236), rgb(98, 164, 144))
+		task.wait()
+		seafront()
+		sand()
+		fence()
 		tennis(1, 1)
 		local slate, sand, plum, teal = rgb(70, 76, 88), rgb(150, 106, 78), rgb(96, 60, 84), rgb(52, 96, 106)
 		villa(2, 1, { venue = "Villa Ampere", shell = "VillaModern", wall = MARBLE, house = rgb(242, 238, 230), roof = slate, rug = rgb(52, 110, 140), car = rgb(24, 26, 32) })
@@ -961,9 +1243,9 @@ function JouleJunction.build(map: Instance, kit)
 	end)
 
 	for _, def in {
-		{ place = "Joule Jewelers", base = middle(X, Z, 1, 1, 44, -43), target = middle(X, Z, 1, 1, 0, -25, 1), fixed = true },
-		{ place = "Crown Vault", base = middle(X, Z, 2, 1, 44, -43), target = middle(X, Z, 2, 1, 0, -27, 1), fixed = true },
-		{ place = "Golden Volt Casino", base = middle(X, Z, 2, 2, 44, -43), target = middle(X, Z, 2, 2, 0, -27, 1), fixed = true },
+		{ place = "Joule Jewelers", base = middle(X, Z, 2, 1, 44, -43), target = middle(X, Z, 2, 1, 0, -25, 1), fixed = true },
+		{ place = "Crown Vault", base = middle(X, Z, 3, 1, 44, -43), target = middle(X, Z, 3, 1, 0, -27, 1), fixed = true },
+		{ place = "Golden Volt Casino", base = middle(X, Z, 3, 2, 44, -43), target = middle(X, Z, 3, 2, 0, -27, 1), fixed = true },
 		{ place = "Joule Junction avenue", base = Vector3.new(X[AVENUE] + 22, TOP, Z[1] + 26), target = Vector3.new(X[AVENUE], 1, Z[1]), fixed = false },
 		{ place = "Joule Heights", base = Vector3.new(VX[4] + 22, TOP, VZ[2] + 26), target = Vector3.new(VX[4], 1, VZ[2]), fixed = false },
 	} do

@@ -4941,6 +4941,7 @@ local function builderKit()
 		worldZ1 = WORLD_Z1,
 		groundHeight = groundHeight,
 		-- the default terrain slots of the ground and the beaches
+		groundMaterial = GROUND_MATERIAL,
 		grassSlot = Landscape.slotOf(GROUND_MATERIAL),
 		sandSlot = Landscape.slotOf(Enum.Material.Sand),
 		-- how high the land is at a point, on the island or on its coast
