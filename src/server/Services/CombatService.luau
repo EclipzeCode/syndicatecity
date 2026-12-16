@@ -34,7 +34,8 @@ local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
 local shotFired = Remotes.event("ShotFired")
 local notice = Remotes.event("Notice")
 
-local function gunPart(tool: Tool, handle: BasePart, name: string, size: Vector3, offset: CFrame, color: Color3)
+-- `moves`: on a Weld, whose C0 can be animated, rather than fixed in place.
+local function gunPart(tool: Tool, handle: BasePart, name: string, size: Vector3, offset: CFrame, color: Color3, moves: boolean?): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
@@ -45,11 +46,20 @@ local function gunPart(tool: Tool, handle: BasePart, name: string, size: Vector3
 	p.CanQuery = false
 	p.Massless = true
 	p.CFrame = handle.CFrame * offset
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = p
-	weld.Parent = p
+	if moves then
+		local weld = Instance.new("Weld")
+		weld.Part0 = handle
+		weld.Part1 = p
+		weld.C0 = offset
+		weld.Parent = p
+	else
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = p
+		weld.Parent = p
+	end
 	p.Parent = tool
+	return p
 end
 
 -- Chunky, slightly toy-like pistol built from parts (a Blender mesh replaces it later).
@@ -62,9 +72,11 @@ local function buildPistol(): Tool
 	tool.Grip = CFrame.new(0, -0.45, 0.35)
 
 	local body = Color3.fromRGB(58, 60, 70)
+	local dark = Color3.fromRGB(34, 35, 42)
+	-- the frame, with everything else welded to it
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.45, 0.55, 1.9)
+	handle.Size = Vector3.new(0.4, 0.28, 1.75)
 	handle.Color = body
 	handle.Material = Enum.Material.SmoothPlastic
 	handle.CanCollide = false
@@ -72,14 +84,31 @@ local function buildPistol(): Tool
 	handle.CanQuery = false
 	handle.Parent = tool
 
-	gunPart(tool, handle, "Grip", Vector3.new(0.4, 1.1, 0.55), CFrame.new(0, -0.65, 0.55) * CFrame.Angles(math.rad(-15), 0, 0), body)
-	gunPart(tool, handle, "Stripe", Vector3.new(0.47, 0.14, 1.6), CFrame.new(0, 0.12, -0.05), Color3.fromRGB(255, 176, 48))
-	gunPart(tool, handle, "Barrel", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, 0.05, -1.05), Color3.fromRGB(30, 30, 34))
+	local rake = CFrame.Angles(math.rad(-15), 0, 0)
+	gunPart(tool, handle, "Grip", Vector3.new(0.4, 1.05, 0.55), CFrame.new(0, -0.62, 0.55) * rake, body)
+	gunPart(tool, handle, "GripPanel", Vector3.new(0.46, 0.7, 0.36), CFrame.new(0, -0.6, 0.55) * rake, dark)
+	gunPart(tool, handle, "Mag", Vector3.new(0.34, 0.16, 0.5), CFrame.new(0, -0.62, 0.55) * rake * CFrame.new(0, -0.58, 0), dark)
+	gunPart(tool, handle, "Guard", Vector3.new(0.14, 0.1, 0.5), CFrame.new(0, -0.46, 0.02), body)
+	gunPart(tool, handle, "GuardFront", Vector3.new(0.14, 0.36, 0.1), CFrame.new(0, -0.3, -0.25), body)
+	gunPart(tool, handle, "Trigger", Vector3.new(0.1, 0.24, 0.1), CFrame.new(0, -0.24, 0.1) * CFrame.Angles(math.rad(20), 0, 0), dark)
+	gunPart(tool, handle, "Barrel", Vector3.new(0.22, 0.22, 0.5), CFrame.new(0, 0.22, -0.8), dark)
+	-- the slide, and what rides on it, are on Welds: clients run it back with each shot
+	-- (ShootingAnimation)
+	local slide = gunPart(tool, handle, "Slide", Vector3.new(0.46, 0.36, 1.9), CFrame.new(0, 0.28, 0), body:Lerp(Color3.new(1, 1, 1), 0.08), true)
+	gunPart(tool, slide, "Stripe", Vector3.new(0.48, 0.12, 1.3), CFrame.new(0, -0.02, -0.25), Color3.fromRGB(255, 176, 48), true)
+	gunPart(tool, slide, "Serrations", Vector3.new(0.49, 0.26, 0.3), CFrame.new(0, 0, 0.7), dark, true)
+	gunPart(tool, slide, "FrontSight", Vector3.new(0.08, 0.1, 0.12), CFrame.new(0, 0.22, -0.85), Color3.fromRGB(255, 176, 48), true)
+	gunPart(tool, slide, "RearSight", Vector3.new(0.3, 0.1, 0.12), CFrame.new(0, 0.22, 0.82), dark, true)
 
 	local muzzle = Instance.new("Attachment")
 	muzzle.Name = "Muzzle"
-	muzzle.Position = Vector3.new(0, 0.05, -1.2)
+	muzzle.Position = Vector3.new(0, 0.22, -1.08)
 	muzzle.Parent = handle
+	-- where spent casings come out
+	local port = Instance.new("Attachment")
+	port.Name = "Port"
+	port.Position = Vector3.new(0.25, 0.4, 0.1)
+	port.Parent = handle
 
 	tool:SetAttribute("Ammo", WEAPON.MagazineSize)
 	tool:SetAttribute("MagazineSize", WEAPON.MagazineSize)
@@ -185,7 +214,8 @@ local function onFire(player: Player, target: unknown)
 	local result = workspace:Raycast(origin, direction, params)
 	local hitPosition = if result then result.Position else origin + direction
 	local hitCharacter = false
-	local hitKind = if result and vehicleOf(result.Instance) then "car" else nil
+	local hitCar = if result then vehicleOf(result.Instance) else nil
+	local hitKind = if hitCar then "car" else nil
 
 	if result then
 		local model = result.Instance:FindFirstAncestorOfClass("Model")
@@ -214,7 +244,7 @@ local function onFire(player: Player, target: unknown)
 	end
 
 	HeatService.add(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice else WEAPON.HeatPerShot)
-	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character, hitKind)
+	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character, hitKind, hitCar)
 	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
 	for _, listener in shotListeners do
 		task.spawn(listener, player, origin, result)

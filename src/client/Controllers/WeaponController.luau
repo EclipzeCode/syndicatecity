@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local ShootingAnimation = require(script.Parent.ShootingAnimation)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -31,7 +32,9 @@ local function onActivated()
 		return
 	end
 	lastShot = now
-	fireWeapon:FireServer(mouse.Hit.Position)
+	local target = mouse.Hit.Position
+	ShootingAnimation.predict(target)
+	fireWeapon:FireServer(target)
 end
 
 local function watchTool(tool: Instance)

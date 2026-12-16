@@ -37,6 +37,7 @@ local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
+local Farmstead = require(script.Parent.Farmstead)
 local Optimize = require(script.Parent.Optimize)
 local DocksDetail = require(script.Parent.DocksDetail)
 -- v0.8 part-built towers; the mountains, riverbanks and greenery
@@ -1075,7 +1076,8 @@ local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: b
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 100
 	light.Range = 24
-	light.Brightness = 1.6
+	-- (any brighter and the pumps under it bloom as if they were lit themselves)
+	light.Brightness = 0.75
 	light.Color = Color3.fromRGB(255, 244, 226)
 	light.Enabled = false
 	light.Parent = emitter
@@ -1196,16 +1198,62 @@ local function nightColor(): Color3
 	return NIGHT_COLORS[1]
 end
 
+-- A tall building always has some of its upper floors lit: if the draw leaves them all dark, the
+-- group that came nearest comes on anyway, and some of those with a single group get a second.
+local TALL = 45
+local SECOND_GROUP = 0.4
+
 -- `always`: light every group, from dusk till dawn (gas stations, which stay open all night).
 local function nightWindows(model: Model, always: boolean?)
+	local tall = not always and model:GetExtentsSize().Y > TALL
+	local drawn = {}
 	for _, group in NIGHT_GROUPS do
 		local glass = model:FindFirstChild(group.name)
 		-- same draws whether or not the group's there, so one building can't shift the rest
 		local roll, colorAt = nightRng:NextNumber(), nightColor()
 		local onAt, late, offAt = 17.9 + nightRng:NextNumber() * 1.8, nightRng:NextNumber(), nightRng:NextNumber()
-		if not (glass and glass:IsA("BasePart")) or (not always and roll > group.chance) then
+		if not (glass and glass:IsA("BasePart")) then
 			continue
 		end
+		table.insert(drawn, {
+			group = group,
+			glass = glass,
+			roll = roll,
+			colorAt = colorAt,
+			onAt = onAt,
+			late = late,
+			offAt = offAt,
+			lit = always or roll <= group.chance,
+		})
+	end
+	if tall then
+		-- (the draws above decide this too, so it uses no more random numbers)
+		local dark, lit = {}, {}
+		for _, d in drawn do
+			if d.group.name ~= "WindowsShop" then
+				table.insert(if d.lit then lit else dark, d)
+			end
+		end
+		table.sort(dark, function(a, b)
+			return a.roll - a.group.chance < b.roll - b.group.chance
+		end)
+		if #lit == 0 and dark[1] then
+			dark[1].lit = true
+			table.insert(lit, table.remove(dark, 1))
+		end
+		if #lit == 1 and dark[1] and lit[1].offAt < SECOND_GROUP then
+			dark[1].lit = true
+		end
+		-- and one group stays on till dawn
+		if lit[1] then
+			lit[1].late = 1
+		end
+	end
+	for _, d in drawn do
+		if not d.lit then
+			continue
+		end
+		local group, glass, roll, colorAt, onAt, late, offAt = d.group, d.glass, d.roll, d.colorAt, d.onAt, d.late, d.offAt
 		local shop = group.name == "WindowsShop"
 		if shop and not always then
 			-- shop glass is lamp-lit, never office white or TV blue
@@ -2871,6 +2919,11 @@ local function buildSouthStrip(map: Instance)
 			(lights :: BasePart).Color = Color3.fromRGB(212, 208, 195)
 			CollectionService:AddTag(lights, "StreetLight")
 		end
+		-- gray cabinets: white ones blow out right under the canopy's light
+		local pumps = gas:FindFirstChild("Pumps")
+		if pumps then
+			(pumps :: BasePart).Color = Color3.fromRGB(160, 163, 170)
+		end
 		nightWindows(gas, true)
 		canopyGlow(gas, gas:GetPivot() * CFrame.new(0, 16.4, 0), Vector2.new(56, 32))
 		doorLight(gas, gas:GetPivot():PointToWorldSpace(Vector3.new(0, 8.6, 35)))
@@ -2939,30 +2992,6 @@ local function cabin(parent: Instance, position: Vector3, facing: Vector3)
 	part(model, { Name = "Door", Size = Vector3.new(4, 7, 0.4), CFrame = cf * CFrame.new(0, 3.5, -7.1), Color = Palette.Trunk })
 	part(model, { Name = "Chimney", Size = Vector3.new(2.5, 6, 2.5), CFrame = cf * CFrame.new(6, 14, 3), Color = Palette.Rock })
 	model:SetAttribute("NeedsDriveway", true)
-	model.Parent = parent
-end
-
--- The barn's gable (big doors) faces -Z, toward the farm yard, with the silo beside it.
-local function barn(parent: Instance, position: Vector3)
-	local barnTemplate, siloTemplate = buildingTemplate("Barn"), buildingTemplate("Silo")
-	if barnTemplate and siloTemplate then
-		placeTemplate(parent, barnTemplate, position, Vector3.new(0, 0, -1), nil, "Barn")
-		placeTemplate(parent, siloTemplate, position + Vector3.new(30, 0, 8), Vector3.new(0, 0, -1), nil, "Silo")
-		return
-	end
-	local model = Instance.new("Model")
-	model.Name = "Barn"
-	local red = Color3.fromRGB(150, 54, 44)
-	part(model, { Name = "Body", Size = Vector3.new(50, 24, 36), Position = position + Vector3.new(0, 12, 0), Color = red })
-	part(model, { Name = "Roof", Size = Vector3.new(54, 3, 40), Position = position + Vector3.new(0, 25.5, 0), Color = Palette.Roof })
-	part(model, { Name = "BarnDoor", Size = Vector3.new(16, 16, 0.4), Position = position + Vector3.new(0, 8, -18.2), Color = Color3.fromRGB(235, 228, 214) })
-	part(model, {
-		Name = "Silo",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(44, 14, 14),
-		CFrame = CFrame.new(position + Vector3.new(36, 22, 6)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Palette.Sidewalk,
-	})
 	model.Parent = parent
 end
 
@@ -3108,7 +3137,7 @@ local function buildOutskirts(map: Instance)
 	cabin(outskirts, Vector3.new(-2900, GROUND_Y, -770), Vector3.new(0, 0, 1))
 	cabin(outskirts, Vector3.new(-2810, GROUND_Y, -735), Vector3.new(-0.4, 0, 1))
 
-	-- Farmstead Barn on the south farm road
+	-- the farm's yard, on the south farm road (Farmstead.luau builds the rest)
 	local farmYard = part(outskirts, {
 		Name = "Lot",
 		Size = Vector3.new(200, 0.4, 140),
@@ -3118,7 +3147,6 @@ local function buildOutskirts(map: Instance)
 	})
 	farmYard:SetAttribute("Surface", "dirt")
 	farmYard:SetAttribute("NeedsDriveway", true)
-	barn(outskirts, Vector3.new(-900, GROUND_Y, 1930))
 
 	Airfield.build(outskirts, { part = part, buildingTemplate = buildingTemplate, placeTemplate = placeTemplate, warehouse = warehouse, letterSign = letterSign, crateStack = crateStack, lampPost = lampPost })
 
@@ -3607,7 +3635,6 @@ local function fuelPump(parent: Instance, position: Vector3, facing: Vector3, hi
 		Size = Vector3.new(1.8, 1.2, 0.1),
 		CFrame = base * CFrame.new(0, 4.6, -0.82),
 		Color = Color3.fromRGB(30, 34, 40),
-		Material = Enum.Material.Neon,
 		CastShadow = false,
 	})
 	part(parent, {
@@ -4395,7 +4422,7 @@ local function buildPinehaven(map: Instance)
 			return true
 		end
 		-- (v0.7) the same goes for the city's new blocks and Joule Junction
-		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND } do
+		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND, Farmstead.GROUND } do
 			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
 				return true
 			end
@@ -4964,6 +4991,7 @@ function MapBuilder.build()
 	CityBlocks.build(map, kit)
 	JouleJunction.build(map, kit)
 	TimberCove.build(map, kit)
+	Farmstead.build(map, kit)
 	DocksDetail.build(map, kit)
 	Landscape.materials()
 	Landscape.build(map, kit)

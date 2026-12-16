@@ -9,22 +9,11 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local TweenService = game:GetService("TweenService")
 
 local TITLE_TOP, TITLE_BOTTOM = "SYNDICATE", "CITY"
-local TAGLINE = "CONTRACTS   ·   CARGO   ·   NO QUESTIONS"
 local MIN_SECONDS = 2
 local MAX_SECONDS = 15
 
-local TIPS = {
-	"Press P to open your burner phone and take a contract.",
-	"Hold Shift to sprint.",
-	"Speeding and driving past patrols raises your heat.",
-	"Lose the cops by breaking line of sight. Heat drains faster when they can't see you.",
-	"Cash you carry is lost if you get busted.",
-	"Cops only bust you when you're slow or stopped. Keep moving.",
-}
-
 local INK = Color3.fromRGB(9, 10, 22)
 local TEXT = Color3.fromRGB(244, 242, 236)
-local TEXT_DIM = Color3.fromRGB(176, 172, 200)
 local GOLD = Color3.fromRGB(255, 196, 48) -- Palette.Pickup
 local GOLD_PALE = Color3.fromRGB(255, 236, 178)
 local GOLD_DEEP = Color3.fromRGB(232, 140, 40)
@@ -149,7 +138,7 @@ new("UIGradient", {
 	}),
 }, shade)
 
--- The words: laid out for a 900 x 600 window and scaled with the screen, phones included
+-- The title, and the bar under it: laid out for a 900 x 600 window and scaled with the screen, phones included
 local center = new("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.fromOffset(900, 600),
@@ -213,41 +202,11 @@ for _, side in { -1, 1 } do
 	}, center)
 	new("UIGradient", { Transparency = if side < 0 then NumberSequence.new(1, 0) else NumberSequence.new(0, 1) }, rule)
 end
-new("TextLabel", {
-	BackgroundTransparency = 1,
-	Font = Enum.Font.GothamBold,
-	Text = TAGLINE,
-	TextColor3 = TEXT_DIM,
-	TextSize = 17,
-	Size = UDim2.new(1, 0, 0, 22),
-	Position = UDim2.fromOffset(0, 362),
-}, center)
-
-local status = new("TextLabel", {
-	BackgroundTransparency = 1,
-	Font = Enum.Font.GothamMedium,
-	Text = "Loading the city…",
-	TextColor3 = TEXT,
-	TextSize = 16,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Size = UDim2.fromOffset(400, 20),
-	Position = UDim2.fromOffset(190, 446),
-}, center)
-local percent = new("TextLabel", {
-	BackgroundTransparency = 1,
-	Font = Enum.Font.GothamBlack,
-	Text = "0%",
-	TextColor3 = GOLD,
-	TextSize = 16,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	Size = UDim2.fromOffset(100, 20),
-	Position = UDim2.fromOffset(610, 446),
-}, center)
 local track = new("Frame", {
 	BackgroundColor3 = INK,
 	BackgroundTransparency = 0.25,
 	Size = UDim2.fromOffset(520, 12),
-	Position = UDim2.fromOffset(190, 474),
+	Position = UDim2.fromOffset(190, 420),
 }, center)
 new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, track)
 new("UIStroke", { Color = TEXT, Transparency = 0.8, Thickness = 1 }, track)
@@ -258,38 +217,10 @@ local fill = new("Frame", {
 new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, fill)
 new("UIGradient", { Color = ColorSequence.new(GOLD_DEEP, GOLD_PALE) }, fill)
 
-local tip = new("TextLabel", {
-	BackgroundTransparency = 1,
-	Font = Enum.Font.GothamMedium,
-	Text = TIPS[math.random(#TIPS)],
-	TextColor3 = TEXT_DIM,
-	TextSize = 17,
-	TextWrapped = true,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	Size = UDim2.fromOffset(640, 48),
-	Position = UDim2.fromOffset(130, 512),
-}, center)
-
 gui.Parent = player:WaitForChild("PlayerGui")
 rescale()
 
--- rotate tips while loading
 local done = false
-task.spawn(function()
-	local i = table.find(TIPS, tip.Text) or 1
-	while not done do
-		task.wait(4)
-		if done then
-			break
-		end
-		i = i % #TIPS + 1
-		local fadeOut = TweenService:Create(tip, TweenInfo.new(0.25), { TextTransparency = 1 })
-		fadeOut:Play()
-		fadeOut.Completed:Wait()
-		tip.Text = TIPS[i]
-		TweenService:Create(tip, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
-	end
-end)
 
 -- the sheen over the title, and lights going on and off across the city
 task.spawn(function()
@@ -326,8 +257,6 @@ while true do
 		+ (if spawned then 0.2 else 0)
 	shown = math.max(shown, math.min(target, 1))
 	TweenService:Create(fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(shown, 1) }):Play()
-	percent.Text = `{math.floor(shown * 100)}%`
-	status.Text = if not loaded then "Loading the city…" elseif not spawned then "Finding you a room at the motel…" else "Almost there…"
 	if (loaded and spawned and queue < 5 and elapsed >= MIN_SECONDS) or elapsed >= MAX_SECONDS then
 		break
 	end
@@ -336,8 +265,6 @@ end
 
 done = true
 TweenService:Create(fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(1, 1) }):Play()
-percent.Text = "100%"
-status.Text = "Welcome to Syndicate City"
 task.wait(0.5)
 -- the title comes toward you as the screen clears
 TweenService:Create(fit, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = fit.Scale * 1.12 }):Play()

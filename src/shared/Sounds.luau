@@ -52,6 +52,14 @@ local DEFS: { [string]: Def } = {
 	-- the pistol, and a bullet striking a car's bodywork
 	Gunshot = { id = "rbxassetid://127604219525464", volume = 0.8, near = 15, far = 400, length = 1.2 },
 	BulletHitMetal = { id = "rbxassetid://7046481261", volume = 0.8, near = 8, far = 160 },
+	-- what else a bullet does to a car: singing off the metal, a window going, the light bar
+	-- shorting out, and the last one that finishes it
+	Ricochet = { id = "rbxassetid://9118168612", volume = 0.55, near = 10, far = 180 },
+	BulletHitGlass = { id = "rbxassetid://9114614607", volume = 0.7, near = 10, far = 180 },
+	BulletHitLights = { id = "rbxassetid://9116279560", volume = 0.6, near = 10, far = 160 },
+	CarWrecked = { id = "rbxassetid://9120369181", volume = 0.9, near = 20, far = 350 },
+	-- a new magazine, and the slide
+	Reload = { id = "rbxassetid://9113104509", volume = 0.7, near = 6, far = 60 },
 	-- a car breaking down (a police car shot out of action): the engine dying, then a hiss from
 	-- under the hood for as long as it's out
 	EngineDie = { id = "rbxassetid://4690541787", volume = 0.8, near = 12, far = 220 },
@@ -154,7 +162,7 @@ function Sounds.preload()
 		local sound = Sounds.make(name, holder)
 		table.insert(list, sound)
 	end
-	for _, name in { "CrashCar", "CrashBuilding" } do
+	for _, name in { "CrashCar", "CrashBuilding", "BulletHitMetal", "BulletHitGlass", "BulletHitLights", "Ricochet", "CarWrecked" } do
 		table.move(hitPool(name), 1, HITS, #list + 1, list)
 	end
 	ContentProvider:PreloadAsync(list)

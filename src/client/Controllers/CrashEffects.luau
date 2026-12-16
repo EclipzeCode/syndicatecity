@@ -40,7 +40,8 @@ local function effectsFolder(): Folder
 	return created
 end
 
-local function anchor(position: Vector3): Part
+-- An unseen point in the world to hang effects on; the caller cleans it up.
+function CrashEffects.anchor(position: Vector3): Part
 	local p = Instance.new("Part")
 	p.Name = "Crash"
 	p.Anchored = true
@@ -55,7 +56,8 @@ local function anchor(position: Vector3): Part
 	return p
 end
 
-local function burst(parent: Instance, props: { [string]: any }, count: number)
+-- `count` particles at once from a throwaway emitter with these properties.
+function CrashEffects.burst(parent: Instance, props: { [string]: any }, count: number)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Enabled = false
 	for key, value in props do
@@ -63,10 +65,12 @@ local function burst(parent: Instance, props: { [string]: any }, count: number)
 	end
 	emitter.Parent = parent
 	emitter:Emit(count)
+	-- (the parent may outlive it: the muzzle of a gun)
+	Debris:AddItem(emitter, emitter.Lifetime.Max + 0.2)
 end
 
 -- A flat bright sphere that swells and vanishes in a blink.
-local function flash(position: Vector3, size: number)
+function CrashEffects.flash(position: Vector3, size: number)
 	local ball = Instance.new("Part")
 	ball.Name = "Flash"
 	ball.Shape = Enum.PartType.Ball
@@ -88,9 +92,8 @@ local function flash(position: Vector3, size: number)
 	Debris:AddItem(ball, 0.25)
 end
 
--- The comic word, popping in with a little overshoot, then drifting up and fading.
-local function word(parent: BasePart, kind: string, scale: number)
-	local list = WORDS[kind] or WORDS.building
+-- A comic word (one of `list`), popping in with a little overshoot, then drifting up and fading.
+function CrashEffects.word(parent: BasePart, list: { string }, scale: number)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "CrashWord"
 	gui.Size = UDim2.fromScale(10 * scale, 4 * scale)
@@ -131,14 +134,14 @@ end
 -- roughly 0.5 (a bump) to 1.3 (a big smash).
 function CrashEffects.play(position: Vector3, kind: string, strength: number)
 	local scale = math.clamp(strength, 0.5, 1.3)
-	local holder = anchor(position)
+	local holder = CrashEffects.anchor(position)
 	local attachment = Instance.new("Attachment")
 	attachment.Parent = holder
 
-	flash(position, 5 * scale)
+	CrashEffects.flash(position, 5 * scale)
 
 	-- a ring snapping outward
-	burst(attachment, {
+	CrashEffects.burst(attachment, {
 		Texture = "rbxasset://textures/particles/explosion01_shockwave_main.dds",
 		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255)),
 		LightEmission = 0.6,
@@ -150,7 +153,7 @@ function CrashEffects.play(position: Vector3, kind: string, strength: number)
 	}, 1)
 
 	-- spinning cartoon stars flying out
-	burst(attachment, {
+	CrashEffects.burst(attachment, {
 		Texture = "rbxasset://textures/particles/sparkles_main.dds",
 		Color = STAR_COLORS,
 		LightEmission = 0.8,
@@ -166,7 +169,7 @@ function CrashEffects.play(position: Vector3, kind: string, strength: number)
 	}, math.round(10 * scale))
 
 	-- a puff of soft gray smoke that rolls up and thins out
-	burst(attachment, {
+	CrashEffects.burst(attachment, {
 		Texture = "rbxasset://textures/particles/smoke_main.dds",
 		Color = ColorSequence.new(Color3.fromRGB(235, 235, 240), Color3.fromRGB(150, 150, 160)),
 		LightInfluence = 0.5,
@@ -188,7 +191,7 @@ function CrashEffects.play(position: Vector3, kind: string, strength: number)
 
 	-- chips of whatever was hit: bark and leaves off a tree, sparks off a car or wall
 	if kind == "nature" then
-		burst(attachment, {
+		CrashEffects.burst(attachment, {
 			Texture = "rbxasset://textures/particles/SquareParticle.png",
 			Color = ColorSequence.new(Color3.fromRGB(96, 170, 70), Color3.fromRGB(120, 84, 52)),
 			Lifetime = NumberRange.new(0.6, 1.1),
@@ -200,7 +203,7 @@ function CrashEffects.play(position: Vector3, kind: string, strength: number)
 			Size = NumberSequence.new(0.5),
 		}, 12)
 	else
-		burst(attachment, {
+		CrashEffects.burst(attachment, {
 			Texture = "rbxasset://textures/particles/fire_sparks_main.dds",
 			Color = ColorSequence.new(Color3.fromRGB(255, 220, 120)),
 			LightEmission = 1,
@@ -212,7 +215,7 @@ function CrashEffects.play(position: Vector3, kind: string, strength: number)
 		}, math.round(12 * scale))
 	end
 
-	word(holder, kind, scale)
+	CrashEffects.word(holder, WORDS[kind] or WORDS.building, scale)
 	Debris:AddItem(holder, 2.2)
 end
 

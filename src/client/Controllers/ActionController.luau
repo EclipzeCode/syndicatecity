@@ -1,12 +1,12 @@
 --!strict
 -- Character animations played from code: loading and unloading cargo (handed over by the contact
 -- and taken by the collector, who animate too), NPCs waving hello, being arrested, being knocked
--- down by a car, and firing the pistol. They pose the R15 joints directly (their Transform) instead of using uploaded
+-- down by a car (the pistol's are in ShootingAnimation). They pose the R15 joints directly (their Transform) instead of using uploaded
 -- Animation assets, so they need nothing from the Roblox asset pipeline. The joints may be Motor6Ds
 -- or AnimationConstraints depending on the avatar; both have a Transform.
 --
 -- Transform doesn't replicate, so every client plays them for every character it can see: the
--- server sends one CharacterAction event (or ShotFired) and each client runs the same timeline.
+-- server sends one CharacterAction event and each client runs the same timeline.
 -- The client that owns the character also takes its controls away and walks it where it's going.
 --
 -- A pose only names the joints it cares about; every other joint keeps playing whatever the
@@ -20,15 +20,16 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Rig = require(script.Parent.Rig)
+local ShootingAnimation = require(script.Parent.ShootingAnimation)
 
 local player = Players.LocalPlayer
 local MOVES = Config.Jobs.CargoMoves
 
 local ActionController = {}
 
-type Pose = { [string]: CFrame }
--- Motor6D or AnimationConstraint
-type Joint = any
+type Pose = Rig.Pose
+type Joint = Rig.Joint
 type Key = { time: number, pose: Pose? }
 -- one stretch of the crate's journey: from `a` to `b` between two times, `arc` studs up at midway
 type Leg = { from: number, to: number, a: () -> CFrame, b: () -> CFrame, arc: number }
@@ -46,28 +47,7 @@ type Clip = {
 	events: { { time: number, run: () -> () } },
 }
 
-type Aim = { started: number, target: Vector3, motors: { [string]: Joint } }
-
--- part that holds each R15 joint
-local JOINT_PARTS: { [string]: string } = {
-	Root = "LowerTorso",
-	Waist = "UpperTorso",
-	Neck = "Head",
-	LeftShoulder = "LeftUpperArm",
-	RightShoulder = "RightUpperArm",
-	LeftElbow = "LeftLowerArm",
-	RightElbow = "RightLowerArm",
-	LeftHip = "LeftUpperLeg",
-	RightHip = "RightUpperLeg",
-	LeftKnee = "LeftLowerLeg",
-	RightKnee = "RightLowerLeg",
-}
-
--- Degrees. Arms hang down at 0: x = 90 points them forward. Positive x on the waist or neck leans
--- back, negative bends forward. Y turns a raised limb across the body.
-local function rot(x: number, y: number?, z: number?): CFrame
-	return CFrame.fromEulerAnglesYXZ(math.rad(x), math.rad(y or 0), math.rad(z or 0))
-end
+local rot, smooth, motorsOf = Rig.rot, Rig.smooth, Rig.motorsOf
 
 local POSES: { [string]: Pose } = {
 	-- down on the haunches, reaching for something on the ground
@@ -144,14 +124,10 @@ local POSES: { [string]: Pose } = {
 	},
 }
 
-local AIM_SECONDS = 0.75
-local BLEND_OUT = 0.18
-
 local clips: { [Model]: Clip } = {}
 -- NPCs turning to face someone: their root (anchored) eases round to `to` over `seconds`
 type Turn = { root: BasePart, from: CFrame, to: CFrame, started: number, seconds: number }
 local turns: { [Model]: Turn } = {}
-local aims: { [Model]: Aim } = {}
 local folder: Folder
 
 -- the local player's character turns toward this while it's set
@@ -170,26 +146,6 @@ local LOCKED_INPUTS = {
 	Enum.KeyCode.Thumbstick1,
 	Enum.KeyCode.ButtonA,
 }
-
-local function motorsOf(character: Model): { [string]: Joint }
-	local motors: { [string]: Joint } = {}
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
-		return motors
-	end
-	for joint, partName in JOINT_PARTS do
-		local part = character:FindFirstChild(partName)
-		local motor = part and part:FindFirstChild(joint)
-		if motor and (motor:IsA("Motor6D") or motor:IsA("AnimationConstraint")) then
-			motors[joint] = motor
-		end
-	end
-	return motors
-end
-
-local function smooth(alpha: number): number
-	return alpha * alpha * (3 - 2 * alpha)
-end
 
 ---------------------------------------------------------------------------------------------------
 -- Local player: controls, walking, facing
@@ -229,8 +185,7 @@ local function updateLocal(dt: number)
 	if not character or not humanoid or not root then
 		return
 	end
-	local aim = aims[character]
-	local target = if aim then aim.target else faceTarget
+	local target = ShootingAnimation.facing(character) or faceTarget
 	local turning = target ~= nil and humanoid.SeatPart == nil
 	humanoid.AutoRotate = not turning
 	if turning and target then
@@ -851,72 +806,22 @@ local function onAction(character: Model?, action: string, info: any)
 	end
 end
 
----------------------------------------------------------------------------------------------------
--- Shooting
----------------------------------------------------------------------------------------------------
-
-local function onShot(_origin: Vector3, hit: Vector3, _hitCharacter: boolean, shooter: Model?)
-	if not shooter or not shooter.Parent then
-		return
-	end
-	local aim = aims[shooter]
-	if aim then
-		aim.started = os.clock()
-		aim.target = hit
-	else
-		aims[shooter] = { started = os.clock(), target = hit, motors = motorsOf(shooter) }
-	end
-end
-
--- Arm straight out at the target, the other hand steadying it, and a sharp kick up on every shot
--- that dies away in a fraction of a second. Runs after the clips, on top of the tool hold pose.
-local function updateAims()
-	local now = os.clock()
-	for character, aim in aims do
-		local age = now - aim.started
-		local torso = character:FindFirstChild("UpperTorso") :: BasePart?
-		if age > AIM_SECONDS or not character.Parent or not torso then
-			aims[character] = nil
-			continue
-		end
-		local toTarget = aim.target - torso.Position
-		local pitch = 0
-		if toTarget.Magnitude > 1 then
-			pitch = math.clamp(math.deg(math.asin(toTarget.Unit.Y)), -45, 45)
-		end
-		local kick = math.exp(-age * 15)
-		local weight = math.min(1, age / 0.05 + 0.4) * math.clamp((AIM_SECONDS - age) / BLEND_OUT, 0, 1)
-		local pose: Pose = {
-			RightShoulder = rot(90 + pitch + kick * 17, 8),
-			RightElbow = rot(kick * 20),
-			LeftShoulder = rot(78 + pitch, -34),
-			LeftElbow = rot(34),
-			Waist = rot(kick * 5, 6),
-			Neck = rot(pitch * 0.6, -6),
-		}
-		for joint, target in pose do
-			local motor = aim.motors[joint]
-			if motor then
-				motor.Transform = motor.Transform:Lerp(target, weight)
-			end
-		end
-	end
-end
-
 function ActionController.init()
 	folder = Instance.new("Folder")
 	folder.Name = "ActionProps"
 	folder.Parent = workspace
 
 	Remotes.event("CharacterAction").OnClientEvent:Connect(onAction)
-	Remotes.event("ShotFired").OnClientEvent:Connect(onShot)
 
 	-- after the Animator has written this frame's pose, before the character is drawn
 	RunService.PreSimulation:Connect(function(dt)
 		updateLocal(dt)
 		updateTurns()
 		updateClips()
-		updateAims()
+		-- (the pistol goes on top of the tool hold pose)
+		ShootingAnimation.update(dt, function(character)
+			return clips[character] ~= nil
+		end)
 	end)
 	RunService.RenderStepped:Connect(updateCrates)
 end

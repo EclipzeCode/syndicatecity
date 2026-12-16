@@ -72,9 +72,9 @@ MeshImporter.Buildings = {
 	"TowerTerraceBig",
 	"TowerFinsBig",
 }
--- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py and timber.py write
+-- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py, timber.py and farm.py write
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps" }
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -134,6 +134,10 @@ end
 -- the forest's plants (art/blender/timber.py): like Nature, only a trunk stops anything
 local WILD: { [string]: boolean } = {}
 for _, name in { "FirGiant", "FirTall", "FirYoung", "TreeBirch", "Fern", "FlowersWhite", "FlowersPurple" } do
+	WILD[name] = true
+end
+-- and the farm's crops and orchard (farm_props.py)
+for _, name in { "CropCorn", "CropWheat", "CropCabbage", "CropPumpkin", "CropSunflower", "AppleTree" } do
 	WILD[name] = true
 end
 -- ...but these are solid throughout: clipped hedges stand like a wall, and a dune is a hill

@@ -769,6 +769,7 @@ local function updateDisabled(cop: Cop, now: number): boolean
 	if cop.health <= 0 then
 		cop.health = POLICE.CarHealth
 		cop.car:SetAttribute("BrokenDown", false)
+		cop.car:SetAttribute("ShotDamage", 0)
 		local smoke = cop.chassis:FindFirstChild("DisabledSmoke") :: Smoke?
 		if smoke then
 			smoke.Enabled = false
@@ -781,6 +782,8 @@ local function onCopHit(car: Model, _shooter: Player)
 	for _, cop in cops do
 		if cop.car == car and cop.disabledUntil <= os.clock() then
 			cop.health -= 1
+			-- how shot up it is, 0 to 1: clients show it (ShotEffects)
+			cop.car:SetAttribute("ShotDamage", 1 - math.max(0, cop.health) / POLICE.CarHealth)
 			if cop.health <= 0 then
 				cop.disabledUntil = os.clock() + POLICE.DisabledSeconds
 				-- clients cut the engine and play it dying, then a hiss (CarSoundController)

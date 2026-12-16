@@ -134,7 +134,8 @@ local function applyMeshes(model: Model, chassis: BasePart, template: Model, col
 		p.Massless = true
 		p.CanCollide = false
 		p.CanTouch = false
-		p.CanQuery = false
+		-- (the light bar and tires stand clear of the physics body, so they stop bullets themselves)
+		p.CanQuery = p.Name == "SirenRed" or p.Name == "SirenBlue" or string.sub(p.Name, 1, 5) == "Wheel"
 		p.CFrame = chassis.CFrame * source.CFrame
 		if p.Name == "Body" then
 			p.Color = color
