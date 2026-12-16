@@ -37,6 +37,7 @@ local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
+local Optimize = require(script.Parent.Optimize)
 local DocksDetail = require(script.Parent.DocksDetail)
 -- v0.8 part-built towers; the mountains, riverbanks and greenery
 local Towers = require(script.Parent.Towers)
@@ -4576,38 +4577,12 @@ function MapBuilder.applyLighting()
 	end
 end
 
--- How far the map draws. The island is about 7,300 by 4,700 studs; the client streams in what's
--- within StreamingTargetRadius (memory allowing) and keeps it until memory runs low, so from
--- anywhere most of the island is loaded and the Atmosphere haze hides the rest. Road tiles are
--- Persistent (placeTile), so they're always there. Terrain (the grass, beaches and sea floor)
--- only streams by radius, which is why the radius has to be this big.
-local STREAMING_TARGET = 3072
-local STREAMING_MIN = 256
-
+-- How the map streams, and everything else that keeps it cheap to run: Tools.Optimize.
 function MapBuilder.applyStreaming()
-	workspace.StreamingEnabled = true
-	workspace.StreamingTargetRadius = STREAMING_TARGET
-	workspace.StreamingMinRadius = STREAMING_MIN
-	workspace.StreamingIntegrityMode = Enum.StreamingIntegrityMode.PauseOutsideLoadedArea
-
-	-- Automatic render fidelity swaps meshes for cruder versions with distance, which on these
-	-- already low-poly pieces makes roads, grass tufts and beach pieces break up or vanish.
-	-- Draw them as modelled at every distance (cars clone from Assets, so set the templates too).
-	local roots: { Instance } = { workspace }
-	local assets = ServerStorage:FindFirstChild("Assets")
-	if assets then
-		table.insert(roots, assets)
+	local map = workspace:FindFirstChild("Map")
+	if map then
+		print(Optimize.run(map))
 	end
-	local changed = 0
-	for _, root in roots do
-		for _, d in root:GetDescendants() do
-			if d:IsA("MeshPart") and d.RenderFidelity ~= Enum.RenderFidelity.Precise then
-				d.RenderFidelity = Enum.RenderFidelity.Precise
-				changed += 1
-			end
-		end
-	end
-	return changed
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -5019,8 +4994,8 @@ function MapBuilder.build()
 	MapBuilder.buildWaterGrid()
 	MapBuilder.buildCrashPads()
 	MapBuilder.applyLighting()
-	MapBuilder.applyStreaming()
 	Meshes.stopCamera(map)
+	MapBuilder.applyStreaming()
 
 	local count = 0
 	for _, d in map:GetDescendants() do

@@ -148,6 +148,8 @@ local lastScan = -math.huge
 local scannerChip: TextLabel
 local pin: Frame
 local compass: TextLabel
+-- how far from the map's middle the N badge rides
+local compassRadius = 97
 local turnChip: Frame
 local turnArrow: TextLabel
 local turnTitle: TextLabel
@@ -157,6 +159,20 @@ local limitSign: Frame
 local limitStroke: UIStroke
 local remainingLabel: TextLabel
 local destLabel: TextLabel
+
+-- The map is well over a thousand pieces (every road and block on the island), and Roblox lays out
+-- each one again whenever the map turns, shown or not: milliseconds a frame while driving. So only
+-- the pieces near the player are on it; the rest wait off it (no Parent) until they're close.
+type Piece = { frame: GuiObject, x: number, z: number, reach: number, shown: boolean }
+local pieces: { Piece } = {}
+local piecesFrom: Vector3? = nil
+-- sorted out again each time the player has come this far (studs)
+local PIECES_STEP = 100
+-- how far off the map shows, from the player to its farthest corner when zoomed right out (studs)
+local viewReach = 1100
+-- the map moves at most this often
+local MAP_EVERY = 1 / 30
+local mapTick = math.huge
 
 ---------------------------------------------------------------------------------------------------
 -- Drawing helpers (world studs -> map pixels at SCALE)
@@ -253,6 +269,25 @@ local function drawBase(layer: Instance)
 	end
 end
 
+-- Puts the pieces of the map near `position` on it and takes the rest off.
+local function showPieces(position: Vector3)
+	local from = piecesFrom
+	if from and Vector3.new(position.X - from.X, 0, position.Z - from.Z).Magnitude < PIECES_STEP then
+		return
+	end
+	piecesFrom = position
+	local reach = viewReach + PIECES_STEP
+	for _, piece in pieces do
+		local dx, dz = piece.x - position.X, piece.z - position.Z
+		local far = reach + piece.reach
+		local show = dx * dx + dz * dz < far * far
+		if show ~= piece.shown then
+			piece.shown = show
+			piece.frame.Parent = if show then roadLayer else nil
+		end
+	end
+end
+
 local function buildMap()
 	local map = workspace:FindFirstChild("Map")
 	if not map or not loadGraph() then
@@ -294,6 +329,22 @@ local function buildMap()
 		return ROAD_WIDTH[a.kind] < ROAD_WIDTH[b.kind]
 	end)
 	drawBase(roadLayer)
+	table.clear(pieces)
+	piecesFrom = nil
+	for i, frame in roadLayer:GetChildren() do
+		if frame:IsA("GuiObject") then
+			-- (the order they're drawn in, which would otherwise change as they come and go)
+			frame.ZIndex = i
+			local position, size = frame.Position, frame.Size
+			table.insert(pieces, {
+				frame = frame,
+				x = position.X.Offset / SCALE,
+				z = position.Y.Offset / SCALE,
+				reach = Vector2.new(size.X.Offset, size.Y.Offset).Magnitude / 2 / SCALE,
+				shown = true,
+			})
+		end
+	end
 	-- the places worth knowing, as pins (they turn to stay upright: see update)
 	local published = ReplicatedStorage:FindFirstChild("GpsPlaces")
 	table.clear(places)
@@ -847,6 +898,24 @@ function GpsApp.build(page: Frame, openFullMap: (() -> ())?)
 	remainingLabel = Theme.label({ Font = F.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -124, 0, 20), Position = UDim2.fromOffset(112, 12), Parent = info })
 	destLabel = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -124, 0, 16), Position = UDim2.fromOffset(112, 36), Parent = info })
 
+	-- (measured when it changes: reading a size every frame makes Roblox lay everything out again)
+	local function measure()
+		local size = mapView.AbsoluteSize
+		compassRadius = math.min(size.X, size.Y) / 2 - 16
+		-- the phone is scaled to the screen; the map's own pixels aren't
+		local phoneScale = limitSign.AbsoluteSize.X / 40
+		if phoneScale > 0.05 then
+			local corner = Vector2.new(size.X * 0.5, size.Y * 0.68).Magnitude / phoneScale
+			local reach = corner / (SCALE * ZOOM_DRIVING)
+			if math.abs(reach - viewReach) > 1 then
+				viewReach = reach
+				piecesFrom = nil
+			end
+		end
+	end
+	mapView:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+	task.defer(measure)
+
 	-- the Places list, over the map
 	placesPanel = Theme.new("Frame", {
 		Name = "PlacesPanel",
@@ -926,22 +995,29 @@ function GpsApp.update(dt: number)
 	-- heading-up: in a car follow the car, on foot follow the camera
 	local look = if seat then seat.CFrame.LookVector else (workspace.CurrentCamera :: Camera).CFrame.LookVector
 	local heading = math.deg(math.atan2(look.X, -look.Z))
-	pivot.Rotation = -heading
-	world.Position = UDim2.fromOffset(-position.X * SCALE, -position.Z * SCALE)
-	-- place pins stay upright and the same size whatever the zoom
-	for _, pinFrame in placePins do
-		pinFrame.Rotation = heading
-		pinFrame.Size = UDim2.fromOffset(18 / zoom.Scale, 18 / zoom.Scale)
-	end
 	-- got to the place the player picked: back to the job
 	GpsApp.checkArrival(position)
-	local targetZoom = if seat then ZOOM_DRIVING + (ZOOM_ON_FOOT - ZOOM_DRIVING) * (1 - math.clamp(speed / 80, 0, 1)) else ZOOM_ON_FOOT
-	zoom.Scale += (targetZoom - zoom.Scale) * math.min(1, dt * 2)
-	-- the N badge rides the map edge on the north side: screen up turned by the map's rotation
-	local north = math.rad(-heading)
-	local size = mapView.AbsoluteSize
-	local r = math.min(size.X, size.Y) / 2 - 16
-	compass.Position = UDim2.new(0.5, r * math.sin(north), 0.5, -r * math.cos(north))
+	mapTick += dt
+	if mapTick >= MAP_EVERY then
+		local step = math.min(mapTick, 0.5)
+		mapTick = 0
+		showPieces(position)
+		pivot.Rotation = -heading
+		world.Position = UDim2.fromOffset(-position.X * SCALE, -position.Z * SCALE)
+		local targetZoom = if seat then ZOOM_DRIVING + (ZOOM_ON_FOOT - ZOOM_DRIVING) * (1 - math.clamp(speed / 80, 0, 1)) else ZOOM_ON_FOOT
+		if math.abs(targetZoom - zoom.Scale) > 0.002 then
+			zoom.Scale += (targetZoom - zoom.Scale) * math.min(1, step * 2)
+		end
+		-- place pins stay upright and the same size whatever the zoom
+		local pinSize = UDim2.fromOffset(18 / zoom.Scale, 18 / zoom.Scale)
+		for _, pinFrame in placePins do
+			pinFrame.Rotation = heading
+			pinFrame.Size = pinSize
+		end
+		-- the N badge rides the map edge on the north side: screen up turned by the map's rotation
+		local north = math.rad(-heading)
+		compass.Position = UDim2.new(0.5, compassRadius * math.sin(north), 0.5, -compassRadius * math.cos(north))
+	end
 
 	-- the scanner: chase cars flash, everything clears if the feed stops
 	local scanning = os.clock() - lastScan < SCANNER_STALE_SECONDS

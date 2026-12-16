@@ -41,6 +41,7 @@ local LIFT = 0.22
 
 type Wave = {
 	part: Part,
+	gui: SurfaceGui,
 	group: CanvasGroup,
 	strokes: { Frame },
 	glint: boolean,
@@ -110,6 +111,8 @@ local function newWave(glint: boolean): Wave
 	gui.Face = Enum.NormalId.Top
 	gui.LightInfluence = 0.4
 	gui.CanvasSize = if glint then Vector2.new(80, 80) else Vector2.new(360, 120)
+	-- (off until it's on the water: an invisible one costs as much to draw as any other)
+	gui.Enabled = false
 	gui.Parent = p
 	local group = Instance.new("CanvasGroup")
 	group.BackgroundTransparency = 1
@@ -133,7 +136,7 @@ local function newWave(glint: boolean): Wave
 			table.insert(strokes, pill(group, UDim2.new(0.13, 0, 0, 6), UDim2.fromScale(0.56 + i * 0.1, 0.72 + i * i * 0.04), i * 9))
 		end
 	end
-	return { part = p, group = group, strokes = strokes, glint = glint, born = 0, life = 1, position = Vector3.zero, yaw = 0, alive = false }
+	return { part = p, gui = gui, group = group, strokes = strokes, glint = glint, born = 0, life = 1, position = Vector3.zero, yaw = 0, alive = false }
 end
 
 -- Puts a wave on open water somewhere around the camera, if it finds some.
@@ -175,10 +178,11 @@ local function updateWaves(eye: Vector3, now: number, swellClock: number, color:
 				spawnWave(wave, eye, now)
 			end
 			if not wave.alive then
-				wave.group.GroupTransparency = 1
+				wave.gui.Enabled = false
 				continue
 			end
 			age = 0
+			wave.gui.Enabled = true
 			for _, stroke in wave.strokes do
 				stroke.BackgroundColor3 = color
 			end
