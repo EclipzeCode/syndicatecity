@@ -36,6 +36,7 @@ local MapRooms = require(script.Parent.MapRooms)
 local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local Airfield = require(script.Parent.Airfield)
+local TimberCove = require(script.Parent.TimberCove)
 local DocksDetail = require(script.Parent.DocksDetail)
 -- v0.8 part-built towers; the mountains, riverbanks and greenery
 local Towers = require(script.Parent.Towers)
@@ -338,7 +339,7 @@ local function defineRoads()
 	node("W5", -3400, -150, "Outskirts")
 	chain("street", { gridId(1, 3), "W1", "W2", "W3", "W4", "W5", "HW1" })
 
-	-- dirt roads: the sawmill and quarry loop across the north, joining Ridge Road
+	-- dirt roads: the loop across the north, past the sawmill, joining Ridge Road
 	node("WD", -1000, -900, "Outskirts")
 	node("D1", -1800, -1000, "Outskirts")
 	node("D2", -2200, -1500, "Outskirts")
@@ -369,6 +370,7 @@ local function defineRoads()
 	CityBlocks.roads(plan)
 	JouleJunction.roads(plan)
 	Airfield.roads(plan)
+	TimberCove.roads(plan)
 end
 
 -- Where roads of different kinds meet, their ends overlap (each piece runs a little past its
@@ -1759,7 +1761,7 @@ end
 type Hill = { center: Vector3, radius: number, height: number }
 local hills: { Hill } = {}
 
--- spots kept free of trees and hills: rest stop, sawmill, cabins, quarry, farm, airstrip, motel strip
+-- spots kept free of trees and hills: rest stop, sawmill, cabins, Timber Cove's east side, farm, airstrip, motel strip
 local CLEARINGS = {
 	{ -2040, 540, -1860, 680 },
 	{ -2420, -1760, -2140, -1520 },
@@ -3105,21 +3107,6 @@ local function buildOutskirts(map: Instance)
 	cabin(outskirts, Vector3.new(-2900, GROUND_Y, -770), Vector3.new(0, 0, 1))
 	cabin(outskirts, Vector3.new(-2810, GROUND_Y, -735), Vector3.new(-0.4, 0, 1))
 
-	-- the Gravel Quarry at the top of the dirt loop
-	local yard = part(outskirts, {
-		Name = "Lot",
-		Size = Vector3.new(380, 0.4, 280),
-		Position = Vector3.new(-750, GROUND_Y + 0.1, -2270),
-		Color = Palette.Dirt,
-		CastShadow = false,
-	})
-	yard:SetAttribute("Surface", "dirt")
-	yard:SetAttribute("NeedsDriveway", true)
-	for _ = 1, 10 do
-		rock(outskirts, Vector3.new(-750 + rng:NextNumber(-170, 170), GROUND_Y, -2340 + rng:NextNumber(-60, 40)), rng:NextNumber(1.5, 3.5))
-	end
-	building(outskirts, Vector3.new(-860, GROUND_Y, -2180), Vector3.new(40, 14, 20), Palette.Industrial[3], Vector3.new(0, 0, 1))
-
 	-- Farmstead Barn on the south farm road
 	local farmYard = part(outskirts, {
 		Name = "Lot",
@@ -3385,8 +3372,8 @@ local function buildGpsAreas(map: Instance)
 			value.Parent = areas
 		end
 	end
-	-- the two cities' names, for the map
-	for _, city in { { "Syndicate City", Vector3.new(0, 0, -240) }, { "Pinehaven", PINEHAVEN_CENTER }, { "Joule Junction", JouleJunction.CENTER } } do
+	-- the towns' names, for the map
+	for _, city in { { "Syndicate City", Vector3.new(0, 0, -240) }, { "Pinehaven", PINEHAVEN_CENTER }, { "Joule Junction", JouleJunction.CENTER }, { "Timber Cove", TimberCove.CENTER } } do
 		local label = Instance.new("Vector3Value")
 		label.Name = city[1]
 		label.Value = city[2]
@@ -4407,7 +4394,7 @@ local function buildPinehaven(map: Instance)
 			return true
 		end
 		-- (v0.7) the same goes for the city's new blocks and Joule Junction
-		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND } do
+		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND } do
 			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
 				return true
 			end
@@ -5001,6 +4988,7 @@ function MapBuilder.build()
 	local kit = builderKit()
 	CityBlocks.build(map, kit)
 	JouleJunction.build(map, kit)
+	TimberCove.build(map, kit)
 	DocksDetail.build(map, kit)
 	Landscape.materials()
 	Landscape.build(map, kit)

@@ -72,9 +72,9 @@ MeshImporter.Buildings = {
 	"TowerTerraceBig",
 	"TowerFinsBig",
 }
--- Sets of models uploaded as one FBX each (art/blender/docks.py and joule.py write
+-- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py and timber.py write
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2" }
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -128,8 +128,13 @@ local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
 
 -- water and flags: walked and looked through (a building's own planting is as solid as the rest)
 local SOFT: { [string]: boolean } = {}
-for _, name in { "Flag", "Water", "WaterTop", "Fall", "FallTop" } do
+for _, name in { "Flag", "Water", "WaterTop", "Fall", "FallTop", "Flame", "FlameCore" } do
 	SOFT[name] = true
+end
+-- the forest's plants (art/blender/timber.py): like Nature, only a trunk stops anything
+local WILD: { [string]: boolean } = {}
+for _, name in { "FirGiant", "FirTall", "FirYoung", "TreeBirch", "Fern", "FlowersWhite", "FlowersPurple" } do
+	WILD[name] = true
 end
 -- ...but these are solid throughout: clipped hedges stand like a wall, and a dune is a hill
 local FIRM: { [string]: boolean } = { HedgeRow = true, JouleTopiary = true, SandDuneA = true, SandDuneB = true }
@@ -276,6 +281,9 @@ local function fidelityOf(asset: string, partName: string, category: string): En
 		return if partName == "Grass" then nil else Enum.CollisionFidelity.PreciseConvexDecomposition
 	elseif category ~= "Buildings" then
 		return COLLISION[category][partName]
+	end
+	if WILD[asset] then
+		return if partName == "Trunk" then Enum.CollisionFidelity.PreciseConvexDecomposition else nil
 	end
 	-- (palm fronds are like any tree's leaves)
 	local frond = string.sub(asset, 1, 4) == "Palm" and string.sub(partName, 1, 6) == "Leaves"
@@ -451,6 +459,9 @@ function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } 
 		task.wait()
 	end
 	imported:Destroy()
+	-- a mesh that's only just loaded drops the collision shape it's given, so they're all set again
+	task.wait(1)
+	MeshImporter.solidify()
 	return warnings
 end
 

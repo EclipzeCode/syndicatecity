@@ -91,7 +91,7 @@ function CityBlocks.roads(plan)
 	plan.link(id(-960, -160), "W1", "street", true)
 	plan.link(id(-960, -800), "WD", "dirt", true)
 	-- Ridge Road runs past the city's north edge: two streets go up to it, and the dirt road from
-	-- the quarry comes in between the towers
+	-- Timber Cove comes in between the towers
 	plan.unlink("N1", "N2")
 	plan.unlink("D5", "N1")
 	plan.nodes.N1 = nil

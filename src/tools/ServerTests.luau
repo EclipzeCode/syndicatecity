@@ -1484,7 +1484,7 @@ local function pinehavenTests(services)
 	for _, value in (map and map:FindFirstChild("GpsAreas") or Instance.new("Folder")):GetChildren() do
 		labels += if value:GetAttribute("Kind") == "label" then 1 else 0
 	end
-	check("the towns are named on the GPS", labels == 3, labels)
+	check("the towns are named on the GPS", labels == 4, labels)
 end
 
 -- Buying in person at Pinehaven Motors and the garage, and the boost mod.
