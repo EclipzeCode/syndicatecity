@@ -7,6 +7,7 @@ local PlayerDataService = require(Services.PlayerDataService)
 local EconomyService = require(Services.EconomyService)
 local ReputationService = require(Services.ReputationService)
 local ProgressionService = require(Services.ProgressionService)
+local BountyService = require(Services.BountyService)
 local HeatService = require(Services.HeatService)
 local EvidenceService = require(Services.EvidenceService)
 local InsiderService = require(Services.InsiderService)
@@ -34,6 +35,7 @@ PlayerDataService.init()
 EconomyService.init()
 ReputationService.init()
 ProgressionService.init()
+BountyService.init()
 HeatService.init()
 EvidenceService.init()
 InsiderService.init()
@@ -69,6 +71,7 @@ if game:GetService("RunService"):IsStudio() then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
+				BountyService = BountyService,
 				EvidenceService = EvidenceService,
 				InsiderService = InsiderService,
 				SettingsService = SettingsService,
@@ -125,6 +128,9 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "boat" then
 				-- Invoke("boat", 600): a boat on the river at that z
 				VehicleService.debugGive(player, "Boat", CFrame.new(1180, -6, value or 600))
+			elseif command == "car" and player.Character then
+				-- Invoke("car"): a sedan on the ground just in front of them, facing the same way
+				VehicleService.debugGive(player, "Sedan", player.Character:GetPivot() * CFrame.new(0, 1.5, -14))
 			end
 		end
 		return true

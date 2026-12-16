@@ -5,12 +5,15 @@
 -- wherever there's room. Built after everything else in the district and never near a job point,
 -- a vendor, a camera, the marina or a pier's entrance (KEEP_CLEAR), so every lane still drives.
 --
+-- The things themselves are models from art/blender/docks.py (Tools.Meshes).
+--
 -- MapBuilder passes in its helpers (`kit`).
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Palette = require(ReplicatedStorage.Shared.Palette)
+local Meshes = require(script.Parent.Meshes)
 
 local DocksDetail = {}
 
@@ -74,19 +77,6 @@ function DocksDetail.build(map: Instance, kit)
 		end
 		return part(parent, p)
 	end
-	local function disk(parent: Instance, frame: CFrame, name: string, at: Vector3, height: number, across: number, color: Color3, props)
-		local p = {
-			Name = name,
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(height, across, across),
-			CFrame = frame * CFrame.new(at + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = color,
-		}
-		for key, value in props or {} do
-			p[key] = value
-		end
-		return part(parent, p)
-	end
 	-- A cylinder lying along the frame's Z (wheels lie along X: turn the frame).
 	local function roller(parent: Instance, cf: CFrame, name: string, length: number, across: number, color: Color3, props)
 		local p = { Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(length, across, across), CFrame = cf * CFrame.Angles(0, math.rad(90), 0), Color = color }
@@ -120,236 +110,38 @@ function DocksDetail.build(map: Instance, kit)
 
 	local things = {}
 
-	things.forklift = {
-		size = Vector3.new(7, 8, 12),
-		make = function(cf)
-			local m = Instance.new("Model")
-			m.Name = "Forklift"
-			box(m, cf, "Body", Vector3.new(0, 1, 1.5), Vector3.new(4.6, 2.6, 6), YELLOW)
-			box(m, cf, "Counterweight", Vector3.new(0, 1.2, 5), Vector3.new(4.4, 3.2, 1.6), DARK)
-			box(m, cf, "Seat", Vector3.new(0, 3.6, 2.2), Vector3.new(2, 1.6, 1.6), DARK)
-			for _, x in { -2, 2 } do
-				for _, z in { -0.9, 3.6 } do
-					box(m, cf, "Post", Vector3.new(x, 3.6, z), Vector3.new(0.3, 4, 0.3), DARK)
-				end
-				box(m, cf, "Mast", Vector3.new(x * 0.6, 0.6, -2), Vector3.new(0.5, 8, 0.6), DARK)
-				box(m, cf, "Fork", Vector3.new(x * 0.5, 0.4, -4.2), Vector3.new(0.7, 0.25, 4), STEEL)
-				for _, z in { -0.8, 3.8 } do
-					roller(m, cf * CFrame.new(x * 1.1, 1.1, z) * CFrame.Angles(0, math.rad(90), 0), "Wheel", 0.9, 2.2, rgb(34, 34, 38))
-				end
-			end
-			box(m, cf, "Roof", Vector3.new(0, 7.6, 1.4), Vector3.new(4.6, 0.3, 5), YELLOW)
-			m.Parent = docks
-		end,
-	}
-
-	things.pallets = {
-		size = Vector3.new(6, 6, 6),
-		make = function(cf)
-			for i = 0, rng:NextInteger(2, 7) do
-				local at = cf * CFrame.Angles(0, math.rad(rng:NextNumber(-6, 6)), 0)
-				box(docks, at, "Pallet", Vector3.new(0, i * 0.75, 0), Vector3.new(5, 0.2, 5), Palette.Wood)
-				for _, x in { -2, 0, 2 } do
-					box(docks, at, "PalletRunner", Vector3.new(x, i * 0.75 + 0.2, 0), Vector3.new(0.5, 0.5, 5), Palette.Trunk, DECOR)
-				end
-			end
-		end,
-	}
-
-	things.goods = {
-		size = Vector3.new(6, 7, 6),
-		make = function(cf)
-			box(docks, cf, "Pallet", Vector3.zero, Vector3.new(5.4, 0.6, 5.4), Palette.Wood)
-			local wrap = pick({ rgb(196, 178, 148), rgb(176, 196, 206), rgb(206, 190, 160) })
-			local high = rng:NextInteger(1, 2)
-			for y = 0, high do
-				for _, x in { -1.3, 1.3 } do
-					for _, z in { -1.3, 1.3 } do
-						box(docks, cf, "Carton", Vector3.new(x, 0.6 + y * 2, z), Vector3.new(2.5, 1.95, 2.5), wrap:Lerp(Palette.Trunk, rng:NextNumber(0, 0.2)))
-					end
-				end
-			end
-			box(docks, cf, "Strap", Vector3.new(0, 0.6, 0), Vector3.new(5.2, high * 2 + 2, 0.4), DARK, DECOR)
-		end,
-	}
-
-	things.drums = {
-		size = Vector3.new(9, 4, 9),
-		make = function(cf)
-			local color = pick({ rgb(62, 112, 172), rgb(198, 74, 64), rgb(82, 142, 92), YELLOW })
-			for x = -1, 1 do
-				for z = -1, 1 do
-					if rng:NextNumber() < 0.75 then
-						local at = Vector3.new(x * 2.7, 0, z * 2.7)
-						disk(docks, cf, "Drum", at, 3.6, 2.4, color)
-						disk(docks, cf, "DrumBand", at + Vector3.new(0, 1.6, 0), 0.4, 2.55, color:Lerp(Color3.new(), 0.3), DECOR)
-					end
-				end
-			end
-		end,
-	}
-
-	things.crates = {
-		size = Vector3.new(11, 9, 6),
-		make = function(cf)
-			kit.crateStack(docks, cf.Position, rng:NextInteger(2, 5))
-		end,
-	}
-
-	things.pipes = {
-		size = Vector3.new(13, 9, 26),
-		make = function(cf)
-			local color = pick({ STEEL, rgb(156, 96, 64), rgb(64, 132, 142) })
-			for layer = 0, 2 do
-				for i = 1, 4 - layer do
-					roller(docks, cf * CFrame.new((i - (5 - layer) / 2) * 2.8, 1.4 + layer * 2.4, 0), "Pipe", 24, 2.7, color)
-				end
-			end
-			for _, x in { -6, 6 } do
-				for _, z in { -8, 8 } do
-					box(docks, cf, "PipeStake", Vector3.new(x, 0, z), Vector3.new(0.5, 6, 0.5), DARK)
-				end
-			end
-		end,
-	}
-
-	things.reel = {
-		size = Vector3.new(7, 8, 7),
-		make = function(cf)
-			for _, z in { -2, 2 } do
-				roller(docks, cf * CFrame.new(0, 3.5, z), "ReelSide", 0.5, 7, Palette.Wood)
-			end
-			roller(docks, cf * CFrame.new(0, 3.5, 0), "Cable", 3.6, 5, pick({ DARK, rgb(198, 74, 64), rgb(62, 112, 172) }))
-		end,
-	}
-
-	things.tires = {
-		size = Vector3.new(8, 5, 8),
-		make = function(cf)
-			for _, at in { Vector3.new(-2, 0, -1.6), Vector3.new(2, 0, -1), Vector3.new(0, 0, 2.2) } do
-				for i = 0, rng:NextInteger(1, 4) do
-					disk(docks, cf, "Tire", at + Vector3.new(0, i * 1.05, 0), 1, 3.6, rgb(38, 38, 42))
-				end
-				disk(docks, cf, "TireHole", at, 0.2, 2, rgb(20, 20, 22), DECOR)
-			end
-		end,
-	}
-
-	things.barriers = {
-		size = Vector3.new(26, 4, 3),
-		make = function(cf)
-			for i = -1, 1 do
-				box(docks, cf, "Barrier", Vector3.new(i * 8.4, 0, 0), Vector3.new(8, 1, 2.6), Palette.Sidewalk)
-				box(docks, cf, "Barrier", Vector3.new(i * 8.4, 1, 0), Vector3.new(8, 2, 1.2), if i == 0 then rgb(222, 122, 52) else Palette.Sidewalk)
-			end
-		end,
-	}
-
-	things.dumpster = {
-		size = Vector3.new(12, 6, 7),
-		make = function(cf)
-			local color = pick({ rgb(52, 104, 74), rgb(58, 92, 130) })
-			box(docks, cf, "Dumpster", Vector3.new(0, 0.5, 0), Vector3.new(11, 4, 6), color)
-			box(docks, cf, "DumpsterLid", Vector3.new(0, 4.5, 0), Vector3.new(11.4, 0.5, 6.4), color:Lerp(Color3.new(), 0.35))
-			for _, x in { -4, 0, 4 } do
-				box(docks, cf, "DumpsterRib", Vector3.new(x, 0.6, 0), Vector3.new(0.5, 3.8, 6.4), color:Lerp(Color3.new(), 0.2), DECOR)
-			end
-		end,
-	}
-
-	things.office = {
-		size = Vector3.new(28, 12, 14),
-		make = function(cf)
-			local color = pick({ Palette.PoliceWhite, rgb(222, 192, 142), rgb(152, 192, 172) })
-			box(docks, cf, "SiteOffice", Vector3.new(0, 1, 1), Vector3.new(26, 9, 10), color)
-			box(docks, cf, "SiteOfficeRoof", Vector3.new(0, 10, 1), Vector3.new(27, 0.8, 11), Palette.Roof)
-			for _, x in { -11, 0, 11 } do
-				box(docks, cf, "Skid", Vector3.new(x, 0, 1), Vector3.new(1.2, 1, 10), DARK)
-			end
-			for _, x in { -8, 1 } do
-				box(docks, cf, "SiteWindow", Vector3.new(x, 4.4, -4.1), Vector3.new(6, 3.4, 0.4), Palette.Glass, { Reflectance = 0.1 })
-			end
-			box(docks, cf, "SiteDoor", Vector3.new(8.6, 1, -4.1), Vector3.new(3.6, 7, 0.4), rgb(62, 112, 172))
-			box(docks, cf, "Step", Vector3.new(8.6, 0, -5.4), Vector3.new(4.6, 0.5, 2.6), STEEL)
-			box(docks, cf, "AirCon", Vector3.new(-6, 10.8, 2), Vector3.new(4, 2, 3), STEEL)
-		end,
-	}
-
-	things.truck = {
-		size = Vector3.new(10, 15, 48),
-		make = function(cf)
-			local color = pick(Palette.Containers)
-			-- the tractor, nose to -Z, with a box on its trailer
-			box(docks, cf, "Cab", Vector3.new(0, 2.4, -17.5), Vector3.new(8, 8, 6), color)
-			box(docks, cf, "Hood", Vector3.new(0, 2.4, -21.8), Vector3.new(7, 4, 3), color)
-			box(docks, cf, "Windshield", Vector3.new(0, 6.4, -20.6), Vector3.new(7, 3.2, 0.4), Palette.Glass)
-			box(docks, cf, "Bumper", Vector3.new(0, 1.2, -23.4), Vector3.new(8, 1.4, 0.8), STEEL)
-			box(docks, cf, "Chassis", Vector3.new(0, 1.8, 0), Vector3.new(4, 0.9, 42), DARK)
-			box(docks, cf, "TrailerBox", Vector3.new(0, 3.2, 5), Vector3.new(8.4, 9.6, 34), pick(Palette.Containers):Lerp(Palette.PoliceWhite, 0.5))
-			for _, z in { -20, -12, 12, 17 } do
-				for _, x in { -3.6, 3.6 } do
-					roller(docks, cf * CFrame.new(x, 1.6, z) * CFrame.Angles(0, math.rad(90), 0), "TruckWheel", 1.4, 3.2, rgb(34, 34, 38))
-				end
-			end
-			for _, x in { -4.4, 4.4 } do
-				disk(docks, cf, "Exhaust", Vector3.new(x, 3, -14), 9, 0.7, STEEL, DECOR)
-			end
-		end,
-	}
-
-	things.lightMast = {
-		size = Vector3.new(6, 44, 6),
-		make = function(cf)
-			box(docks, cf, "MastFoot", Vector3.zero, Vector3.new(5, 2.4, 5), YELLOW)
-			disk(docks, cf, "MastPole", Vector3.new(0, 2.4, 0), 40, 1.4, STEEL)
-			box(docks, cf, "MastHead", Vector3.new(0, 42.4, 0), Vector3.new(9, 0.6, 9), DARK)
-			local lamps = {}
-			for _, x in { -3.4, 3.4 } do
-				for _, z in { -3.4, 3.4 } do
-					local lamp = box(docks, cf, "MastLamp", Vector3.new(x, 41.7, z), Vector3.new(2.4, 0.7, 2.4), rgb(255, 240, 206), { Material = Enum.Material.Neon, CastShadow = false, CanCollide = false })
-					CollectionService:AddTag(lamp, "StreetLight")
-					table.insert(lamps, lamp)
-				end
-			end
-			-- (lights reach 60 studs at most, so the mast's is enough for the ground round it)
-			local light = Instance.new("SpotLight")
-			light.Face = Enum.NormalId.Bottom
-			light.Angle = 130
-			light.Range = 60
-			light.Brightness = 3
-			light.Color = rgb(255, 232, 196)
-			light.Enabled = false
-			light.Parent = lamps[1]
-		end,
-	}
-
-	things.traps = {
-		size = Vector3.new(11, 8, 6),
-		make = function(cf)
-			for row = 0, 2 do
-				for i = -1, 1 do
-					if row < 2 or i ~= 1 then
-						local at = Vector3.new(i * 3.4, row * 2.2, 0)
-						box(docks, cf, "LobsterTrap", at, Vector3.new(3, 2, 4.6), rgb(176, 146, 92))
-						for _, z in { -1.4, 0, 1.4 } do
-							box(docks, cf, "TrapSlat", at + Vector3.new(0, 0.1, z), Vector3.new(3.15, 1.8, 0.4), rgb(84, 106, 92), DECOR)
-						end
-					end
-				end
-			end
-			part(docks, { Name = "Float", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8), CFrame = cf * CFrame.new(5.2, 0.9, 2.6), Color = rgb(232, 92, 52) })
-		end,
-	}
-
-	things.rope = {
-		size = Vector3.new(6, 2, 6),
-		make = function(cf)
-			for i = 0, 2 do
-				disk(docks, cf, "RopeCoil", Vector3.new(0, i * 0.5, 0), 0.5, 4.6 - i * 0.4, rgb(206, 180, 124):Lerp(Palette.Trunk, i * 0.12))
-			end
-			disk(docks, cf, "RopeHole", Vector3.new(0, 1.35, 0), 0.2, 1.8, DARK, DECOR)
-		end,
-	}
+	-- A thing that's one model, `tints` (if any) giving its colors anew each time.
+	local function thing(name: string, size: Vector3, asset: string | { string }, tints: (() -> any)?, light)
+		things[name] = {
+			size = size,
+			make = function(cf)
+				Meshes.place(docks, if typeof(asset) == "table" then pick(asset) else asset, cf, { tints = tints and tints(), light = light })
+			end,
+		}
+	end
+	local function body(colors)
+		return function()
+			return { Body = pick(colors) }
+		end
+	end
+	thing("forklift", Vector3.new(7, 8, 13), "Forklift", body({ YELLOW, YELLOW, rgb(222, 112, 52) }))
+	thing("pallets", Vector3.new(6, 6, 6), "Pallets")
+	thing("goods", Vector3.new(6, 7, 6), { "GoodsCartons", "GoodsCartons", "GoodsSacks" })
+	thing("drums", Vector3.new(9, 5, 9), "Drums", body({ rgb(62, 112, 172), rgb(198, 74, 64), rgb(82, 142, 92), YELLOW }))
+	thing("crates", Vector3.new(11, 9, 6), "CratesSmall")
+	thing("pipes", Vector3.new(13, 9, 26), "Pipes", body({ STEEL, rgb(156, 96, 64), rgb(64, 132, 142) }))
+	thing("reel", Vector3.new(7, 8, 7), "CableReel", body({ DARK, rgb(198, 74, 64), rgb(62, 112, 172) }))
+	thing("tires", Vector3.new(8, 5, 8), "Tires")
+	thing("barriers", Vector3.new(26, 4, 3), "Barriers")
+	thing("dumpster", Vector3.new(13, 6, 7), "Dumpster", body({ rgb(52, 104, 74), rgb(58, 92, 130) }))
+	thing("office", Vector3.new(28, 12, 14), "SiteOffice", body({ Palette.PoliceWhite, rgb(222, 192, 142), rgb(152, 192, 172) }))
+	thing("truck", Vector3.new(10, 15, 48), "Truck", function()
+		return { Body = pick(Palette.Containers), Trailer = pick(Palette.Containers):Lerp(Palette.PoliceWhite, 0.6) }
+	end)
+	-- (lights reach 60 studs at most, so the mast's is enough for the ground round it)
+	thing("lightMast", Vector3.new(6, 44, 6), "LightMast", nil, { 60, 3, rgb(255, 232, 196), true })
+	thing("traps", Vector3.new(11, 8, 7), "LobsterTraps")
+	thing("rope", Vector3.new(6, 2, 6), "RopeCoil")
 
 	-- Puts `name` down if there's room. `angle` in degrees.
 	local function put(name: string, x: number, z: number, y: number, angle: number?, margin: number?): boolean
@@ -375,22 +167,11 @@ function DocksDetail.build(map: Instance, kit)
 		end
 	end
 
-	-- A round storage tank with a ring, a ladder and a cap.
+	-- A round storage tank.
 	local function tank(x: number, z: number, across: number, height: number, color: Color3)
 		local cf = CFrame.new(x, LOT, z)
-		if not fits(cf, Vector3.new(across, height, across), 1) then
-			return
-		end
-		disk(docks, cf, "Tank", Vector3.zero, height, across, color)
-		disk(docks, cf, "TankCap", Vector3.new(0, height, 0), 1.6, across * 0.94, color:Lerp(Color3.new(), 0.15))
-		for _, f in { 0.06, 0.5, 0.94 } do
-			disk(docks, cf, "TankRing", Vector3.new(0, height * f - 0.4, 0), 0.8, across + 0.6, color:Lerp(Color3.new(), 0.25), DECOR)
-		end
-		for _, dx in { -0.9, 0.9 } do
-			box(docks, cf, "TankLadder", Vector3.new(dx, 0, -across / 2 - 0.5), Vector3.new(0.25, height + 3, 0.25), DARK, DECOR)
-		end
-		for i = 1, math.floor(height / 3) do
-			box(docks, cf, "TankRung", Vector3.new(0, i * 3, -across / 2 - 0.5), Vector3.new(1.8, 0.2, 0.2), DARK, DECOR)
+		if fits(cf, Vector3.new(across, height, across), 1) then
+			Meshes.place(docks, "StorageTank", cf, { tints = { Body = color }, scale = Vector3.new(across / 42, height / 30, across / 42) })
 		end
 	end
 
@@ -402,50 +183,11 @@ function DocksDetail.build(map: Instance, kit)
 	local function freighter()
 		local ship = Instance.new("Model")
 		ship.Name = "Freighter"
-		local hull, belly = rgb(34, 58, 92), rgb(150, 50, 46)
 		-- bow to -Z (north)
 		local frame = CFrame.new(COAST_X + 36, WATER, -775)
 		local w, deck = 52, 17
-		box(ship, frame, "Belly", Vector3.new(0, -9, 14), Vector3.new(w - 1, 11, 264), belly)
-		box(ship, frame, "Hull", Vector3.new(0, 2, 14), Vector3.new(w, deck - 2, 264), hull)
-		box(ship, frame, "HullStripe", Vector3.new(0, deck - 3, 14), Vector3.new(w + 0.4, 1, 264.4), Palette.PoliceWhite, DECOR)
-		-- the bow: two wedges meeting at the stem
-		for _, side in { -1, 1 } do
-			for _, run in { { -9, 11, belly, 0.5 }, { 2, deck - 2, hull, 0 } } do
-				local wedge = Instance.new("WedgePart")
-				wedge.Name = "Bow"
-				wedge.Anchored = true
-				wedge.Material = Enum.Material.SmoothPlastic
-				wedge.Color = run[3]
-				-- a wedge on its side: thick as half the ship at the back, nothing at the stem
-				wedge.Size = Vector3.new(run[2], w / 2 - run[4], 40)
-				local up = Vector3.new(side, 0, 0)
-				local back = Vector3.new(0, 0, 1)
-				wedge.CFrame = frame * CFrame.fromMatrix(Vector3.new(side * (w / 4 - run[4] / 2), run[1] + run[2] / 2, -138), up:Cross(back), up, back)
-				wedge.Parent = ship
-			end
-		end
-		-- rails, the bridge at the stern, its funnel and mast
-		for _, side in { -1, 1 } do
-			box(ship, frame, "ShipRail", Vector3.new(side * (w / 2 - 0.5), deck + 2.6, 14), Vector3.new(0.4, 0.4, 262), Palette.PoliceWhite, DECOR)
-			for i = 0, 16 do
-				-- (a gap where the gangway comes aboard)
-				box(ship, frame, "RailPost", Vector3.new(side * (w / 2 - 0.5), deck, -115 + i * 16), Vector3.new(0.4, 2.8, 0.4), Palette.PoliceWhite, DECOR)
-			end
-		end
-		local bridge = frame * CFrame.new(0, deck, 122)
-		box(ship, bridge, "Bridge", Vector3.zero, Vector3.new(44, 26, 26), Palette.PoliceWhite)
-		for floor = 0, 2 do
-			box(ship, bridge, "BridgeWindows", Vector3.new(0, 5 + floor * 7, 0), Vector3.new(40, 2.4, 26.4), Palette.Glass, DECOR)
-		end
-		box(ship, bridge, "Wheelhouse", Vector3.new(0, 26, -3), Vector3.new(52, 7, 16), Palette.PoliceWhite)
-		box(ship, bridge, "WheelhouseGlass", Vector3.new(0, 28, -3), Vector3.new(50, 3.2, 16.4), Palette.Glass, { Reflectance = 0.15 })
-		box(ship, bridge, "WheelhouseRoof", Vector3.new(0, 33, -3), Vector3.new(54, 0.8, 18), belly)
-		disk(ship, bridge, "Funnel", Vector3.new(0, 26, 9), 17, 8, belly)
-		disk(ship, bridge, "FunnelTop", Vector3.new(0, 41, 9), 2.4, 8.4, DARK)
-		box(ship, bridge, "RadarMast", Vector3.new(0, 33.8, -4), Vector3.new(0.8, 12, 0.8), STEEL)
-		box(ship, bridge, "Radar", Vector3.new(0, 44, -4), Vector3.new(9, 0.8, 0.8), Palette.PoliceWhite)
-		local nameSign = box(ship, frame, "ShipName", Vector3.new(-w / 2 - 0.2, deck - 8, -80), Vector3.new(0.2, 4, 40), hull, DECOR)
+		Meshes.place(ship, "Freighter", frame, { name = "Ship", light = { 40, 1.5, rgb(255, 232, 196) } })
+		local nameSign = box(ship, frame, "ShipName", Vector3.new(-w / 2 - 0.25, deck - 8.2, -80), Vector3.new(0.2, 4, 40), rgb(34, 58, 92), DECOR)
 		kit.letterSign(nameSign, Enum.NormalId.Left, Vector2.new(800, 80), "MV SALTLINE STAR", Enum.Font.GothamBlack, Palette.PoliceWhite)
 		-- cargo: bays of containers across the deck, a walkway left down the quay side
 		for bay = 0, 6 do
@@ -459,10 +201,7 @@ function DocksDetail.build(map: Instance, kit)
 		local quayPoint = Vector3.new(COAST_X - 6, QUAY, -700)
 		local deckPoint = Vector3.new(COAST_X + 11, WATER + deck, -728)
 		local run = deckPoint - quayPoint
-		part(ship, { Name = "Gangway", Size = Vector3.new(6, 0.6, run.Magnitude + 3), CFrame = CFrame.lookAt((quayPoint + deckPoint) / 2, deckPoint) * CFrame.new(0, -0.3, 0), Color = STEEL })
-		for _, side in { -1, 1 } do
-			part(ship, { Name = "GangwayRail", Size = Vector3.new(0.3, 0.3, run.Magnitude), CFrame = CFrame.lookAt((quayPoint + deckPoint) / 2, deckPoint) * CFrame.new(side * 2.9, 3, 0), Color = YELLOW, CanCollide = false })
-		end
+		Meshes.place(ship, "Gangway", CFrame.lookAt((quayPoint + deckPoint) / 2, deckPoint), { scale = Vector3.new(1, 1, (run.Magnitude + 3) / 35) })
 		-- mooring lines to the quay
 		for _, z in { -890, -850, -680, -650 } do
 			local a, b = Vector3.new(COAST_X + 10, WATER + deck, z), Vector3.new(COAST_X - 5, QUAY + 1.4, z + (if z < -775 then -14 else 14))
@@ -473,75 +212,33 @@ function DocksDetail.build(map: Instance, kit)
 
 	-- A fishing boat tied up, bow to the frame's -Z.
 	local function fishingBoat(x: number, z: number, angle: number, color: Color3)
-		local boat = Instance.new("Model")
-		boat.Name = "FishingBoat"
-		local frame = CFrame.new(x, WATER, z) * CFrame.Angles(0, math.rad(angle), 0)
-		box(boat, frame, "Hull", Vector3.new(0, -1.6, 3), Vector3.new(11, 5.4, 24), color)
-		box(boat, frame, "Gunwale", Vector3.new(0, 3.8, 3), Vector3.new(11.6, 0.6, 24.6), Palette.PoliceWhite)
-		box(boat, frame, "BoatDeck", Vector3.new(0, 4.1, 3), Vector3.new(10, 0.4, 23), Palette.Wood)
-		for _, side in { -1, 1 } do
-			for _, run in { { -1.6, 5.4, color }, { 3.8, 0.6, Palette.PoliceWhite } } do
-				local wedge = Instance.new("WedgePart")
-				wedge.Name = "Bow"
-				wedge.Anchored = true
-				wedge.Material = Enum.Material.SmoothPlastic
-				wedge.Color = run[3]
-				wedge.Size = Vector3.new(run[2], 5.5, 9)
-				local up, back = Vector3.new(side, 0, 0), Vector3.new(0, 0, 1)
-				wedge.CFrame = frame * CFrame.fromMatrix(Vector3.new(side * 2.75, run[1] + run[2] / 2, -13.5), up:Cross(back), up, back)
-				wedge.Parent = boat
-			end
-		end
-		box(boat, frame, "BoatCabin", Vector3.new(0, 4.4, -3), Vector3.new(7.4, 7, 8), Palette.PoliceWhite)
-		box(boat, frame, "CabinGlass", Vector3.new(0, 8, -3), Vector3.new(7.7, 2.2, 8.3), Palette.Glass)
-		box(boat, frame, "CabinRoof", Vector3.new(0, 11.4, -3), Vector3.new(8.6, 0.6, 9.4), color)
-		disk(boat, frame, "BoatMast", Vector3.new(0, 4.4, 4), 18, 0.6, Palette.Trunk)
-		part(boat, { Name = "BoatBoom", Size = Vector3.new(0.5, 0.5, 13), CFrame = frame * CFrame.new(0, 14, 9) * CFrame.Angles(math.rad(-28), 0, 0), Color = Palette.Trunk, CanCollide = false })
-		box(boat, frame, "Nets", Vector3.new(0, 4.5, 11), Vector3.new(7, 2, 5), rgb(64, 118, 108))
-		boat.Parent = docks
+		Meshes.place(docks, "FishingBoat", CFrame.new(x, WATER, z) * CFrame.Angles(0, math.rad(angle), 0), { tints = { Body = color } })
 	end
 
 	-- A market stall: a counter of ice and fish under a striped awning, open to -X.
 	local function fishStall(x: number, z: number, color: Color3)
 		local frame = CFrame.new(x, QUAY, z) * CFrame.Angles(0, math.rad(90), 0)
-		if not fits(frame, Vector3.new(16, 10, 10), 0.5) then
-			return
+		if fits(frame, Vector3.new(16, 10, 10), 0.5) then
+			Meshes.place(docks, "FishStall", frame, { tints = { Body = color } })
 		end
-		box(docks, frame, "StallCounter", Vector3.new(0, 0, -2), Vector3.new(14, 3, 4), Palette.Wood)
-		box(docks, frame, "Ice", Vector3.new(0, 3, -2), Vector3.new(13.4, 0.5, 3.6), rgb(214, 236, 244))
-		for i = -4, 4 do
-			local fish = ({ rgb(126, 152, 172), rgb(232, 140, 112), rgb(168, 178, 186) })[(i + 4) % 3 + 1]
-			part(docks, { Name = "Fish", Size = Vector3.new(0.6, 0.35, 2), CFrame = frame * CFrame.new(i * 1.4, 3.65, -2) * CFrame.Angles(0, math.rad(rng:NextNumber(-14, 14)), 0), Color = fish, CanCollide = false, CastShadow = false })
-		end
-		for _, dx in { -7, 7 } do
-			for _, dz in { -4, 4 } do
-				box(docks, frame, "StallPost", Vector3.new(dx, 0, dz), Vector3.new(0.5, if dz < 0 then 8 else 10, 0.5), Palette.Trunk)
-			end
-		end
-		for i = 0, 6 do
-			part(docks, { Name = "Awning", Size = Vector3.new(2.2, 0.3, 11), CFrame = frame * CFrame.new(-6.6 + i * 2.2, 9.2, -0.4) * CFrame.Angles(math.rad(14), 0, 0), Color = if i % 2 == 0 then color else Palette.PoliceWhite, CanCollide = false })
-		end
-		box(docks, frame, "FishCrate", Vector3.new(4, 0, 2.6), Vector3.new(4, 2, 3), rgb(62, 112, 172))
 	end
 
 	freighter()
-	-- mooring bollards and tire fenders down the quay's edge, and lifebuoys on posts
+	-- mooring bollards down the quay's edge, tire fenders where boats lie against it (the rest of its
+	-- foot is rock: Landscape.harborShore), and lifebuoys on posts
 	for z = -1230, 340, 30 do
 		local bollard = CFrame.new(COAST_X - 5, QUAY, z)
 		if fits(bollard, Vector3.new(2, 2, 2), 1) then
-			disk(docks, bollard, "Bollard", Vector3.zero, 1.8, 1.8, DARK)
-			disk(docks, bollard, "BollardCap", Vector3.new(0, 1.8, 0), 0.6, 2.6, YELLOW)
+			Meshes.place(docks, "Bollard", bollard * CFrame.Angles(0, math.rad(90), 0))
 		end
-		if (z < -950 or z > -600) and math.abs(z + 330) > 30 and math.abs(z + 100) > 16 and math.abs(z + 550) > 16 and math.abs(z + 1000) > 16 then
-			part(docks, { Name = "Fender", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 5, 5), CFrame = CFrame.new(COAST_X + 0.7, -2.4, z), Color = rgb(34, 34, 38), CanCollide = false })
+		if math.abs(z + 330) > 30 and math.abs(z + 330) < 46 then
+			Meshes.place(docks, "Fender", CFrame.new(COAST_X + 0.7, -2.4, z))
 		end
 	end
 	for _, z in { -1060, -620, -450, -200, 20, 260 } do
 		local post = CFrame.new(COAST_X - 10, QUAY, z)
 		if fits(post, Vector3.new(3, 6, 3), 1) then
-			box(docks, post, "BuoyPost", Vector3.zero, Vector3.new(0.6, 6, 0.6), Palette.PoliceWhite)
-			roller(docks, post * CFrame.new(0, 4.4, -0.6), "Lifebuoy", 0.6, 3, rgb(232, 92, 52), DECOR)
-			roller(docks, post * CFrame.new(0, 4.4, -0.65), "LifebuoyHole", 0.65, 1.5, Palette.PoliceWhite, DECOR)
+			Meshes.place(docks, "Lifebuoy", post * CFrame.Angles(0, math.rad(90), 0))
 		end
 	end
 
@@ -550,15 +247,8 @@ function DocksDetail.build(map: Instance, kit)
 		for x = COAST_X + 30, COAST_X + 250, 55 do
 			local cf = CFrame.new(x, QUAY, z - 10)
 			if fits(cf, Vector3.new(2, 14, 2), 1) then
-				box(docks, cf, "PierPost", Vector3.zero, Vector3.new(0.7, 11, 0.7), Palette.Trunk)
-				local lamp = box(docks, cf, "PierLamp", Vector3.new(0, 11, 0), Vector3.new(1.8, 1.6, 1.8), rgb(255, 232, 180), { Material = Enum.Material.Neon, CastShadow = false })
-				local light = Instance.new("PointLight")
-				light.Range = 30
-				light.Brightness = 1.25
-				light.Color = rgb(255, 220, 170)
-				light.Enabled = false
-				light.Parent = lamp
-				CollectionService:AddTag(lamp, "StreetLight")
+				-- (its arm over the planks)
+				Meshes.place(docks, "PierLamp", cf * CFrame.Angles(0, math.pi, 0), { light = { 30, 1.25, rgb(255, 220, 170) } })
 			end
 			put(pick({ "traps", "rope", "rope", "drums", "goods" }), x + 24, z - 6.6, QUAY, 0, 0)
 		end
@@ -662,8 +352,7 @@ function DocksDetail.build(map: Instance, kit)
 		for _, x in { 2945, 2957 } do
 			if fits(CFrame.new(x, LOT, z), Vector3.new(8, 9, 24), 0.5) then
 				for stack = 0, rng:NextInteger(0, 1) do
-					box(docks, CFrame.new(x, LOT + stack * 8.6, z), "Reefer", Vector3.zero, Vector3.new(8, 8.5, 24), Palette.PoliceWhite)
-					box(docks, CFrame.new(x, LOT + stack * 8.6, z - 12.2), "ReeferUnit", Vector3.new(0, 2.5, 0), Vector3.new(6, 5, 0.6), STEEL, DECOR)
+					Meshes.place(docks, "Reefer", CFrame.new(x, LOT + stack * 8.6, z))
 				end
 			end
 		end
@@ -695,15 +384,7 @@ function DocksDetail.build(map: Instance, kit)
 		local loco = CFrame.new(2075 + t * 20, LOT + 0.8, z) * CFrame.Angles(0, math.rad(90), 0)
 		local color = ({ rgb(198, 74, 64), rgb(62, 112, 172), YELLOW })[t]
 		if fits(loco, Vector3.new(9, 12, 36), 0) then
-			box(docks, loco, "LocoFrame", Vector3.new(0, 0.8, 0), Vector3.new(9, 1.6, 36), DARK)
-			box(docks, loco, "LocoHood", Vector3.new(0, 2.4, -4), Vector3.new(6.4, 7, 26), color)
-			box(docks, loco, "LocoCab", Vector3.new(0, 2.4, 12), Vector3.new(9, 10, 8), color)
-			box(docks, loco, "LocoGlass", Vector3.new(0, 7.6, 12), Vector3.new(9.3, 2.8, 8.3), Palette.Glass)
-			box(docks, loco, "LocoStripe", Vector3.new(0, 4.4, -4), Vector3.new(6.7, 1, 26.3), Palette.PoliceWhite, DECOR)
-			disk(docks, loco, "LocoStack", Vector3.new(0, 9.4, -10), 2, 2, DARK)
-			for _, wz in { -13, -8, 8, 13 } do
-				roller(docks, loco * CFrame.new(0, 0.9, wz) * CFrame.Angles(0, math.rad(90), 0), "LocoWheel", 6.4, 2.6, DARK)
-			end
+			Meshes.place(docks, "Locomotive", loco, { tints = { Body = color } })
 		end
 		-- more boxcars down the rest of the track
 		containerRow(2360 + t * 30, z, LOT + 1, 12, true, 1)

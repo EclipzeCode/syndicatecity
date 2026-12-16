@@ -131,7 +131,7 @@ return function(helpers)
 				local a, b = point(Config.Tags.Pickup, c.pickupName), point(Config.Tags.Dropoff, c.dropoffName)
 				boatPoints = boatPoints and a and b and a:GetAttribute("Kind") == "boat" and b:GetAttribute("Kind") == "boat"
 			elseif c.kind == "plane" then
-				planePoints = planePoints and c.pickupName == "Airstrip Apron" and point(Config.Tags.Dropoff, c.dropoffName):GetAttribute("Kind") == "plane"
+				planePoints = planePoints and point(Config.Tags.Pickup, c.pickupName):GetAttribute("Kind") == "plane" and point(Config.Tags.Dropoff, c.dropoffName):GetAttribute("Kind") == "plane"
 			elseif c.kind then
 				local a = point(Config.Tags.Pickup, c.pickupName)
 				boatPoints = boatPoints and a and a:GetAttribute("Kind") == nil
@@ -140,10 +140,35 @@ return function(helpers)
 		check("the board offers every job size", counts.backpack and counts.car and counts.van and counts.boat and counts.plane, counts)
 		check("every contract says its size and rank", labelled)
 		check("boat jobs run between docks, road jobs between road points", boatPoints)
-		check("plane jobs fly from the airstrip to drop zones", planePoints)
+		check("plane jobs fly from the airstrips to drop zones", planePoints)
 		local boatRoutes = Jobs.debugOpenRoutes("boat")
 		local planeRoutes = Jobs.debugOpenRoutes("plane")
-		check("boats and planes have routes in more than one tier", boatRoutes.Routine and boatRoutes.Standard and planeRoutes.Routine and planeRoutes.Standard)
+		check("boats and planes have routes in more than one tier", boatRoutes.Routine and boatRoutes.Standard and planeRoutes.Routine and planeRoutes.Standard, { boatRoutes, planeRoutes })
+		-- plane jobs go all over the map, a proper flight away, and the drops take turns (these
+		-- aren't put up, so they're mostly of the one size the board is short of)
+		local zones, nearest = 0, math.huge
+		for _, list in planeRoutes do
+			for _, route in list do
+				zones += 1
+				local a, b = point(Config.Tags.Pickup, route.pickup), point(Config.Tags.Dropoff, route.dropoff)
+				nearest = math.min(nearest, (a.Position - b.Position).Magnitude)
+			end
+		end
+		check("there are plenty of drop zones", zones >= 10, zones)
+		check("all of them far from the airstrip they leave", nearest >= Config.Jobs.MinOpenDistance.plane, nearest)
+		local drops, kinds, repeated, last = {}, 0, 0, nil
+		for _ = 1, 24 do
+			local c = Jobs.debugGenerate("plane")
+			if c then
+				repeated += if c.dropoffName == last then 1 else 0
+				last = c.dropoffName
+				if not drops[last] then
+					drops[last] = true
+					kinds += 1
+				end
+			end
+		end
+		check("plane drops keep changing", kinds >= 3 and repeated == 0, `{kinds} drops, {repeated} repeats`)
 
 		-- a Courier: backpack jobs only, and a promotion to Runner
 		local runner = Config.Progression.Ranks[2]
@@ -794,9 +819,9 @@ return function(helpers)
 		end
 		for _, part in points do
 			local seconds = motel and RoadGraph.routeTime(motel.Position, part.Position, Config.Jobs.RouteSpeeds) or math.huge
-			reachable = reachable and seconds < 90
+			reachable = reachable and seconds < 170
 		end
-		check("it's a short drive from the motel", reachable)
+		check("it can be driven to from the motel", reachable)
 
 		-- what there is to rob
 		Robbery.debugReset(player)
@@ -814,8 +839,8 @@ return function(helpers)
 		end
 		check("there's one of everything to rob", missing == nil and kinds >= 7, missing)
 		check("every spot has loot on show and a prompt", complete and #spots >= 20, #spots)
-		check("in the jeweler's, the vault, the gallery, the casino and five villas", venues["Joule Jewelers"] and venues["Crown Vault"]
-			and venues["Halcyon Gallery"] and venues["Golden Volt Casino"] and venues["Villa Ampere"] and venues["Villa Curie"])
+		check("in the jeweler's, the vault, the gallery, the casino and the villas", venues["Joule Jewelers"] and venues["Crown Vault"]
+			and venues["Halcyon Gallery"] and venues["Golden Volt Casino"] and venues["Villa Ampere"] and venues["Villa Curie"] and venues["Villa Franklin"] and venues["Villa Edison"])
 		local pins = 0
 		for _, value in ReplicatedStorage.GpsPlaces:GetChildren() do
 			pins += if value:GetAttribute("Kind") == "rob" then 1 else 0

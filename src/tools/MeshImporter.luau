@@ -72,6 +72,9 @@ MeshImporter.Buildings = {
 	"TowerTerraceBig",
 	"TowerFinsBig",
 }
+-- Sets of models uploaded as one FBX each (art/blender/docks.py and joule.py write
+-- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -105,25 +108,14 @@ type PartData = {
 	normalIndex: { number }?,
 	-- spinning parts (propellers): the point they turn about, relative to the part's center
 	pivot: { number }?,
+	-- bundles: the part's size, in place of its positions and triangles
+	size: { number }?,
 }
 
--- parts that players and cars collide with, by category; everything else is decoration
+-- How parts collide, by category. Nature, Vehicles and Environment: only what's listed. Buildings:
+-- every part does (v0.9), by its own shape, except the soft ones below. What's
+-- seen is what stops a player, a car and the camera, which only opaque colliding parts do.
 local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
-	Buildings = {
-		Body = Enum.CollisionFidelity.Box,
-		Shop = Enum.CollisionFidelity.Box,
-		Roof = Enum.CollisionFidelity.Hull,
-		Trim = Enum.CollisionFidelity.Default,
-		RoofUnits = Enum.CollisionFidelity.Box,
-		Stone = Enum.CollisionFidelity.Box,
-		Legs = Enum.CollisionFidelity.Default,
-		Pylon = Enum.CollisionFidelity.Box,
-		Post = Enum.CollisionFidelity.Box,
-		-- the solid inside a skyscraper (towers.py), setbacks and all
-		Core = Enum.CollisionFidelity.PreciseConvexDecomposition,
-		-- porches players walk on (v0.6 the marina office)
-		Deck = Enum.CollisionFidelity.Default,
-	},
 	-- tree trunks and rocks stop cars; leaves and grass don't
 	Nature = {
 		Trunk = Enum.CollisionFidelity.Box,
@@ -133,6 +125,14 @@ local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
 	-- pure dressing: roads keep their flat Parts underneath for driving
 	Environment = {},
 }
+
+-- water and flags: walked and looked through (a building's own planting is as solid as the rest)
+local SOFT: { [string]: boolean } = {}
+for _, name in { "Flag", "Water", "WaterTop", "Fall", "FallTop" } do
+	SOFT[name] = true
+end
+-- ...but these are solid throughout: clipped hedges stand like a wall, and a dune is a hill
+local FIRM: { [string]: boolean } = { HedgeRow = true, JouleTopiary = true, SandDuneA = true, SandDuneB = true }
 
 local function assetsFolder(): Folder
 	local assets = ServerStorage:FindFirstChild("Assets") :: Folder?
@@ -228,7 +228,7 @@ local function upload(part: PartData, assetName: string): number
 	local mesh = buildEditableMesh(part)
 	local result, assetId = AssetService:CreateAssetAsync(mesh, Enum.AssetType.Mesh, {
 		Name = `{assetName}_{part.name}`,
-		Description = "Smuggling Game mesh from art/blender",
+		Description = "Syndicate City mesh from art/blender",
 	})
 	mesh:Destroy()
 	if result ~= Enum.CreateAssetResult.Success then
@@ -270,16 +270,16 @@ local function fetch(baseUrl: string, name: string): { name: string, parts: { Pa
 	return HttpService:JSONDecode(HttpService:GetAsync(`{baseUrl}/{name}.json`))
 end
 
--- How a part collides, or nil if it doesn't. An asset with a Core collides by that alone.
-local function fidelityOf(data: { name: string, parts: { PartData } }, part: PartData, category: string): Enum.CollisionFidelity?
-	if part.name ~= "Core" then
-		for _, other in data.parts do
-			if other.name == "Core" then
-				return nil
-			end
-		end
+-- How a part collides, or nil if it doesn't.
+local function fidelityOf(asset: string, partName: string, category: string): Enum.CollisionFidelity?
+	if FIRM[asset] then
+		return if partName == "Grass" then nil else Enum.CollisionFidelity.PreciseConvexDecomposition
+	elseif category ~= "Buildings" then
+		return COLLISION[category][partName]
 	end
-	return COLLISION[category][part.name]
+	-- (palm fronds are like any tree's leaves)
+	local frond = string.sub(asset, 1, 4) == "Palm" and string.sub(partName, 1, 6) == "Leaves"
+	return if SOFT[partName] or frond then nil else Enum.CollisionFidelity.PreciseConvexDecomposition
 end
 
 -- Places, colors and sets collision on one template part from its JSON entry.
@@ -353,7 +353,7 @@ function MeshImporter.importData(data: { name: string, parts: { PartData } }, ca
 	model.Name = name
 	for _, part in data.parts do
 		local assetId = upload(part, name)
-		local fidelity = fidelityOf(data, part, category)
+		local fidelity = fidelityOf(name, part.name, category)
 		local mp = meshPart(assetId, fidelity or Enum.CollisionFidelity.Box)
 		styleTemplatePart(mp, part, fidelity)
 		mp:SetAttribute("MeshAssetId", assetId)
@@ -370,9 +370,9 @@ function MeshImporter.adoptOne(baseUrl: string, imported: Instance, name: string
 end
 
 -- adoptOne from JSON data already in hand (decoded), like importData.
-function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imported: Instance): { string }
+function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imported: Instance, bundled: boolean?): { string }
 	local name = data.name
-	local category = assert(categoryOf(name), `{name} is not a known asset`)
+	local category = if bundled then "Buildings" else assert(categoryOf(name), `{name} is not a known asset`)
 	local byName: { [string]: PartData } = {}
 	for _, part in data.parts do
 		byName[part.name] = part
@@ -392,11 +392,16 @@ function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imp
 		end
 		byName[partName] = nil
 		-- the mesh's own extents, from the JSON (positions are centered on the bounding box)
-		local hi = Vector3.zero
-		for i = 1, #part.positions, 3 do
-			hi = hi:Max(Vector3.new(part.positions[i], part.positions[i + 1], part.positions[i + 2]))
+		local expected
+		if part.size then -- a bundle's JSON carries the size instead
+			expected = Vector3.new(part.size[1], part.size[2], part.size[3])
+		else
+			local hi = Vector3.zero
+			for i = 1, #part.positions, 3 do
+				hi = hi:Max(Vector3.new(part.positions[i], part.positions[i + 1], part.positions[i + 2]))
+			end
+			expected = hi * 2
 		end
-		local expected = hi * 2
 		local native = mp.MeshSize
 		local ratio = native / Vector3.new(math.max(expected.X, 1e-3), math.max(expected.Y, 1e-3), math.max(expected.Z, 1e-3))
 		local spread = math.max(ratio.X, ratio.Y, ratio.Z) / math.max(math.min(ratio.X, ratio.Y, ratio.Z), 1e-6)
@@ -411,7 +416,7 @@ function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imp
 		mp.Size = expected:Max(Vector3.one * 0.05)
 		-- File > Import 3D leaves meshes on Automatic, which coarsens them with distance
 		mp.RenderFidelity = Enum.RenderFidelity.Precise
-		styleTemplatePart(mp, part, fidelityOf(data, part, category))
+		styleTemplatePart(mp, part, fidelityOf(name, part.name, category))
 		mp.Parent = model
 	end
 	for partName in byName do
@@ -422,44 +427,52 @@ function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imp
 	return warnings
 end
 
--- Adopts every imported model in Workspace whose name is one of the assets.
-function MeshImporter.adoptAll(baseUrl: string): { string }
-	local report = {}
-	for _, child in workspace:GetChildren() do
-		local name = string.gsub(child.Name, "%.fbx$", "")
-		if categoryOf(name) and child:FindFirstChildWhichIsA("MeshPart", true) then
-			for _, w in MeshImporter.adoptOne(baseUrl, child, name) do
-				table.insert(report, w)
+-- Adopts a bundle: `list` is its JSON (decoded) and `imported` the one model Studio made of its FBX,
+-- whose parts are called <asset>_<part>. Returns warnings like adoptData.
+function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
+	local meshes = {}
+	for _, mp in imported:GetDescendants() do
+		if mp:IsA("MeshPart") then
+			meshes[mp.Name] = mp
+		end
+	end
+	local warnings = {}
+	for _, data in list do
+		local holder = Instance.new("Folder")
+		for _, part in data.parts do
+			local mp = meshes[`{data.name}_{part.name}`]
+			if mp then
+				mp.Parent = holder
 			end
-			table.insert(report, `adopted {name}`)
+		end
+		for _, w in MeshImporter.adoptData(data, holder, true) do
+			table.insert(warnings, w)
+		end
+		task.wait()
+	end
+	imported:Destroy()
+	return warnings
+end
+
+-- Sets every saved template's collision again by the rules above (after changing them).
+function MeshImporter.solidify(): number
+	local count = 0
+	for _, category in { "Buildings", "Environment" } do
+		for _, model in subfolder(category):GetChildren() do
+			for _, mp in model:GetChildren() do
+				if mp:IsA("MeshPart") then
+					local fidelity = fidelityOf(model.Name, mp.Name, category)
+					mp.CanCollide, mp.CanTouch, mp.CanQuery = fidelity ~= nil, fidelity ~= nil, fidelity ~= nil
+					if fidelity and mp.CollisionFidelity ~= fidelity then
+						mp.CollisionFidelity = fidelity
+						count += 1
+					end
+				end
+			end
 			task.wait()
 		end
 	end
-	return report
-end
-
-function MeshImporter.importAll(baseUrl: string)
-	for _, name in MeshImporter.Vehicles do
-		MeshImporter.importOne(baseUrl, name, "Vehicles")
-		print(`[MeshImporter] Vehicles.{name}`)
-		task.wait()
-	end
-	for _, name in MeshImporter.Buildings do
-		MeshImporter.importOne(baseUrl, name, "Buildings")
-		print(`[MeshImporter] Buildings.{name}`)
-		task.wait()
-	end
-	MeshImporter.importNew(baseUrl, MeshImporter.Nature, "Nature")
-	MeshImporter.importNew(baseUrl, MeshImporter.Environment, "Environment")
-end
-
--- Imports just the named assets of one category (e.g. after adding a few in Blender).
-function MeshImporter.importNew(baseUrl: string, names: { string }, category: string)
-	for _, name in names do
-		MeshImporter.importOne(baseUrl, name, category)
-		print(`[MeshImporter] {category}.{name}`)
-		task.wait()
-	end
+	return count
 end
 
 return MeshImporter

@@ -35,11 +35,14 @@ local MapRooms = require(script.Parent.MapRooms)
 -- v0.7 the rest of the city, the rich town behind the motel and what fills up the docks
 local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
+local Airfield = require(script.Parent.Airfield)
 local DocksDetail = require(script.Parent.DocksDetail)
 -- v0.8 part-built towers; the mountains, riverbanks and greenery
 local Towers = require(script.Parent.Towers)
 local Fountains = require(script.Parent.Fountains)
 local Landscape = require(script.Parent.Landscape)
+local Meshes = require(script.Parent.Meshes)
+local JobSites = require(script.Parent.JobSites)
 
 local MapBuilder = {}
 
@@ -146,10 +149,12 @@ end
 
 -- Pinehaven: a grid in its own frame (PH_X across, PH_Z down), centered on PINEHAVEN_CENTER and
 -- turned PINEHAVEN_YAW. Block (1, 1) and (1, 2) are one (the police station and the jail).
-local PINEHAVEN_CENTER = Vector3.new(-2860, 0, -80)
-local PINEHAVEN_YAW = math.rad(45)
-local PH_X = { -260, -130, 0, 130, 260 }
-local PH_Z = { -195, -65, 65, 195 }
+-- (v0.9 Square to the map and roomier: its lots were smaller than the buildings, which had to be
+-- shrunk to fit. It fills the country between Old Mill Road and the highway.)
+local PINEHAVEN_CENTER = Vector3.new(-2740, 0, -40)
+local PINEHAVEN_YAW = 0
+local PH_X = { -360, -180, 0, 180, 360 }
+local PH_Z = { -285, -95, 95, 285 }
 local PINEHAVEN_FRAME = CFrame.new(PINEHAVEN_CENTER) * CFrame.Angles(0, PINEHAVEN_YAW, 0)
 
 local function phNode(xi: number, zi: number): string
@@ -210,14 +215,14 @@ local function definePinehaven()
 			link(phNode(xi, zi), phNode(xi, zi + 1), "street", true)
 		end
 	end
-	-- out of town: north and east onto Old Mill Road, west toward the coast road, and south onto
-	-- the highway. The west road leaves from the town's corner, well clear of both streets there:
-	-- from the middle of the west side it ran almost alongside that street, and the asphalt
-	-- between them spread under the police station
-	link(phNode(4, 1), "W4", "street", true)
-	link(phNode(5, 3), "W3", "street", true)
-	link(phNode(1, 1), "W5", "street", true)
-	link(phNode(1, 3), "HWP", "street", true)
+	-- out of town: north and east onto Old Mill Road, west to the coast road, and south onto the
+	-- highway, each leaving well clear of the streets beside it
+	node("PE", -2262, -165, "Pinehaven")
+	link(phNode(2, 1), "W4", "street", true)
+	link(phNode(5, 2), "PE", "street", true)
+	link("PE", "W3", "street", true)
+	link(phNode(1, 2), "W5", "street", true)
+	link(phNode(1, 4), "HWP", "street", true)
 end
 
 -- Downtown street grid
@@ -363,6 +368,7 @@ local function defineRoads()
 	local plan = { node = node, link = link, unlink = unlink, split = split, nodes = nodes }
 	CityBlocks.roads(plan)
 	JouleJunction.roads(plan)
+	Airfield.roads(plan)
 end
 
 -- Where roads of different kinds meet, their ends overlap (each piece runs a little past its
@@ -490,7 +496,7 @@ local CURVE_RADIUS = 36
 
 -- A clone of an environment template at `cf`, stretched by `sx` and `sz` along its own X and Z.
 -- Template parts are unrotated and placed relative to an origin pivot, so stretching is just
--- scaling each part's size and offset. Pure dressing: nothing collides or casts a shadow.
+-- scaling each part's size and offset. Dressing: only the dunes collide.
 local function placeTile(parent: Instance, template: Model, cf: CFrame, sx: number, sz: number): Model
 	local model = template:Clone()
 	local stretch = Vector3.new(sx, 1, sz)
@@ -499,8 +505,6 @@ local function placeTile(parent: Instance, template: Model, cf: CFrame, sx: numb
 			local c = p.Position
 			p.Size *= stretch
 			p.CFrame = cf * CFrame.new(c * stretch) * p.CFrame.Rotation
-			p.CanCollide = false
-			p.CanQuery = false
 			p.CanTouch = false
 			p.CastShadow = false
 			-- painted lines, ruts and the road details poke only a few hundredths above the
@@ -1008,37 +1012,12 @@ end
 local function crateStack(parent: Instance, position: Vector3, count: number)
 	for i = 1, count do
 		local offset = Vector3.new((i % 2) * 4.4 - 2.2, 2 + math.floor((i - 1) / 2) * 4, 0)
-		local crate = part(parent, {
-			Name = "Crate",
-			Size = Vector3.new(4, 4, 4),
-			CFrame = CFrame.new(position + offset) * CFrame.Angles(0, math.rad(rng:NextInteger(-8, 8)), 0),
-			Color = Palette.Wood,
-		})
-		part(parent, {
-			Name = "CrateBand",
-			Size = Vector3.new(4.1, 0.6, 4.1),
-			CFrame = crate.CFrame,
-			Color = Palette.Trunk,
-		})
+		Meshes.place(parent, "CrateOne", CFrame.new(position + offset - Vector3.new(0, 2, 0)) * CFrame.Angles(0, math.rad(rng:NextInteger(-8, 8)), 0), { name = "Crate" })
 	end
 end
 
 local function container(parent: Instance, cf: CFrame)
-	local color = pick(Palette.Containers)
-	part(parent, {
-		Name = "Container",
-		Size = Vector3.new(8, 8.6, 24),
-		CFrame = cf,
-		Color = color,
-	})
-	for _, z in { -12.1, 12.1 } do
-		part(parent, {
-			Name = "ContainerDoor",
-			Size = Vector3.new(7.2, 7.8, 0.3),
-			CFrame = cf * CFrame.new(0, 0, z),
-			Color = color:Lerp(Color3.new(0, 0, 0), 0.25),
-		})
-	end
+	Meshes.place(parent, "Container", cf, { tints = { Body = pick(Palette.Containers) } })
 end
 
 local function streetLight(parent: Instance, position: Vector3, facing: Vector3)
@@ -1259,13 +1238,11 @@ local function placeTemplate(
 	local body, shop = model:FindFirstChild("Body") :: BasePart?, model:FindFirstChild("WindowsShop") :: BasePart?
 	local gap = if body and shop then body.Position.Y - body.Size.Y / 2 - base.Y else 0
 	if gap > 2 and shop then
-		part(model, {
+		Meshes.unseen(part(model, {
 			Name = "LobbyCore",
 			Size = Vector3.new(shop.Size.X - 1, gap + 1, shop.Size.Z - 1),
 			CFrame = model:GetPivot().Rotation + Vector3.new(shop.Position.X, base.Y + (gap + 1) / 2, shop.Position.Z),
-			Transparency = 1,
-			CastShadow = false,
-		})
+		}))
 	end
 	-- Body is the wall; Body* parts (a warehouse's ribs) take the same tint
 	if color then
@@ -1279,12 +1256,11 @@ local function placeTemplate(
 	return model
 end
 
--- A template laid over gameplay Parts that already do the colliding: it's only looked at.
+-- A template laid over gameplay Parts. (v0.9) It collides by its own shape too: the Parts under it
+-- are unseen, and the camera only stops at what's seen.
 local function lookOnly(model: Model)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.CanCollide = false
-			d.CanQuery = false
 			d.CanTouch = false
 		end
 	end
@@ -2395,37 +2371,7 @@ local function warehouse(parent: Instance, center: Vector3, size: Vector3, color
 end
 
 local function crane(parent: Instance, position: Vector3)
-	local model = Instance.new("Model")
-	model.Name = "Crane"
-	for _, z in { -14, 14 } do
-		for _, x in { -12, 12 } do
-			part(model, {
-				Name = "Leg",
-				Size = Vector3.new(3, 70, 3),
-				Position = position + Vector3.new(x, 35, z),
-				Color = Palette.CraneYellow,
-			})
-		end
-		part(model, {
-			Name = "Brace",
-			Size = Vector3.new(27, 3, 3),
-			Position = position + Vector3.new(0, 40, z),
-			Color = Palette.CraneYellow,
-		})
-	end
-	part(model, {
-		Name = "Boom",
-		Size = Vector3.new(130, 5, 6),
-		Position = position + Vector3.new(30, 72, 0),
-		Color = Palette.CraneYellow,
-	})
-	part(model, {
-		Name = "Cab",
-		Size = Vector3.new(10, 8, 10),
-		Position = position + Vector3.new(4, 66, 0),
-		Color = Palette.PoliceWhite,
-	})
-	model.Parent = parent
+	Meshes.place(parent, "QuayCrane", CFrame.new(position), { name = "Crane", light = { 60, 2, Color3.fromRGB(255, 232, 196) } })
 end
 
 -- A flush concrete pad over the grass between four road center lines, so trucks can drive straight in.
@@ -2444,20 +2390,9 @@ end
 
 local LOT_TOP = ROAD_TOP + 0.1
 
--- A semi trailer: a long box on a dark base.
+-- A parked semi trailer.
 local function trailer(parent: Instance, cf: CFrame, color: Color3)
-	part(parent, {
-		Name = "Trailer",
-		Size = Vector3.new(8, 9, 30),
-		CFrame = cf * CFrame.new(0, 6.5, 0),
-		Color = color,
-	})
-	part(parent, {
-		Name = "TrailerBase",
-		Size = Vector3.new(7, 2, 28),
-		CFrame = cf * CFrame.new(0, 1, 0),
-		Color = Palette.Roof,
-	})
+	Meshes.place(parent, "ParkedTrailer", cf, { tints = { Body = color } })
 end
 
 local function waterTower(parent: Instance, position: Vector3)
@@ -3079,41 +3014,30 @@ local function billboard(parent: Instance, position: Vector3, facing: Vector3, t
 	label.Parent = gui
 end
 
+-- A lamp on a post that comes on at night (the "StreetLight" tag, like the street lamps).
+local function lampPost(parent: Instance, position: Vector3, height: number, color: Color3)
+	part(parent, { Name = "LampPost", Size = Vector3.new(0.8, height, 0.8), Position = position + Vector3.new(0, height / 2, 0), Color = Palette.Roof })
+	local head = part(parent, {
+		Name = "LampHead",
+		Size = Vector3.new(2.4, 0.8, 2.4),
+		Position = position + Vector3.new(0, height + 0.4, 0),
+		Color = color,
+		Material = Enum.Material.Neon,
+	})
+	local light = Instance.new("PointLight")
+	light.Range = 32
+	light.Brightness = 1.5
+	light.Color = Color3.fromRGB(255, 230, 196)
+	light.Enabled = false
+	light.Parent = head
+	CollectionService:AddTag(head, "StreetLight")
+end
+
 local function buildOutskirts(map: Instance)
 	local outskirts = Instance.new("Folder")
 	outskirts.Name = "Outskirts"
 
-	-- farm fields: big flat patches of crop color across the south
-	local fieldColors = { Color3.fromRGB(196, 170, 92), Color3.fromRGB(120, 150, 70), Color3.fromRGB(150, 120, 80) }
-	local fields = 0
 	local attempts = 0
-	while fields < 12 and attempts < 300 do
-		attempts += 1
-		local size = Vector3.new(rng:NextNumber(160, 280), 0.3, rng:NextNumber(160, 280))
-		local p = Vector3.new(rng:NextNumber(-3400, RIVER_X0 - 200), GROUND_Y, rng:NextNumber(900, WORLD_Z1 - 200))
-		local clear = not inClearing(p, math.max(size.X, size.Z) / 2) and groundHeight(p.X, p.Z) <= GROUND_Y
-		for _, corner in {
-			Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1),
-			Vector3.new(-1, 0, 0), Vector3.new(1, 0, 0), Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.zero,
-		} do
-			if nearRoad(p + corner * size / 2, 12) then
-				clear = false
-			end
-		end
-		if clear then
-			local field = part(outskirts, {
-				Name = "Field",
-				Size = size,
-				Position = p + Vector3.new(0, 0.1, 0),
-				Color = pick(fieldColors),
-				CastShadow = false,
-			})
-			field:SetAttribute("Surface", "grass")
-			fields += 1
-		end
-	end
-	task.wait()
-
 	-- trees and rocks, in groves: clumps read as woods from the road for far fewer parts than an
 	-- even scatter
 	local placed = 0
@@ -3208,41 +3132,7 @@ local function buildOutskirts(map: Instance)
 	farmYard:SetAttribute("NeedsDriveway", true)
 	barn(outskirts, Vector3.new(-900, GROUND_Y, 1930))
 
-	-- Old Airstrip: a runway and a hangar facing it
-	local runway = part(outskirts, {
-		Name = "Runway",
-		Size = Vector3.new(900, 0.4, 70),
-		Position = Vector3.new(1900, ROAD_TOP - 0.1, 1450),
-		Color = Palette.Asphalt,
-		CastShadow = false,
-	})
-	-- the way in is a street (node AP in defineRoads) from the farm road's corner to the runway
-	runway:SetAttribute("Surface", "asphalt")
-	for i = 0, 14 do
-		part(outskirts, {
-			Name = "RunwayDash",
-			Size = Vector3.new(24, 0.1, 1.2),
-			Position = Vector3.new(1490 + i * 60, ROAD_TOP + 0.15, 1450),
-			Color = Palette.LineWhite,
-			CastShadow = false,
-		})
-	end
-	part(outskirts, {
-		Name = "Lot",
-		Size = Vector3.new(220, 0.4, 135),
-		Position = Vector3.new(1900, ROAD_TOP - 0.1, 1552.5),
-		Color = Palette.AsphaltLight,
-		CastShadow = false,
-	})
-	-- the hangar stands on the lot, its doors to the runway (it used to hang off the lot's
-	-- east end onto the grass)
-	local hangarAt = Vector3.new(1930, ROAD_TOP + 0.1, 1562)
-	local hangar = buildingTemplate("Hangar")
-	if hangar then
-		placeTemplate(outskirts, hangar, hangarAt, Vector3.new(0, 0, -1), nil, "Hangar")
-	else
-		warehouse(outskirts, hangarAt, Vector3.new(120, 28, 110), Palette.Industrial[2], Vector3.new(0, 0, -1))
-	end
+	Airfield.build(outskirts, { part = part, buildingTemplate = buildingTemplate, placeTemplate = placeTemplate, warehouse = warehouse, letterSign = letterSign, crateStack = crateStack, lampPost = lampPost })
 
 	-- landmarks to steer by
 	radioTower(outskirts, Vector3.new(740, GROUND_Y, -1610))
@@ -3255,28 +3145,9 @@ end
 -- Job points
 ---------------------------------------------------------------------------------------------------
 
--- Names show to players and pair pickups with contracts, so keep them unique. `district` is
--- copied to the part's District attribute (JobService and the phone read it).
-local JOB_POINTS = {
-	-- pickups: a contact waits at each one while a contract needs it (JobService spawns them)
-	{ name = "Parking Lot B", tag = "Pickup", district = "Downtown", position = Vector3.new(80, SIDEWALK_TOP + 0.2, -400) },
-	{ name = "Rail Yard", tag = "Pickup", district = "Industrial", position = Vector3.new(2200, ROAD_TOP + 0.1, 120) },
-	{ name = "Cold Storage", tag = "Pickup", district = "Industrial", position = Vector3.new(3100, ROAD_TOP + 0.1, -860) },
-	{ name = "Pier 4", tag = "Pickup", district = "Docks", position = Vector3.new(3640, SIDEWALK_TOP, -550) },
-	{ name = "Old Sawmill", tag = "Pickup", district = "Outskirts", position = Vector3.new(-2250, GROUND_Y, -1590) },
-	{ name = "Pine Ridge Cabins", tag = "Pickup", district = "Outskirts", position = Vector3.new(-2900, GROUND_Y, -660) },
-	{ name = "Gravel Quarry", tag = "Pickup", district = "Outskirts", position = Vector3.new(-750, GROUND_Y + 0.3, -2210) },
-	-- dropoffs
-	{ name = "Sunset Motel", tag = "Dropoff", district = "Downtown", position = Vector3.new(110, ROAD_TOP, 250) },
-	{ name = "Gas Station", tag = "Dropoff", district = "Downtown", position = Vector3.new(-330, ROAD_TOP, 220) },
-	{ name = "Back Alley", tag = "Dropoff", district = "Downtown", position = Vector3.new(-400, SIDEWALK_TOP, 120) },
-	{ name = "Warehouse 9", tag = "Dropoff", district = "Industrial", position = Vector3.new(2750, ROAD_TOP + 0.1, -840) },
-	{ name = "Container Yard", tag = "Dropoff", district = "Docks", position = Vector3.new(3370, SIDEWALK_TOP, 120) },
-	{ name = "Highway Rest Stop", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1950, ROAD_TOP, 590) },
-	{ name = "Farmstead Barn", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-900, GROUND_Y + 0.3, 1860) },
-	{ name = "Old Airstrip", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1840, ROAD_TOP + 0.1, 1540) },
-}
-
+-- The places are in Tools.JobSites. `district` is copied to the part's District attribute
+-- (JobService and the phone read it).
+local JOB_POINTS = table.clone(JobSites.Road)
 table.move(JouleJunction.JOB_POINTS, 1, #JouleJunction.JOB_POINTS, #JOB_POINTS + 1, JOB_POINTS)
 
 local function buildJobPoints(map: Instance)
@@ -3284,6 +3155,30 @@ local function buildJobPoints(map: Instance)
 	points.Name = "JobPoints"
 	for _, def in JOB_POINTS do
 		local isPickup = def.tag == "Pickup"
+		local at = def.position
+		if def.layby then
+			-- (NATURE_NAMES is further down: kit's test for trees and rocks does as well)
+			at = Vector3.new(at.X, groundHeight(at.X, at.Z) + 0.3, at.Z)
+			for _, d in map:GetDescendants() do
+				if (d:IsA("Model") or d:IsA("BasePart")) and natureTemplate(d.Name) and (d:IsA("Model") or not d:FindFirstAncestorOfClass("Model")) then
+					local p = if d:IsA("Model") then d:GetPivot().Position else (d :: BasePart).Position
+					if math.abs(p.X - at.X) < 24 and math.abs(p.Z - at.Z) < 24 then
+						d:Destroy()
+					end
+				end
+			end
+			part(points, {
+				Name = "Layby",
+				Size = Vector3.new(34, 2, 34),
+				Position = at - Vector3.new(0, 1, 0),
+				Color = Palette.Dirt,
+				CastShadow = false,
+			}):SetAttribute("Surface", "dirt")
+			lampPost(points, at + Vector3.new(-14, 0, -14), 13, Color3.fromRGB(255, 236, 200))
+			if not isPickup then
+				crateStack(points, at + Vector3.new(12, 0, 10), 2)
+			end
+		end
 		-- Persistent, so the phone and GPS can always find the point however far away it is
 		-- (the place streams the rest of the map in and out)
 		local holder = Instance.new("Model")
@@ -3293,7 +3188,7 @@ local function buildJobPoints(map: Instance)
 		local pad = part(holder, {
 			Name = def.name,
 			Size = Vector3.new(16, 0.3, 16),
-			Position = def.position + Vector3.new(0, 0.15, 0),
+			Position = at + Vector3.new(0, 0.15, 0),
 			Color = if isPickup then Palette.Pickup else Palette.Dropoff,
 			Material = Enum.Material.SmoothPlastic,
 			Transparency = 1,
@@ -3305,7 +3200,7 @@ local function buildJobPoints(map: Instance)
 		CollectionService:AddTag(pad, if isPickup then Config.Tags.Pickup else Config.Tags.Dropoff)
 		holder.Parent = points
 		if isPickup then
-			crateStack(points, def.position + Vector3.new(11, 0, 0), 3)
+			crateStack(points, at + Vector3.new(11, 0, 0), 3)
 		end
 	end
 	flush(points, map)
@@ -3469,7 +3364,6 @@ local GPS_AREAS: { [string]: string } = {
 	GasLot = "lot",
 	RestStopLot = "lot",
 	Runway = "lot",
-	Field = "field",
 	Quay = "quay",
 	Pier = "pier",
 }
@@ -3840,22 +3734,33 @@ local function counter(parent: Instance, name: string, tag: string, position: Ve
 	return pad
 end
 
--- A town block: two rows of two low shops and houses round a sidewalk.
+-- A town block: two rows of two low shops and houses round a sidewalk, each on a lot with room to
+-- spare, and a strip of trees down the middle. (v0.9 The sizes passed to `building` only pick the
+-- mesh: they stand at full size, so the awnings and doors are the right height for people.)
+local TOWN_LOTS = { Vector3.new(30, 22, 30), Vector3.new(44, 30, 44), Vector3.new(30, 34, 30), Vector3.new(30, 22, 30), Vector3.new(30, 14, 30) }
+
+-- Grass with trees down its length (along Z).
+local function treeStrip(parent: Instance, at: Vector3, sx: number, sz: number, every: number)
+	part(parent, { Name = "Lawn", Size = Vector3.new(sx, 0.4, sz), Position = at + Vector3.new(0, 0.2, 0), Color = Palette.Grass, CastShadow = false }):SetAttribute("Surface", "grass")
+	local count = math.max(1, math.floor(sz / every))
+	for i = 1, count do
+		tree(parent, at + Vector3.new(0, 0.3, (i - (count + 1) / 2) * sz / count), rng:NextNumber(0.55, 0.75))
+	end
+end
+
 local function townBlock(parent: Instance, x0: number, z0: number, x1: number, z1: number)
 	local sx, sz = blockBase(parent, x0, z0, x1, z1)
 	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-	local usable = Vector2.new(sx - 12, sz - 12)
-	local lotW, lotD = usable.X / 2, usable.Y / 2
-	for ix = 0, 1 do
-		for iz = 0, 1 do
-			local lx = cx - usable.X / 2 + lotW * (ix + 0.5)
-			local lz = cz - usable.Y / 2 + lotD * (iz + 0.5)
-			local w = lotW - rng:NextNumber(3, 9)
-			local d = lotD - rng:NextNumber(3, 9)
-			local h = rng:NextNumber(14, 34)
-			building(parent, Vector3.new(lx, SIDEWALK_TOP, lz), Vector3.new(w, h, d), pick(Palette.Buildings), Vector3.new(0, 0, if iz == 0 then -1 else 1), Vector2.new(w, d))
-		end
+	local lotW, lotD = (sx - 12) / 2, (sz - 12) / 2
+	local first = rng:NextInteger(1, #TOWN_LOTS)
+	for i = 0, 3 do
+		local ix, iz = i % 2, math.floor(i / 2)
+		-- (never the same kind next door)
+		local size = TOWN_LOTS[(first + i * 2) % #TOWN_LOTS + 1]
+		local at = Vector3.new(cx + (ix - 0.5) * (lotW + 6), SIDEWALK_TOP, cz + (iz - 0.5) * lotD)
+		building(parent, at, size, pick(Palette.Buildings), Vector3.new(0, 0, if iz == 0 then -1 else 1), Vector2.new(lotW, lotD))
 	end
+	treeStrip(parent, Vector3.new(cx, SIDEWALK_TOP, cz), 9, sz - 44, 36)
 end
 
 -- The police station on the north half of the double block, its sign to the street, and the
@@ -3868,9 +3773,9 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 	local station: Model
 	local sign: BasePart?
 	if template then
-		station = placeTemplate(parent, template, Vector3.new(cx, SIDEWALK_TOP, front + 34), Vector3.new(0, 0, -1), nil, "PinehavenPolice")
+		station = placeTemplate(parent, template, Vector3.new(cx, SIDEWALK_TOP, front + 44), Vector3.new(0, 0, -1), nil, "PinehavenPolice")
 		-- on its half of the block, clear of the streets and the jail behind
-		fitFootprint(station, Vector2.new(sx - 8, 62))
+		fitFootprint(station, Vector2.new(sx - 8, 80))
 		sign = station:FindFirstChild("Sign") :: BasePart?
 	else
 		station = Instance.new("Model")
@@ -3910,11 +3815,12 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 		label.Parent = gui
 	end
 
-	-- the jail: from behind the station to the back of the block
+	-- the jail: well back from the station, in grounds of its own. The walls are the size of its
+	-- mesh, however big the block
 	local jail = Instance.new("Model")
 	jail.Name = "PinehavenJail"
-	local jz0, jz1 = front + 70, z1 - STREET_WIDTH / 2 - 6
-	local jx0, jx1 = x0 + STREET_WIDTH / 2 + 6, x1 - STREET_WIDTH / 2 - 6
+	local jz0, jz1 = front + 122, front + 270
+	local jx0, jx1 = cx - 41, cx + 41
 	local jcx, jcz = (jx0 + jx1) / 2, (jz0 + jz1) / 2
 	-- the jail mesh (art/blender/buildings.py) draws the walls, wire, cell block and tower over
 	-- the Parts below, which then only collide
@@ -4044,6 +3950,15 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 	})
 	CollectionService:AddTag(release, Config.Tags.JailRelease)
 	jail.Parent = parent
+	-- the grounds: trees down both sides, a lawn behind, and an open forecourt between the two
+	for _, side in { -1, 1 } do
+		treeStrip(parent, Vector3.new(cx + side * (sx / 2 - 11), SIDEWALK_TOP, (jz0 + jz1) / 2), 14, jz1 - jz0, 40)
+	end
+	local back = (jz1 + 16 + z1 - STREET_WIDTH / 2 - 6) / 2
+	treeStrip(parent, Vector3.new(cx, SIDEWALK_TOP, back), sx - 24, z1 - STREET_WIDTH / 2 - jz1 - 22, 60)
+	for _, side in { -1, 1 } do
+		lampPost(parent, Vector3.new(cx + side * 48, SIDEWALK_TOP, jz0 - 10), 14, Color3.fromRGB(255, 244, 214))
+	end
 end
 
 -- A parked car for show (not drivable), its front to the frame's -Z, its wheels on the frame's
@@ -4063,8 +3978,8 @@ local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleTy
 			if p:IsA("BasePart") then
 				bottom = math.min(bottom, p.Position.Y - p.Size.Y / 2)
 				p.Anchored = true
-				p.CanCollide = false
-				p.CanQuery = false
+				p.CanCollide = true
+				p.CanQuery = true
 				p.CanTouch = false
 			end
 		end
@@ -4109,25 +4024,6 @@ local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleTy
 	car.Parent = parent
 end
 
--- A lamp on a post that comes on at night (the "StreetLight" tag, like the street lamps).
-local function lampPost(parent: Instance, position: Vector3, height: number, color: Color3)
-	part(parent, { Name = "LampPost", Size = Vector3.new(0.8, height, 0.8), Position = position + Vector3.new(0, height / 2, 0), Color = Palette.Roof })
-	local head = part(parent, {
-		Name = "LampHead",
-		Size = Vector3.new(2.4, 0.8, 2.4),
-		Position = position + Vector3.new(0, height + 0.4, 0),
-		Color = color,
-		Material = Enum.Material.Neon,
-	})
-	local light = Instance.new("PointLight")
-	light.Range = 32
-	light.Brightness = 1.5
-	light.Color = Color3.fromRGB(255, 230, 196)
-	light.Enabled = false
-	light.Parent = head
-	CollectionService:AddTag(head, "StreetLight")
-end
-
 -- Pinehaven Motors: a glass showroom on the street with two cars on turntables inside, its counter
 -- at the door, and a lot behind with two bays where bought cars can be taken out, flags on poles
 -- along its sides, a car for sale at each side and lamps for the evening.
@@ -4137,7 +4033,7 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 	local front = z0 + STREET_WIDTH / 2
 	local showroom = Instance.new("Model")
 	showroom.Name = "PinehavenMotors"
-	local half = (sx - 20) / 2
+	local half = 37 -- (the mesh is one size)
 	-- the showroom mesh (art/blender/buildings.py): glass box, red fascia, canopy, turntables
 	local showroomTemplate = buildingTemplate("Showroom")
 	if showroomTemplate then
@@ -4147,6 +4043,11 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 		local glass = look:FindFirstChild("Windows") :: BasePart?
 		if glass then
 			glass.Transparency = 0.55
+			-- (the camera goes through see-through glass: unseen panes just inside stop it)
+			local mid = Vector3.new(cx, SIDEWALK_TOP + 7, front + 28)
+			for _, pane in { { 0, -15.4, 73, 0.2 }, { -36.5, 0, 0.2, 31 }, { 36.5, 0, 0.2, 31 } } do
+				Meshes.unseen(part(showroom, { Name = "CameraPane", Size = Vector3.new(pane[3], 13, pane[4]), Position = mid + Vector3.new(pane[1], 0, pane[2]) }))
+			end
 		end
 		local face = look:FindFirstChild("Face") :: BasePart?
 		if face then
@@ -4155,7 +4056,7 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 		-- the floor you walk on, under the mesh's
 		part(showroom, {
 			Name = "ShowroomFloor",
-			Size = Vector3.new(sx - 20, 0.4, 32),
+			Size = Vector3.new(74, 0.4, 32),
 			Position = Vector3.new(cx, SIDEWALK_TOP + 0.2, front + 28),
 			Transparency = 1,
 		})
@@ -4296,6 +4197,8 @@ end
 local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1: number)
 	local sx, sz = blockBase(parent, x0, z0, x1, z1)
 	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	treeStrip(parent, Vector3.new(cx - sx / 2 + 12, SIDEWALK_TOP, cz), 14, sz - 20, 40)
+	sz = 94 -- (the garage mesh is one size; its yard keeps to it)
 	local garage = Instance.new("Model")
 	garage.Name = "BackLotGarage"
 	local depth = 40
@@ -4480,9 +4383,9 @@ local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number
 		})
 	end
 	canopyGlow(parent, CFrame.new(cx, SIDEWALK_TOP + 15.2, cz - 10), Vector2.new(56, 26), true)
-	local shop = building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 16), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 28))
+	local shop = building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 19), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 34))
 	nightWindows(shop, true)
-	doorLight(parent, Vector3.new(cx, SIDEWALK_TOP + 8.6, cz + sz / 2 - 29))
+	doorLight(parent, Vector3.new(cx, SIDEWALK_TOP + 8.6, cz + sz / 2 - 33))
 end
 
 -- Builds Pinehaven into the map. Runs after the woods and before the driveways; uses its own
@@ -4504,7 +4407,7 @@ local function buildPinehaven(map: Instance)
 			return true
 		end
 		-- (v0.7) the same goes for the city's new blocks and Joule Junction
-		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND } do
+		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND } do
 			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
 				return true
 			end
@@ -4553,7 +4456,9 @@ local function buildPinehaven(map: Instance)
 	-- lamps on the block corners
 	for xi = 1, #PH_X - 1 do
 		for zi = 1, #PH_Z - 1 do
-			streetLight(town, Vector3.new(PH_X[xi] + STREET_WIDTH / 2 + 2, 0, PH_Z[zi] + STREET_WIDTH / 2 + 2), Vector3.new(-1, 0, 0))
+			-- (further in at the corner the road curves round)
+			local inset = STREET_WIDTH / 2 + (if xi == 1 and zi == 1 then 10 else 2)
+			streetLight(town, Vector3.new(PH_X[xi] + inset, 0, PH_Z[zi] + inset), Vector3.new(-1, 0, 0))
 		end
 	end
 	-- and halfway along the town's own blocks (not the station, lots and forecourts, which have
@@ -4590,12 +4495,12 @@ local function buildPinehaven(map: Instance)
 		cameraMount(town, def)
 	end
 	-- the town sign beside the road in from the highway, across it so drivers coming in read it
-	local signAt = Vector3.new(-309, 9, 166)
-	local across = CFrame.lookAt(signAt, signAt + Vector3.new(-1, 0, 1))
+	local signAt, signFacing = Vector3.new(-283, 9, 322), Vector3.new(0.65, 0, 0.76)
+	local across = CFrame.lookAt(signAt, signAt + signFacing)
 	local townTemplate = buildingTemplate("TownSign")
 	if townTemplate then
 		-- the mesh's origin is on the ground under the board, which is 9 up
-		local model = placeTemplate(town, townTemplate, signAt - Vector3.new(0, 9, 0), Vector3.new(-1, 0, 1), nil, "TownSign")
+		local model = placeTemplate(town, townTemplate, signAt - Vector3.new(0, 9, 0), signFacing, nil, "TownSign")
 		local face = model:FindFirstChild("Face") :: BasePart?
 		if face then
 			for _, side in { Enum.NormalId.Front, Enum.NormalId.Back } do
@@ -4727,21 +4632,9 @@ end
 -- over theirs while flying). Their pads are pickups and dropoffs like the road
 -- ones, with a Kind attribute so only boat and plane jobs use them (JobService).
 local DOCK_TOP = WATER_TOP + 2
-local WATER_POINTS = {
-	-- name, tag, the dock's center and size, and where on it the contact or collector stands
-	{ name = "Mill Creek Landing", tag = "Pickup", district = "Outskirts", dock = Vector3.new(1112, 0, -2000), size = Vector2.new(24, 24), stand = Vector3.new(1120, 0, -2000) },
-	{ name = "Freighter Buoy", tag = "Pickup", district = "Docks", dock = Vector3.new(4300, 0, -1600), size = Vector2.new(14, 26), stand = Vector3.new(4304, 0, -1600) },
-	{ name = "Boathouse Pier", tag = "Dropoff", district = "Docks", dock = Vector3.new(3772, 0, -100), size = Vector2.new(12, 26), stand = Vector3.new(3775, 0, -100) },
-	{ name = "Riverside Wharf", tag = "Dropoff", district = "Industrial", dock = Vector3.new(1248, 0, 900), size = Vector2.new(24, 24), stand = Vector3.new(1240, 0, 900) },
-	{ name = "Southern Buoy", tag = "Dropoff", district = "Outskirts", dock = Vector3.new(2000, 0, 2850), size = Vector2.new(26, 14), stand = Vector3.new(2000, 0, 2846) },
-	{ name = "West Cove Buoy", tag = "Dropoff", district = "Outskirts", dock = Vector3.new(-4400, 0, -800), size = Vector2.new(14, 26), stand = Vector3.new(-4396, 0, -800) },
-}
-local AIR_POINTS = {
-	{ name = "Airstrip Apron", tag = "Pickup", district = "Outskirts", position = Vector3.new(1600, ROAD_TOP + 0.1, 1395) },
-	{ name = "Pine Ridge Clearing", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2000, GROUND_Y, -1300) },
-	{ name = "Farmland Field", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1500, GROUND_Y, 1500) },
-	{ name = "South Pasture", tag = "Dropoff", district = "Outskirts", position = Vector3.new(600, GROUND_Y, 1800) },
-}
+-- (The places are in Tools.JobSites.)
+local WATER_POINTS = JobSites.Water
+local AIR_POINTS = JobSites.Air
 -- where Captains keep their boats: the slip over the water, a jetty out to it from the bank, and
 -- (v0.6) the office on the bank that sells boats and takes them out: its footprint's center on
 -- the ground and the way its front (and counter) faces
@@ -4765,10 +4658,6 @@ local MARINAS = {
 		officeFacing = Vector3.new(1, 0, 0),
 	},
 }
--- v0.6 the airstrip: the plane waits on the apron in front of the hangar doors, nose to the
--- runway, and the office counter is beside the doors
-local PLANE_SPOT = CFrame.new(1930, ROAD_TOP + 0.1, 1488)
-local PLANE_OFFICE = Vector3.new(1866, ROAD_TOP + 0.1, 1497)
 local OFFICE_COLOR = { Boat = Color3.fromRGB(80, 200, 255), Plane = Color3.fromRGB(255, 190, 70) }
 
 -- A boat or plane office's counter (v0.6): tagged CraftDealer, with the type it deals in and the
@@ -4968,29 +4857,8 @@ function MapBuilder.buildWaterways(): string
 		end
 		holder.Parent = folder
 	end
-	-- a Kingpin's plane is rolled out in front of the hangar, nose to the runway (-Z); the hangar
-	-- office's counter is beside the doors
-	local planePad = part(folder, {
-		Name = "PlaneSpawn",
-		Size = Vector3.new(12, 0.2, 30),
-		CFrame = PLANE_SPOT,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CastShadow = false,
-	})
-	planePad:SetAttribute("VehicleType", "Plane")
-	planePad:SetAttribute("Lot", "Old Airstrip")
-	CollectionService:AddTag(planePad, Config.Tags.CarSpawn)
-	local hangarOffice = Instance.new("Model")
-	hangarOffice.Name = "Old Airstrip office"
-	craftCounter(hangarOffice, "Old Airstrip", "Plane", PLANE_OFFICE)
-	-- a sign on two posts beside the counter
-	for _, dx in { -5, 5 } do
-		part(hangarOffice, { Name = "SignPost", Size = Vector3.new(0.6, 9, 0.6), Position = PLANE_OFFICE + Vector3.new(dx, 4.5, 6), Color = Palette.Roof })
-	end
-	signBoard(hangarOffice, "OfficeSign", CFrame.new(PLANE_OFFICE + Vector3.new(0, 8.4, 6)), Vector3.new(12, 2.6, 0.4), Color3.fromRGB(60, 52, 40), "AIRCRAFT SALES")
-	hangarOffice.Parent = folder
+	-- the planes' pads and offices
+	Airfield.offices(folder, { part = part, craftCounter = craftCounter, signBoard = signBoard })
 	folder.Parent = map
 	return `Waterways built: {#WATER_POINTS} docks, {#MARINAS} marinas, {#AIR_POINTS} air points`
 end
@@ -5055,6 +4923,7 @@ local function builderKit()
 		signBoard = signBoard,
 		buildingTemplate = buildingTemplate,
 		placeTemplate = placeTemplate,
+		nightWindows = nightWindows,
 		displayCar = displayCar,
 		cameraMount = cameraMount,
 		container = container,
@@ -5162,6 +5031,7 @@ function MapBuilder.build()
 	MapBuilder.buildCrashPads()
 	MapBuilder.applyLighting()
 	MapBuilder.applyStreaming()
+	Meshes.stopCamera(map)
 
 	local count = 0
 	for _, d in map:GetDescendants() do

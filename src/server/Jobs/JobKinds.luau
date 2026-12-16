@@ -66,6 +66,12 @@ function JobKinds.payout(kind: Kind, base: number): number
 	return math.max(50, math.floor(base * kind.PayScale / 50 + 0.5) * 50)
 end
 
+-- How much more a route pays for its length (Config.Jobs.DistancePay).
+function JobKinds.distancePay(seconds: number): number
+	local pay = Config.Jobs.DistancePay
+	return math.clamp(1 + (seconds - pay.FromSeconds) * pay.PerSecond, 1, pay.Max)
+end
+
 function JobKinds.units(kind: Kind, tierUnits: number): number
 	return math.max(1, math.floor(tierUnits * kind.UnitScale + 0.5))
 end

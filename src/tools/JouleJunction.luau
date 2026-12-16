@@ -1,11 +1,18 @@
 --!nocheck
--- v0.7 Joule Junction: the rich part of the island, a small grid of its own south of the highway,
--- straight behind the Sunset Motel. Walk-in places worth robbing (a jeweler, a vault, a gallery, a
--- casino and walled villas), a car showroom, a tower and a square with a fountain.
+-- v0.7 Joule Junction: the rich part of the island, in its southwest corner (v0.9: it used to be a
+-- few blocks behind the Sunset Motel). Two places close together:
+--   * the town, five blocks by three: walk-in places worth robbing (a jeweler, a vault, a gallery, a
+--     casino), a hotel, a restaurant, a nightclub, a boutique, a car showroom, a square with a
+--     fountain, a sculpture garden and four towers
+--   * Joule Heights, a few hundred studs east of it: seven walled villas and a tennis court
 --
 -- What can be robbed is a part tagged Config.Tags.RobSpot with a Kind (Config.Robbery.Kinds) and a
 -- Venue attribute; its children named Loot vanish while it's empty and one named Door swings open
 -- (server: RobberyService). Alarm lamps are tagged RobAlarm, with their Venue.
+--
+-- v0.9 The halls are plain Parts inside (floor, walls, glass, ceiling), and round each stands a shell
+-- modeled in Blender (art/blender/joule.py): its facade, roof and trim. Villas, palms, garden walls,
+-- furniture and lamps are from there too (Tools.Meshes).
 --
 -- MapBuilder passes in its helpers (`kit`), and the road helpers (`plan`).
 
@@ -15,14 +22,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Fountains = require(script.Parent.Fountains)
+local Meshes = require(script.Parent.Meshes)
 
 local JouleJunction = {}
 
-local X = { -420, -290, -160, -30, 100 }
--- how far south of the highway it stands, past a stretch of open country (its places below were
--- measured from a first row at z 600)
-local SOUTH = 330
-local Z = { 600 + SOUTH, 730 + SOUTH, 860 + SOUTH, 990 + SOUTH }
+-- the town's streets, and Joule Heights'
+local X = { -3660, -3530, -3400, -3270, -3140, -3010 }
+local Z = { 1400, 1530, 1660, 1790 }
+local VX = { -2760, -2630, -2500, -2370, -2240 }
+local VZ = { 1400, 1530, 1660 }
+-- the avenue in, under the arch, is on this street; the road it comes off runs across at z CROSS
+local AVENUE = 3
+local CROSS = 1180
 local TOP = 1.2 -- the sidewalk
 local rgb = Color3.fromRGB
 
@@ -34,44 +45,66 @@ local GLASS = rgb(150, 196, 214)
 local HEDGE = rgb(66, 122, 70)
 local CASH = rgb(112, 168, 104)
 
-JouleJunction.CENTER = Vector3.new(-160, 0, 795 + SOUTH)
--- { x0, z0, x1, z1 }: trees and hills are cleared off this ground
-JouleJunction.GROUND = { X[1] - 70, 450 + SOUTH, X[5] + 45, Z[4] + 60 }
+-- the middle of block (xi, zi), and a point from it
+local function middle(xs, zs, xi: number, zi: number, dx: number, dz: number, y: number?): Vector3
+	return Vector3.new((xs[xi] + xs[xi + 1]) / 2 + dx, y or TOP, (zs[zi] + zs[zi + 1]) / 2 + dz)
+end
+
+JouleJunction.CENTER = middle(X, Z, 3, 2, 0, 0, 0)
+-- { x0, z0, x1, z1 }: trees and hills are cleared off this ground, the town's and Joule Heights'
+JouleJunction.GROUND = { X[1] - 70, CROSS + 60, X[#X] + 60, Z[#Z] + 60 }
+JouleJunction.HEIGHTS = { VX[1] - 60, VZ[1] - 70, VX[#VX] + 60, VZ[#VZ] + 60 }
 
 -- Contracts here are always High-value ones (Config.Jobs.Premium, by the District attribute).
 JouleJunction.JOB_POINTS = {
-	{ name = "Halcyon Gallery", tag = "Pickup", district = "Joule Junction", position = Vector3.new(-72, TOP, 629 + SOUTH) },
-	{ name = "Golden Volt Casino", tag = "Pickup", district = "Joule Junction", position = Vector3.new(-76, TOP, 758 + SOUTH) },
-	{ name = "Joule Heights", tag = "Dropoff", district = "Joule Junction", position = Vector3.new(9, TOP + 0.2, 893 + SOUTH) },
-	{ name = "Joule Tower", tag = "Dropoff", district = "Joule Junction", position = Vector3.new(58, TOP, 760 + SOUTH) },
+	{ name = "Halcyon Gallery", tag = "Pickup", district = "Joule Junction", position = middle(X, Z, 3, 1, 23, -36) },
+	{ name = "Golden Volt Casino", tag = "Pickup", district = "Joule Junction", position = middle(X, Z, 2, 2, 19, -37) },
+	{ name = "Joule Heights", tag = "Dropoff", district = "Joule Junction", position = middle(VX, VZ, 4, 2, -26, -32, TOP + 0.2) },
+	{ name = "Joule Tower", tag = "Dropoff", district = "Joule Junction", position = middle(X, Z, 5, 2, 23, -35) },
 }
 
-local function id(xi: number, zi: number): string
-	return `J{xi}_{zi}`
-end
-
-function JouleJunction.roads(plan)
-	for xi, x in X do
-		for zi, z in Z do
+local function grid(plan, prefix: string, xs, zs)
+	local function id(xi: number, zi: number): string
+		return `{prefix}{xi}_{zi}`
+	end
+	for xi, x in xs do
+		for zi, z in zs do
 			plan.node(id(xi, zi), x, z, "Joule Junction")
 		end
 	end
-	for xi = 1, #X do
-		for zi = 1, #Z do
-			if xi < #X then
+	for xi = 1, #xs do
+		for zi = 1, #zs do
+			if xi < #xs then
 				plan.link(id(xi, zi), id(xi + 1, zi), "street", true)
 			end
-			if zi < #Z then
+			if zi < #zs then
 				plan.link(id(xi, zi), id(xi, zi + 1), "street", true)
 			end
 		end
 	end
-	-- the avenue in from the highway, under the arch; out west to the highway; and east onto the
-	-- farm track
-	plan.link("H3", id(3, 1), "street", true)
-	plan.link(id(1, 2), "HW4", "street", true)
-	plan.split("S5", "S3", "JE", 170, Z[3], "Outskirts")
-	plan.link(id(5, 3), "JE", "street", true)
+end
+
+function JouleJunction.roads(plan)
+	grid(plan, "J", X, Z)
+	grid(plan, "V", VX, VZ)
+	-- the cross road between the town and Westwind Airfield (JA2 is the way up to its lot)
+	plan.node("JW", -3700, CROSS, "Outskirts")
+	plan.node("JA1", X[AVENUE], CROSS, "Outskirts")
+	plan.node("JA2", -3098, CROSS, "Outskirts")
+	plan.node("JA3", VX[#VX], CROSS, "Outskirts")
+	for _, pair in { { "JW", "JA1" }, { "JA1", "JA2" }, { "JA2", "JA3" }, { "JA1", `J{AVENUE}_1` }, { "JA3", `V{#VX}_1` } } do
+		plan.link(pair[1], pair[2], "street", true)
+	end
+	-- in from the highway at both ends of the airfield: a new junction east of it, and the coast
+	-- road west of it
+	plan.split("HW2", "HW3", "HJ", VX[#VX], 486, "Highway")
+	plan.link("HJ", "JA3", "street", true)
+	plan.node("JW2", -3700, 440, "Outskirts")
+	plan.link("JW", "JW2", "street", true)
+	plan.link("JW2", "HW1", "street", true)
+	-- from the town to Joule Heights, and on to the farm road
+	plan.link(`J{#X}_2`, "V1_2", "street", true)
+	plan.link(`V{#VX}_{#VZ}`, "S1", "street", true)
 end
 
 function JouleJunction.build(map: Instance, kit)
@@ -132,25 +165,31 @@ function JouleJunction.build(map: Instance, kit)
 		CollectionService:AddTag(pad, Config.Tags.Staff)
 	end
 
+	-- `height` to the crown; each leans its own way.
 	local function palm(parent: Instance, at: Vector3, height: number)
-		local lean = CFrame.new(at) * CFrame.Angles(0, at.X * 1.7 + at.Z, 0) * CFrame.Angles(0, 0, math.rad(4))
-		part(parent, { Name = "PalmTrunk", Size = Vector3.new(1.5, height * 0.55, 1.5), CFrame = lean * CFrame.new(0, height * 0.27, 0), Color = Palette.Trunk })
-		local upper = lean * CFrame.new(0, height * 0.53, 0) * CFrame.Angles(0, 0, math.rad(4))
-		part(parent, { Name = "PalmTrunk", Size = Vector3.new(1.1, height * 0.5, 1.1), CFrame = upper * CFrame.new(0, height * 0.24, 0), Color = Palette.Trunk:Lerp(MARBLE, 0.15) })
-		local crown = upper * CFrame.new(0, height * 0.48, 0)
-		for i = 1, 7 do
-			-- each frond rises from the crown, then droops
-			local rise = crown * CFrame.Angles(0, i * math.pi * 2 / 7, 0) * CFrame.Angles(math.rad(16), 0, 0)
-			local color = Palette.Leaves[i % 3 + 1]
-			part(parent, { Name = "PalmLeaf", Size = Vector3.new(1.8, 0.25, 4.6), CFrame = rise * CFrame.new(0, 0, -2.2), Color = color, CanCollide = false })
-			local droop = rise * CFrame.new(0, 0, -4.4) * CFrame.Angles(math.rad(-48), 0, 0)
-			part(parent, { Name = "PalmLeaf", Size = Vector3.new(1.3, 0.2, 4), CFrame = droop * CFrame.new(0, 0, -1.9), Color = color, CanCollide = false })
+		local asset, tall = "PalmShort", 16
+		if height > 18.5 then
+			asset, tall = "PalmTall", 21
 		end
+		Meshes.place(parent, asset, CFrame.new(at) * CFrame.Angles(0, at.X * 1.7 + at.Z, 0), { name = "Palm", scale = Vector3.one * (height / tall) })
+	end
+
+	-- Furniture on a hall's floor: things = { asset, x, z, degrees, scale, tints }. Everything faces
+	-- -Z; 90 turns it to -X (its back on the east wall) and -90 to +X.
+	local function furnish(model: Model, at: CFrame, things)
+		for _, t in things do
+			Meshes.place(model, t[1], at * CFrame.new(t[2], 0.3, t[3]) * CFrame.Angles(0, math.rad(t[4] or 0), 0), { scale = t[5] and Vector3.one * t[5], tints = t[6] })
+		end
+	end
+	local function chandelier(model: Model, at: CFrame, x: number, ceiling: number, z: number, scale: number?)
+		Meshes.place(model, "Chandelier", at * CFrame.new(x, ceiling - 0.2, z), { scale = scale and Vector3.one * scale })
 	end
 
 	-- A walk-in building: `frame` is the middle of its floor with the street at -Z. A wide open
-	-- doorway in a glass front, a flat roof with a trim, lit inside. Returns its model.
-	local function hall(name: string, frame: CFrame, size: Vector3, wall: Color3, floor: Color3, trim: Color3, door: number?): Model
+	-- doorway in a glass front, a flat roof, lit inside. `shell` is the model that dresses its outside
+	-- (a villa's is bigger than its hall, so it's put down by the villa). `mood`: { ceiling color,
+	-- light color, brightness }. Returns its model.
+	local function hall(name: string, frame: CFrame, size: Vector3, wall: Color3, floor: Color3, trim: Color3, door: number?, shell: string?, mood): Model
 		local model = Instance.new("Model")
 		model.Name = name
 		local w, h, d = size.X, size.Y, size.Z
@@ -165,29 +204,29 @@ function JouleJunction.build(map: Instance, kit)
 			local at = side * (gap / 2 + 0.5 + run / 2)
 			box(model, frame, "Wall", Vector3.new(at, 0, -d / 2 + 0.5), Vector3.new(run, 1.6, 1), wall)
 			box(model, frame, "Glass", Vector3.new(at, 1.6, -d / 2 + 0.5), Vector3.new(run, doorHeight - 1.6, 0.4), GLASS, PANE)
+			-- (the camera goes through see-through glass, so it gets a pane of its own to stop at)
+			Meshes.unseen(box(model, frame, "CameraPane", Vector3.new(at, 1.6, -d / 2 + 0.5), Vector3.new(run, doorHeight - 1.6, 0.3), GLASS))
 			box(model, frame, "Pier", Vector3.new(side * (w / 2 - 1.25), 0, -d / 2 + 0.5), Vector3.new(2.6, h - 0.1, 1.4), trim)
 			box(model, frame, "DoorPost", Vector3.new(side * (gap / 2 + 0.25), 0, -d / 2 + 0.5), Vector3.new(0.6, doorHeight, 1.2), trim)
-			for m = 1, 2 do
-				box(model, frame, "Mullion", Vector3.new(at + (m - 1.5) * run / 2, 1.6, -d / 2 + 0.3), Vector3.new(0.4, doorHeight - 1.6, 0.6), trim, DECOR)
-			end
 		end
 		box(model, frame, "Lintel", Vector3.new(0, doorHeight, -d / 2 + 0.5), Vector3.new(w, h - doorHeight, 1), wall)
 		box(model, frame, "Roof", Vector3.new(0, h, 0), Vector3.new(w + 2, 1, d + 2), wall:Lerp(Color3.new(), 0.15))
-		-- the trim runs round the roof's edge (four strips, so there's none across the ceiling)
-		for _, side in { -1, 1 } do
-			box(model, frame, "RoofTrim", Vector3.new(0, h - 0.6, side * (d / 2 + 1)), Vector3.new(w + 3, 0.8, 1), trim, { CanCollide = false })
-			box(model, frame, "RoofTrim", Vector3.new(side * (w / 2 + 1), h - 0.6, 0), Vector3.new(1, 0.8, d + 1), trim, { CanCollide = false })
+		if shell then
+			local placed = Meshes.place(model, shell, frame, { name = "Shell", light = { 30, 1, rgb(255, 220, 170) } })
+			if placed then
+				kit.nightWindows(placed)
+			end
 		end
 		-- a pale ceiling, with lights that are on day and night
-		box(model, frame, "Ceiling", Vector3.new(0, h - 0.2, 0), Vector3.new(w - 2, 0.15, d - 2), rgb(246, 242, 234), DECOR)
+		box(model, frame, "Ceiling", Vector3.new(0, h - 0.2, 0), Vector3.new(w - 2, 0.15, d - 2), if mood then mood[1] else rgb(246, 242, 234), { CastShadow = false })
 		for _, lx in { -w / 4, w / 4 } do
 			for _, lz in { -d / 5, d / 5 } do
-				local lamp = box(model, frame, "CeilingLight", Vector3.new(lx, h - 0.5, lz), Vector3.new(5, 0.3, 5), rgb(255, 244, 220), NEON)
+				local lamp = box(model, frame, "CeilingLight", Vector3.new(lx, h - 0.5, lz), Vector3.new(5, 0.3, 5), if mood then mood[2] else rgb(255, 244, 220), NEON)
 				local light = Instance.new("PointLight")
 				light.Range = 36
 				-- (gentle: the night's exposure is high enough to wash a small white room out)
-				light.Brightness = if w < 60 then 0.25 else 0.4
-				light.Color = rgb(255, 236, 206)
+				light.Brightness = if mood then mood[3] elseif w < 60 then 0.25 else 0.4
+				light.Color = if mood then mood[2] else rgb(255, 236, 206)
 				light.Parent = lamp
 			end
 		end
@@ -237,8 +276,7 @@ function JouleJunction.build(map: Instance, kit)
 	-- A jeweler's case: a dark plinth, a glass top and what's on the velvet.
 	local function displayCase(parent: Instance, frame: CFrame, venue: string, at: Vector3, length: number)
 		local here = frame * CFrame.new(at)
-		box(parent, here, "Plinth", Vector3.zero, Vector3.new(length, 2.6, 3), Palette.Wood:Lerp(Color3.new(), 0.45))
-		box(parent, here, "PlinthTrim", Vector3.new(0, 2.6, 0), Vector3.new(length + 0.2, 0.2, 3.2), GOLD)
+		Meshes.place(parent, "CasePlinth", here, { scale = Vector3.new(length / 12, 1, 1) })
 		local velvet = spot(parent, here, "display", venue, Vector3.new(0, 2.8, 0), Vector3.new(length - 0.6, 0.15, 2.6), rgb(120, 30, 52))
 		local gems = { rgb(120, 220, 232), GOLD, rgb(236, 92, 110), rgb(140, 230, 150), rgb(236, 236, 246) }
 		for i = 1, 5 do
@@ -249,14 +287,18 @@ function JouleJunction.build(map: Instance, kit)
 		box(velvet, here, "Loot", Vector3.new(0, 2.95, 0), Vector3.new(length - 0.2, 1.5, 2.9), GLASS, { Transparency = 0.7, Reflectance = 0.15, CastShadow = false })
 	end
 
-	-- A painting on a wall: `frame` is on the wall facing -Z into the room.
-	local function painting(parent: Instance, frame: CFrame, venue: string, seed: number)
+	-- A painting on a wall: `frame` is on the wall facing -Z into the room. Without a venue it's only
+	-- for show.
+	local function painting(parent: Instance, frame: CFrame, venue: string?, seed: number)
 		local here = frame * CFrame.new(0, 4, 0)
 		local r = Random.new(seed)
 		local function color()
 			return Color3.fromHSV(r:NextNumber(), r:NextNumber(0.35, 0.75), r:NextNumber(0.55, 0.95))
 		end
-		local back = spot(parent, here, "painting", venue, Vector3.zero, Vector3.new(7, 5, 0.3), GOLD:Lerp(Palette.Trunk, 0.3), { CastShadow = false })
+		local size, wood = Vector3.new(7, 5, 0.3), GOLD:Lerp(Palette.Trunk, 0.3)
+		local back = if venue
+			then spot(parent, here, "painting", venue, Vector3.zero, size, wood, { CastShadow = false })
+			else box(parent, here, "Painting", Vector3.zero, size, wood, { CastShadow = false })
 		box(back, here, "Loot", Vector3.new(0, 0.5, -0.2), Vector3.new(6, 4, 0.2), color(), DECOR)
 		for i = 1, 4 do
 			local w, h = r:NextNumber(0.8, 2.6), r:NextNumber(0.6, 2)
@@ -264,27 +306,35 @@ function JouleJunction.build(map: Instance, kit)
 		end
 	end
 
+	-- A velvet rope on two posts, from `a` to `b`.
 	local function rope(parent: Instance, frame: CFrame, a: Vector3, b: Vector3)
-		for _, at in { a, b } do
-			disk(parent, frame, "RopePost", at, 3, 0.4, GOLD, DECOR)
-			disk(parent, frame, "RopeFoot", at, 0.2, 1.4, GOLD, DECOR)
-		end
-		local lift = Vector3.new(0, 2.5, 0)
-		part(parent, { Name = "Rope", Size = Vector3.new(0.25, 0.25, (b - a).Magnitude), CFrame = frame * CFrame.lookAt((a + b) / 2 + lift, b + lift), Color = rgb(150, 30, 48), CanCollide = false })
+		Meshes.run(parent, "RopeStand", frame * CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.rad(90), 0), (b - a).Magnitude, 11)
 	end
 
 	-- A block's sidewalk; returns a frame at its middle, on top of it, with the street at -Z.
 	local function block(xi: number, zi: number): CFrame
 		kit.blockBase(town, X[xi], Z[zi], X[xi + 1], Z[zi + 1], PAVING)
-		return CFrame.new((X[xi] + X[xi + 1]) / 2, TOP, (Z[zi] + Z[zi + 1]) / 2)
+		return CFrame.new(middle(X, Z, xi, zi, 0, 0))
+	end
+	-- The same in Joule Heights.
+	local function plot(xi: number, zi: number): CFrame
+		kit.blockBase(town, VX[xi], VZ[zi], VX[xi + 1], VZ[zi + 1], PAVING)
+		return CFrame.new(middle(VX, VZ, xi, zi, 0, 0))
+	end
+
+	-- Clipped hedge, `length` along the frame's X; and garden wall `height` tall.
+	local function hedge(cf: CFrame, length: number, height: number?)
+		Meshes.run(town, "HedgeRow", cf, length, 8, { name = "Hedge", scale = Vector3.new(1, (height or 3) / 3.2, 1) })
+	end
+	local function gardenWall(cf: CFrame, length: number, height: number, color: Color3)
+		Meshes.run(town, "GardenWall", cf, length, 10, { scale = Vector3.new(1, height / 5, 1), tints = { Body = color } })
 	end
 
 	-- A palm in a marble planter.
 	local function planter(frame: CFrame, dx: number, dz: number)
 		local at = frame.Position + Vector3.new(dx, 0, dz)
-		part(town, { Name = "Planter", Size = Vector3.new(6, 1.8, 6), Position = at + Vector3.new(0, 0.9, 0), Color = MARBLE })
-		part(town, { Name = "PlanterTrim", Size = Vector3.new(6.4, 0.3, 6.4), Position = at + Vector3.new(0, 1.8, 0), Color = GOLD })
-		palm(town, at + Vector3.new(0, 1.4, 0), 17)
+		Meshes.place(town, "JoulePlanter", CFrame.new(at))
+		palm(town, at + Vector3.new(0, 1.6, 0), 17)
 	end
 
 	---------------------------------------------------------------------------------------------
@@ -297,9 +347,10 @@ function JouleJunction.build(map: Instance, kit)
 		planter(frame, -38, -34)
 		planter(frame, 38, -34)
 		local at = frame * CFrame.new(0, 0, 10)
-		local model = hall("JouleJewelers", at, Vector3.new(76, 15, 56), NAVY, rgb(232, 226, 214), GOLD)
-		nameplate(model, at, Vector3.new(0, 10.9, -28.4), Vector2.new(44, 3.2), "JOULE JEWELERS", NAVY, rgb(250, 218, 140))
-		alarm(model, at, venue, Vector3.new(26, 11, -28.4))
+		local model = hall("JouleJewelers", at, Vector3.new(76, 15, 56), NAVY, rgb(232, 226, 214), GOLD, nil, "JouleJeweler")
+		-- (stands on the edge of the canopy)
+		nameplate(model, at, Vector3.new(0, 11.4, -32.6), Vector2.new(26, 2.6), "JOULE JEWELERS", NAVY, rgb(250, 218, 140))
+		alarm(model, at, venue, Vector3.new(29, 11, -28.5))
 		box(model, at, "Rug", Vector3.new(0, 0.3, -6), Vector3.new(60, 0.08, 34), rgb(120, 36, 56), DECOR)
 		for _, dx in { -22, 22 } do
 			for _, dz in { -13, 1 } do
@@ -312,7 +363,19 @@ function JouleJunction.build(map: Instance, kit)
 		box(model, at, "CounterTop", Vector3.new(-8, 3.5, 14), Vector3.new(31, 0.4, 3.8), GOLD)
 		staff(model, at, "Jeweler", Vector3.new(-8, 0.3, 18))
 		safe(model, at, venue, Vector3.new(30, 0.3, 24))
-		box(model, at, "BackPanel", Vector3.new(-8, 4, 27.3), Vector3.new(34, 7, 0.3), rgb(54, 66, 102), DECOR)
+		box(model, at, "BackPanel", Vector3.new(-8, 4, 27.3), Vector3.new(34, 7, 0.3), rgb(54, 66, 102))
+		for i = 0, 4 do -- lit shelves behind the counter
+			box(model, at, "Shelf", Vector3.new(-20 + i * 6, 5.5 + (i % 2) * 2, 26.6), Vector3.new(4.6, 0.25, 1.2), GOLD)
+			disk(model, at, "ShelfPiece", Vector3.new(-20 + i * 6, 5.75 + (i % 2) * 2, 26.5), 0.9, 0.9, ({ rgb(120, 220, 232), GOLD, rgb(236, 92, 110) })[i % 3 + 1], SHINY)
+		end
+		furnish(model, at, {
+			{ "SofaLong", 34.5, 10, 90, 0.9, { Cushion = rgb(54, 66, 102) } }, { "Armchair", -33, -18, -90, 1, { Cushion = rgb(120, 36, 56) } },
+			{ "Armchair", -33, -11, -90, 1, { Cushion = rgb(120, 36, 56) } }, { "VaseStand", -34, -24 }, { "VaseStand", 34, -24 },
+			{ "Mannequin", 15, 23, 0, 1, { Cloth = NAVY } }, { "Mannequin", 20, 23, 0, 1, { Cloth = rgb(120, 30, 52) } }, { "PottedPlant", -34, 24 },
+		})
+		chandelier(model, at, 0, 15, -6, 1.1)
+		chandelier(model, at, -24, 15, -6, 0.8)
+		chandelier(model, at, 24, 15, -6, 0.8)
 	end
 
 	local function vault(xi: number, zi: number)
@@ -322,14 +385,8 @@ function JouleJunction.build(map: Instance, kit)
 		planter(frame, 42, -40)
 		local at = frame * CFrame.new(0, 0, 14)
 		local steel = rgb(120, 126, 138)
-		local model = hall("CrownVault", at, Vector3.new(80, 20, 56), MARBLE, rgb(206, 200, 188), rgb(190, 180, 158))
-		box(model, at, "Portico", Vector3.new(0, 18, -31.5), Vector3.new(84, 3, 8), MARBLE)
-		box(model, at, "PorticoTrim", Vector3.new(0, 21, -31.5), Vector3.new(85, 0.6, 9), GOLD)
-		for _, dx in { -38, -24, -11, 11, 24, 38 } do
-			disk(model, at, "Column", Vector3.new(dx, 0, -33), 18, 3, MARBLE)
-			box(model, at, "ColumnBase", Vector3.new(dx, 0, -33), Vector3.new(4, 1, 4), MARBLE)
-		end
-		nameplate(model, at, Vector3.new(0, 18.2, -35.9), Vector2.new(44, 2.5), "CROWN VAULT", rgb(58, 50, 40), rgb(250, 218, 140))
+		local model = hall("CrownVault", at, Vector3.new(80, 20, 56), MARBLE, rgb(206, 200, 188), rgb(190, 180, 158), nil, "CrownVaultShell")
+		nameplate(model, at, Vector3.new(0, 18.3, -35.8), Vector2.new(44, 2), "CROWN VAULT", rgb(58, 50, 40), rgb(250, 218, 140))
 		alarm(model, at, venue, Vector3.new(8, 11, -28.4))
 		-- the lobby desk, then a steel wall with the round door standing open
 		box(model, at, "Desk", Vector3.new(-24, 0.3, -10), Vector3.new(16, 3.4, 4), rgb(96, 66, 46))
@@ -363,6 +420,28 @@ function JouleJunction.build(map: Instance, kit)
 				end
 			end
 		end
+		-- gold on steel tables either side of it
+		for _, side in { -1, 1 } do
+			box(model, at, "VaultTable", Vector3.new(side * 20, 0.3, 21), Vector3.new(11, 2.6, 5), steel)
+			for layer = 0, 2 do
+				for i = 1, 4 - layer do
+					box(model, at, "GoldBar", Vector3.new(side * 20 + (i - (5 - layer) / 2) * 2.4, 2.9 + layer * 0.8, 21), Vector3.new(2, 0.8, 3.6), GOLD, { Reflectance = 0.2 })
+				end
+			end
+		end
+		-- the lobby: tellers, a waiting area, marble columns
+		furnish(model, at, {
+			{ "ReceptionDesk", 22, -4, 0, 1, { Wood = rgb(96, 66, 46) } }, { "SofaLong", 35.5, -17, 90, 0.9, { Cushion = rgb(60, 88, 76) } },
+			{ "Armchair", 27, -22, -30, 1, { Cushion = rgb(60, 88, 76) } }, { "PottedPlant", 36, -25 }, { "PottedPlant", -36, -25 },
+			{ "Bookshelf", -38.2, -14, -90 }, { "VaseStand", 9, 0 }, { "VaseStand", -36, 1 },
+		})
+		for _, dx in { -13, 13 } do
+			disk(model, at, "Column", Vector3.new(dx, 0.3, -14), 19.5, 2.4, MARBLE)
+			disk(model, at, "ColumnFoot", Vector3.new(dx, 0.3, -14), 1, 3.4, GOLD)
+			disk(model, at, "ColumnHead", Vector3.new(dx, 18.6, -14), 1, 3.4, GOLD)
+		end
+		box(model, at, "Carpet", Vector3.new(0, 0.3, -11), Vector3.new(9, 0.08, 28), rgb(56, 84, 72), DECOR)
+		chandelier(model, at, 0, 20, -12, 1.5)
 	end
 
 	local function gallery(xi: number, zi: number)
@@ -372,9 +451,10 @@ function JouleJunction.build(map: Instance, kit)
 		planter(frame, -38, -34)
 		local at = frame * CFrame.new(0, 0, 14)
 		local white, dark = rgb(244, 243, 240), rgb(54, 56, 64)
-		local model = hall("HalcyonGallery", at, Vector3.new(78, 16, 52), white, rgb(196, 168, 132), dark, 14)
-		nameplate(model, at, Vector3.new(0, 11.2, -26.4), Vector2.new(42, 3.2), "HALCYON GALLERY", dark, white)
-		alarm(model, at, venue, Vector3.new(25, 11.2, -26.4))
+		local model = hall("HalcyonGallery", at, Vector3.new(78, 16, 52), white, rgb(196, 168, 132), dark, 14, "HalcyonShell")
+		-- (stands on the frame round the front)
+		nameplate(model, at, Vector3.new(0, 18.8, -33), Vector2.new(42, 3.2), "HALCYON GALLERY", dark, white)
+		alarm(model, at, venue, Vector3.new(25, 11.2, -27.1))
 		-- paintings on the back wall and the sides, a rope before each at the back
 		for i, dx in { -24, 0, 24 } do
 			painting(model, at * CFrame.new(dx, 0, 24.8), venue, 40 + i)
@@ -385,14 +465,27 @@ function JouleJunction.build(map: Instance, kit)
 		end
 		-- sculptures, a bench and the guard
 		for i, dx in { -18, 18 } do
-			box(model, at, "Pedestal", Vector3.new(dx, 0.3, -4), Vector3.new(4, 3, 4), white)
-			for k = 0, 3 do
-				local s = 2.6 - k * 0.5
-				part(model, { Name = "Sculpture", Size = Vector3.new(s, 1.4, s), CFrame = at * CFrame.new(dx, 4 + k * 1.4, -4) * CFrame.Angles(0, k * 0.5 * i, 0), Color = if i == 1 then GOLD else rgb(84, 150, 170), Reflectance = 0.1 })
-			end
+			Meshes.place(model, if i == 1 then "SculptureLoop" else "SculptureStack", at * CFrame.new(dx, 0.3, -4) * CFrame.Angles(0, math.rad(20), 0))
 		end
 		box(model, at, "GalleryBench", Vector3.new(0, 0.3, 4), Vector3.new(12, 1.8, 3), dark)
 		staff(model, at, "Gallery guard", Vector3.new(-32, 0.3, -18))
+		-- a wall of its own in the middle of the room, hung on both sides
+		box(model, at, "HangingWall", Vector3.new(0, 0.3, 10), Vector3.new(26, 11, 1), white)
+		box(model, at, "HangingWallFoot", Vector3.new(0, 0.3, 10), Vector3.new(26.6, 0.6, 1.6), dark)
+		for i, dx in { -8, 8 } do
+			painting(model, at * CFrame.new(dx, 0, 9.3), nil, 60 + i)
+			painting(model, at * CFrame.new(dx, 0, 10.7) * CFrame.Angles(0, math.pi, 0), nil, 63 + i)
+		end
+		furnish(model, at, {
+			{ "ReceptionDesk", 32, -15, 90, 0.8 }, { "GrandPiano", 27, 10, 150 }, { "SculptureStack", -28, 11 }, { "VaseStand", -36, -23 },
+			{ "PottedPlant", 36, -23 }, { "PottedPlant", -36, 22 }, { "PottedPlant", 36, 22 }, { "Armchair", -20, -19, 160 }, { "Armchair", -14, -19, 200 },
+		})
+		for _, dx in { -24, 0, 24 } do -- track lights over the paintings
+			box(model, at, "LightTrack", Vector3.new(dx, 14, 18), Vector3.new(12, 0.3, 0.4), dark, DECOR)
+			for k = -1, 1 do
+				box(model, at, "TrackLamp", Vector3.new(dx + k * 4, 13.1, 18), Vector3.new(0.8, 0.9, 0.8), rgb(255, 240, 210), NEON)
+			end
+		end
 	end
 
 	local function showroom(xi: number, zi: number)
@@ -411,8 +504,7 @@ function JouleJunction.build(map: Instance, kit)
 		end
 		-- cars out front on round plinths
 		for i, dx in { -30, 0, 30 } do
-			disk(town, frame, "CarPlinth", Vector3.new(dx, 0, -26), 0.7, 20, MARBLE)
-			disk(town, frame, "PlinthTrim", Vector3.new(dx, 0, -26), 0.5, 20.8, GOLD)
+			Meshes.place(town, "CarPlinth", frame * CFrame.new(dx, 0, -26), { light = { 20, 0.6, rgb(255, 226, 180) } })
 			kit.displayCar(town, frame * CFrame.new(dx, 0.7, -26) * CFrame.Angles(0, math.rad(25 + i * 8), 0), ({ rgb(24, 26, 32), GOLD, rgb(196, 30, 44) })[i])
 		end
 	end
@@ -423,26 +515,20 @@ function JouleJunction.build(map: Instance, kit)
 			for _, sz in { -1, 1 } do
 				local lawn = box(town, frame, "Lawn", Vector3.new(sx * 26, 0, sz * 26), Vector3.new(30, 0.4, 30), Palette.Grass, { CastShadow = false })
 				lawn:SetAttribute("Surface", "grass")
-				box(town, frame, "Hedge", Vector3.new(sx * 26, 0.4, sz * 39.5), Vector3.new(30, 2.4, 2.4), HEDGE)
-				box(town, frame, "Hedge", Vector3.new(sx * 39.5, 0.4, sz * 25), Vector3.new(2.4, 2.4, 26), HEDGE)
+				hedge(frame * CFrame.new(sx * 26, 0.4, sz * 39.5), 30)
+				hedge(frame * CFrame.new(sx * 39.5, 0.4, sz * 25) * CFrame.Angles(0, math.rad(90), 0), 26)
 				palm(town, (frame * CFrame.new(sx * 27, 0.4, sz * 27)).Position, 22)
-				box(town, frame, "Bench", Vector3.new(sx * 22, 1.4, sz * 8), Vector3.new(7, 0.5, 2), Palette.Wood)
-				box(town, frame, "BenchLeg", Vector3.new(sx * 22, 0, sz * 8), Vector3.new(5, 1.4, 1.4), MARBLE)
+				Meshes.place(town, "JouleBench", frame * CFrame.new(sx * 22, 0, sz * 8) * CFrame.Angles(0, if sz > 0 then 0 else math.pi, 0))
 			end
 		end
 		-- the fountain, and the cut jewel the town is named for over it
 		Fountains.build(kit, town, frame.Position, MARBLE, true)
 		disk(town, frame, "FountainTrim", Vector3.zero, 0.3, 30.6, GOLD)
-		for i = 0, 3 do
-			part(town, {
-				Name = "Jewel",
-				Size = Vector3.new(6.5, 6.5, 6.5),
-				CFrame = frame * CFrame.new(0, 16, 0) * CFrame.Angles(0, i * math.pi / 8, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35.26)),
-				Color = rgb(96, 214, 232):Lerp(rgb(190, 244, 250), i / 4),
-				Transparency = 0.1,
-				Reflectance = 0.25,
-				CanCollide = false,
-			})
+		local gem = Meshes.place(town, "JouleJewel", frame * CFrame.new(0, 12.5, 0), { scale = Vector3.one * 1.15 })
+		if gem then
+			for _, name in { "Jewel", "Table" } do
+				gem[name].Transparency, gem[name].Reflectance = 0.1, 0.25
+			end
 		end
 		local glow = box(town, frame, "JewelGlow", Vector3.new(0, 8.6, 0), Vector3.new(2, 1, 2), rgb(150, 236, 246), NEON)
 		nightLight(glow, 40, 2, rgb(150, 236, 246))
@@ -454,46 +540,31 @@ function JouleJunction.build(map: Instance, kit)
 		planter(frame, -42, -42)
 		local at = frame * CFrame.new(0, 0, 14)
 		local red = rgb(150, 36, 52)
-		local model = hall("GoldenVoltCasino", at, Vector3.new(84, 20, 60), red, rgb(132, 48, 60), GOLD, 16)
-		nameplate(model, at, Vector3.new(0, 12, -30.4), Vector2.new(50, 5), "GOLDEN VOLT CASINO", rgb(60, 12, 22), rgb(255, 222, 120))
-		alarm(model, at, venue, Vector3.new(30, 13, -30.4))
-		-- bulbs along the front, and a lightning bolt on the roof
-		for i = 0, 20 do
-			local bulb = box(model, at, "Bulb", Vector3.new(-40 + i * 4, 17.9, -30.7), Vector3.new(0.9, 0.9, 0.9), rgb(255, 226, 150), { Shape = Enum.PartType.Ball, CastShadow = false, CanCollide = false, Material = Enum.Material.Neon })
-			CollectionService:AddTag(bulb, "StreetLight")
-		end
-		for _, b in { { 2, 34, 9, -24 }, { 0, 29, 8, 64 }, { -2, 24.6, 9, -24 } } do
-			part(model, { Name = "Bolt", Size = Vector3.new(3, b[3], 1.4), CFrame = at * CFrame.new(b[1], b[2], -27) * CFrame.Angles(0, 0, math.rad(b[4])), Color = rgb(255, 214, 80), Material = Enum.Material.Neon, CastShadow = false })
-		end
+		local model = hall("GoldenVoltCasino", at, Vector3.new(84, 20, 60), red, rgb(132, 48, 60), GOLD, 16, "GoldenVoltShell")
+		-- (stands on the canopy)
+		nameplate(model, at, Vector3.new(0, 14.2, -40.4), Vector2.new(34, 4.2), "GOLDEN VOLT CASINO", rgb(60, 12, 22), rgb(255, 222, 120))
+		alarm(model, at, venue, Vector3.new(22, 13, -30.6))
 		-- slot machines in rows, back to back
 		for _, sx in { -1, 1 } do
 			for _, row in { { 27, 90 }, { 31, -90 } } do
 				for i = 0, 4 do
 					local machine = at * CFrame.new(sx * row[1], 0.3, -18 + i * 6) * CFrame.Angles(0, math.rad(row[2] * sx), 0)
-					box(model, machine, "SlotMachine", Vector3.zero, Vector3.new(3.6, 6.4, 3), ({ rgb(64, 40, 120), rgb(30, 90, 130), rgb(150, 40, 60) })[i % 3 + 1])
-					box(model, machine, "SlotScreen", Vector3.new(0, 3.2, -1.55), Vector3.new(2.8, 1.8, 0.2), rgb(226, 190, 110), NEON)
-					box(model, machine, "SlotTop", Vector3.new(0, 6.4, 0), Vector3.new(3.2, 0.8, 2.4), GOLD)
+					Meshes.place(model, "SlotMachine", machine, { tints = { Body = ({ rgb(64, 40, 120), rgb(30, 90, 130), rgb(150, 40, 60) })[i % 3 + 1] } })
 				end
 			end
 		end
 		-- card tables in the middle
 		for _, dz in { -15, 1 } do
-			disk(model, at, "TableLeg", Vector3.new(0, 0.3, dz), 2.2, 2.6, GOLD)
-			disk(model, at, "TableRim", Vector3.new(0, 2.5, dz), 0.5, 12, rgb(80, 50, 34))
-			disk(model, at, "CardTable", Vector3.new(0, 2.6, dz), 0.5, 11, rgb(34, 110, 74))
-			for k = 0, 5 do
-				local a = k * math.pi / 3
-				disk(model, at, "Stool", Vector3.new(math.cos(a) * 8, 0.3, dz + math.sin(a) * 6.6), 1.8, 1.8, red:Lerp(GOLD, 0.25))
-			end
+			Meshes.place(model, "CardTable", at * CFrame.new(0, 0.3, dz))
 		end
 		-- the cashier's cage along the back: two drawers behind the bars (walk round the ends)
 		box(model, at, "CageDesk", Vector3.new(0, 0.3, 17), Vector3.new(34, 3.2, 3), rgb(80, 50, 34))
 		for i = 0, 16 do
 			if math.abs(i - 8) > 1 then
-				box(model, at, "CageBar", Vector3.new(-16 + i * 2, 3.5, 17), Vector3.new(0.25, 6.4, 0.25), GOLD, DECOR)
+				box(model, at, "CageBar", Vector3.new(-16 + i * 2, 3.5, 17), Vector3.new(0.25, 6.4, 0.25), GOLD, { CastShadow = false })
 			end
 		end
-		box(model, at, "CageTop", Vector3.new(0, 9.9, 17), Vector3.new(34, 1.4, 3), GOLD, { CanCollide = false })
+		box(model, at, "CageTop", Vector3.new(0, 9.9, 17), Vector3.new(34, 1.4, 3), GOLD)
 		staff(model, at, "Cashier", Vector3.new(0, 0.3, 21))
 		for _, dx in { -11, 11 } do
 			local drawer = spot(model, at, "cash", venue, Vector3.new(dx, 0.3, 26), Vector3.new(8, 3, 3.4), rgb(70, 74, 84))
@@ -501,69 +572,278 @@ function JouleJunction.build(map: Instance, kit)
 				box(drawer, at, "Loot", Vector3.new(dx + k * 2.3, 3.3, 26), Vector3.new(1.8, 0.9, 2.4), if k == 0 then GOLD else CASH, DECOR)
 			end
 		end
+		furnish(model, at, {
+			{ "RouletteTable", -15, -8, 90 }, { "RouletteTable", 15, -8, 90 }, { "CocktailBar", -35.5, 18, -90, 0.66 },
+			{ "RoundBooth", 33, 20, 90, 0.95, { Cushion = rgb(150, 36, 52) } }, { "PottedPlant", -38, -26 }, { "PottedPlant", 38, -26 }, { "VaseStand", 20, 27 }, { "VaseStand", -20, 27 },
+		})
+		box(model, at, "Carpet", Vector3.new(0, 0.3, -7), Vector3.new(38, 0.06, 42), rgb(96, 26, 44), DECOR)
+		for _, p in { { 0, -15, 1.5 }, { 0, 3, 1.5 }, { -15, -8, 0.8 }, { 15, -8, 0.8 } } do
+			chandelier(model, at, p[1], 20, p[2], p[3])
+		end
 	end
 
-	local function tower(xi: number, zi: number)
+	local TEAL = rgb(60, 128, 130)
+	local function hotel(xi: number, zi: number)
+		local frame = block(xi, zi)
+		planter(frame, -40, -40)
+		planter(frame, 40, -40)
+		local at = frame * CFrame.new(0, 0, 16)
+		local cream = rgb(240, 232, 214)
+		local model = hall("JouleGrand", at, Vector3.new(80, 16, 52), cream, rgb(222, 208, 184), GOLD, 14, "JouleGrandShell")
+		-- (stands on the canopy)
+		nameplate(model, at, Vector3.new(0, 13.4, -37.6), Vector2.new(28, 3.4), "JOULE GRAND", TEAL, rgb(255, 236, 180))
+		box(model, at, "Carpet", Vector3.new(0, 0.3, -6), Vector3.new(11, 0.08, 38), rgb(40, 96, 100), DECOR)
+		staff(model, at, "Concierge", Vector3.new(0, 0.3, 18.5))
+		box(model, at, "KeyWall", Vector3.new(0, 0.3, 24.4), Vector3.new(24, 11, 0.8), rgb(92, 62, 42))
+		for row = 0, 3 do
+			for col = -5, 5 do
+				box(model, at, "KeySlot", Vector3.new(col * 2, 4.4 + row * 1.5, 23.9), Vector3.new(1.5, 1.1, 0.2), if (row * 3 + col) % 4 == 0 then GOLD else rgb(56, 38, 28), DECOR)
+			end
+		end
+		for _, dx in { -24, 24 } do -- the elevators
+			box(model, at, "ElevatorFrame", Vector3.new(dx, 0.3, 24.6), Vector3.new(10, 10, 0.8), MARBLE)
+			for _, side in { -1, 1 } do
+				box(model, at, "ElevatorDoor", Vector3.new(dx + side * 1.95, 0.3, 24.1), Vector3.new(3.8, 8.6, 0.3), GOLD, { Reflectance = 0.15 })
+			end
+			box(model, at, "ElevatorLamp", Vector3.new(dx, 9.3, 24), Vector3.new(2.4, 0.6, 0.3), rgb(255, 214, 140), NEON)
+		end
+		for _, side in { -1, 1 } do
+			for _, dz in { -12, 8 } do
+				disk(model, at, "Column", Vector3.new(side * 12, 0.3, dz), 15.5, 2.2, MARBLE)
+				disk(model, at, "ColumnFoot", Vector3.new(side * 12, 0.3, dz), 0.9, 3.2, GOLD)
+			end
+			disk(model, at, "Rug", Vector3.new(side * 26, 0.3, -9), 0.08, 20, if side < 0 then rgb(40, 96, 100) else rgb(150, 70, 60), DECOR)
+		end
+		furnish(model, at, {
+			{ "ReceptionDesk", 0, 14 },
+			{ "SofaLong", -26, -2, 0, 0.9, { Cushion = TEAL } }, { "Armchair", -32, -13, 200, 1, { Cushion = rgb(226, 196, 130) } }, { "Armchair", -20, -13, 160, 1, { Cushion = rgb(226, 196, 130) } },
+			{ "VillaLounge", 28, -9, 90, 0.9, { Cushion = rgb(150, 70, 60) } }, { "GrandPiano", 30, 9, 135 }, { "LuggageCart", 13, 3, 60 }, { "LuggageCart", -15, 18, 20 },
+			{ "Bookshelf", -38, 8, -90 }, { "Bookshelf", -38, 16, -90 }, { "VaseStand", -10, -23 }, { "VaseStand", 10, -23 },
+			{ "PottedPlant", -37, -23 }, { "PottedPlant", 37, -23 }, { "PottedPlant", 37, 23 }, { "PottedPlant", -16, 24 }, { "PottedPlant", 16, 24 },
+		})
+		chandelier(model, at, 0, 16, -4, 1.5)
+		chandelier(model, at, -26, 16, -9)
+		chandelier(model, at, 26, 16, -9)
+	end
+
+	local function restaurant(xi: number, zi: number)
+		local frame = block(xi, zi)
+		planter(frame, -40, -38)
+		planter(frame, 40, -38)
+		local at = frame * CFrame.new(0, 0, 14)
+		local model = hall("TheFilament", at, Vector3.new(70, 14, 46), rgb(176, 98, 74), rgb(150, 108, 76), rgb(48, 64, 60), 10, "FilamentShell", { rgb(70, 52, 44), rgb(255, 214, 150), 0.35 })
+		-- (on the parapet)
+		nameplate(model, at, Vector3.new(0, 17.6, -23), Vector2.new(30, 3), "THE FILAMENT", rgb(40, 60, 54), rgb(255, 224, 160))
+		staff(model, at, "Maitre d'", Vector3.new(-8, 0.3, -15))
+		local green = { Cushion = rgb(44, 104, 88) }
+		furnish(model, at, {
+			{ "DiningTable", -27, -13, 20, 0.95 }, { "DiningTable", -27, 0, 45, 0.95 }, { "DiningTable", -15, -7, 0, 0.95 }, { "DiningTable", -1, 2, 30, 0.95 },
+			{ "DiningTable", 11, -12, 15, 0.95 }, { "DiningTable", 12, 5, 60, 0.95 }, { "CocktailBar", 29, 0, 90, 0.85 },
+			{ "KitchenSet", -20, 17, 0, 1 }, { "RoundBooth", 2, 17, 0, 0.8, green }, { "RoundBooth", 14, 17, 0, 0.8, green },
+			{ "PottedPlant", -32, -20 }, { "PottedPlant", 32, -20 }, { "PottedPlant", 31, 20 }, { "VaseStand", 7, -20 },
+		})
+		box(model, at, "KitchenPass", Vector3.new(-9.5, 0.3, 15.5), Vector3.new(0.8, 9, 14), rgb(196, 124, 92))
+		for i, dx in { -24, -12, 0, 12 } do -- bare bulbs on long cords
+			box(model, at, "Cord", Vector3.new(dx, 10 - (i % 2) * 0.8, -6 + i), Vector3.new(0.12, 4, 0.12), rgb(40, 34, 30), DECOR)
+			box(model, at, "Bulb", Vector3.new(dx, 9.1 - (i % 2) * 0.8, -6 + i), Vector3.new(0.9, 0.9, 0.9), rgb(255, 206, 120), { Material = Enum.Material.Neon, Shape = Enum.PartType.Ball, CanCollide = false, CastShadow = false })
+		end
+		painting(model, at * CFrame.new(-34, 0, -6) * CFrame.Angles(0, math.rad(-90), 0), nil, 71)
+		painting(model, at * CFrame.new(22, 0, 21.8), nil, 72)
+		-- tables out on the sidewalk
+		for _, dx in { -30, -17, 17, 30 } do
+			Meshes.place(town, "DiningTable", frame * CFrame.new(dx, 0, -30) * CFrame.Angles(0, dx, 0), { scale = Vector3.one * 0.85, tints = { Cushion = rgb(150, 104, 68) } })
+		end
+	end
+
+	local function club(xi: number, zi: number)
+		local frame = block(xi, zi)
+		local at = frame * CFrame.new(0, 0, 14)
+		local dark, pink, blue = rgb(40, 34, 56), rgb(240, 110, 220), rgb(110, 220, 250)
+		local model = hall("ArcLounge", at, Vector3.new(76, 18, 54), dark, rgb(52, 46, 70), rgb(28, 24, 40), 12, "ArcLoungeShell", { rgb(30, 26, 42), rgb(200, 130, 255), 0.6 })
+		-- (stands on the hood)
+		nameplate(model, at, Vector3.new(0, 11.9, -31.4), Vector2.new(26, 3.4), "ARC LOUNGE", rgb(28, 24, 40), pink)
+		-- the dance floor, a checkerboard of light
+		for ix = -3, 3 do
+			for iz = -2, 2 do
+				local lit = (ix + iz) % 2 == 0
+				box(model, at, "DanceTile", Vector3.new(ix * 4, 0.3, 2 + iz * 4), Vector3.new(3.8, 0.15, 3.8), if lit then (if (ix + iz * 3) % 4 == 0 then pink else blue):Lerp(dark, 0.25) else rgb(64, 54, 92),
+					{ Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic, CanCollide = false, CastShadow = false })
+			end
+		end
+		disk(model, at, "BallCord", Vector3.new(0, 14, 2), 4, 0.2, dark, DECOR)
+		box(model, at, "MirrorBall", Vector3.new(0, 10.6, 2), Vector3.one * 3.6, rgb(220, 226, 240), { Shape = Enum.PartType.Ball, Reflectance = 0.5, CanCollide = false })
+		box(model, at, "Stage", Vector3.new(0, 0.3, 21), Vector3.new(30, 1.4, 10), rgb(28, 24, 40))
+		Meshes.place(model, "DjBooth", at * CFrame.new(0, 1.7, 20))
+		for i = -5, 5 do -- light bars up the wall behind
+			local tall = 5 + 4 * math.abs(math.sin(i * 1.1))
+			box(model, at, "LightBar", Vector3.new(i * 2.6, 3, 25.7), Vector3.new(0.7, tall, 0.3), if i % 2 == 0 then pink else blue, NEON)
+		end
+		staff(model, at, "Bouncer", Vector3.new(-10, 0.3, -20))
+		furnish(model, at, {
+			{ "CocktailBar", 31, 2, 90, 1 }, { "RoundBooth", -31, -10, -90 }, { "RoundBooth", -31, 4, -90 }, { "RoundBooth", -31, 18, -90 },
+			{ "RoundBooth", 16, -18, 180, 0.8 }, { "PottedPlant", -36, -24 }, { "PottedPlant", 36, -24 }, { "PottedPlant", 35, 24 },
+		})
+		for _, side in { -1, 1 } do
+			local lamp = box(model, at, "ClubLight", Vector3.new(side * 18, 16.6, 4), Vector3.new(1.4, 1, 1.4), if side < 0 then pink else blue, NEON)
+			local light = Instance.new("PointLight")
+			light.Range, light.Brightness, light.Color = 34, 1.1, lamp.Color
+			light.Parent = lamp
+		end
+		rope(town, frame, Vector3.new(9, 0, -41), Vector3.new(27, 0, -41))
+		rope(town, frame, Vector3.new(9, 0, -36), Vector3.new(27, 0, -36))
+	end
+
+	local function boutique(xi: number, zi: number)
+		local frame = block(xi, zi)
+		planter(frame, -40, -40)
+		planter(frame, 40, -40)
+		local at = frame * CFrame.new(0, 0, 8)
+		local blush, white, plum = rgb(240, 206, 200), rgb(250, 246, 240), rgb(130, 70, 100)
+		local model = hall("MaisonOhm", at, Vector3.new(64, 15, 46), blush, rgb(226, 214, 200), white, 10, "MaisonOhmShell")
+		nameplate(model, at, Vector3.new(0, 15.8, -24.3), Vector2.new(26, 2.6), "MAISON OHM", plum, rgb(255, 232, 214))
+		disk(model, at, "Rug", Vector3.new(0, 0.3, 2), 0.08, 22, rgb(206, 150, 160), DECOR)
+		-- dressed dummies on a round step in the middle
+		disk(model, at, "Plinth", Vector3.new(0, 0.3, -7), 0.8, 11, white)
+		disk(model, at, "PlinthTrim", Vector3.new(0, 0.3, -7), 0.35, 11.5, GOLD)
+		for i, color in { rgb(150, 60, 90), NAVY, rgb(44, 104, 88) } do
+			local a = i * math.pi * 2 / 3
+			Meshes.place(model, "Mannequin", at * CFrame.new(math.sin(a) * 3, 1.1, -7 + math.cos(a) * 3) * CFrame.Angles(0, a + math.pi, 0), { tints = { Cloth = color } })
+		end
+		staff(model, at, "Shop assistant", Vector3.new(0, 0.3, 19.5))
+		furnish(model, at, {
+			{ "ReceptionDesk", 0, 15.5, 0, 0.8, { Wood = plum } }, { "ClothesRack", -24, -8, 90 }, { "ClothesRack", -24, 3, 90 }, { "ClothesRack", 24, -8, 90 }, { "ClothesRack", 24, 3, 90 },
+			{ "ClothesRack", -16, -12, 0 }, { "ClothesRack", 16, -12, 0 }, { "SofaLong", 0, 7, 180, 0.8, { Cushion = rgb(206, 150, 160) } },
+			{ "Mannequin", -28, -19, 180, 1, { Cloth = GOLD } }, { "Mannequin", -12, -19, 180 }, { "Mannequin", 12, -19, 180, 1, { Cloth = NAVY } }, { "Mannequin", 28, -19, 180, 1, { Cloth = rgb(60, 128, 130) } },
+			{ "VaseStand", -29, 20 }, { "VaseStand", 29, 20 }, { "Armchair", -20, 14, -40, 1, { Cushion = plum } }, { "Armchair", 20, 14, 40, 1, { Cushion = plum } },
+		})
+		for _, dx in { -20, 0, 20 } do -- tall gold-framed mirrors
+			box(model, at, "MirrorFrame", Vector3.new(dx, 2, 22), Vector3.new(6, 9, 0.4), GOLD)
+			box(model, at, "Mirror", Vector3.new(dx, 2.4, 21.7), Vector3.new(5.2, 8.2, 0.2), rgb(196, 216, 226), { Reflectance = 0.45, CanCollide = false })
+		end
+		chandelier(model, at, 0, 15, -7, 1.1)
+		chandelier(model, at, -20, 15, 0, 0.8)
+		chandelier(model, at, 20, 15, 0, 0.8)
+	end
+
+	-- Clipped hedges, palms and sculptures round a small fountain.
+	local function garden(xi: number, zi: number)
+		local frame = block(xi, zi)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local lawn = box(town, frame, "Lawn", Vector3.new(sx * 24, 0, sz * 24), Vector3.new(36, 0.4, 36), Palette.Grass, { CastShadow = false })
+				lawn:SetAttribute("Surface", "grass")
+				hedge(frame * CFrame.new(sx * 24, 0.4, sz * 40.5), 34)
+				hedge(frame * CFrame.new(sx * 40.5, 0.4, sz * 23) * CFrame.Angles(0, math.rad(90), 0), 32)
+				hedge(frame * CFrame.new(sx * 26, 0.4, sz * 12), 22, 2.4)
+				palm(town, (frame * CFrame.new(sx * 34, 0.4, sz * 34)).Position, 17 + sx * 2 + sz)
+				Meshes.place(town, if sx == sz then "SculptureLoop" else "SculptureStack", frame * CFrame.new(sx * 24, 0.4, sz * 26) * CFrame.Angles(0, sx + sz, 0), { scale = Vector3.one * 1.3 })
+				Meshes.place(town, "JouleTopiary", frame * CFrame.new(sx * 14, 0.4, sz * 34))
+				Meshes.place(town, "JouleBench", frame * CFrame.new(sx * 16, 0, sz * 5) * CFrame.Angles(0, if sz > 0 then 0 else math.pi, 0))
+			end
+		end
+		Fountains.build(kit, town, frame.Position, MARBLE)
+	end
+
+	-- A tower on its plaza: `asset` one of Tools.Towers' designs, stretched `tall`.
+	local function tower(xi: number, zi: number, name: string, asset: string, tall: number, wall: Color3, accent: Color3)
 		local frame = block(xi, zi)
 		planter(frame, -38, -38)
-		planter(frame, -38, 38)
-		planter(frame, 38, 38)
-		local at = frame.Position + Vector3.new(0, 0, 14)
-		local template = kit.buildingTemplate("OfficeTall")
+		for _, dx in { -34, 34 } do
+			hedge(frame * CFrame.new(dx, 0, 6) * CFrame.Angles(0, math.rad(90), 0), 48, 2.6)
+			Meshes.place(town, "JouleBench", frame * CFrame.new(dx * 0.6, 0, -22) * CFrame.Angles(0, math.pi, 0))
+		end
+		local at = frame.Position + Vector3.new(0, 0, 10)
+		local template = kit.buildingTemplate(asset)
 		if template then
-			local placed = kit.placeTemplate(town, template, at, Vector3.new(0, 0, -1), rgb(236, 230, 216), "JouleTower")
-			local roof = placed:FindFirstChild("Roof")
-			if roof then
-				-- (round the foot of its antenna)
-				disk(town, CFrame.new(roof.Position.X, roof.Position.Y + roof.Size.Y / 2 - 0.2, roof.Position.Z), "TowerCrown", Vector3.zero, 5, 24, GOLD)
+			local placed = kit.placeTemplate(town, template, at, Vector3.new(0, 0, -1), wall, name)
+			for _, p in placed:GetChildren() do
+				if p:IsA("BasePart") then
+					p.Size *= Vector3.new(1, tall, 1)
+					p.CFrame += Vector3.new(0, (p.Position.Y - at.Y) * (tall - 1), 0)
+				end
+			end
+			local trim, lamp = placed:FindFirstChild("Accent"), placed:FindFirstChild("Lamp")
+			if trim then
+				trim.Color = accent
+			end
+			if lamp then
+				lamp.Material = Enum.Material.SmoothPlastic
+				CollectionService:AddTag(lamp, "StreetLight")
 			end
 		else
-			kit.building(town, at, Vector3.new(50, 140, 56), MARBLE, Vector3.new(0, 0, -1))
+			kit.building(town, at, Vector3.new(50, 140 * tall, 56), wall, Vector3.new(0, 0, -1))
 		end
-		box(town, frame, "Carpet", Vector3.new(0, 0, -30), Vector3.new(9, 0.1, 28), rgb(140, 28, 46), DECOR)
-		rope(town, frame, Vector3.new(-5.5, 0, -43), Vector3.new(-5.5, 0, -19))
-		rope(town, frame, Vector3.new(5.5, 0, -43), Vector3.new(5.5, 0, -19))
+		box(town, frame, "Carpet", Vector3.new(0, 0, -31), Vector3.new(9, 0.1, 26), accent:Lerp(Color3.new(), 0.35), DECOR)
+		rope(town, frame, Vector3.new(-5.5, 0, -43), Vector3.new(-5.5, 0, -21))
+		rope(town, frame, Vector3.new(5.5, 0, -43), Vector3.new(5.5, 0, -21))
+	end
+
+	-- Joule Heights' tennis court, fenced by hedges.
+	local function tennis(xi: number, zi: number)
+		local frame = plot(xi, zi)
+		local lawn = box(town, frame, "Lawn", Vector3.zero, Vector3.new(86, 0.2, 86), Palette.Grass, { CastShadow = false })
+		lawn:SetAttribute("Surface", "grass")
+		box(town, frame, "CourtEdge", Vector3.new(0, 0, 6), Vector3.new(66, 0.3, 62), rgb(60, 112, 92), { CastShadow = false })
+		box(town, frame, "Court", Vector3.new(0, 0, 6), Vector3.new(52, 0.4, 26), rgb(62, 104, 156), { CastShadow = false })
+		local function line(x: number, z: number, sx: number, sz: number)
+			box(town, frame, "CourtLine", Vector3.new(x, 0.4, 6 + z), Vector3.new(sx, 0.05, sz), Palette.LineWhite, DECOR)
+		end
+		for _, side in { -1, 1 } do
+			line(side * 25.8, 0, 0.4, 26)
+			line(0, side * 12.8, 52, 0.4)
+			line(0, side * 9.6, 52, 0.4)
+			line(side * 13, 0, 0.4, 19.2)
+			box(town, frame, "NetPost", Vector3.new(0, 0.3, 6 + side * 14.5), Vector3.new(0.5, 3.8, 0.5), Palette.Roof)
+			hedge(frame * CFrame.new(side * 40, 0.2, 6) * CFrame.Angles(0, math.rad(90), 0), 60, 4)
+			Meshes.place(town, "JouleBench", frame * CFrame.new(side * 12, 0.3, -20) * CFrame.Angles(0, math.pi, 0))
+			palm(town, (frame * CFrame.new(side * 22, 0.2, -32)).Position, 19 + side)
+		end
+		line(0, 0, 26, 0.4)
+		box(town, frame, "Net", Vector3.new(0, 0.4, 6), Vector3.new(0.2, 3, 29), rgb(44, 48, 56), { Transparency = 0.35, CastShadow = false })
+		box(town, frame, "NetTape", Vector3.new(0, 3.4, 6), Vector3.new(0.35, 0.4, 29), Palette.LineWhite, { CastShadow = false })
+		hedge(frame * CFrame.new(0, 0.2, 40), 76, 4)
+		for _, dx in { -30, 30 } do
+			Meshes.place(town, "JouleLamp", frame * CFrame.new(dx, 0.3, -22), { light = { 40, 1.5, rgb(255, 240, 214) } })
+		end
 	end
 
 	-- A walled villa: lawn, hedges, a garage and drive, a two-story house you can walk into from
 	-- the front, and a pool behind. `look` varies them; `mirror` puts the drive on the other side.
 	local function villa(xi: number, zi: number, look)
 		local venue = look.venue
-		local frame = block(xi, zi)
+		local frame = plot(xi, zi)
 		local m = if look.mirror then -1 else 1
 		local lawn = box(town, frame, "Lawn", Vector3.zero, Vector3.new(86, 0.2, 86), Palette.Grass, { CastShadow = false })
 		lawn:SetAttribute("Surface", "grass")
 		-- walls and hedges, open at the drive and the path
 		-- (`corner`: the side whose back corner the street curves round, where the wall cuts across)
 		local cut = if look.corner then 17 else 0
-		box(town, frame, "GardenWall", Vector3.new(-(look.corner or 0) * cut / 2, 0, 42.4), Vector3.new(86 - cut, 5, 1.2), look.wall)
+		gardenWall(frame * CFrame.new(-(look.corner or 0) * cut / 2, 0, 42.4), 86 - cut, 5, look.wall)
 		for _, side in { -1, 1 } do
 			local short = if side == look.corner then cut else 0
-			box(town, frame, "GardenWall", Vector3.new(side * 42.4, 0, -short / 2), Vector3.new(1.2, 5, 83.6 - short), look.wall)
-			box(town, frame, "Hedge", Vector3.new(side * 40.6, 0.2, 2 - short / 2), Vector3.new(2.4, 3.6, 76 - short), HEDGE)
+			local along = CFrame.Angles(0, math.rad(90), 0)
+			gardenWall(frame * CFrame.new(side * 42.4, 0, -short / 2) * along, 83.6 - short, 5, look.wall)
+			hedge(frame * CFrame.new(side * 40.4, 0.2, 2 - short / 2) * along, 76 - short, 3.6)
 			if short > 0 then
-				box(town, frame * CFrame.new(side * (42.6 - cut / 2), 0, 42.6 - cut / 2) * CFrame.Angles(0, math.rad(side * 45), 0), "GardenWall", Vector3.zero, Vector3.new(cut * 1.42, 5, 1.2), look.wall)
+				gardenWall(frame * CFrame.new(side * (42.6 - cut / 2), 0, 42.6 - cut / 2) * CFrame.Angles(0, math.rad(side * 45), 0), cut * 1.42, 5, look.wall)
 			end
 		end
 		for _, run in { { -42, -35 }, { -17, 4 }, { 12, 42 } } do
 			local w, mid = run[2] - run[1], (run[1] + run[2]) / 2 * m
-			box(town, frame, "GardenWall", Vector3.new(mid, 0, -42.4), Vector3.new(w, 4, 1.2), look.wall)
-			box(town, frame, "Hedge", Vector3.new(mid, 0.2, -40.4), Vector3.new(w - 2, 3, 2.2), HEDGE)
+			gardenWall(frame * CFrame.new(mid, 0, -42.4), w, 4, look.wall)
+			hedge(frame * CFrame.new(mid, 0.2, -40.2), w - 2, 3)
 		end
 		for _, dx in { -35, -17, 4, 12 } do
-			box(town, frame, "GatePost", Vector3.new(dx * m, 0, -42.4), Vector3.new(2, 6, 2), MARBLE)
-			local lamp = box(town, frame, "GateLamp", Vector3.new(dx * m, 6, -42.4), Vector3.new(1.4, 1.4, 1.4), rgb(255, 232, 180), NEON)
-			nightLight(lamp, 16, 1, rgb(255, 220, 170))
+			Meshes.place(town, "GatePost", frame * CFrame.new(dx * m, 0, -42.4), { light = { 16, 1, rgb(255, 220, 170) } })
 		end
 		-- the drive, the garage and a car; the path to the door
 		local drive = box(town, frame, "Drive", Vector3.new(-26 * m, 0, -23), Vector3.new(16, 0.3, 46), rgb(196, 186, 170), { CastShadow = false })
 		drive:SetAttribute("Surface", "paved")
 		box(town, frame, "Path", Vector3.new(8 * m, 0, -27), Vector3.new(7, 0.3, 38), PAVING, { CastShadow = false })
-		box(town, frame, "Garage", Vector3.new(-29 * m, 0, 12), Vector3.new(20, 11, 24), look.house)
-		box(town, frame, "GarageRoof", Vector3.new(-29 * m, 11, 12), Vector3.new(22, 1, 26), look.roof)
-		box(town, frame, "GarageDoor", Vector3.new(-29 * m, 0.2, -0.2), Vector3.new(15, 8.4, 0.4), look.roof:Lerp(Color3.new(1, 1, 1), 0.25))
-		for i = 1, 3 do
-			box(town, frame, "GarageSeam", Vector3.new(-29 * m, 0.2 + i * 2.1, -0.5), Vector3.new(15, 0.15, 0.2), look.roof, DECOR)
+		-- (the shell has the garage, the porch and the upper floor)
+		local shell = Meshes.place(town, look.shell, frame, { name = "VillaShell", tints = { Body = look.house }, light = { 24, 1, rgb(255, 220, 170) } })
+		if shell then
+			kit.nightWindows(shell)
 		end
 		if look.car then
 			kit.displayCar(town, frame * CFrame.new(-29 * m, 0.3, -10), look.car)
@@ -572,24 +852,22 @@ function JouleJunction.build(map: Instance, kit)
 		local at = frame * CFrame.new(11 * m, 0.2, 10)
 		local model = hall("Villa", at, Vector3.new(54, 12, 32), look.house, rgb(188, 150, 112), look.roof, 9)
 		alarm(model, at, venue, Vector3.new(16, 10, -16.4))
-		box(model, at, "Upper", Vector3.new(5 * m, 13, 2), Vector3.new(38, 11, 26), look.house)
-		box(model, at, "UpperGlass", Vector3.new(5 * m, 15.4, 2), Vector3.new(30, 5.4, 26.4), Palette.Glass, { Reflectance = 0.15 })
-		for _, dx in { -7, 0, 7 } do
-			box(model, at, "UpperMullion", Vector3.new(5 * m + dx, 15.2, 2), Vector3.new(0.6, 5.8, 26.8), look.house)
-		end
-		box(model, at, "UpperRoof", Vector3.new(5 * m, 24, 2), Vector3.new(42, 1, 30), look.roof)
-		box(model, at, "Balcony", Vector3.new(5 * m, 13, -13.6), Vector3.new(38, 0.4, 5), PAVING)
-		box(model, at, "BalconyGlass", Vector3.new(5 * m, 13.4, -15.9), Vector3.new(38, 3, 0.3), GLASS, PANE)
-		for _, dx in { -7, 7 } do
-			box(model, at, "PorchColumn", Vector3.new(dx - 3 * m, 0, -20), Vector3.new(1.4, 10.2, 1.4), MARBLE)
-		end
-		box(model, at, "PorchRoof", Vector3.new(-3 * m, 10.2, -19.6), Vector3.new(18, 1, 5.6), look.roof)
 		-- the living room: rug, sofa, TV, a jewel box on the dresser and the safe in the corner
 		local walnut = rgb(80, 54, 38)
-		box(model, at, "Rug", Vector3.new(0, 0.3, 0), Vector3.new(20, 0.08, 14), look.rug, DECOR)
-		box(model, at, "Sofa", Vector3.new(0, 0.3, 4), Vector3.new(12, 1.8, 4), rgb(226, 220, 210))
-		box(model, at, "SofaBack", Vector3.new(0, 2.1, 5.6), Vector3.new(12, 2, 1), rgb(214, 206, 194))
-		box(model, at, "CoffeeTable", Vector3.new(0, 0.3, -2), Vector3.new(7, 1.4, 3), walnut)
+		box(model, at, "Rug", Vector3.new(0, 0.3, -2.6), Vector3.new(19, 0.08, 14), look.rug, DECOR)
+		Meshes.place(model, "VillaLounge", at * CFrame.new(0, 0.3, -2.6), { tints = { Cushion = look.rug } })
+		-- the bedroom behind a wall of its own, the kitchen along the back, and a table to eat at
+		box(model, at, "InnerWall", Vector3.new(10.4 * m, 0.3, -6), Vector3.new(0.8, 11.6, 18), look.house:Lerp(look.rug, 0.18))
+		painting(model, at * CFrame.new(9.9 * m, 0, -4) * CFrame.Angles(0, math.rad(90 * m), 0), nil, xi * 10 + zi)
+		furnish(model, at, {
+			{ "GrandBed", 16.4 * m, -6.5, -90 * m, 0.95, { Cushion = look.rug } }, { "KitchenSet", 2.6 * m, 11, 0, 0.8 },
+			{ "DiningTable", -17 * m, 6, 45, 0.8, { Cushion = look.rug } }, { "Bookshelf", -25.4 * m, 10.4, -90 * m }, { "PottedPlant", -24 * m, -13.4 },
+			{ "PottedPlant", 24.4 * m, -13.4 }, { "VaseStand", 15 * m, 13.4 }, { "Armchair", -10 * m, -9, 200, 0.9, { Cushion = look.rug } },
+			{ "Armchair", 24 * m, 5, 60 * m, 0.9, { Cushion = look.rug } },
+		})
+		box(model, at, "BedroomRug", Vector3.new(19 * m, 0.3, -6.5), Vector3.new(13, 0.07, 11), look.rug:Lerp(MARBLE, 0.4), DECOR)
+		chandelier(model, at, 0, 12, -4, 0.65)
+		chandelier(model, at, 18 * m, 12, -6, 0.5)
 		box(model, at, "TvStand", Vector3.new(-25 * m, 0.3, -2), Vector3.new(2, 2, 12), walnut)
 		box(model, at, "Tv", Vector3.new(-25.6 * m, 3, -2), Vector3.new(0.4, 5, 10), rgb(20, 22, 28))
 		box(model, at, "Dresser", Vector3.new(-12 * m, 0.3, 13.6), Vector3.new(9, 3.2, 2.6), rgb(110, 74, 50))
@@ -599,83 +877,95 @@ function JouleJunction.build(map: Instance, kit)
 		end
 		safe(model, at, venue, Vector3.new(22 * m, 0.3, 12.6))
 		-- the pool
-		box(town, frame, "PoolDeck", Vector3.new(6 * m, 0.1, 34), Vector3.new(58, 0.3, 13), PAVING, { CastShadow = false })
-		box(town, frame, "PoolRim", Vector3.new(2 * m, 0.2, 34), Vector3.new(34, 0.5, 9.4), MARBLE)
-		box(town, frame, "PoolWater", Vector3.new(2 * m, 0.4, 34), Vector3.new(32, 0.4, 7.6), Palette.Water, { Transparency = 0.15, Reflectance = 0.1, CastShadow = false })
-		for _, dx in { 24, 31 } do
-			box(town, frame, "Lounger", Vector3.new(dx * m, 0.4, 34), Vector3.new(2.4, 0.8, 6), rgb(244, 240, 230))
-			box(town, frame, "LoungerCushion", Vector3.new(dx * m, 1.2, 34), Vector3.new(2, 0.3, 5.6), look.rug, DECOR)
-		end
-		disk(town, frame, "UmbrellaPole", Vector3.new(27.5 * m, 0.4, 36), 8, 0.4, MARBLE)
-		disk(town, frame, "Umbrella", Vector3.new(27.5 * m, 8, 36), 0.6, 9, look.rug, { CanCollide = false })
+		Meshes.place(town, "JoulePool", frame * CFrame.new(6 * m, 0, 34) * CFrame.Angles(0, if m < 0 then math.pi else 0, 0), { tints = { Cushion = look.rug } })
+		box(town, frame, "PoolWater", Vector3.new(2 * m, 0.4, 34), Vector3.new(31.6, 0.3, 7.4), Palette.Water, { Transparency = 0.15, Reflectance = 0.1, CastShadow = false })
 		-- planting
 		for _, p in { { -10, -30, 19 }, { 31, -28, 23 }, { -34, 34, 18 } } do
 			palm(town, (frame * CFrame.new(p[1] * m, 0.2, p[2])).Position, p[3])
 		end
 		for _, dx in { 2.4, 13.6 } do
 			for k = 0, 2 do
-				part(town, { Name = "Topiary", Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), CFrame = frame * CFrame.new(dx * m, 1.5, -34 + k * 8), Color = HEDGE, CanCollide = false })
+				Meshes.place(town, "JouleTopiary", frame * CFrame.new(dx * m, 0.2, -34 + k * 8))
 			end
 		end
 	end
 
-	-- the arch over the avenue in from the highway, and palms along it
-	local function arch()
-		local frame = CFrame.new(-160, 0, 560 + SOUTH)
+	-- an arch over a street in from the north, and palms along it
+	local function arch(x: number, z: number, name: string)
+		local frame = CFrame.new(x, 0, z - 45)
+		Meshes.place(town, "JouleArch", frame, { light = { 50, 1.5, rgb(255, 220, 170) } })
 		for _, side in { -1, 1 } do
-			box(town, frame, "ArchFoot", Vector3.new(side * 25, 0, 0), Vector3.new(7, 3, 7), MARBLE)
-			box(town, frame, "ArchPillar", Vector3.new(side * 25, 3, 0), Vector3.new(5, 19, 5), MARBLE)
-			box(town, frame, "ArchCap", Vector3.new(side * 25, 27.4, 0), Vector3.new(7, 1.4, 7), GOLD)
-			local lamp = box(town, frame, "ArchLamp", Vector3.new(side * 25, 28.8, 0), Vector3.new(3, 3, 3), rgb(255, 232, 180), { Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, CastShadow = false })
-			nightLight(lamp, 40, 1.5, rgb(255, 220, 170))
-			for i = 0, 2 do
-				palm(town, Vector3.new(-160 + side * 30, 0, 476 + SOUTH + i * 26), 20)
+			for i = 0, 4 do
+				palm(town, Vector3.new(x + side * 30, 0, z - 181 + i * 26), 20)
 			end
 		end
-		local board = box(town, frame, "ArchSign", Vector3.new(0, 19.4, 0), Vector3.new(50, 8, 2), NAVY)
+		local board = box(town, frame, "ArchSign", Vector3.new(0, 19.6, 0), Vector3.new(45, 7.6, 2.1), NAVY)
 		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-			kit.letterSign(board, face, Vector2.new(1000, 160), "JOULE JUNCTION", Enum.Font.GothamBlack, rgb(250, 218, 140), 0.2)
-		end
-		for _, y in { 19, 27.2 } do
-			box(town, frame, "ArchTrim", Vector3.new(0, y, 0), Vector3.new(51, 0.6, 2.8), GOLD)
+			kit.letterSign(board, face, Vector2.new(1000, 160), name, Enum.Font.GothamBlack, rgb(250, 218, 140), 0.2)
 		end
 	end
 
 	kit.withRng(7300, function()
-		arch()
+		arch(X[AVENUE], Z[1], "JOULE JUNCTION")
+		arch(VX[#VX], VZ[1], "JOULE HEIGHTS")
 		jeweler(1, 1)
 		vault(2, 1)
 		gallery(3, 1)
-		showroom(4, 1)
-		square(2, 2)
-		casino(3, 2)
-		tower(4, 2)
+		hotel(4, 1)
+		showroom(5, 1)
 		task.wait()
+		tower(1, 2, "AmpereHouse", "TowerSlant", 0.9, rgb(226, 232, 236), rgb(98, 164, 144))
+		casino(2, 2)
+		square(3, 2)
+		restaurant(4, 2)
+		tower(5, 2, "JouleTower", "TowerTwist", 1.12, rgb(240, 232, 214), GOLD)
+		task.wait()
+		boutique(1, 3)
+		tower(2, 3, "CoulombPlace", "TowerTerrace", 0.92, rgb(236, 220, 200), rgb(188, 116, 82))
+		club(3, 3)
+		garden(4, 3)
+		tower(5, 3, "FaradayHouse", "TowerCopper", 0.9, rgb(206, 186, 156), rgb(98, 164, 144))
+		task.wait()
+		tennis(1, 1)
 		local slate, sand, plum, teal = rgb(70, 76, 88), rgb(150, 106, 78), rgb(96, 60, 84), rgb(52, 96, 106)
-		villa(1, 2, { venue = "Villa Ampere", wall = MARBLE, house = rgb(242, 238, 230), roof = slate, rug = rgb(52, 110, 140), car = rgb(24, 26, 32) })
-		villa(1, 3, { venue = "Villa Volta", wall = rgb(224, 206, 178), house = rgb(234, 214, 182), roof = sand, rug = rgb(170, 70, 60), mirror = true, corner = -1, car = GOLD })
-		villa(2, 3, { venue = "Villa Faraday", wall = MARBLE, house = rgb(226, 232, 236), roof = teal, rug = rgb(40, 120, 120) })
-		villa(3, 3, { venue = "Villa Tesla", wall = rgb(214, 206, 214), house = rgb(240, 228, 232), roof = plum, rug = rgb(130, 70, 120), mirror = true, car = rgb(196, 30, 44) })
+		villa(2, 1, { venue = "Villa Ampere", shell = "VillaModern", wall = MARBLE, house = rgb(242, 238, 230), roof = slate, rug = rgb(52, 110, 140), car = rgb(24, 26, 32) })
+		villa(1, 2, { venue = "Villa Volta", shell = "VillaTuscan", wall = rgb(224, 206, 178), house = rgb(234, 214, 182), roof = sand, rug = rgb(170, 70, 60), mirror = true, corner = -1, car = GOLD })
+		villa(3, 1, { venue = "Villa Faraday", shell = "VillaTuscanEast", wall = MARBLE, house = rgb(226, 232, 236), roof = teal, rug = rgb(40, 120, 120) })
+		villa(2, 2, { venue = "Villa Tesla", shell = "VillaDeco", wall = rgb(214, 206, 214), house = rgb(240, 228, 232), roof = plum, rug = rgb(130, 70, 120), mirror = true, car = rgb(196, 30, 44) })
 		-- (its drive is the Joule Heights dropoff, so no car on it)
-		villa(4, 3, { venue = "Villa Curie", wall = MARBLE, house = rgb(244, 242, 236), roof = rgb(40, 44, 54), rug = rgb(190, 150, 70), corner = 1 })
+		villa(4, 2, { venue = "Villa Curie", shell = "VillaModern", wall = MARBLE, house = rgb(244, 242, 236), roof = rgb(40, 44, 54), rug = rgb(190, 150, 70) })
+		villa(4, 1, { venue = "Villa Franklin", shell = "VillaTuscan", wall = rgb(224, 206, 178), house = rgb(240, 222, 196), roof = sand, rug = rgb(80, 110, 70), mirror = true, car = rgb(52, 96, 106) })
+		villa(3, 2, { venue = "Villa Edison", shell = "VillaModern", wall = MARBLE, house = rgb(232, 234, 238), roof = slate, rug = rgb(150, 90, 60), car = rgb(236, 236, 240) })
 		-- lamps on two corners of every block
-		for xi = 1, #X - 1 do
-			for zi = 1, #Z - 1 do
-				-- (further along where the street curves round the corner)
-				local first = if xi == 1 and zi == 1 then 38 else 20
-				local last = if xi == #X - 1 and zi == #Z - 1 then 38 else 20
-				kit.lampPost(town, Vector3.new(X[xi] + first, TOP, Z[zi] + 20), 13, rgb(255, 226, 160))
-				kit.lampPost(town, Vector3.new(X[xi + 1] - last, TOP, Z[zi + 1] - 20), 13, rgb(255, 226, 160))
+		for _, g in { { X, Z }, { VX, VZ } } do
+			local xs, zs = g[1], g[2]
+			for xi = 1, #xs - 1 do
+				for zi = 1, #zs - 1 do
+					-- (further along where the street curves round the corner)
+					local first = if xi == 1 and zi == 1 then 38 else 20
+					local last = if xi == #xs - 1 and zi == #zs - 1 then 38 else 20
+					for _, at in { Vector3.new(xs[xi] + first, TOP, zs[zi] + 20), Vector3.new(xs[xi + 1] - last, TOP, zs[zi + 1] - 20) } do
+						Meshes.place(town, "JouleLamp", CFrame.new(at), { light = { 32, 1.5, rgb(255, 230, 196) } })
+					end
+				end
+			end
+		end
+		-- and down the street between the two, with a palm either side of each
+		for i = 0, 2 do
+			local x = X[#X] + 62 + i * 62
+			for _, side in { -1, 1 } do
+				palm(town, Vector3.new(x + 26, 0, Z[2] + side * 27), 18 + i)
+				Meshes.place(town, "JouleLamp", CFrame.new(x, 0, Z[2] + side * 23), { light = { 32, 1.5, rgb(255, 230, 196) } })
 			end
 		end
 	end)
 
 	for _, def in {
-		{ place = "Joule Jewelers", base = Vector3.new(-311, TOP, 622 + SOUTH), target = Vector3.new(-355, 1, 640 + SOUTH), fixed = true },
-		{ place = "Crown Vault", base = Vector3.new(-181, TOP, 622 + SOUTH), target = Vector3.new(-225, 1, 638 + SOUTH), fixed = true },
-		{ place = "Golden Volt Casino", base = Vector3.new(-51, TOP, 752 + SOUTH), target = Vector3.new(-95, 1, 768 + SOUTH), fixed = true },
-		{ place = "Joule Junction avenue", base = Vector3.new(-138, TOP, 626 + SOUTH), target = Vector3.new(-160, 1, 600 + SOUTH), fixed = false },
-		{ place = "Joule Heights", base = Vector3.new(-8, TOP, 886 + SOUTH), target = Vector3.new(-30, 1, 860 + SOUTH), fixed = false },
+		{ place = "Joule Jewelers", base = middle(X, Z, 1, 1, 44, -43), target = middle(X, Z, 1, 1, 0, -25, 1), fixed = true },
+		{ place = "Crown Vault", base = middle(X, Z, 2, 1, 44, -43), target = middle(X, Z, 2, 1, 0, -27, 1), fixed = true },
+		{ place = "Golden Volt Casino", base = middle(X, Z, 2, 2, 44, -43), target = middle(X, Z, 2, 2, 0, -27, 1), fixed = true },
+		{ place = "Joule Junction avenue", base = Vector3.new(X[AVENUE] + 22, TOP, Z[1] + 26), target = Vector3.new(X[AVENUE], 1, Z[1]), fixed = false },
+		{ place = "Joule Heights", base = Vector3.new(VX[4] + 22, TOP, VZ[2] + 26), target = Vector3.new(VX[4], 1, VZ[2]), fixed = false },
 	} do
 		kit.cameraMount(town, def)
 	end

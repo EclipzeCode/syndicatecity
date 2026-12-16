@@ -37,8 +37,18 @@ local ROLL_SOUNDS: { [string]: string } = {
 local SCREECH_DECEL = 45
 local SCREECH_MIN_SPEED = 18
 local SCREECH_SLIDE = 16
--- a change in horizontal velocity this big between frames is a crash
-local CRASH_DELTA_V = 20
+-- A crash is a change in horizontal velocity this big within CRASH_WINDOW seconds, whatever the
+-- frame rate (the physics spreads a knock over a few frames; hard braking is well under it). Other
+-- cars' velocities come over the network in steps, so theirs has to be bigger.
+local CRASH_WINDOW = 0.09
+local CRASH_DELTA_V = 14
+local CRASH_DELTA_V_OTHERS = 20
+-- the driver's own car also looks this far ahead, in seconds: long enough to make up for the time a
+-- sound takes to reach the speakers, too short to steer clear of anything
+local CRASH_AHEAD = 0.05
+local CRASH_CLOSING = 24
+-- a crash that turns out harder than its first frame gets louder for this long
+local CRASH_SWELL = 0.15
 local CRASH_COOLDOWN = 0.7
 
 type CarSound = {
@@ -57,6 +67,10 @@ type CarSound = {
 	load: number,
 	screechLevel: number,
 	lastCrash: number,
+	-- recent velocity changes, { when, change }, and the crash they're still adding to
+	changes: { { at: number, change: Vector3 } },
+	bang: Sound?,
+	bangLoudness: number,
 	active: boolean,
 	hiss: Sound?,
 	brokenDown: boolean,
@@ -223,15 +237,13 @@ local function contactPoint(chassis: BasePart, part: BasePart): Vector3
 	return Vector3.new(nearest.X, chassis.Position.Y + 1, nearest.Z)
 end
 
-local function checkCrash(fx: CarSound, change: number, now: number)
-	if change < CRASH_DELTA_V or now - fx.lastCrash < CRASH_COOLDOWN then
-		return
-	end
-	local kind, other, part = classifyHit(fx)
-	if not kind then
-		return
-	end
+local function loudnessOf(change: number): number
+	return math.clamp(change / 45, 0.45, 1.3)
+end
+
+local function crash(fx: CarSound, change: number, now: number, kind: string, other: Model?, part: BasePart?)
 	fx.lastCrash = now
+	fx.bang = nil
 	if other then
 		-- one bang per collision, not one from each car
 		local otherFx = cars[other]
@@ -242,11 +254,81 @@ local function checkCrash(fx: CarSound, change: number, now: number)
 			otherFx.lastCrash = now
 		end
 	end
-	local loudness = math.clamp(change / 45, 0.45, 1.3)
-	Sounds.play(CRASH_SOUNDS[kind], fx.chassis, loudness, 0.92 + math.random() * 0.16)
+	local loudness = loudnessOf(change)
+	local at = if part then contactPoint(fx.chassis, part) else fx.chassis.Position
+	fx.bang = Sounds.hit(CRASH_SOUNDS[kind], at, loudness, 0.92 + math.random() * 0.16)
+	fx.bangLoudness = loudness
+	if kind == "car" and loudness > 0.8 then
+		-- a heavy crunch under the clang of a hard one
+		Sounds.hit("CrashBuilding", at, loudness * 0.45, 0.8 + math.random() * 0.1)
+	end
 	local camera = workspace.CurrentCamera
 	if part and camera and (camera.CFrame.Position - fx.chassis.Position).Magnitude < EFFECTS_RANGE then
-		CrashEffects.play(contactPoint(fx.chassis, part), kind, loudness)
+		CrashEffects.play(at, kind, loudness)
+	end
+end
+
+-- `change`: the horizontal velocity change since the last frame.
+local function checkCrash(fx: CarSound, change: Vector3, now: number, own: boolean)
+	local changes = fx.changes
+	table.insert(changes, { at = now, change = change })
+	while changes[1].at < now - CRASH_WINDOW do
+		table.remove(changes, 1)
+	end
+	local sum = Vector3.zero
+	for _, c in changes do
+		sum += c.change
+	end
+	local total = sum.Magnitude
+	if now - fx.lastCrash < CRASH_COOLDOWN then
+		local bang = fx.bang
+		if bang and now - fx.lastCrash < CRASH_SWELL and loudnessOf(total) > fx.bangLoudness then
+			fx.bangLoudness = loudnessOf(total)
+			bang.Volume = Sounds.Defs[bang.Name].volume * fx.bangLoudness
+		end
+		return
+	end
+	if total < (if own then CRASH_DELTA_V else CRASH_DELTA_V_OTHERS) then
+		return
+	end
+	local kind, other, part = classifyHit(fx)
+	if kind then
+		crash(fx, total, now, kind, other, part)
+	end
+end
+
+local aheadParams = RaycastParams.new()
+aheadParams.FilterType = Enum.RaycastFilterType.Exclude
+aheadParams.RespectCanCollide = true
+aheadParams.IgnoreWater = true
+
+-- The driver's own car, about to hit something hard: crashes a frame or two early.
+local function checkAhead(fx: CarSound, velocity: Vector3, now: number)
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	if flat.Magnitude < CRASH_CLOSING or now - fx.lastCrash < CRASH_COOLDOWN then
+		return
+	end
+	local chassis = fx.chassis
+	local ignored: { Instance } = { fx.car }
+	if player.Character then
+		table.insert(ignored, player.Character)
+	end
+	aheadParams.FilterDescendantsInstances = ignored
+	-- (a little smaller than the body and clear of the ground)
+	local result = workspace:Blockcast(chassis.CFrame + Vector3.new(0, 0.6, 0), chassis.Size * Vector3.new(0.9, 0.5, 0.96), flat * CRASH_AHEAD, aheadParams)
+	if not result or not result.Instance:IsA("BasePart") then
+		return
+	end
+	local part = result.Instance :: BasePart
+	local other = vehicleOf(part)
+	local model = part:FindFirstAncestorOfClass("Model")
+	if not other and (isGround(part, chassis.Position.Y - chassis.Size.Y / 2 + 0.5) or (model and model:FindFirstChildOfClass("Humanoid"))) then
+		return
+	end
+	local theirs = if other then part.AssemblyLinearVelocity else Vector3.zero
+	local closing = -(flat - theirs):Dot(result.Normal)
+	if closing >= CRASH_CLOSING and math.abs(result.Normal.Y) < 0.5 then
+		crash(fx, closing, now, if other then "car" elseif isNature(part) then "nature" else "building", other, part)
 	end
 end
 
@@ -277,6 +359,9 @@ local function newCarSound(car: Model, chassis: BasePart): CarSound
 		load = 0,
 		screechLevel = 0,
 		lastCrash = 0,
+		changes = {},
+		bang = nil,
+		bangLoudness = 0,
 		active = false,
 		hiss = nil,
 		-- a car already broken down when it comes into range doesn't replay the engine dying
@@ -361,7 +446,11 @@ local function updateCar(fx: CarSound, dt: number, now: number, eye: Vector3)
 			along = -along
 		end
 		fx.accel += (along - fx.accel) * math.min(1, dt * 6)
-		checkCrash(fx, flatChange.Magnitude, now)
+		local own = ownThrottle(fx.car) ~= nil
+		checkCrash(fx, flatChange, now, own)
+		if own then
+			checkAhead(fx, velocity, now)
+		end
 	end
 	fx.lastVelocity = velocity
 	fx.lastVelocityAt = now

@@ -19,10 +19,12 @@ export type Def = {
 	looped: boolean?,
 	-- one-shots: cut off after this many seconds (with a short fade), for clips with long tails
 	length: number?,
+	-- where in the clip to start, past any silence before the sound
+	start: number?,
 }
 
 -- the fade at the end of a cut-off one-shot
-local CUT_FADE = 0.15
+local CUT_FADE = 0.35
 
 local DEFS: { [string]: Def } = {
 	-- engine loop (Roblox Resources "Car-Engine-Loop"); pitch follows speed and throttle
@@ -38,10 +40,10 @@ local DEFS: { [string]: Def } = {
 	Siren = { id = "rbxassetid://4832498807", volume = 0.6, near = 30, far = 600, looped = true },
 	-- v0.7 a robbed place's alarm: the siren again, quicker (RobberyService sets the pitch)
 	Alarm = { id = "rbxassetid://4832498807", volume = 0.35, near = 20, far = 260, looped = true },
-	-- crashes, short and loud from the first frame: one for hitting another car, one for anything
-	-- else solid (buildings, trees, rocks)
-	CrashCar = { id = "rbxassetid://7340406550", volume = 1.1, near = 20, far = 350, length = 0.7 },
-	CrashBuilding = { id = "rbxassetid://102683443968763", volume = 0.8, near = 20, far = 350, length = 0.6 },
+	-- crashes: one for hitting another car, one for anything else solid (buildings, trees, rocks).
+	-- Both ring out to their own end (Sounds.hit plays them)
+	CrashCar = { id = "rbxassetid://7340406550", volume = 1.1, near = 20, far = 350 },
+	CrashBuilding = { id = "rbxassetid://102683443968763", volume = 0.8, near = 20, far = 350, start = 0.05 },
 	-- cargo: a box slid into the boot at the pickup, set down at the dropoff
 	CargoLoad = { id = "rbxassetid://9113721416", volume = 0.9, near = 10, far = 90 },
 	CargoUnload = { id = "rbxassetid://9117939398", volume = 0.9, near = 10, far = 90 },
@@ -81,6 +83,7 @@ function Sounds.play(name: string, parent: Instance, loudness: number?, pitch: n
 	local sound = Sounds.make(name, parent)
 	sound.Volume *= loudness or 1
 	sound.PlaybackSpeed = pitch or 1
+	sound.TimePosition = DEFS[name].start or 0
 	sound:Play()
 	local length = DEFS[name].length
 	if length then
@@ -100,6 +103,48 @@ function Sounds.play(name: string, parent: Instance, loudness: number?, pitch: n
 	return sound
 end
 
+-- Impacts have to sound on the frame they happen. A new Sound takes a moment to get its clip
+-- ready, so each kind keeps a few that already have, on points of their own in the world: they
+-- play where the knock was and ring out even if the car that made it is gone.
+local HITS = 5
+local hits: { [string]: { Sound } } = {}
+
+local function hitPool(name: string): { Sound }
+	local pool = hits[name]
+	if not pool then
+		pool = {}
+		for i = 1, HITS do
+			local point = Instance.new("Attachment")
+			point.Name = "Hit"
+			point.Parent = workspace.Terrain
+			pool[i] = Sounds.make(name, point)
+		end
+		hits[name] = pool
+	end
+	return pool
+end
+
+-- Plays `name` at `position`, at once (client). Returns the Sound, which belongs to the pool.
+function Sounds.hit(name: string, position: Vector3, loudness: number?, pitch: number?): Sound
+	local pool = hitPool(name)
+	-- one that's free, or else the one that's furthest through
+	local best = pool[1]
+	for _, sound in pool do
+		if not sound.Playing then
+			best = sound
+			break
+		elseif sound.TimePosition > best.TimePosition then
+			best = sound
+		end
+	end
+	(best.Parent :: Attachment).WorldPosition = position
+	best.Volume = DEFS[name].volume * (loudness or 1)
+	best.PlaybackSpeed = pitch or 1
+	best.TimePosition = DEFS[name].start or 0
+	best:Play()
+	return best
+end
+
 -- Loads every sound up front so the first crash or ring plays the moment it happens instead of
 -- waiting for the download. Yields; call it from a spawned thread.
 function Sounds.preload()
@@ -108,6 +153,9 @@ function Sounds.preload()
 	for name in DEFS do
 		local sound = Sounds.make(name, holder)
 		table.insert(list, sound)
+	end
+	for _, name in { "CrashCar", "CrashBuilding" } do
+		table.move(hitPool(name), 1, HITS, #list + 1, list)
 	end
 	ContentProvider:PreloadAsync(list)
 	holder:Destroy()

@@ -3,8 +3,9 @@
 -- north of the docks, the rocky riverbanks, greenery in the empty stretches, and the motel's and
 -- the gas station's paved blocks.
 --
--- The rock is three shades of one terrain material, in slots of their own (Terrain:SetMaterialSlot),
--- so it can lie in bands. MapBuilder passes in its helpers (`kit`).
+-- The riverbanks' rock is three shades of one terrain material, in slots of their own
+-- (Terrain:SetMaterialSlot), so it can lie in bands. The mountains (v0.9) are plain cartoon ones:
+-- smooth, round-topped, in flat colors like the grass, with scalloped snow and grass lines. MapBuilder passes in its helpers (`kit`).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -24,9 +25,15 @@ local ROCK_SLOTS = {
 	{ slot = 40, color = rgb(144, 135, 130) }, -- the main rock
 	{ slot = 41, color = rgb(108, 100, 102) }, -- darker bands
 	{ slot = 42, color = rgb(186, 178, 168) }, -- pale bands, and the tops
-	{ slot = 43, color = rgb(112, 178, 86) }, -- grass on the mountains, a little deeper than the plain's
+	-- the mountains: flat colors (the grass's own variant, tinted)
+	{ slot = 43, color = rgb(112, 178, 86), flat = true }, -- grass, a little deeper than the plain's
+	{ slot = 44, color = rgb(86, 156, 84), flat = true }, -- grass in the hollows
+	{ slot = 45, color = rgb(158, 146, 164), flat = true }, -- rock, a warm lilac gray
+	{ slot = 46, color = rgb(130, 120, 146), flat = true }, -- rock in the hollows
+	{ slot = 47, color = rgb(246, 250, 255), flat = true }, -- snow
 }
-local ROCK, ROCK_DARK, ROCK_PALE, TURF = 40, 41, 42, 43
+local ROCK, ROCK_DARK, ROCK_PALE = 40, 41, 42
+local TURF, TURF_DARK, PEAK, PEAK_DARK, SNOW = 43, 44, 45, 46, 47
 
 local function smooth(a: number, b: number, x: number): number
 	local t = math.clamp((x - a) / (b - a), 0, 1)
@@ -36,7 +43,7 @@ end
 function Landscape.materials()
 	local terrain = workspace.Terrain
 	for _, def in ROCK_SLOTS do
-		if def.slot == TURF then
+		if def.flat then
 			terrain:SetMaterialSlot(def.slot, Enum.Material.LeafyGrass, "FlatLeafyGrass", def.color)
 		else
 			terrain:SetMaterialSlot(def.slot, Enum.Material.Slate, "", def.color)
@@ -118,50 +125,57 @@ end
 -- The mountains north of the docks
 ---------------------------------------------------------------------------------------------------
 
--- { x, z, radius, height }
+-- { x, z, radius, height, how many buttresses run down it, and which way they're turned }
 local PEAKS = {
-	{ 1600, -2130, 300, 150 },
-	{ 1870, -1850, 320, 190 },
-	{ 2230, -2120, 360, 235 },
-	{ 2260, -1600, 280, 140 },
-	{ 2600, -1830, 350, 205 },
-	{ 2930, -2120, 350, 225 },
-	{ 2920, -1560, 270, 130 },
-	{ 3220, -1840, 260, 165 },
+	{ 1600, -2130, 300, 165, 5, 0.4 },
+	{ 1870, -1850, 320, 225, 6, 1.9 },
+	{ 2230, -2120, 370, 300, 7, 0.9 },
+	{ 2260, -1600, 270, 130, 5, 2.6 },
+	{ 2600, -1830, 350, 255, 6, 0.2 },
+	{ 2930, -2120, 350, 280, 7, 2.2 },
+	{ 2920, -1560, 260, 125, 5, 1.1 },
+	{ 3220, -1840, 250, 190, 5, 3.0 },
+	-- foothills, all grass
+	{ 1960, -2300, 190, 62, 3, 0 },
+	{ 1600, -1800, 170, 52, 3, 1 },
+	{ 2560, -2330, 200, 78, 3, 2 },
+	{ 2580, -1480, 180, 58, 3, 0.7 },
+	{ 3240, -1500, 170, 54, 3, 1.6 },
 }
 local RANGE = { 1300, -2492, 3456, -1235 }
 -- the stretches of Ridge Road that run past
 local ROAD = { { Vector2.new(1350, -1650), Vector2.new(2000, -1150) }, { Vector2.new(500, -1450), Vector2.new(1350, -1650) } }
 
--- How high the mountains stand at a point (0 outside them).
-local function mountainAt(x: number, z: number): number
+-- How high the mountains stand at a point (0 outside them), how far into a hollow between two
+-- buttresses it is (-1 on a buttress to 1 in a hollow), and the nearest peak with the angle from it.
+local function mountainAt(x: number, z: number): (number, number, any, number)
 	if x < RANGE[1] or x > RANGE[3] or z < RANGE[2] or z > RANGE[4] then
-		return 0
+		return 0, 0, nil, 0
 	end
-	local wx = x + math.noise(x / 110, z / 110, 1.3) * 70
-	local wz = z + math.noise(x / 110, z / 110, 5.7) * 70
-	local sum = 0
+	-- (a slow bend, so they aren't perfect cones)
+	local wx = x + math.noise(x / 210, z / 210, 1.3) * 60
+	local wz = z + math.noise(x / 210, z / 210, 5.7) * 60
+	local sum, most, hollow, peak, angle = 0, 0, 0, nil, 0
 	for _, p in PEAKS do
 		local dx, dz = wx - p[1], wz - p[2]
 		local d = math.sqrt(dx * dx + dz * dz) / p[3]
 		if d < 1 then
-			local h = p[4] * (1 - d) ^ 1.35
-			sum += h * h
+			local a = math.atan2(dz, dx)
+			-- soft buttresses, fading out at the round top and the foot
+			local fold = -math.cos(a * p[5] + p[6] + d * 1.4)
+			local h = p[4] * (0.5 + 0.5 * math.cos(math.pi * d)) ^ 1.35
+			h *= 1 - 0.13 * (fold + 1) * math.sin(math.pi * math.min(1, d * 1.15))
+			sum += h * h * h
+			if h > most then
+				most, hollow, peak, angle = h, fold, p, a
+			end
 		end
 	end
-	-- (peaks blend where they overlap)
-	local h = math.sqrt(sum)
-	if h <= 0 then
-		return 0
+	if not peak then
+		return 0, 0, nil, 0
 	end
-	-- ridges and gullies
-	local ridge = 1 - math.abs(math.noise(x / 85, z / 85, 3.3)) * 2.4
-	h += ridge * 26 * smooth(8, 60, h) + math.noise(x / 24, z / 24, 9.9) * 20 * smooth(12, 50, h)
-	-- stepped, so there are cliffs and ledges rather than one even slope
-	local STEP = 24
-	local t = h / STEP
-	local ledge = (math.floor(t) + smooth(0.45, 1, t % 1)) * STEP
-	h += (ledge - h) * 0.75 * smooth(10, 30, h) * (1 - 0.6 * smooth(110, 170, h))
+	-- (peaks run softly into each other where they overlap)
+	local h = sum ^ (1 / 3)
 	-- clear of the road, the docks and the edges of the ground
 	local here = Vector2.new(x, z)
 	local away = math.huge
@@ -173,7 +187,22 @@ local function mountainAt(x: number, z: number): number
 	h *= smooth(34, 130, away)
 	h *= smooth(RANGE[1], RANGE[1] + 130, x) * smooth(-RANGE[3], -RANGE[3] + 130, -x)
 	h *= smooth(RANGE[2], RANGE[2] + 110, z) * smooth(-RANGE[4], -RANGE[4] + 150, -z)
-	return math.max(h, 0)
+	return math.max(h, 0), hollow, peak, angle
+end
+
+-- The color at a point on a mountain: snow on the tall ones, rock, then grass, the lines between
+-- them hanging in scallops like icing.
+local function paintAt(h: number, hollow: number, peak: any, angle: number): number
+	if not peak then
+		return TURF
+	end
+	local scallop = math.abs(math.sin(angle * 6 + peak[6]))
+	if peak[4] > 180 and h > peak[4] * 0.66 + scallop * 20 - 10 then
+		return SNOW
+	elseif peak[4] > 100 and h > peak[4] * 0.3 + 14 + math.abs(math.sin(angle * 5 + 1)) * 22 then
+		return if hollow > 0.35 then PEAK_DARK else PEAK
+	end
+	return if peak[4] > 100 and hollow > 0.45 and h > 14 then TURF_DARK else TURF
 end
 
 function Landscape.mountains(map: Instance, kit)
@@ -195,14 +224,14 @@ function Landscape.mountains(map: Instance, kit)
 	local written = 0
 	for cx = x0, RANGE[3], CHUNK do
 		for cz = z0, RANGE[4], CHUNK do
-			local heights, top = {}, 0
+			local heights, paint, top = {}, {}, 0
 			-- (a ring wider than the chunk, for the slopes)
 			for i = 0, n + 1 do
-				heights[i] = {}
+				heights[i], paint[i] = {}, {}
 				for k = 0, n + 1 do
 					local x, z = cx + (i - 0.5) * VOXEL, cz + (k - 0.5) * VOXEL
-					local h = mountainAt(x, z)
-					heights[i][k] = h
+					local h, hollow, peak, angle = mountainAt(x, z)
+					heights[i][k], paint[i][k] = h, paintAt(h, hollow, peak, angle)
 					top = math.max(top, h)
 				end
 			end
@@ -215,17 +244,15 @@ function Landscape.mountains(map: Instance, kit)
 				for k = 1, n do
 					local x, z = cx + (i - 0.5) * VOXEL, cz + (k - 0.5) * VOXEL
 					local h = math.max(heights[i][k], kit.groundHeight(x, z))
-					local slope = math.max(math.abs(heights[i + 1][k] - heights[i - 1][k]), math.abs(heights[i][k + 1] - heights[i][k - 1])) / (2 * VOXEL)
-					-- grass on the ledges and the lower slopes, bare rock on the cliffs and tops
-					local green = slope < 0.46 + math.noise(x / 34, z / 34, 2.2) * 0.25 and h < 120 + math.noise(x / 60, z / 60, 6.1) * 40
+					-- (a steep slope's surface is spread over the voxels it crosses, by how far each is
+					-- from it: filled column by column it came out in steps)
+					local gx, gz = (heights[i + 1][k] - heights[i - 1][k]) / (2 * VOXEL), (heights[i][k + 1] - heights[i][k - 1]) / (2 * VOXEL)
+					local spread = VOXEL * math.sqrt(1 + gx * gx + gz * gz)
 					for j = 1, layers do
 						local bottom = Y0 + (j - 1) * VOXEL
-						local fill = math.clamp((h - LIFT - bottom) / VOXEL, 0, 1)
+						local fill = math.clamp((h - LIFT - bottom - VOXEL / 2) / spread + 0.5, 0, 1)
 						occupancy[i][j][k] = fill
-						material[i][j][k] = if fill <= 0 then 0
-							elseif green and h - bottom < 10 then TURF
-							elseif h > 150 and h - bottom < 14 then ROCK_PALE
-							else strata(x, bottom, z)
+						material[i][j][k] = if fill <= 0 then 0 else paint[i][k]
 					end
 				end
 			end
@@ -238,32 +265,27 @@ function Landscape.mountains(map: Instance, kit)
 		end
 	end
 
-	-- pines on the ledges, boulders at the foot of the cliffs
+	-- woods round the feet, thinning out up to the rock
 	local folder = Instance.new("Folder")
 	folder.Name = "Mountains"
 	local rng = Random.new(8801)
 	kit.withRng(8802, function()
-		local trees, rocks, tries = 0, 0, 0
-		while (trees < 250 or rocks < 60) and tries < 5000 do
+		local trees, tries = 0, 0
+		while trees < 260 and tries < 6000 do
 			tries += 1
 			local x, z = rng:NextNumber(RANGE[1], RANGE[3]), rng:NextNumber(RANGE[2], RANGE[4])
-			local h = mountainAt(x, z)
-			if h < 3 or h > 140 then
+			local h, hollow, peak, angle = mountainAt(x, z)
+			if h < 3 or h > 25 + rng:NextNumber() * 70 then
 				continue
 			end
+			local slot = paintAt(h + 8, hollow, peak, angle)
 			local at, normal = surface(x, z)
-			if not at then
-				continue
-			end
-			if normal.Y > 0.86 and trees < 250 then
-				kit.tree(folder, at - Vector3.new(0, 0.6, 0), rng:NextNumber(0.9, 1.7))
+			if at and normal.Y > 0.74 and (slot == TURF or slot == TURF_DARK) then
+				kit.tree(folder, at - Vector3.new(0, 0.8, 0), rng:NextNumber(0.9, 1.6))
 				trees += 1
 				if trees % 3 == 0 then
 					kit.smallProp(folder, if trees % 2 == 0 then "Bush" else "GrassTuft", at + Vector3.new(rng:NextNumber(-3, 3), -0.4, 7), rng:NextNumber(0.9, 1.5))
 				end
-			elseif normal.Y < 0.8 and normal.Y > 0.5 and rocks < 60 then
-				boulder(folder, kit, rng, at - Vector3.new(0, 1.5, 0), rng:NextNumber(1.6, 3.6))
-				rocks += 1
 			end
 		end
 	end)
@@ -315,6 +337,23 @@ local function bankAt(side: number, d: number, z: number, land: number): number
 	local step = y / 5
 	y += ((math.floor(step) + smooth(0.55, 1, step % 1)) * 5 - y) * 0.75 * free
 	return math.clamp(y, SEA_FLOOR, land)
+end
+
+-- Broken water round a rock in the shallows.
+local function foam(folder: Instance, kit, rng: Random, x: number, z: number, scale: number)
+	local across = scale * 7
+	kit.part(folder, {
+		Name = "RockFoam",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.1, across, across * 0.8),
+		CFrame = CFrame.new(x, WATER_TOP + 0.15, z) * CFrame.Angles(0, rng:NextNumber(0, 6), 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = rgb(214, 240, 248),
+		Transparency = 0.62,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
 end
 
 function Landscape.riverbanks(map: Instance, kit)
@@ -406,22 +445,182 @@ function Landscape.riverbanks(map: Instance, kit)
 			end
 			boulder(folder, kit, rng, Vector3.new(x, rise - 1.2 * scale, z), scale, tall)
 			if low and rng:NextNumber() < 0.7 then
-				local across = scale * 7
-				kit.part(folder, {
-					Name = "RockFoam",
-					Shape = Enum.PartType.Cylinder,
-					Size = Vector3.new(0.1, across, across * 0.8),
-					CFrame = CFrame.new(x, WATER_TOP + 0.15, z) * CFrame.Angles(0, rng:NextNumber(0, 6), 0) * CFrame.Angles(0, 0, math.rad(90)),
-					Color = rgb(214, 240, 248),
-					Transparency = 0.62,
-					CanCollide = false,
-					CanQuery = false,
-					CanTouch = false,
-					CastShadow = false,
-				})
+				foam(folder, kit, rng, x, z, scale)
 			end
 		end
 		task.wait()
+	end
+	kit.flush(folder, map)
+end
+
+---------------------------------------------------------------------------------------------------
+-- The harbor's shore
+---------------------------------------------------------------------------------------------------
+
+-- The harbor is a rectangle cut into the coast (MapBuilder.coastHeight): the quay along its west
+-- side, open land along its north and south. Rock breaks away from the land in ledges all round it,
+-- like the river's: cut back into the land on the open sides, and heaped against the foot of the
+-- quay, which has to keep its edge.
+local HARBOR = { x0 = 3480, z0 = -1320, z1 = 420 }
+-- where a ship or the moorings lie against the quay itself: { z, half width }
+local BERTHS = { { -775, 130 }, { -330, 44 } }
+-- how far out along the open sides the rock runs (past the beaches' ends)
+local HARBOR_OUT = 3940
+
+-- How far out into the harbor a point is (less than 0: on land), whether the quay is the nearest
+-- side, and how free the shore is to be ragged there (0 at a berth).
+local function harborAt(x: number, z: number): (number, boolean, number)
+	local west, north, south = x - HARBOR.x0, z - HARBOR.z0, HARBOR.z1 - z
+	local d = math.min(west, north, south)
+	local quay = west <= math.min(north, south)
+	local free = 1
+	if quay then
+		for _, b in BERTHS do
+			free = math.min(free, smooth(b[2], b[2] + 40, math.abs(z - b[1])))
+		end
+	end
+	return d, quay, free
+end
+
+local function harborLip(x: number, z: number, quay: boolean): number
+	local n = math.noise(x / 31, z / 31, 3.3) * 12 + math.noise(x / 9, z / 9, 6.1) * 10
+	return if quay then math.clamp(3 + n * 0.5, 0.5, 9) else math.clamp(-14 + n, -24, -2)
+end
+
+-- the sea bed out past the rock, at the height the open sea's is written
+local HARBOR_FLOOR = SEA_FLOOR + LIFT
+
+-- The height at a point near the harbor's edge, where the land behind is `land` high.
+local function harborHeight(x: number, z: number, land: number): (number, boolean)
+	local d, quay, free = harborAt(x, z)
+	if free <= 0 then
+		return if d < 0 then land else HARBOR_FLOOR, d < 0
+	end
+	local lip = harborLip(x, z, quay) * free
+	local width = 3 + (math.clamp(38 + math.noise(x / 47, z / 47, 9.2) * 26, 26, 54) - 3) * free
+	local t = (d - lip) / width
+	if t <= 0 then
+		return land, d < lip - 2 - 5 * math.abs(math.noise(x / 9, z / 11, 1.7))
+	elseif t >= 1 then
+		return HARBOR_FLOOR, false
+	end
+	local y = land + (HARBOR_FLOOR - land) * (if t < 0.45 then t * 0.8 else 0.36 + (t - 0.45) * 1.164)
+	local crag = (math.noise(x / 7, z / 7, 2.2) * 12 + math.noise(x / 17, z / 17, 5.5) * 9) * free
+	y += crag * math.min(1, t * 8) * math.min(1, (1 - t) * 4)
+	local step = y / 5
+	y += ((math.floor(step) + smooth(0.55, 1, step % 1)) * 5 - y) * 0.75 * free
+	return math.clamp(y, HARBOR_FLOOR, land), false
+end
+
+function Landscape.harborShore(map: Instance, kit)
+	local terrain = workspace.Terrain
+	local Y0, Y1 = -36, 4
+	local ny = (Y1 - Y0) / VOXEL
+	-- the land behind a point: straight back over the edge it's nearest
+	local function landBehind(x: number, z: number): number
+		local west, north, south = x - HARBOR.x0, z - HARBOR.z0, HARBOR.z1 - z
+		if math.min(west, north, south) < 0 then
+			return kit.landHeight(x, z)
+		elseif west <= math.min(north, south) then
+			return 0
+		end
+		return kit.landHeight(x, if north < south then HARBOR.z0 - 1 else HARBOR.z1 + 1)
+	end
+
+	-- nothing growing (or washed up) where the edge is cut back
+	for _, d in map:GetDescendants() do
+		if d:IsA("Model") and (kit.isNature(d.Name) or d:FindFirstAncestor("Beach")) then
+			local p = d:GetPivot().Position
+			if p.X > HARBOR.x0 - 10 and p.X < HARBOR_OUT and p.Z > HARBOR.z0 - 34 and p.Z < HARBOR.z1 + 34 then
+				d:Destroy()
+			end
+		end
+	end
+
+	-- { x0, z0, x1, z1 }: along the quay, then out along the two open sides
+	local CHUNK = 128
+	for _, s in {
+		{ HARBOR.x0 - 24, HARBOR.z0 - 32, HARBOR.x0 + 72, HARBOR.z1 + 32 },
+		{ HARBOR.x0 + 72, HARBOR.z0 - 32, HARBOR_OUT, HARBOR.z0 + 64 },
+		{ HARBOR.x0 + 72, HARBOR.z1 - 64, HARBOR_OUT, HARBOR.z1 + 32 },
+	} do
+		for cx = s[1], s[3] - 1, CHUNK do
+			for cz = s[2], s[4] - 1, CHUNK do
+				local ex, ez = math.min(cx + CHUNK, s[3]), math.min(cz + CHUNK, s[4])
+				local nx, nz = (ex - cx) / VOXEL, (ez - cz) / VOXEL
+				local material, occupancy, water = grid(nx, ny), grid(nx, ny), grid(nx, ny)
+				for i = 1, nx do
+					for k = 1, nz do
+						local x, z = cx + (i - 0.5) * VOXEL, cz + (k - 0.5) * VOXEL
+						local land = landBehind(x, z)
+						local y, turf = harborHeight(x, z, land)
+						for j = 1, ny do
+							local bottom = Y0 + (j - 1) * VOXEL
+							local fill = if bottom + VOXEL <= SEA_FLOOR then 1 else math.clamp((y - LIFT - bottom) / VOXEL, 0, 1)
+							occupancy[i][j][k] = fill
+							water[i][j][k] = if bottom + VOXEL <= WATER_TOP and fill < 1 then 1 else 0
+							material[i][j][k] = if fill <= 0 then 0
+								elseif turf then (if land < -1.5 then kit.sandSlot else kit.grassSlot)
+								elseif y <= HARBOR_FLOOR + 0.5 then kit.sandSlot
+								elseif bottom < -26 then ROCK_DARK
+								elseif math.noise(x / 12, bottom / 5, z / 12) > 0.12 then ROCK_DARK
+								elseif bottom > -8 then ROCK_PALE
+								else ROCK
+						end
+					end
+				end
+				terrain:WriteVoxelChannels(Region3.new(Vector3.new(cx, Y0, cz), Vector3.new(ex, Y1, ez)), VOXEL, { SolidMaterialIndex = material, SolidOccupancy = occupancy, LiquidOccupancy = water })
+			end
+			task.wait()
+		end
+	end
+
+	-- boulders: along the lip, and lower ones out in the shallows with foam round them
+	local folder = Instance.new("Folder")
+	folder.Name = "HarborShore"
+	local rng = Random.new(8841)
+	-- `from` along `along`, with the water toward `out`
+	local function line(from: Vector3, along: Vector3, out: Vector3, length: number)
+		local s = 0
+		while s < length do
+			s += rng:NextNumber(6, 11)
+			local edge = from + along * s
+			local _, quay, free = harborAt(edge.X + out.X, edge.Z + out.Z)
+			if free < 0.9 then
+				continue
+			end
+			local lip = harborLip(edge.X, edge.Z, quay)
+			local low = rng:NextNumber() < (if quay then 0.6 else 0.4)
+			local p = edge + out * (lip + (if low then rng:NextNumber(14, 30) else rng:NextNumber(1, 7)))
+			local at = surface(p.X, p.Z)
+			if not at or at.Y < -22 or at.Y > 2 then
+				continue
+			end
+			local scale = rng:NextNumber(1.1, 2.6)
+			-- (against the quay they stay under its edge, and clear of the piers' decks)
+			local pier = false
+			for _, z in { -1000, -550, -100 } do
+				pier = pier or (quay and math.abs(p.Z - z) < 12 + scale * 5)
+			end
+			if pier then
+				scale = math.min(scale, 1.2)
+			end
+			local rise = if low then WATER_TOP - 1 elseif quay then math.min(at.Y, -4) else at.Y - 0.5
+			if pier then
+				rise = math.min(rise, WATER_TOP - 1)
+			end
+			boulder(folder, kit, rng, Vector3.new(p.X, rise - 1.2 * scale, p.Z), scale, if quay then rng:NextNumber(1, 1.3) else rng:NextNumber(1.1, 2.1))
+			if low and rng:NextNumber() < 0.7 then
+				foam(folder, kit, rng, p.X, p.Z, scale)
+			end
+		end
+		task.wait()
+	end
+	local east = Vector3.xAxis
+	line(Vector3.new(HARBOR.x0, 0, HARBOR.z0 + 20), Vector3.zAxis, east, HARBOR.z1 - HARBOR.z0 - 40)
+	for _ = 1, 2 do -- (the open sides twice over, for a thicker scatter)
+		line(Vector3.new(HARBOR.x0, 0, HARBOR.z0), east, Vector3.zAxis, HARBOR_OUT - HARBOR.x0 - 60)
+		line(Vector3.new(HARBOR.x0, 0, HARBOR.z1), east, -Vector3.zAxis, 300)
 	end
 	kit.flush(folder, map)
 end
@@ -436,7 +635,13 @@ local STRETCHES = {
 	{ -480, -1720, 1076, -1300, 34 }, -- either side of Ridge Road
 	{ -960, -1300, -520, -860, 16 },
 	{ -1700, -150, -1010, 440, 26 },
-	{ -1500, 455, 1076, 900, 62 }, -- from the highway to Joule Junction
+	{ -1500, 455, 1076, 900, 62 }, -- south of the highway
+	{ -480, 900, 150, 1700, 44 },
+	{ -3660, 490, -2290, 650, 26 }, -- round Westwind Airfield
+	{ -3360, 985, -2290, 1155, 24 },
+	{ -2975, 1210, -2790, 1800, 24 }, -- between Joule Junction and Joule Heights
+	{ -3780, 1850, -1700, 2170, 56 },
+	{ -2190, 620, -1660, 1240, 34 },
 	{ -1000, 900, -500, 1650, 22 },
 	{ 190, 900, 1076, 1720, 34 },
 	{ -800, 1780, 1076, 2180, 26 },
@@ -571,6 +776,7 @@ end
 function Landscape.build(map: Instance, kit)
 	Landscape.mountains(map, kit)
 	Landscape.riverbanks(map, kit)
+	Landscape.harborShore(map, kit)
 	Landscape.forecourts(map, kit)
 	Landscape.greenery(map, kit)
 end

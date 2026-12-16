@@ -181,7 +181,7 @@ local function sortRoutes()
 		end
 		for _, dropoff in dropoffs do
 			local distance = (dropoff.Position - pickup.Position).Magnitude
-			if JobKinds.pointsOf(dropoff) ~= points or distance < Config.Jobs.MinRouteDistance then
+			if JobKinds.pointsOf(dropoff) ~= points or distance < (Config.Jobs.MinOpenDistance[points] or Config.Jobs.MinRouteDistance) then
 				continue
 			end
 			local seconds = JobKinds.openRouteSeconds(points, distance)
@@ -247,6 +247,54 @@ local function availableKinds(): { [string]: boolean }
 	return available
 end
 
+-- The dropoffs each kind of job was last dealt, newest last, so the board keeps moving round the
+-- map instead of sending everyone to the same few places.
+local recentDropoffs: { [string]: { string } } = {}
+
+local function remember(kindId: string, dropoff: string)
+	local recent = recentDropoffs[kindId] or {}
+	recentDropoffs[kindId] = recent
+	table.insert(recent, dropoff)
+	if #recent > 24 then
+		table.remove(recent, 1)
+	end
+end
+
+-- One of `routes`: a dropoff first, evenly among those dealt longest ago (so one with many
+-- pickups in reach doesn't come up more), then any of its routes.
+local function pickRoute(kindId: string, routes: { Route }): Route
+	local byDropoff: { [string]: { Route } } = {}
+	local names: { string } = {}
+	for _, route in routes do
+		local name = route.dropoff.Name
+		if not byDropoff[name] then
+			byDropoff[name] = {}
+			table.insert(names, name)
+		end
+		table.insert(byDropoff[name], route)
+	end
+	local recent = recentDropoffs[kindId] or {}
+	-- (the last time it was dealt counts)
+	local dealtAt: { [string]: number } = {}
+	for i, name in recent do
+		dealtAt[name] = i
+	end
+	table.sort(names, function(a, b)
+		local ia, ib = dealtAt[a] or 0, dealtAt[b] or 0
+		return if ia ~= ib then ia < ib else a < b
+	end)
+	-- the ones never dealt are all as good as each other; otherwise the older half
+	local fresh = 0
+	for _, name in names do
+		if not dealtAt[name] then
+			fresh += 1
+		end
+	end
+	local name = names[rng:NextInteger(1, if fresh > 0 then fresh else math.ceil(#names / 2))]
+	local options = byDropoff[name]
+	return options[rng:NextInteger(1, #options)]
+end
+
 local function pickTier(kind: JobKinds.Kind): Tier?
 	-- a tier this kind is missing from the board goes first, so there's always a short and a
 	-- long option; then starter jobs, until there are enough for players with no reputation yet
@@ -304,13 +352,13 @@ local function generateContract(forceKind: string?): Contract?
 		return nil
 	end
 	local routes = routesFor(kind, tier.Name) :: { Route }
-	local route = routes[rng:NextInteger(1, #routes)]
+	local route = pickRoute(kind.Id, routes)
 	-- the pickup's owner; points nobody claims go to anyone
 	local syndicate = Syndicates.forPickup(route.pickup.Name) or Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
 	local premium = JobKinds.premium(route.pickup, route.dropoff)
 	local base = JobKinds.payout(
 		kind,
-		Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity * (if premium then premium.PayScale else 1))
+		Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity * (if premium then premium.PayScale else 1) * JobKinds.distancePay(route.seconds))
 	)
 
 	local terms = Payments.pickTerms(rng, false)
@@ -332,6 +380,7 @@ local function generateContract(forceKind: string?): Contract?
 			tells[remoteAt] = if table.find(tells, "note") then "nervous" else "note"
 		end
 	end
+	remember(kind.Id, route.dropoff.Name)
 	local note = if table.find(tells, "note")
 		then ContactLines.Notes.shady[rng:NextInteger(1, #ContactLines.Notes.shady)]
 		elseif rng:NextNumber() < Config.Payments.HonestNoteChance then ContactLines.Notes.honest[rng:NextInteger(1, #ContactLines.Notes.honest)]
@@ -1606,6 +1655,11 @@ function JobService.debugRoutes(): { [string]: { { pickup: string, dropoff: stri
 		end
 	end
 	return view
+end
+
+-- A new contract of one kind, as the board would deal it, but not put up. Tests only.
+function JobService.debugGenerate(kindId: string): Contract?
+	return generateContract(kindId)
 end
 
 -- The board's car jobs (see carBoard); debugFullBoard has every kind.

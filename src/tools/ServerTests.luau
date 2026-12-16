@@ -1467,8 +1467,8 @@ local function pinehavenTests(services)
 	check("and a black-market vendor", vendor)
 	local pumps = 0
 	for _, pump in CollectionService:GetTagged(Config.Tags.FuelPump) do
-		local offset = pump.Position - Vector3.new(-2860, 0, -80)
-		pumps += if Vector3.new(offset.X, 0, offset.Z).Magnitude < 400 then 1 else 0
+		local offset = pump.Position - Vector3.new(-2740, 0, -40)
+		pumps += if math.abs(offset.X) < 360 and math.abs(offset.Z) < 285 then 1 else 0
 	end
 	check("and fuel pumps", pumps >= 2, pumps)
 	local map = workspace:FindFirstChild("Map")
@@ -1476,7 +1476,7 @@ local function pinehavenTests(services)
 	local jailParts = 0
 	for _, tag in { Config.Tags.JailCell, Config.Tags.JailEscape, Config.Tags.JailOutside, Config.Tags.JailRelease } do
 		local found = CollectionService:GetTagged(tag)[1]
-		local offset = found and found.Position - Vector3.new(-2860, 0, -80)
+		local offset = found and found.Position - Vector3.new(-2740, 0, -40)
 		jailParts += if offset and Vector3.new(offset.X, 0, offset.Z).Magnitude < 400 then 1 else 0
 	end
 	check("the jail has its yard, drain, way out and release point", jailParts == 4, jailParts)
@@ -3163,10 +3163,16 @@ end
 local function polishTests(services, player)
 	local data = services.PlayerDataService.get(player)
 	local stats = player:FindFirstChild("leaderstats")
-	check("the leaderboard shows rank and contracts", stats ~= nil and stats:FindFirstChild("Rank") ~= nil and stats:FindFirstChild("Contracts") ~= nil)
+	check("the leaderboard shows contracts and the bounty, not the rank", stats ~= nil and stats:FindFirstChild("Contracts") ~= nil and stats:FindFirstChild("Bounty") ~= nil and stats:FindFirstChild("Rank") == nil)
 	if stats then
-		local rank = Progression.get(data.rank)
-		check("with the rank's name", rank ~= nil and stats.Rank.Value == rank.Name, stats.Rank.Value)
+		local Bounty = services.BountyService
+		Bounty.refresh(player)
+		check("the bounty is the player's net worth", stats.Bounty.Value == Bounty.netWorth(data) and stats.Bounty.Value >= data.dirtyCash + data.cleanCash - 1e6, stats.Bounty.Value)
+		local worth = Bounty.netWorth(data)
+		services.EconomyService.grant(player, "dirty", 500, "test")
+		check("it rises with their cash", Bounty.netWorth(data) == worth + 500 or worth == 0)
+		services.EconomyService.take(player, "dirty", 500, "test")
+		check("the rank is there for the chat", player:GetAttribute("Rank") == data.rank)
 		local before = data.contractsDone
 		services.ProgressionService.contractDone(player)
 		check("a delivered contract counts", data.contractsDone == before + 1 and stats.Contracts.Value == before + 1)

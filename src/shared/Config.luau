@@ -106,7 +106,7 @@ local Config = {
 		-- boat and plane routes have no roads: their time is the straight line at these speeds
 		-- (the plane's is slow to allow for taxiing, taking off and lining up the drop)
 		WaterRouteSpeed = 60,
-		AirRouteSpeed = 40,
+		AirRouteSpeed = 45,
 		-- plane drops (Kingpin): the crate is let go over the drop zone (the "DropCargo" remote,
 		-- key G) and parachutes down. It counts if the plane is within DropRadius studs of the
 		-- zone (flat distance) and no more than MaxDropHeight above it; otherwise the crate is
@@ -123,8 +123,13 @@ local Config = {
 		RouteSpeeds = { highway = 78, wide = 60, street = 55, dirt = 45 },
 		-- no contracts between points closer than this (estimated drive seconds, and studs as the
 		-- crow flies): a pickup round the corner from its dropoff isn't a smuggling run
-		MinRouteSeconds = 35,
-		MinRouteDistance = 600,
+		MinRouteSeconds = 45,
+		MinRouteDistance = 1600,
+		-- and by boat and by air, where there's nothing but the crow's flight
+		MinOpenDistance = { boat = 2000, plane = 2500 } :: { [string]: number },
+		-- long hauls pay for the time they take: PerSecond more for every estimated second past
+		-- FromSeconds, up to Max times the tier's pay
+		DistancePay = { FromSeconds = 60, PerSecond = 0.007, Max = 1.6 },
 		-- Contracts are sorted into tiers by estimated drive time (the first tier whose
 		-- MaxSeconds fits). Payout is rolled in the tier's range and paid on delivery as before;
 		-- Risk scales how much police notice the cargo; Weight is how often the board offers it.
@@ -135,7 +140,7 @@ local Config = {
 			{
 				Name = "Routine",
 				MinReputation = 0,
-				MaxSeconds = 60,
+				MaxSeconds = 75,
 				Payout = { 400, 750 },
 				Risk = 0.8,
 				Weight = 3,
@@ -146,7 +151,7 @@ local Config = {
 			{
 				Name = "Standard",
 				MinReputation = 8,
-				MaxSeconds = 95,
+				MaxSeconds = 105,
 				Payout = { 750, 1350 },
 				Risk = 1,
 				Weight = 4,
@@ -943,13 +948,14 @@ local Config = {
 	-- sizes for good (a rank, once reached, is never taken away). Mirrored to the player
 	-- attributes StreetRep and Rank.
 	Progression = {
-		-- in order. Vehicle is what that rank's own jobs are carried in
+		-- in order. Vehicle is what that rank's own jobs are carried in; Color and Shout (bold
+		-- capitals) are how it looks in text chat (client: ChatRankController)
 		Ranks = {
-			{ Id = "courier", Name = "Courier", StreetRep = 0, Vehicle = "backpack" },
-			{ Id = "runner", Name = "Runner", StreetRep = 30, Vehicle = "car" },
-			{ Id = "hauler", Name = "Hauler", StreetRep = 150, Vehicle = "van" },
-			{ Id = "captain", Name = "Captain", StreetRep = 400, Vehicle = "boat" },
-			{ Id = "kingpin", Name = "Kingpin", StreetRep = 900, Vehicle = "plane" },
+			{ Id = "courier", Name = "Courier", StreetRep = 0, Vehicle = "backpack", Color = Color3.fromRGB(168, 176, 190), Shout = false },
+			{ Id = "runner", Name = "Runner", StreetRep = 30, Vehicle = "car", Color = Color3.fromRGB(108, 214, 130), Shout = false },
+			{ Id = "hauler", Name = "Hauler", StreetRep = 150, Vehicle = "van", Color = Color3.fromRGB(84, 176, 255), Shout = false },
+			{ Id = "captain", Name = "Captain", StreetRep = 400, Vehicle = "boat", Color = Color3.fromRGB(190, 120, 255), Shout = false },
+			{ Id = "kingpin", Name = "Kingpin", StreetRep = 900, Vehicle = "plane", Color = Color3.fromRGB(255, 190, 40), Shout = true },
 		},
 		-- per job delivered without a caught skim, by tier (times its kind's RepScale,
 		-- Config.Jobs.Kinds)

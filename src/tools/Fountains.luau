@@ -48,7 +48,9 @@ function Fountains.build(kit, parent: Instance, base: Vector3, stone: Color3?, j
 		model:PivotTo(CFrame.new(base))
 		for _, p in model:GetChildren() do
 			if p:IsA("BasePart") then
-				p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
+				-- (the stone stops people and the camera; the water does neither)
+				local solid = WATER[p.Name] == nil
+				p.CanCollide, p.CanTouch, p.CanQuery = solid, false, solid
 				if WATER[p.Name] then
 					p.Transparency, p.Reflectance, p.CastShadow = WATER[p.Name], 0.05, false
 				elseif stone and string.sub(p.Name, 1, 5) == "Stone" then

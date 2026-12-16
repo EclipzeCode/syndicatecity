@@ -3,8 +3,9 @@
 -- mirrored to the StreetRep and Rank player attributes for the phone. The rules are in
 -- Jobs/Progression; Config.Progression has the numbers.
 --
--- Also the leaderboard: each player's leaderstats show their rank and how many contracts
--- they've delivered (Data.contractsDone).
+-- Also the leaderboard: each player's leaderstats show how many contracts they've delivered
+-- (Data.contractsDone) and their bounty (BountyService fills it in). Ranks show in text chat
+-- instead (client: ChatRankController).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -17,28 +18,25 @@ local ProgressionService = {}
 -- the tests switch the testers' rank off while they reload saves
 local testerRankPaused = false
 
-local function leaderstats(player: Player): (StringValue, IntValue)
+local function contractsStat(player: Player): IntValue
 	local stats = player:FindFirstChild("leaderstats")
 	if not stats then
 		stats = Instance.new("Folder")
 		stats.Name = "leaderstats"
-		local rank = Instance.new("StringValue")
-		rank.Name = "Rank"
-		rank.Parent = stats
 		local contracts = Instance.new("IntValue")
 		contracts.Name = "Contracts"
 		contracts.Parent = stats
+		local bounty = Instance.new("IntValue")
+		bounty.Name = "Bounty"
+		bounty.Parent = stats
 		stats.Parent = player
 	end
-	return (stats :: Instance):FindFirstChild("Rank") :: StringValue, (stats :: Instance):FindFirstChild("Contracts") :: IntValue
+	return (stats :: Instance):FindFirstChild("Contracts") :: IntValue
 end
 
 local function mirror(player: Player, streetRep: number, rank: string)
 	player:SetAttribute("StreetRep", streetRep)
 	player:SetAttribute("Rank", rank)
-	local rankValue = leaderstats(player)
-	local info = Progression.get(rank)
-	rankValue.Value = if info then info.Name else rank
 end
 
 -- Counts a delivered contract (the leaderboard). Returns the new total.
@@ -48,8 +46,7 @@ function ProgressionService.contractDone(player: Player): number
 		return 0
 	end
 	data.contractsDone += 1
-	local _, contracts = leaderstats(player)
-	contracts.Value = data.contractsDone
+	contractsStat(player).Value = data.contractsDone
 	return data.contractsDone
 end
 
@@ -109,8 +106,7 @@ function ProgressionService.init()
 			data.rank = Progression.higher(data.rank, Config.Debug.TesterRank)
 		end
 		mirror(player, data.streetRep, data.rank)
-		local _, contracts = leaderstats(player)
-		contracts.Value = data.contractsDone
+		contractsStat(player).Value = data.contractsDone
 	end)
 end
 

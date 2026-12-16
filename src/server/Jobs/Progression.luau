@@ -10,7 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local CFG = Config.Progression
 
-export type Rank = { Id: string, Name: string, StreetRep: number, Vehicle: string }
+export type Rank = { Id: string, Name: string, StreetRep: number, Vehicle: string, Color: Color3, Shout: boolean }
 
 local Progression = {}
 
