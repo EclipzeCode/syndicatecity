@@ -309,12 +309,15 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- Called when `player` accepts `contract`: chooses the question and passcode, and sends a
--- contact to the pickup. A `nervous` contact (a scam's warning sign) opens jumpy. Returns the
+-- contact to the pickup. A `simple` pickup always asks for the passcode. A `nervous` contact (a scam's warning sign) opens jumpy. Returns the
 -- passcode for the player's phone.
-function Handoff.prepare(player: Player, contract: Types.Contract, nervous: boolean?): string
+function Handoff.prepare(player: Player, contract: Types.Contract, nervous: boolean?, simple: boolean?): string
 	Handoff.release(player, 0)
 	local passcode = pickLine(ContactLines.Codes)
 	local question = pickQuestion()
+	while simple and question.answer == "syndicate" do
+		question = pickQuestion()
+	end
 	local answer = if question.answer == "syndicate" then contract.syndicate else passcode
 
 	-- the right answer plus two different decoys, shuffled; when the question is who sent you,

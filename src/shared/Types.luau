@@ -40,6 +40,8 @@ export type Contract = {
 	-- with `locked`: the syndicate won't work with them at all ("banned"), or not until their
 	-- bounty is paid ("bounty") (v0.4)
 	blocked: string?,
+	-- a new player's guided first job (server: GuideService): theirs alone, and nothing can go wrong
+	starter: boolean?,
 }
 
 -- Sent only to the player who accepted the contract, with the "accepted" update.

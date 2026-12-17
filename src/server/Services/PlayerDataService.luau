@@ -19,7 +19,7 @@ local Progression = require(script.Parent.Parent.Jobs.Progression)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
 -- adding to TEMPLATE (Reconcile fills them in).
-local SCHEMA = 4
+local SCHEMA = 5
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
 -- `count` of item `item`, waiting with the vendor at `vendor` (a VendorSpot part's name)
@@ -123,6 +123,8 @@ export type Data = {
 	lieutenant: string,
 	-- VendorSpot name -> how the player's orders with that vendor have gone (v0.4 M3)
 	vendorTrust: { [string]: VendorRecord },
+	-- the guided first job (GuideService): "" until it's finished ("done") or skipped ("skipped")
+	guide: string,
 }
 
 local TEMPLATE: Data = {
@@ -157,6 +159,7 @@ local TEMPLATE: Data = {
 	perks = {},
 	lieutenant = "",
 	vendorTrust = {},
+	guide = "",
 }
 
 type Profile = {
@@ -217,6 +220,11 @@ local function migrate(data: Data)
 			data.rank = Progression.higher(data.rank, Config.Progression.VeteranRank)
 		end
 		data.rank = Progression.current(data.streetRep, data.rank).Id
+	end
+	if data.schema < 5 then
+		-- the guided first job is for newcomers: anyone who has ever worked a job has had theirs
+		local played = (data.contractsDone or 0) > 0 or (data.streetRep or 0) > 0 or #(data.runs or {}) > 0 or (data.convictions or 0) > 0
+		data.guide = if played then "done" else ""
 	end
 	data.schema = SCHEMA
 end

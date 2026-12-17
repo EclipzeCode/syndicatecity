@@ -136,7 +136,20 @@ local contractUpdated = Remotes.event("ContractUpdated")
 local notice = Remotes.event("Notice")
 local collectorDialogue = Remotes.event("CollectorDialogue")
 
+-- see onStatus
+local statusCallbacks: { (Player, string, Contract?) -> () } = {}
+-- players being walked through their first job, and the contract waiting for each of them
+local guided: { [Player]: boolean } = {}
+local starters: { [Player]: Contract } = {}
+
+local function tellStatus(player: Player, status: string, contract: Contract?)
+	for _, callback in statusCallbacks do
+		task.spawn(callback, player, status, contract)
+	end
+end
+
 local function notify(player: Player, status: Types.JobStatus, contract: Contract?, details: Types.ContractDetails?)
+	tellStatus(player, status, contract)
 	contractUpdated:FireClient(player, status, contract, details)
 end
 
@@ -430,6 +443,49 @@ local function refillBoard()
 	end
 end
 
+-- The guided first job (Config.Guide; GuideService), made for this player alone. Nil if the map
+-- doesn't have its two points.
+local function starterFor(player: Player): Contract?
+	if starters[player] then
+		return starters[player]
+	end
+	local G = Config.Guide
+	local pickup, dropoff
+	for _, part in pickups do
+		pickup = if part.Name == G.Pickup then part else pickup
+	end
+	for _, part in dropoffs do
+		dropoff = if part.Name == G.Dropoff then part else dropoff
+	end
+	if not pickup or not dropoff then
+		return nil
+	end
+	local syndicate = Syndicates.forPickup(G.Pickup) or Syndicates.List[1]
+	local kind = JobKinds.get("backpack") :: JobKinds.Kind
+	local contract: Contract = {
+		id = HttpService:GenerateGUID(false),
+		syndicate = syndicate.name,
+		syndicateId = syndicate.id,
+		syndicateColor = syndicate.color,
+		pickupName = G.Pickup,
+		dropoffName = G.Dropoff,
+		payout = G.Payout,
+		terms = "disclosed",
+		note = G.Note,
+		tier = "Routine",
+		cargo = G.Cargo,
+		risk = 0,
+		minReputation = 0,
+		-- (one unit: nothing to keep back, so nothing to explain about skimming yet)
+		units = 1,
+		kind = kind.Id,
+		rank = kind.Rank,
+		starter = true,
+	}
+	starters[player] = contract
+	return contract
+end
+
 local function isWithinReach(player: Player, part: BasePart): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -553,7 +609,7 @@ end
 -- gone); a job dropped before the pickup costs nothing.
 local function repLoss(player: Player, job: ActiveJob, reason: Reputation.Loss): number
 	local syndicate = Syndicates.get(job.contract.syndicateId or "")
-	if not syndicate or not holdsCargo(job) then
+	if not syndicate or not holdsCargo(job) or job.contract.starter then
 		return 0
 	end
 	return ReputationService.add(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason))
@@ -619,6 +675,21 @@ function JobService.isOnJob(player: Player): boolean
 	return activeJobs[player] ~= nil
 end
 
+-- Runs `callback` with every job update sent to a player ("accepted", "pickedUp", "delivered",
+-- "failed"...), and with "viewed" when they look at the board.
+function JobService.onStatus(callback: (Player, string, Contract?) -> ())
+	table.insert(statusCallbacks, callback)
+end
+
+-- Whether the player is being walked through their first job: then the board shows them only
+-- that one (GuideService).
+function JobService.setGuided(player: Player, on: boolean)
+	guided[player] = if on then true else nil
+	if not on then
+		starters[player] = nil
+	end
+end
+
 -- How much police attention the player's cargo draws (0 when they aren't carrying any).
 function JobService.getCargoRisk(player: Player): number
 	local job = activeJobs[player]
@@ -639,6 +710,29 @@ function JobService.addCargoCover(cover: (Player) -> boolean)
 	table.insert(cargoCovers, cover)
 end
 
+-- Puts the player on `contract` (theirs now: the caller has taken it off the board).
+local function beginJob(player: Player, contract: Contract)
+	local secret = secrets[contract.id] or { base = contract.payout, scam = false, tells = {} }
+	secrets[contract.id] = nil
+	local syndicate = Syndicates.get(contract.syndicateId or "")
+	if secret.scam and syndicate then
+		secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
+	end
+	-- v0.4 M5: a syndicate doesn't cheat its own lieutenant, and a Trusted Courier gets
+	-- cheated less by everyone
+	local data = PlayerDataService.get(player)
+	if secret.scam and data and data.lieutenant ~= "" and data.lieutenant == contract.syndicateId then
+		secret.scam = false
+	end
+	if secret.scam and data and data.perks.trusted then
+		secret.scam = rng:NextNumber() < (Crew.perk("trusted") :: any).ScamFactor
+	end
+	local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil, contract.starter)
+	activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0, passcode = passcode }
+	lastSyndicate[player] = contract.syndicateId
+	notify(player, "accepted", contract, { passcode = passcode })
+end
+
 local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)
 	-- nothing works from a cell (JailService)
 	if player:GetAttribute("Jailed") then
@@ -652,6 +746,12 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 	end
 	if not PlayerDataService.get(player) then
 		return false, "Still loading your save"
+	end
+	local starter = starters[player]
+	if starter and starter.id == contractId then
+		starters[player] = nil
+		beginJob(player, starter)
+		return true, nil
 	end
 	for index, contract in board do
 		if contract.id == contractId then
@@ -667,25 +767,7 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 				return false, `{contract.syndicate} won't pay you upfront until you've cleared your debt`
 			end
 			table.remove(board, index)
-			local secret = secrets[contract.id] or { base = contract.payout, scam = false, tells = {} }
-			secrets[contract.id] = nil
-			local syndicate = Syndicates.get(contract.syndicateId or "")
-			if secret.scam and syndicate then
-				secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
-			end
-			-- v0.4 M5: a syndicate doesn't cheat its own lieutenant, and a Trusted Courier gets
-			-- cheated less by everyone
-			local data = PlayerDataService.get(player)
-			if secret.scam and data and data.lieutenant ~= "" and data.lieutenant == contract.syndicateId then
-				secret.scam = false
-			end
-			if secret.scam and data and data.perks.trusted then
-				secret.scam = rng:NextNumber() < (Crew.perk("trusted") :: any).ScamFactor
-			end
-			local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil)
-			activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0, passcode = passcode }
-			lastSyndicate[player] = contract.syndicateId
-			notify(player, "accepted", contract, { passcode = passcode })
+			beginJob(player, contract)
 			return true, nil
 		end
 	end
@@ -711,6 +793,9 @@ end
 
 -- The contact or collector who handled the crate may talk to the police later.
 local function mayInform(player: Player, job: ActiveJob, place: string, car: Model?)
+	if job.contract.starter then
+		return
+	end
 	local syndicate = Syndicates.get(job.contract.syndicateId or "")
 	WitnessService.informant(player, if syndicate then syndicate.honesty else 0.5, place, job.contract.id, car)
 end
@@ -754,7 +839,7 @@ local function loadCargo(player: Player, contractId: string): boolean
 	local override = impostorOverride[player]
 	impostorOverride[player] = nil
 	-- (nobody can check a code word from the air: plane drops never have one)
-	local impostor = if override ~= nil then override else not impostorsPaused and kind.Id ~= "plane" and rng:NextNumber() < Config.CodeWords.ImpostorChance
+	local impostor = if override ~= nil then override else not impostorsPaused and not job.contract.starter and kind.Id ~= "plane" and rng:NextNumber() < Config.CodeWords.ImpostorChance
 	job.impostor = if impostor then Collectors.impostorName(job.contract.dropoffName) else nil
 	Collectors.expect(player, job.contract.dropoffName, job.impostor)
 	-- the car the cargo goes into is now part of the job, and so is this run
@@ -763,7 +848,9 @@ local function loadCargo(player: Player, contractId: string): boolean
 	if car then
 		VehicleService.markUsed(car, job.contract.id)
 	end
-	EvidenceService.noteRun(player, car, job.contract.pickupName, job.contract.dropoffName, job.contract.id)
+	if not job.contract.starter then
+		EvidenceService.noteRun(player, car, job.contract.pickupName, job.contract.dropoffName, job.contract.id)
+	end
 	mayInform(player, job, job.contract.pickupName, car)
 	if job.contract.terms == "upfront" and job.contract.payout > 0 then
 		job.paidUpfront = job.contract.payout
@@ -829,7 +916,7 @@ local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 	job.talkingTo = if impostor then "impostor" else "real"
 	local contract = job.contract
 	local syndicate = Syndicates.get(contract.syndicateId or "")
-	local wary = Skim.isWary(if syndicate then syndicate.vengefulness else 0.5, recentSkims(player, contract.syndicateId))
+	local wary = not contract.starter and Skim.isWary(if syndicate then syndicate.vengefulness else 0.5, recentSkims(player, contract.syndicateId))
 	local good = Goods.forCargo(contract.cargo)
 	local hot = Skim.isHot(contract.risk)
 	local units = unitsOf(contract)
@@ -1247,11 +1334,13 @@ local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
 	crate.Parent = workspace
 	job.dropped = crate
 
-	EvidenceService.record(player, "cargo", Config.Evidence.Strength.DroppedCargo, {
-		job = job.contract.id,
-		route = routeOf(job.contract),
-		source = `cargo:{job.contract.id}`,
-	})
+	if not job.contract.starter then
+		EvidenceService.record(player, "cargo", Config.Evidence.Strength.DroppedCargo, {
+			job = job.contract.id,
+			route = routeOf(job.contract),
+			source = `cargo:{job.contract.id}`,
+		})
+	end
 	local minutes = math.floor(Config.Evidence.RecoverSeconds / 60 + 0.5)
 	notice:FireClient(player, "cargoDropped", `You dropped the cargo. Get it back within {minutes} minutes, before the police find it.`)
 	task.delay(Config.Evidence.RecoverSeconds, function()
@@ -1470,6 +1559,12 @@ function JobService.init()
 
 	-- each player gets their own copy of the board, marked with what they can't take yet
 	Remotes.func("GetContracts").OnServerInvoke = function(player: Player)
+		tellStatus(player, "viewed")
+		-- a new player sees only their first job, until they've taken it
+		local first = if guided[player] and not activeJobs[player] then starterFor(player) else nil
+		if first then
+			return { first }
+		end
 		local view = table.create(#board)
 		for _, contract in board do
 			local copy = table.clone(contract)
@@ -1507,6 +1602,8 @@ function JobService.init()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		asks[player] = nil
+		guided[player] = nil
+		starters[player] = nil
 		impostorOverride[player] = nil
 		brokering[player] = nil
 		lastBroker[player] = nil
@@ -1571,6 +1668,11 @@ end
 -- `respectReputation` is set.
 function JobService.debugAccept(player: Player, contractId: string?, respectReputation: boolean?): (boolean, string?)
 	return onAccept(player, contractId or (carBoard()[1] and carBoard()[1].id), not respectReputation)
+end
+
+-- The guided first job waiting for the player, as their board shows it. Tests only.
+function JobService.debugStarter(player: Player): Contract?
+	return if guided[player] and not activeJobs[player] then starterFor(player) else nil
 end
 
 -- Forces the player's current job to be (or not be) a scam.

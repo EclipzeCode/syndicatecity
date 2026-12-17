@@ -892,7 +892,81 @@ return function(helpers)
 		Jobs.debugFail(player)
 	end
 
+	-- The guided first job: who gets it, what's in it, and that nothing in it can go wrong.
+	local function guideTests(services, player)
+		local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
+		local Data, Jobs, Guide, Ranks = services.PlayerDataService, services.JobService, services.GuideService, services.ProgressionService
+		local G = Config.Guide
+
+		local function save(contracts)
+			return { schema = 4, contractsDone = contracts, streetRep = 0, runs = {}, convictions = 0, guide = "", reputation = {}, evidence = {} }
+		end
+		local veteran, newcomer = save(3), save(0)
+		Data.debugMigrate(veteran)
+		Data.debugMigrate(newcomer)
+		check("players who have worked before aren't guided", veteran.guide == "done", veteran.guide)
+		check("a save that never took a job is", newcomer.guide == "", newcomer.guide)
+
+		local data = Data.get(player)
+		Jobs.debugFail(player)
+		local streetRep, rank = Ranks.streetRep(player), Ranks.rank(player).Id
+		Ranks.debugSet(player, 0, "courier")
+		Guide.debugRestart(player)
+		check("a new player is guided", player:GetAttribute("Guide") == "active" and Guide.isActive(player))
+		local first = Jobs.debugStarter(player)
+		check("their board is one easy job", first and first.starter and first.kind == "backpack" and first.units == 1
+			and first.terms == "disclosed" and first.payout == G.Payout and first.pickupName == G.Pickup and first.dropoffName == G.Dropoff)
+		if not first then
+			return
+		end
+		local function point(tag, name)
+			for _, part in game:GetService("CollectionService"):GetTagged(tag) do
+				if part.Name == name then
+					return part
+				end
+			end
+			return nil
+		end
+		check("between places on the map", point(Config.Tags.Pickup, G.Pickup) ~= nil and point(Config.Tags.Dropoff, G.Dropoff) ~= nil)
+		check("the same one each time they look", Jobs.debugStarter(player) == first)
+
+		local runs, reputation = #data.runs, data.reputation[first.syndicateId] or 0
+		Jobs.debugPauseImpostors(false)
+		check("a courier can take it", Jobs.debugAccept(player, first.id, true) == true and Guide.debugStep(player) == 3, Guide.debugStep(player))
+		local _, options, correct = Handoff.debugPending(player)
+		local _, word = Jobs.debugCodeWords(player)
+		check("the contact asks for the code word", options and correct and word and options[correct] == word, options and options[correct or 1])
+		Jobs.debugLoad(player)
+		local impostor = Jobs.debugCodeWords(player)
+		Jobs.debugPauseImpostors(true)
+		check("nobody else waits at the dropoff", impostor == nil, impostor)
+		check("the police don't care about it", Jobs.getCargoRisk(player) == 0 and Guide.debugStep(player) == 4)
+		check("and it isn't on file", #data.runs == runs)
+		Jobs.debugFail(player)
+		check("losing it costs nothing", (data.reputation[first.syndicateId] or 0) == reputation)
+		local again = Jobs.debugStarter(player)
+		check("and it's offered again", again ~= nil and again.id ~= first.id and player:GetAttribute("Guide") == "active")
+
+		local cash = data.dirtyCash
+		Jobs.debugAccept(player, again and again.id, true)
+		Jobs.debugLoad(player)
+		teleport(player, point(Config.Tags.Dropoff, G.Dropoff).Position + Vector3.new(0, 3, 4))
+		task.wait(0.2)
+		Jobs.debugHandOver(player, 1, false)
+		check("delivering it pays what it said", data.dirtyCash - cash == G.Payout, data.dirtyCash - cash)
+		check("earns Street Rep", Ranks.streetRep(player) > 0)
+		check("and ends the guide for good", data.guide == "done" and player:GetAttribute("Guide") == "done" and Jobs.debugStarter(player) == nil)
+
+		Guide.debugRestart(player)
+		Guide.skip(player)
+		check("it can be skipped", data.guide == "skipped" and player:GetAttribute("Guide") == "done" and Jobs.debugStarter(player) == nil)
+		Guide.skip(player)
+		check("skipping twice changes nothing", data.guide == "skipped")
+		Ranks.debugSet(player, streetRep, rank)
+	end
+
 	return {
+		guideTests = guideTests,
 		garageTests = garageTests,
 		jouleTests = jouleTests,
 		balanceTests = balanceTests,

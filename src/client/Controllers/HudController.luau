@@ -127,9 +127,52 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- `kind` colors the dot: "pickup", "dropoff", or nothing for neutral.
+-- the job's current step; "" between jobs
+local jobText = ""
+
+-- Between jobs the pill shows what the player is working toward: the next rank and the Street Rep
+-- still to earn (the Rank and StreetRep attributes). Nothing at the top rank, while the guided
+-- first job has its own card (Guide), where the jail's chip sits, or in a plane (its compass).
+local function showGoal()
+	if jobText ~= "" then
+		return
+	end
+	local ranks = Config.Progression.Ranks
+	local nextRank = nil
+	for i, rank in ranks do
+		if rank.Id == player:GetAttribute("Rank") then
+			nextRank = ranks[i + 1]
+		end
+	end
+	local flying = false
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	if seat and seat.Parent then
+		flying = seat.Parent:GetAttribute("VehicleType") == "Plane"
+	end
+	local hidden = not nextRank
+		or flying
+		or player:GetAttribute("Guide") ~= "done"
+		or player:GetAttribute("JailSeconds") ~= nil
+		or player:GetAttribute("Escaped") ~= nil
+	objective.Visible = not hidden
+	if nextRank and not hidden then
+		local have = math.min((player:GetAttribute("StreetRep") :: number?) or 0, nextRank.StreetRep)
+		objectiveLabel.Text = `Next: {nextRank.Name} · {have}/{nextRank.StreetRep} Street Rep`
+		objectiveDot.BackgroundColor3 = nextRank.Color
+	end
+end
+
 function HudController.setObjective(text: string, kind: string?)
+	jobText = text
+	if text == "" then
+		objective.Visible = false
+		showGoal()
+		return
+	end
 	objectiveLabel.Text = text
-	objective.Visible = text ~= ""
+	objective.Visible = true
 	objectiveDot.BackgroundColor3 = if kind == "pickup" then C.Pickup elseif kind == "dropoff" then C.Dropoff else C.TextDim
 end
 
@@ -230,7 +273,21 @@ function HudController.init()
 		Parent = objective,
 	})
 	objectiveDot = Theme.new("Frame", { BorderSizePixel = 0, Size = UDim2.fromOffset(10, 10), LayoutOrder = 1, Parent = objective }, { Theme.corner(5) })
-	objectiveLabel = Theme.label({ Font = F.Bold, TextSize = 16, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), LayoutOrder = 2, Parent = objective })
+	objectiveLabel = Theme.label({ Font = F.Bold, TextSize = 16, TextTruncate = Enum.TextTruncate.None, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), LayoutOrder = 2, Parent = objective })
+	for _, name in { "Rank", "StreetRep", "Guide", "JailSeconds", "Escaped" } do
+		player:GetAttributeChangedSignal(name):Connect(showGoal)
+	end
+	local function watchSeat(character: Model)
+		local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
+		if humanoid then
+			humanoid:GetPropertyChangedSignal("SeatPart"):Connect(showGoal)
+		end
+		showGoal()
+	end
+	player.CharacterAdded:Connect(watchSeat)
+	if player.Character then
+		task.spawn(watchSeat, player.Character)
+	end
 
 	-- ammo, bottom right above the phone button
 	local ammo = Theme.panel({

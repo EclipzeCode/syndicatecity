@@ -133,7 +133,7 @@ local function open(contact: string, line: string, options: { string }, syndicat
 	setButtonsActive(true)
 	panel.Visible = true
 	panel.Position = UDim2.new(0.5, 0, 1, 40)
-	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, -160) }):Play()
+	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, -Theme.panelRise()) }):Play()
 	if UserInputService.GamepadEnabled then
 		GuiService.SelectedObject = buttons[1]
 	end

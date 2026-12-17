@@ -87,6 +87,12 @@ local notices: Frame
 local noticeOrder = 0
 local liveNotices = 0
 local peeking = false
+-- covers the phone while it peeks up with a notification, so tapping it opens the phone
+local peekTap: TextButton
+-- the controls the guided first job points at (PhoneController.controls)
+local phoneButton: TextButton
+local contractsIcon: TextButton
+local acceptButton: TextButton? = nil
 
 -- the job the player is on, if any, how far along it is, and the code the pickup contact wants
 local activeContract: Types.Contract? = nil
@@ -392,6 +398,9 @@ local function contractCard(contract: Types.Contract, index: number)
 		Parent = card,
 	})
 	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = accept })
+	if contract.starter then
+		acceptButton = accept
+	end
 	-- v0.4 M5 Fixer: hand the job to a crew for a cut instead of running it
 	local perks = string.split((player:GetAttribute("Perks") :: string?) or "", ",")
 	if table.find(perks, "fixer") and not contract.blocked then
@@ -696,6 +705,7 @@ function PhoneController.open(app: string?)
 	end
 	isOpen = true
 	peeking = false
+	peekTap.Visible = false
 	phone.Visible = true
 	TweenService:Create(phone, TweenInfo.new(0.35, Enum.EasingStyle.Quint), { Position = OPEN_POSITION }):Play()
 	if currentApp == "contracts" then
@@ -741,6 +751,7 @@ local function peek()
 		return
 	end
 	peeking = true
+	peekTap.Visible = true
 	phone.Visible = true
 	local cards = 0
 	for _, child in notices:GetChildren() do
@@ -758,6 +769,7 @@ local function unpeek()
 		return
 	end
 	peeking = false
+	peekTap.Visible = false
 	if not isOpen then
 		slideAway()
 	end
@@ -872,6 +884,29 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 			peek()
 		end
 	end)
+end
+
+-- What the guided first job needs to point at (GuideController): whether the phone is open, on
+-- which app, and the control that gets to each place.
+function PhoneController.controls(): {
+	open: boolean,
+	app: string,
+	device: GuiObject,
+	phone: GuiObject,
+	contracts: GuiObject,
+	home: GuiObject,
+	accept: GuiObject?,
+}
+	local accept = acceptButton
+	return {
+		open = isOpen,
+		app = currentApp,
+		device = phone,
+		phone = if peeking then phone else phoneButton,
+		contracts = contractsIcon,
+		home = backButton,
+		accept = if accept and accept.Parent then accept else nil,
+	}
 end
 
 function PhoneController.toggle()
@@ -1363,6 +1398,9 @@ local function appIcon(parent: Instance, app: App, order: number)
 		Theme.new("UIGradient", { Color = ColorSequence.new(app.color:Lerp(Color3.new(1, 1, 1), 0.28), app.color:Lerp(Color3.new(0, 0, 0), 0.12)), Rotation = 90 }),
 	})
 	local press = Theme.new("UIScale", { Parent = tile })
+	if app.id == "contracts" then
+		contractsIcon = cell
+	end
 	-- the gloss: a soft white band across the top half
 	Theme.new("Frame", {
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -1520,6 +1558,7 @@ function PhoneController.init()
 	}, { Theme.corner(8), Theme.ink(2) })
 	Theme.label({ Text = "P", Font = F.Mono, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = key })
 	button.Activated:Connect(PhoneController.toggle)
+	phoneButton = button
 
 	-- the device: the case (its color from Settings), a thin black bezel, then the screen
 	phone = Theme.new("Frame", {
@@ -1552,6 +1591,19 @@ function PhoneController.init()
 			Parent = phone,
 		}, { Theme.corner(1) }))
 	end
+	peekTap = Theme.new("TextButton", {
+		Name = "PeekTap",
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 50,
+		Parent = phone,
+	})
+	peekTap.Activated:Connect(function()
+		PhoneController.open()
+	end)
 	-- shrink to fit short screens (the phone button and a margin stay visible)
 	fit = Theme.new("UIScale", { Parent = phone })
 	local function rescale()

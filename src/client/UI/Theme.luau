@@ -284,6 +284,17 @@ function Theme.closeButton(props: Props?): TextButton
 	return button
 end
 
+-- How far above the bottom of the screen a conversation panel sits: clear of the heat bar, or low
+-- over it on a phone, where there isn't the height for both.
+function Theme.panelRise(): number
+	return if Theme.shortScreen() then 12 else 160
+end
+
+function Theme.shortScreen(): boolean
+	local camera = workspace.CurrentCamera
+	return camera ~= nil and camera.ViewportSize.Y < 560
+end
+
 -- "$1,250"
 function Theme.money(amount: number): string
 	local s = tostring(math.floor(math.abs(amount)))

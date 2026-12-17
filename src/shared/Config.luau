@@ -1171,6 +1171,17 @@ local Config = {
 		JailRelease = "JailRelease",
 	},
 
+	-- The guided first job (server: GuideService, JobService; client: GuideController): the one
+	-- contract a brand-new player is offered. Short, out from the motel and back; it never scams,
+	-- sends no impostor, and the police don't care about it.
+	Guide = {
+		Pickup = "Parking Lot B",
+		Dropoff = "Gas Station",
+		Payout = 350,
+		Cargo = "Knockoff sneakers",
+		Note = "First one's easy. Show us you can drive.",
+	},
+
 	Debug = {
 		-- spawns a placeholder pickup and dropoff when the map has none, so the loop is testable on an empty baseplate
 		SpawnTestPoints = true,

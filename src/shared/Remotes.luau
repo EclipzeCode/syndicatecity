@@ -65,6 +65,7 @@ local EVENTS = {
 	"Boost", -- client -> server: () the driver hits the boost (a car with the mod)
 	"DropCargo", -- client -> server: () a Kingpin lets their plane's crate go over the drop zone (v0.4)
 	"Interrogation", -- server -> client: (view: InterrogationView?) the interview starts, moves on, or ends (nil)
+	"SkipGuide", -- client -> server: () the player skips the guided first job (GuideService)
 	"JailUpdate", -- server -> client: (view: JailView?) in jail (with a breakout offer, when one's made), or out (nil)
 }
 
