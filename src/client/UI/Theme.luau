@@ -41,6 +41,7 @@ Theme.Notices = {
 	danger = { color = Theme.Colors.Danger, icon = "!" },
 	police = { color = Theme.Colors.Police, icon = "★" },
 	info = { color = Theme.Colors.Text, icon = "i" },
+	tip = { color = Theme.Colors.Accent, icon = "?" },
 } :: { [string]: { color: Color3, icon: string } }
 
 Theme.Fonts = {

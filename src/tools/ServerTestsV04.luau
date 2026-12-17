@@ -965,6 +965,70 @@ return function(helpers)
 		Ranks.debugSet(player, streetRep, rank)
 	end
 
+	-- the first-time tips
+	local function tipTests(services, player)
+		local Tips = require(ServerScriptService.Server.Tips)
+		local T, Data, Heat, Guide = services.TipService, services.PlayerDataService, services.HeatService, services.GuideService
+		local CFG = Config.Tips
+		local function due(changes)
+			local state = { heat = 0, wanted = false, jailed = false, busted = false, dirtyCash = 0, contracts = 0 }
+			for key, value in changes do
+				state[key] = value
+			end
+			local ids = {}
+			for _, tip in Tips.List do
+				if tip.when(state) then
+					table.insert(ids, tip.id)
+				end
+			end
+			return table.concat(ids, ",")
+		end
+		check("no tips when nothing's happening", due({}) == "", due({}))
+		check("heat brings its tip", due({ heat = CFG.Heat }) == "heat" and due({ heat = CFG.Heat - 1 }) == "")
+		check("a chase has its own", due({ heat = 60, wanted = true, dirtyCash = 1e6, contracts = 50 }) == "wanted")
+		check("so do an arrest and jail", due({ busted = true }) == "arrest" and due({ busted = true, jailed = true, dirtyCash = 1e6 }) == "jail")
+		check("and dirty cash", due({ dirtyCash = CFG.Cash }) == "cash")
+		check("the market waits for a few contracts", due({ dirtyCash = CFG.Cash, contracts = CFG.MarketContracts }) == "cash,market")
+
+		local function save(contracts)
+			return { schema = 5, contractsDone = contracts, streetRep = 0, convictions = 0, guide = "done", evidence = {} }
+		end
+		local veteran, newcomer = save(CFG.VeteranContracts), save(1)
+		Data.debugMigrate(veteran)
+		Data.debugMigrate(newcomer)
+		local known = 0
+		for _ in veteran.tips do
+			known += 1
+		end
+		check("veterans aren't given tips", known == #Tips.List, known)
+		check("newcomers are", next(newcomer.tips) == nil)
+
+		local data = Data.get(player)
+		local tips, cash, contracts, guide = data.tips, data.dirtyCash, data.contractsDone, data.guide
+		Heat.clear(player)
+		T.debugReset(player)
+		data.dirtyCash, data.contractsDone = 0, 0
+		local now = os.clock()
+		check("nothing to say yet", T.debugCheck(player, now) == nil)
+		data.dirtyCash = CFG.Cash
+		check("a tip lets the moment pass first", T.debugCheck(player, now) == nil and T.debugCheck(player, now + 1) == nil)
+		check("then shows", T.debugCheck(player, now + 6) == "cash" and data.tips.cash == true)
+		data.contractsDone = CFG.MarketContracts
+		T.debugCheck(player, now + 7)
+		check("the next one keeps its distance", T.debugCheck(player, now + 15) == nil)
+		check("and then shows too", T.debugCheck(player, now + 6 + CFG.GapSeconds) == "market")
+		check("each shows only once", T.debugCheck(player, now + 200) == nil and T.debugCheck(player, now + 300) == nil)
+		T.debugReset(player)
+		Guide.debugRestart(player)
+		T.debugCheck(player, now)
+		check("none during the guided first job", T.debugCheck(player, now + 30) == nil)
+		Guide.skip(player)
+		T.debugCheck(player, now + 31)
+		check("but after it they start", T.debugCheck(player, now + 40) == "cash")
+		T.debugReset(player)
+		data.tips, data.dirtyCash, data.contractsDone, data.guide = tips, cash, contracts, guide
+	end
+
 	-- the Ranks app's rules (Shared/Goals)
 	local function goalRuleTests()
 		local Goals = require(game:GetService("ReplicatedStorage").Shared.Goals)
@@ -1018,6 +1082,7 @@ return function(helpers)
 
 	return {
 		goalRuleTests = goalRuleTests,
+		tipTests = tipTests,
 		guideTests = guideTests,
 		garageTests = garageTests,
 		jouleTests = jouleTests,

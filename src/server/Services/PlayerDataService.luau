@@ -16,10 +16,11 @@ local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
+local Tips = require(script.Parent.Parent.Tips)
 
 -- Bump SCHEMA and add a step to migrate() whenever a field changes meaning; new fields only need
 -- adding to TEMPLATE (Reconcile fills them in).
-local SCHEMA = 5
+local SCHEMA = 6
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
 -- `count` of item `item`, waiting with the vendor at `vendor` (a VendorSpot part's name)
@@ -125,6 +126,8 @@ export type Data = {
 	vendorTrust: { [string]: VendorRecord },
 	-- the guided first job (GuideService): "" until it's finished ("done") or skipped ("skipped")
 	guide: string,
+	-- tip id -> true for the first-time tips the player has had (TipService)
+	tips: { [string]: boolean },
 }
 
 local TEMPLATE: Data = {
@@ -160,6 +163,7 @@ local TEMPLATE: Data = {
 	lieutenant = "",
 	vendorTrust = {},
 	guide = "",
+	tips = {},
 }
 
 type Profile = {
@@ -225,6 +229,15 @@ local function migrate(data: Data)
 		-- the guided first job is for newcomers: anyone who has ever worked a job has had theirs
 		local played = (data.contractsDone or 0) > 0 or (data.streetRep or 0) > 0 or #(data.runs or {}) > 0 or (data.convictions or 0) > 0
 		data.guide = if played then "done" else ""
+	end
+	if data.schema < 6 then
+		-- the first-time tips are for people still finding their feet
+		data.tips = {}
+		if Tips.isVeteran(data.contractsDone or 0, data.streetRep or 0, data.convictions or 0) then
+			for _, tip in Tips.List do
+				data.tips[tip.id] = true
+			end
+		end
 	end
 	data.schema = SCHEMA
 end

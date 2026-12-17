@@ -1182,6 +1182,19 @@ local Config = {
 		Note = "First one's easy. Show us you can drive.",
 	},
 
+	-- The first-time tips (server: Tips, Services/TipService): the heat and dirty cash that bring
+	-- theirs up, how many contracts before the black market's, the least time between two, how long
+	-- an arrest's stays worth showing, and how many contracts make someone from before there were
+	-- tips a veteran who doesn't need them.
+	Tips = {
+		Heat = 15,
+		Cash = 1000,
+		MarketContracts = 3,
+		GapSeconds = 20,
+		ArrestSeconds = 60,
+		VeteranContracts = 10,
+	},
+
 	Debug = {
 		-- spawns a placeholder pickup and dropoff when the map has none, so the loop is testable on an empty baseplate
 		SpawnTestPoints = true,

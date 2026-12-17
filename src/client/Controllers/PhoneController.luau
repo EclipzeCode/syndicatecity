@@ -47,6 +47,7 @@ local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
 local PhoneIcons = require(script.Parent.Parent.UI.PhoneIcons)
 local FullMap = require(script.Parent.Parent.UI.FullMap)
 local WaypointPin = require(script.Parent.Parent.UI.WaypointPin)
+local TipCard = require(script.Parent.Parent.UI.TipCard)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
@@ -90,6 +91,9 @@ local liveNotices = 0
 local peeking = false
 -- covers the phone while it peeks up with a notification, so tapping it opens the phone
 local peekTap: TextButton
+-- opens the app the newest notification is about, if it names one (and clears the notification):
+-- what tapping the peeking phone does
+local followLink: (() -> ())? = nil
 -- the controls the guided first job points at (PhoneController.controls)
 local phoneButton: TextButton
 local contractsIcon: TextButton
@@ -786,7 +790,8 @@ local lastRing = 0
 
 -- A notification card at the top of the phone screen; leaves after `seconds`. `big` shows the
 -- title large, for the moments that matter (BUSTED, WANTED, +$1,200). The phone rings for it.
-function PhoneController.notify(kind: string, title: string, body: string?, seconds: number?, big: boolean?)
+-- `link` is an app it can open when tapped.
+function PhoneController.notify(kind: string, title: string, body: string?, seconds: number?, big: boolean?, link: { app: string, name: string }?)
 	local now = os.clock()
 	if now - lastRing > RING_GAP and ringtoneOn then
 		lastRing = now
@@ -794,6 +799,7 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 	end
 	local style = Theme.Notices[kind] or Theme.Notices.info
 	noticeOrder += 1
+	followLink = nil
 	liveNotices += 1
 	local hasBody = body ~= nil and body ~= ""
 	-- the card is as tall as its text: nothing is cut off with "..."
@@ -803,7 +809,7 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 	local titleHeight = math.max(if big then 26 else 18, TextService:GetTextSize(title, titleSize, F.Bold, Vector2.new(textWidth, 10000)).Y)
 	local bodyHeight = if hasBody then TextService:GetTextSize(body :: string, 12, F.Body, Vector2.new(textWidth, 10000)).Y + 2 else 0
 	local titleTop = if big then 11 else 15
-	local height = math.max(if big then 50 else 44, titleTop + titleHeight + (if hasBody then 3 + bodyHeight else 0) + 11)
+	local height = math.max(if big then 50 else 44, titleTop + titleHeight + (if hasBody then 3 + bodyHeight else 0) + (if link then 20 else 0) + 11)
 	-- long messages stay up long enough to read
 	local letters = utf8.len(title .. (body or "")) or 0
 	seconds = math.max(seconds or 4, math.min(16, 2 + letters * 0.06))
@@ -856,6 +862,32 @@ function PhoneController.notify(kind: string, title: string, body: string?, seco
 			Position = UDim2.fromOffset(46, titleTop + titleHeight + 3),
 			Parent = card,
 		})
+	end
+	if link then
+		Theme.label({
+			Text = `Tap to open {link.name}`,
+			Font = F.Bold,
+			TextSize = 12,
+			TextColor3 = P.Accent,
+			Size = UDim2.new(1, -56, 0, 14),
+			Position = UDim2.new(0, 46, 1, -25),
+			Parent = card,
+		})
+		local function follow()
+			followLink = nil
+			card:Destroy()
+			PhoneController.open(link.app)
+		end
+		followLink = follow
+		-- (with the phone open; while it only peeks, peekTap covers the whole of it)
+		Theme.new("TextButton", {
+			Name = "Link",
+			Text = "",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 5,
+			Parent = card,
+		}).Activated:Connect(follow)
 	end
 	-- keep the stack short
 	local cards = {}
@@ -1608,7 +1640,11 @@ function PhoneController.init()
 		Parent = phone,
 	})
 	peekTap.Activated:Connect(function()
-		PhoneController.open()
+		if followLink then
+			followLink()
+		else
+			PhoneController.open()
+		end
 	end)
 	-- shrink to fit short screens (the phone button and a margin stay visible)
 	fit = Theme.new("UIScale", { Parent = phone })
@@ -1880,6 +1916,17 @@ function PhoneController.init()
 	end)
 
 	contractUpdated.OnClientEvent:Connect(onContractUpdated)
+	-- the first-time tips (server: TipService); up long enough to read while driving
+	Remotes.event("Tip").OnClientEvent:Connect(function(tip: { title: string, body: string, app: string?, appName: string? })
+		local link = if tip.app and tip.appName then { app = tip.app, name = tip.appName } else nil
+		if Theme.shortScreen() then
+			TipCard.show(tip.title, tip.body, 14, ringtoneOn, tip.appName, if link then function()
+				PhoneController.open(link.app)
+			end else nil)
+		else
+			PhoneController.notify("tip", tip.title, tip.body, 14, false, link)
+		end
+	end)
 	-- a syndicate's grudge changed (v0.4 retaliation): the cards at the top of Contracts are stale
 	Remotes.event("Notice").OnClientEvent:Connect(function(kind: string)
 		if (kind == "grudge" or kind == "squad" or kind == "squadCaught" or kind == "squadLost") and isOpen and currentApp == "contracts" then
