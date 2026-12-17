@@ -180,6 +180,11 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 	local map = section(list, "Map", 5)
 	map.Size = UDim2.new(1, 0, 0, 60)
 	switchRow(map, "Pin at your destination", "waypoint", 16)
+
+	-- whether the Ranks app's search and top 100 include you (server: PublicStatsService)
+	local privacy = section(list, "Privacy", 6)
+	privacy.Size = UDim2.new(1, 0, 0, 60)
+	switchRow(privacy, "In search and Top 100", "listed", 16)
 	paint()
 end
 

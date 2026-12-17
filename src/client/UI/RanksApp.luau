@@ -1,16 +1,19 @@
 --!strict
 -- The phone's Ranks app. Me: your rank, how far it is to the next, what to do now, and what each
 -- rank unlocks. Server: everyone here, best first, with their contracts and bounty; tap someone
--- for their profile. Everything shown is already public to every client (the Rank and StreetRep
--- attributes and leaderstats: ProgressionService, BountyService), so there's nothing to ask the
--- server for. Other players' evidence, cash and stashes are never shown. The rules are in
--- Shared/Goals. PhoneController builds it into a page and calls shown() / update().
+-- for their profile. Both are already public to every client (the Rank and StreetRep attributes
+-- and leaderstats: ProgressionService, BountyService). Top 100: the most contracts delivered by
+-- anyone, ever. Find: anyone who has played, by their exact username. Those two ask the server
+-- (PublicStatsService). Other players' evidence, cash and stashes are never shown. The rules are
+-- in Shared/Goals. PhoneController builds it into a page and calls shown() / update().
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Goals = require(ReplicatedStorage.Shared.Goals)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 local Theme = require(script.Parent.Theme)
 
 local player = Players.LocalPlayer
@@ -20,9 +23,22 @@ local P = Theme.Phone
 
 local RANKS = Config.Progression.Ranks
 
+local findPlayer = Remotes.func("FindPlayer")
+local getTopPlayers = Remotes.func("GetTopPlayers")
+
 local RanksApp = {}
 
-type Hero = { frame: Frame, set: (Player) -> () }
+-- what a card shows: `rank` is nil until their save loads, `bounty` nil where it isn't public
+type Card = {
+	userId: number,
+	name: string,
+	displayName: string,
+	rank: string?,
+	streetRep: number,
+	contracts: number,
+	bounty: number?,
+}
+type Hero = { frame: Frame, set: (Card) -> () }
 type Row = { frame: TextButton, set: (number) -> () }
 
 -- opens another of the phone's apps, and the stage of the job the player is on (PhoneController)
@@ -48,9 +64,22 @@ local ladder: { { dot: Frame, name: TextLabel, need: TextLabel } } = {}
 
 local rows: { [Player]: Row } = {}
 local profileHero: Hero
--- whose profile is open
+-- whose profile is open: someone here, or someone from the top 100 (nil while it's looked up)
 local profileOf: Player? = nil
+local profileFrom = "server"
 local profileText: TextLabel
+
+-- the top 100: its rows, the line above them, and when it was last asked for
+local boardText: TextLabel
+local boardRows: { GuiObject } = {}
+local boardShown = ""
+local boardAsked = -math.huge
+
+local searchBox: TextBox
+local searchText: TextLabel
+local searchHero: Hero
+-- goes up with every lookup, so an answer that comes too late is dropped
+local lookup = 0
 
 local function stat(of: Player, name: string): number
 	local stats = of:FindFirstChild("leaderstats")
@@ -104,9 +133,22 @@ local function headshot(parent: Instance, size: number, at: UDim2): ImageLabel
 	}, { Theme.corner(size // 2) })
 end
 
-local function headshotOf(of: Player): string
+local function headshotOf(userId: number): string
 	-- (test players in Studio have negative ids and no picture)
-	return if of.UserId > 0 then `rbxthumb://type=AvatarHeadShot&id={of.UserId}&w=150&h=150` else ""
+	return if userId > 0 then `rbxthumb://type=AvatarHeadShot&id={userId}&w=150&h=150` else ""
+end
+
+local function cardOf(of: Player): Card
+	local s = standing(of)
+	return {
+		userId = of.UserId,
+		name = of.Name,
+		displayName = of.DisplayName,
+		rank = s.rank :: string?,
+		streetRep = s.streetRep,
+		contracts = s.contracts,
+		bounty = stat(of, "Bounty"),
+	}
 end
 
 -- A player's card: their picture, name and rank, how far to the next, and their numbers.
@@ -121,20 +163,22 @@ local function hero(parent: Instance, order: number): Hero
 	local fill = Theme.new("Frame", { BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = track }, { Theme.corner(4) })
 	local progress = text(frame, 3, 12, C.TextDim)
 	local numbers = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 4, Parent = frame })
+	Theme.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalFlex = Enum.UIFlexAlignment.Fill, SortOrder = Enum.SortOrder.LayoutOrder, Parent = numbers })
 	local values: { [string]: TextLabel } = {}
+	local bountyCell: Frame
 	for i, caption in { "Contracts", "Street Rep", "Bounty" } do
-		local x = UDim2.fromScale((i - 1) / 3, 0)
-		values[caption] = Theme.label({ Font = F.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1 / 3, 0, 0, 18), Position = x, Parent = numbers })
-		Theme.label({ Text = caption, TextSize = 11, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1 / 3, 0, 0, 13), Position = x + UDim2.fromOffset(0, 19), Parent = numbers })
+		local cell = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 60, 1, 0), LayoutOrder = i, Parent = numbers })
+		values[caption] = Theme.label({ Font = F.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 18), Parent = cell })
+		Theme.label({ Text = caption, TextSize = 11, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 13), Position = UDim2.fromOffset(0, 19), Parent = cell })
+		bountyCell = cell
 	end
 	values.Bounty.TextColor3 = C.Wanted
-	local function set(of: Player)
-		local s = standing(of)
+	local function set(s: Card)
 		local at = Goals.index(s.rank)
 		local rank, following = RANKS[at], RANKS[at + 1]
-		picture.Image = headshotOf(of)
-		name.Text = of.DisplayName
-		handle.Text = `@{of.Name}`
+		picture.Image = headshotOf(s.userId)
+		name.Text = s.displayName
+		handle.Text = `@{s.name}`
 		rankLabel.Text = if s.rank then rank.Name else "Just arriving…"
 		rankLabel.TextColor3 = if s.rank then rank.Color else C.TextDim
 		fill.BackgroundColor3 = if following then following.Color else rank.Color
@@ -142,7 +186,8 @@ local function hero(parent: Instance, order: number): Hero
 		progress.Text = if following then `{s.streetRep} / {following.StreetRep} Street Rep to {following.Name}` else "Top rank"
 		values.Contracts.Text = Goals.short(s.contracts)
 		values["Street Rep"].Text = Goals.short(s.streetRep)
-		values.Bounty.Text = `${Goals.short(stat(of, "Bounty"))}`
+		bountyCell.Visible = s.bounty ~= nil
+		values.Bounty.Text = `${Goals.short(s.bounty or 0)}`
 	end
 	return { frame = frame, set = set }
 end
@@ -154,7 +199,7 @@ end
 local show: (string) -> ()
 
 local function paintMe()
-	myHero.set(player)
+	myHero.set(cardOf(player))
 	local s = standing(player)
 	local suggestion = Goals.suggest({
 		rank = s.rank :: string?,
@@ -181,18 +226,25 @@ local function paintMe()
 	end
 end
 
-local function rowFor(of: Player): Row
+-- The parts every list row has: a button with a place number, a picture and a name. `right` is
+-- the room kept for numbers on the right.
+local function rowFrame(parent: Instance, userId: number, name: string, displayName: string, right: number): (TextButton, TextLabel)
 	local frame = Theme.new("TextButton", {
-		Name = of.Name,
+		Name = name,
 		Text = "",
-		BackgroundColor3 = if of == player then P.Raised else P.Card,
+		BackgroundColor3 = if userId == player.UserId then P.Raised else P.Card,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 50),
-		Parent = views.server,
+		Parent = parent,
 	}, { Theme.corner(12) })
-	local place = Theme.label({ Font = F.Bold, TextSize = 13, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(0, 24, 1, 0), Parent = frame })
-	headshot(frame, 34, UDim2.fromOffset(26, 8)).Image = headshotOf(of)
-	Theme.label({ Text = of.DisplayName, Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -138, 0, 17), Position = UDim2.fromOffset(68, 8), Parent = frame })
+	local place = Theme.label({ Font = F.Bold, TextSize = 13, TextColor3 = C.TextDim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(0, 26, 1, 0), Parent = frame })
+	headshot(frame, 34, UDim2.fromOffset(26, 8)).Image = headshotOf(userId)
+	Theme.label({ Text = displayName, Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -68 - right, 0, 17), Position = UDim2.fromOffset(68, 8), Parent = frame })
+	return frame, place
+end
+
+local function rowFor(of: Player): Row
+	local frame, place = rowFrame(views.server, of.UserId, of.Name, of.DisplayName, 70)
 	local rankLabel = Theme.label({ TextSize = 12, Size = UDim2.new(1, -138, 0, 14), Position = UDim2.fromOffset(68, 26), Parent = frame })
 	local function rightLabel(y: number, size: number, color: Color3): TextLabel
 		return Theme.label({
@@ -207,7 +259,7 @@ local function rowFor(of: Player): Row
 	local contracts = rightLabel(8, 13, C.Text)
 	local bounty = rightLabel(26, 12, C.Wanted)
 	frame.Activated:Connect(function()
-		profileOf = of
+		profileOf, profileFrom = of, "server"
 		show("profile")
 	end)
 	local function set(order: number)
@@ -245,42 +297,163 @@ local function paintServer()
 	end
 end
 
-local function paintProfile(of: Player)
-	profileHero.set(of)
-	local mine, theirs = Goals.index(player:GetAttribute("Rank")), Goals.index(of:GetAttribute("Rank"))
+-- How someone's rank compares with yours, in a line.
+local function compare(userId: number, rankId: string?): string
+	local mine, theirs = Goals.index(player:GetAttribute("Rank")), Goals.index(rankId)
 	local apart = math.abs(theirs - mine)
 	local ranks = if apart == 1 then "1 rank" else `{apart} ranks`
-	profileText.Text = if of == player
+	return if userId == player.UserId
 		then "This is what other players see."
 		elseif theirs > mine then `They're {ranks} above you.`
 		elseif theirs < mine then `You're {ranks} above them.`
 		else "You hold the same rank."
 end
 
+local function showLookup(into: Hero, message: TextLabel, result: Types.PlayerLookup)
+	local profile = result.profile
+	into.frame.Visible = profile ~= nil
+	if profile then
+		into.set({
+			userId = profile.userId,
+			name = profile.name,
+			displayName = profile.displayName,
+			rank = profile.rank,
+			streetRep = profile.streetRep,
+			contracts = profile.contracts,
+		})
+		message.Text = if profile.hidden then "Only you can see this. Your stats are private." else compare(profile.userId, profile.rank)
+	else
+		message.Text = result.message or "No signal. Try again in a moment."
+	end
+end
+
+-- Asks the server for someone's public stats, and shows them in `into` (or why not in `message`).
+local function find(query: string | number, into: Hero, message: TextLabel)
+	lookup += 1
+	local mine = lookup
+	into.frame.Visible = false
+	message.Text = "Looking them up…"
+	task.spawn(function()
+		local ok, result = pcall(function()
+			return findPlayer:InvokeServer(query)
+		end)
+		if lookup == mine then
+			showLookup(into, message, if ok and typeof(result) == "table" then result else { ok = false })
+		end
+	end)
+end
+
+local PLACE_COLORS = { Color3.fromRGB(255, 204, 51), Color3.fromRGB(208, 214, 226), Color3.fromRGB(222, 148, 92) }
+
+local function paintBoard(view: Types.BoardView)
+	local entries = view.entries
+	local place = nil
+	local signature = ""
+	for i, entry in entries do
+		if entry.userId == player.UserId then
+			place = i
+		end
+		signature ..= `{entry.userId}:{entry.contracts},`
+	end
+	boardText.Text = if not view.ok
+		then "No signal. Trying again soon."
+		elseif view.hidden then "You're keeping your stats private. Change that in Settings."
+		elseif place then `You're number {place}!`
+		elseif #entries == 0 then "Nobody's on the board yet. Deliver a contract to be the first."
+		else "You're not on the board yet. Every contract you deliver counts." :: string
+	if signature == boardShown then
+		return
+	end
+	boardShown = signature
+	for _, row in boardRows do
+		row:Destroy()
+	end
+	table.clear(boardRows)
+	for i, entry in entries do
+		local frame, number = rowFrame(views.top, entry.userId, entry.name, entry.displayName, 48)
+		frame.LayoutOrder = i + 1
+		number.Text = tostring(i)
+		number.TextColor3 = PLACE_COLORS[i] or C.TextDim
+		Theme.label({ Text = `@{entry.name}`, TextSize = 12, TextColor3 = C.TextDim, Size = UDim2.new(1, -116, 0, 14), Position = UDim2.fromOffset(68, 26), Parent = frame })
+		Theme.label({
+			Text = Goals.short(entry.contracts),
+			Font = F.Bold,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Size = UDim2.new(0, 40, 1, 0),
+			Position = UDim2.new(1, -50, 0, 0),
+			Parent = frame,
+		})
+		frame.Activated:Connect(function()
+			profileOf, profileFrom = nil, "top"
+			show("profile")
+			find(entry.userId, profileHero, profileText)
+		end)
+		table.insert(boardRows, frame)
+	end
+end
+
+-- Asks for the top 100 again if it's been a while (the server remembers it too).
+local function loadBoard()
+	if os.clock() - boardAsked < 30 then
+		return
+	end
+	boardAsked = os.clock()
+	if boardShown == "" then
+		boardText.Text = "Loading…"
+	end
+	task.spawn(function()
+		local ok, view = pcall(function()
+			return getTopPlayers:InvokeServer()
+		end)
+		if ok and typeof(view) == "table" then
+			paintBoard(view)
+		elseif boardShown == "" then
+			boardText.Text = "No signal. Trying again soon."
+		end
+	end)
+end
+
+local function search()
+	local name = string.match(searchBox.Text, "^%s*(.-)%s*$") or ""
+	if name ~= "" then
+		find(name, searchHero, searchText)
+	end
+end
+
+local SUBTITLES: { [string]: string } = {
+	me = "Where you stand, and what's next",
+	top = "Most contracts delivered, ever",
+	search = "Look up anyone who's played",
+}
+
 local function paint()
 	if showing == "me" then
 		paintMe()
 	elseif showing == "server" then
 		paintServer()
-	else
+	elseif showing == "top" then
+		loadBoard()
+	elseif showing == "profile" and profileOf then
 		local of = profileOf
-		if not of or of.Parent ~= Players then
+		if of.Parent ~= Players then
 			-- they left while their profile was open
 			show("server")
 			return
 		end
-		paintProfile(of)
+		profileHero.frame.Visible = true
+		profileHero.set(cardOf(of))
+		profileText.Text = compare(of.UserId, of:GetAttribute("Rank") :: string?)
 	end
 	local count = #Players:GetPlayers()
 	titleLabel.Text = if showing == "profile" then "Profile" else "Ranks"
-	subtitle.Text = if showing == "me"
-		then "Where you stand, and what's next"
-		elseif count == 1 then "Only you here right now"
-		else `{count} players here, best first`
+	subtitle.Text = SUBTITLES[showing] or (if count == 1 then "Only you here right now" else `{count} players here, best first`)
 end
 
 show = function(name: string)
 	showing = name
+	-- (an answer still on its way belongs to the page that asked)
+	lookup += 1
 	for id, view in views do
 		view.Visible = id == name
 	end
@@ -328,26 +501,29 @@ function RanksApp.build(page: Frame, open: (string) -> (), stage: () -> string?)
 	subtitle = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
 
 	tabBar = Theme.new("Frame", { Name = "Tabs", BackgroundColor3 = P.Card, BorderSizePixel = 0, Size = UDim2.new(1, -28, 0, 30), Position = UDim2.fromOffset(14, 58), Parent = page }, { Theme.corner(10) })
-	for i, tab in { { id = "me", name = "Me" }, { id = "server", name = "Server" } } do
+	-- (as wide as their names need)
+	local at = 2
+	for _, tab in { { id = "me", name = "Me", width = 40 }, { id = "server", name = "Server", width = 60 }, { id = "top", name = "Top 100", width = 66 }, { id = "search", name = "Find", width = 48 } } do
 		local button = Theme.new("TextButton", {
 			Name = tab.name,
 			Text = tab.name,
 			Font = F.Bold,
-			TextSize = 14,
+			TextSize = 13,
 			AutoButtonColor = false,
 			BorderSizePixel = 0,
-			Size = UDim2.new(0.5, -4, 1, -4),
-			Position = UDim2.new((i - 1) / 2, 2, 0, 2),
+			Size = UDim2.new(0, tab.width, 1, -4),
+			Position = UDim2.fromOffset(at, 2),
 			Parent = tabBar,
 		}, { Theme.corner(8) })
 		button.Activated:Connect(function()
 			show(tab.id)
 		end)
 		tabs[tab.id] = button
+		at += tab.width
 	end
 	backButton = Theme.button({
 		Name = "Back",
-		Text = "Back to Server",
+		Text = "Back",
 		TextSize = 13,
 		BackgroundColor3 = P.Card,
 		TextColor3 = P.Accent,
@@ -357,7 +533,7 @@ function RanksApp.build(page: Frame, open: (string) -> (), stage: () -> string?)
 		Parent = page,
 	})
 	backButton.Activated:Connect(function()
-		show("server")
+		show(profileFrom)
 	end)
 
 	-- Me
@@ -393,6 +569,41 @@ function RanksApp.build(page: Frame, open: (string) -> (), stage: () -> string?)
 	profileHero = hero(views.profile, 1)
 	profileText = text(views.profile, 2, 13, C.TextDim)
 	profileText.TextXAlignment = Enum.TextXAlignment.Center
+
+	views.top = scroller(page, "TopPage", 6)
+	boardText = text(views.top, 1, 13, C.TextDim)
+
+	-- Find
+	views.search = scroller(page, "FindPage", 10)
+	local bar = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 36), LayoutOrder = 1, Parent = views.search })
+	searchBox = Theme.new("TextBox", {
+		Name = "Username",
+		Text = "",
+		PlaceholderText = "Exact username",
+		PlaceholderColor3 = C.TextDim,
+		Font = F.Body,
+		TextSize = 14,
+		TextColor3 = C.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		ClipsDescendants = true,
+		BackgroundColor3 = P.Raised,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -64, 1, 0),
+		Parent = bar,
+	}, { Theme.corner(10), Theme.padding(10, 0) })
+	local go = Theme.button({ Name = "Go", Text = "Find", TextSize = 13, Size = UDim2.new(0, 54, 1, 0), Position = UDim2.new(1, -56, 0, 0), BackgroundColor3 = P.Accent, TextColor3 = P.OnAccent, Parent = bar })
+	go.Activated:Connect(search)
+	searchBox.FocusLost:Connect(function(enterPressed: boolean)
+		if enterPressed then
+			search()
+		end
+	end)
+	searchHero = hero(views.search, 2)
+	searchHero.frame.Visible = false
+	searchText = text(views.search, 3, 13, C.TextDim)
+	searchText.TextXAlignment = Enum.TextXAlignment.Center
+	searchText.Text = "Type someone's Roblox username, the one after the @."
 	show("me")
 end
 

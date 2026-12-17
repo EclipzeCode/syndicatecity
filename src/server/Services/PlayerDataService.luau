@@ -321,6 +321,31 @@ function PlayerDataService.get(player: Player): Data?
 	return if profile and profile:IsActive() then profile.Data else nil
 end
 
+-- A copy of someone's save to read, whichever server they're in or if they're offline; nil if they
+-- have never played. Nothing done to it is saved. Yields; errors if it can't be read in time.
+function PlayerDataService.peek(userId: number): Data?
+	local done, save = false, nil :: Profile?
+	local reading = task.spawn(function()
+		save = store:GetAsync(`Player_{userId}`)
+		done = true
+	end)
+	-- (the store keeps trying for as long as it can't be reached)
+	local started = os.clock()
+	while not done do
+		if os.clock() - started > 10 then
+			pcall(task.cancel, reading)
+			error("the save couldn't be read", 0)
+		end
+		task.wait(0.1)
+	end
+	if not save then
+		return nil
+	end
+	save:Reconcile()
+	migrate(save.Data)
+	return save.Data
+end
+
 -- Runs `callback` for every player whose save loads, including ones already loaded.
 function PlayerDataService.onLoaded(callback: (Player, Data) -> ())
 	table.insert(loadedCallbacks, callback)

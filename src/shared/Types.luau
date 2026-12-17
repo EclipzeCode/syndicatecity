@@ -147,4 +147,22 @@ export type VehicleTuning = {
 	OffroadAccelFactor: number?,
 }
 
+-- A player's public stats, as the Ranks app's search and top 100 show them (PublicStatsService).
+-- `hidden` only ever comes back to the player themselves.
+export type PublicProfile = {
+	userId: number,
+	name: string,
+	displayName: string,
+	rank: string,
+	streetRep: number,
+	contracts: number,
+	hidden: boolean,
+}
+-- `message` says why there's no profile.
+export type PlayerLookup = { ok: boolean, message: string?, profile: PublicProfile? }
+export type BoardEntry = { userId: number, name: string, displayName: string, contracts: number }
+-- The top 100, best first. `ok` is false when it couldn't be read; `hidden`, whether the player
+-- asking keeps their own stats off it.
+export type BoardView = { ok: boolean, entries: { BoardEntry }, hidden: boolean }
+
 return {}

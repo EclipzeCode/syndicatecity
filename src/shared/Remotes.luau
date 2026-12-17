@@ -44,6 +44,9 @@ local FUNCTIONS = {
 	-- v0.4 M5 (server: CrewService): the crash pad, perks and lieutenant positions, and acting on them
 	"GetCrew", -- () -> CrewView
 	"CrewAction", -- ("rent", placeId, "clean" | "dirty") | ("accept" | "decline", syndicateId) | ("quit") -> (ok: boolean, err: string?)
+	-- public stats (server: PublicStatsService): looking up anyone who's played, and the top 100
+	"FindPlayer", -- (query: string | number) -> PlayerLookup  an exact username, or a user id
+	"GetTopPlayers", -- () -> BoardView
 	-- v0.4 M5 Fixer perk (server: JobService): hand a board contract to an NPC crew for a cut
 	"BrokerContract", -- (contractId: string) -> (ok: boolean, err: string?)
 }

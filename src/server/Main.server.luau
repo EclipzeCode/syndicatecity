@@ -32,6 +32,7 @@ local CrewService = require(Services.CrewService)
 local RobberyService = require(Services.RobberyService)
 local GuideService = require(Services.GuideService)
 local TipService = require(Services.TipService)
+local PublicStatsService = require(Services.PublicStatsService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -62,6 +63,7 @@ CrewService.init()
 RobberyService.init()
 GuideService.init()
 TipService.init()
+PublicStatsService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
@@ -102,7 +104,16 @@ if game:GetService("RunService"):IsStudio() then
 				RobberyService = RobberyService,
 				GuideService = GuideService,
 				TipService = TipService,
+				PublicStatsService = PublicStatsService,
 			}, command)
+		end
+		if command == "board" then
+			-- Invoke("board", 40): that many made-up players on the top 100 (in Studio's memory only)
+			local ranks = { "courier", "runner", "hauler", "captain", "kingpin" }
+			for i = 1, value or 40 do
+				PublicStatsService.debugSeed(900000000 + i, `Smuggler_{i}`, { hidden = i == 3, rank = ranks[i % 5 + 1], streetRep = i * 25, contracts = if i == 3 then nil else i * i * 3 })
+			end
+			return true
 		end
 		for _, player in game:GetService("Players"):GetPlayers() do
 			if command == "heat" then

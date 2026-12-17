@@ -1182,6 +1182,24 @@ local Config = {
 		Note = "First one's easy. Show us you can drive.",
 	},
 
+	-- What anyone can look up about a player (server: PublicStatsService): the search and top 100
+	-- in the phone's Ranks app. Don't rename the stores: what's in them would be left behind.
+	PublicStats = {
+		StatsStore = "PublicStats",
+		BoardStore = "TopContracts",
+		-- how often a player's record is written while they play, if it changed
+		PublishSeconds = 300,
+		-- the top 100: how many, and how often a server reads it again
+		BoardSize = 100,
+		BoardSeconds = 120,
+		-- how long looked-up stats and usernames are remembered, and the seconds between searches
+		CacheSeconds = 120,
+		NameSeconds = 600,
+		Cooldown = 2,
+		-- searches stop while fewer data store reads than this are left: the saves come first
+		BudgetReserve = 20,
+	},
+
 	-- The first-time tips (server: Tips, Services/TipService): the heat and dirty cash that bring
 	-- theirs up, how many contracts before the black market's, the least time between two, how long
 	-- an arrest's stays worth showing, and how many contracts make someone from before there were

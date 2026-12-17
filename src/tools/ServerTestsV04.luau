@@ -965,6 +965,78 @@ return function(helpers)
 		Ranks.debugSet(player, streetRep, rank)
 	end
 
+	-- the public stats behind the Ranks app's search and top 100
+	local function publicStatsTests(services, player)
+		local S, Data, Settings = services.PublicStatsService, services.PlayerDataService, services.SettingsService
+		local data = Data.get(player)
+		local contracts, listed = data.contractsDone, data.phone.listed
+		local function find(query)
+			S.debugRefresh(player)
+			return S.find(player, query)
+		end
+
+		data.contractsDone = 7
+		data.phone.listed = true
+		local record, score = S.debugPublish(player)
+		check("a player's stats are published", record and not record.hidden and record.contracts == 7 and record.rank == data.rank and score == 7, score)
+		local keys = {}
+		for key in record or {} do
+			table.insert(keys, key)
+		end
+		table.sort(keys)
+		check("and nothing private with them", table.concat(keys, ",") == "contracts,hidden,rank,streetRep", table.concat(keys, ","))
+
+		S.debugSeed(900000001, "SeedTop", { hidden = false, rank = "hauler", streetRep = 200, contracts = 90 })
+		S.debugSeed(900000002, "SeedLow", { hidden = false, rank = "courier", streetRep = 3, contracts = 1 })
+		S.debugSeed(900000003, "SeedShy", { hidden = true })
+		S.debugSeed(900000004, "SeedNone", nil)
+		S.debugSeed(900000005, "SeedZero", { hidden = false, rank = "courier", streetRep = 0, contracts = 0 })
+		local hit = find("seedtop")
+		check("search finds someone by username", hit.ok and hit.profile.userId == 900000001 and hit.profile.rank == "hauler" and hit.profile.contracts == 90, hit.message)
+		check("with or without the @", find(" @SeedTop ").ok)
+		check("or by id, from the board", find(900000002).ok)
+		check("not straight after the last one", S.find(player, "SeedLow").ok == false)
+		local shy = find("SeedShy")
+		check("a private player's stats stay private", not shy.ok and shy.profile == nil and string.find(shy.message, "private") ~= nil, shy.message)
+		local never = find("SeedNone")
+		check("someone who's never played says so", not never.ok and string.find(never.message, "hasn't played") ~= nil, never.message)
+		for _, bad in { "", "ab", "two words", "semi;colon", string.rep("a", 21), string.rep("a", 5000), 1.5, -4, 0 / 0, math.huge, true, {} } do
+			check(`a bad search ({string.sub(tostring(bad), 1, 12)}) is refused`, not find(bad).ok)
+		end
+		check("and so is none at all", not find(nil).ok)
+
+		local function places()
+			S.debugRefresh(player)
+			local view = S.top(player)
+			local order = {}
+			for _, entry in view.entries do
+				table.insert(order, if entry.userId == player.UserId then "me" else entry.name)
+			end
+			return table.concat(order, ","), view
+		end
+		local order, view = places()
+		check("the board runs from the most contracts down", view.ok and order == "SeedTop,me,SeedLow", order)
+
+		check("stats can be hidden", Settings.set(player, "listed", false))
+		S.debugRefresh(player)
+		check("which takes the player off the board", not string.find((places()), "me") and select(2, places()).hidden)
+		record, score = S.debugPublish(player)
+		check("and wipes their public record", record and record.hidden and record.contracts == nil and record.rank == nil and score == nil)
+		local own = find(player.Name)
+		check("though they can still look at their own", own.ok and own.profile.hidden and own.profile.contracts == 7, own.message)
+		Settings.set(player, "listed", true)
+		record, score = S.debugPublish(player)
+		check("and shown again", record and not record.hidden and score == 7)
+
+		check("a save can be read without opening it", Data.peek(900000004) == nil)
+		for i = 1, 5 do
+			S.debugSeed(900000000 + i, "Seed", nil)
+		end
+		data.contractsDone, data.phone.listed = contracts, listed
+		S.debugPublish(player)
+		S.debugRefresh(player)
+	end
+
 	-- the first-time tips
 	local function tipTests(services, player)
 		local Tips = require(ServerScriptService.Server.Tips)
@@ -1083,6 +1155,7 @@ return function(helpers)
 	return {
 		goalRuleTests = goalRuleTests,
 		tipTests = tipTests,
+		publicStatsTests = publicStatsTests,
 		guideTests = guideTests,
 		garageTests = garageTests,
 		jouleTests = jouleTests,

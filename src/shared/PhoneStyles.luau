@@ -29,11 +29,12 @@ PhoneStyles.Cases = {
 -- The settings a player has, and the defaults. `scanner` and `compartment` switch the black
 -- market's police scanner (patrols on the GPS) and hidden compartment off without selling them.
 -- `waypoint` (v0.6) is the pin in the world over the GPS's destination (missing on older saves:
--- on).
-export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean, waypoint: boolean? }
+-- on). `listed` lets other players find the player's stats in search and the top 100 (missing on
+-- older saves: on).
+export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean, waypoint: boolean?, listed: boolean? }
 
 function PhoneStyles.defaults(): Settings
-	return { wallpaper = 1, case = 1, ringtone = true, scanner = true, compartment = true, waypoint = true }
+	return { wallpaper = 1, case = 1, ringtone = true, scanner = true, compartment = true, waypoint = true, listed = true }
 end
 
 -- Whether a wallpaper is light enough that text on it should be dark (the home screen's labels
