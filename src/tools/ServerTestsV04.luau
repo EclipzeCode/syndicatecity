@@ -965,7 +965,59 @@ return function(helpers)
 		Ranks.debugSet(player, streetRep, rank)
 	end
 
+	-- the Ranks app's rules (Shared/Goals)
+	local function goalRuleTests()
+		local Goals = require(game:GetService("ReplicatedStorage").Shared.Goals)
+		local Kinds = require(ServerScriptService.Server.Jobs.JobKinds)
+		local R, Gain = Config.Progression.Ranks, Config.Progression.Gain
+		for _, rank in R do
+			check(`{rank.Name} says what it unlocks`, Goals.unlocks(rank.Id) ~= "", Goals.unlocks(rank.Id))
+		end
+		check("unknown ranks count as the lowest", Goals.index(nil) == 1 and Goals.index("nonsense") == 1)
+		local fewest, most = Goals.jobsLeft("courier", 0)
+		check("a courier's jobs to the next rank", fewest == most and fewest == math.ceil(R[2].StreetRep / Kinds.streetRep(Kinds.get("backpack"), "Routine")), fewest)
+		fewest, most = Goals.jobsLeft("runner", R[2].StreetRep)
+		local need, car = R[3].StreetRep - R[2].StreetRep, Kinds.get("car")
+		check("a runner's, by the size they take", fewest == math.ceil(need / Kinds.streetRep(car, "High-value")) and most == math.ceil(need / Kinds.streetRep(car, "Routine")), `{fewest}-{most}`)
+		check("no jobs left at the top", Goals.jobsLeft(R[#R].Id, 900) == nil)
+		check("progress runs from rank to rank", Goals.progress("runner", R[2].StreetRep) == 0 and Goals.progress("courier", R[2].StreetRep / 2) == 0.5 and Goals.progress("kingpin", 0) == 1)
+		check("a kept rank never shows negative progress", Goals.progress("hauler", 0) == 0)
+		check("milestones", Goals.milestone(0) == 10 and Goals.milestone(10) == 25 and Goals.milestone(1000) == 2000 and Goals.milestone(2500) == 3000)
+		local function suggest(changes)
+			local state = { rank = "courier", streetRep = 0, contracts = 0, dirtyCash = 0, guided = false, jailed = false, escaped = false }
+			for key, value in changes do
+				state[key] = value
+			end
+			return Goals.suggest(state)
+		end
+		check("suggests the next rank", suggest({}).title == `Become a {R[2].Name}` and suggest({}).app == "contracts", suggest({}).title)
+		check("one job short says so", string.find(suggest({ streetRep = R[2].StreetRep - Gain.Routine }).body, "One more job") ~= nil)
+		local top = suggest({ rank = "kingpin", contracts = 60 }).title
+		check("a kingpin gets a milestone", top == "Deliver 100 contracts", top)
+		check("a newcomer is sent to their first job", suggest({ guided = true }).title == "Do your first job")
+		check("the job in hand comes first", suggest({ stage = "pickedUp", dirtyCash = 1e6 }).app == "gps")
+		check("a full wallet goes to the bank", suggest({ dirtyCash = Goals.CarryingALot }).app == "bank" and suggest({ dirtyCash = Goals.CarryingALot - 1 }).app ~= "bank")
+		check("no button in jail", suggest({ jailed = true, stage = "accepted" }).app == "")
+		local list = {
+			{ rank = "courier", streetRep = 20, contracts = 9, name = "a" },
+			{ rank = "kingpin", streetRep = 0, contracts = 0, name = "b" },
+			{ rank = "courier", streetRep = 20, contracts = 12, name = "d" },
+			{ rank = "courier", streetRep = 25, contracts = 1, name = "c" },
+			{ rank = "courier", streetRep = 20, contracts = 9, name = "B" },
+			{ streetRep = 0, contracts = 0, name = "z" },
+		}
+		table.sort(list, Goals.above)
+		local order = ""
+		for _, entry in list do
+			order ..= entry.name
+		end
+		check("players are listed best first", order == "bcdaBz", order)
+		local short = `{Goals.short(950)} {Goals.short(12_500)} {Goals.short(999_999)} {Goals.short(2_000_000_000)}`
+		check("short numbers", short == "950 12.5K 999K 2B", short)
+	end
+
 	return {
+		goalRuleTests = goalRuleTests,
 		guideTests = guideTests,
 		garageTests = garageTests,
 		jouleTests = jouleTests,

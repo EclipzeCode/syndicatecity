@@ -91,6 +91,13 @@ local DRAW: { [string]: Draw } = {
 		shape(h, ink, 8.5, 9, 11, 11, 2, 45)
 		shape(h, hole, 11.5, 9, 5, 5, 3)
 	end,
+	-- a winners' podium with a ball over the middle step
+	ranks = function(h, ink, _hole)
+		shape(h, ink, 11, 2, 6, 6, 3)
+		shape(h, ink, 10, 10, 8, 15, 1.5)
+		shape(h, ink, 2, 15, 7, 10, 1.5)
+		shape(h, ink, 19, 18, 7, 7, 1.5)
+	end,
 	-- a gear
 	settings = function(h, ink, hole)
 		for i = 0, 3 do

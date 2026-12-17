@@ -3576,6 +3576,7 @@ return function(services, mode: string?)
 	vendorRuleTests()
 	jobKindRuleTests()
 	crewRuleTests()
+	V04.goalRuleTests()
 	balanceV04Tests()
 	local player = Players:GetPlayers()[1]
 	if player and player.Character and rootOf(player) then

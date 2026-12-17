@@ -3,7 +3,7 @@
 -- at the bottom goes back to the home screen (or puts the phone away from there). The apps:
 -- Contracts (jobs from the server, accept one, the job in progress), Market (UI.MarketApp: the
 -- black market and the fence), Bank (UI.BankApp: deposits), Inside (UI.InsiderApp: a bent cop on
--- your payroll), GPS (UI.GpsApp: map, route and directions to the job's pickup or dropoff, speed
+-- your payroll), Ranks (UI.RanksApp: your rank, what to do next, and everyone here), GPS (UI.GpsApp: map, route and directions to the job's pickup or dropoff, speed
 -- limit) and Settings (UI.SettingsApp: wallpaper, case color, ringtone). Open with the Phone
 -- button or P; getting into a car opens the GPS, and the bank teller's prompt opens Bank. Every game
 -- notification (contract updates, police, busts) pops up on the phone: at the top of its screen
@@ -40,6 +40,7 @@ local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local CrewApp = require(script.Parent.Parent.UI.CrewApp)
+local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
@@ -692,6 +693,8 @@ function PhoneController.showApp(name: string)
 		InsiderApp.shown()
 	elseif name == "crew" and isOpen then
 		CrewApp.shown()
+	elseif name == "ranks" and isOpen then
+		RanksApp.shown()
 	end
 end
 
@@ -718,6 +721,8 @@ function PhoneController.open(app: string?)
 		InsiderApp.shown()
 	elseif currentApp == "crew" then
 		CrewApp.shown()
+	elseif currentApp == "ranks" then
+		RanksApp.shown()
 	end
 end
 
@@ -1367,6 +1372,7 @@ local HOME_APPS: { App } = {
 	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 190, 96) },
 	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60) },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
+	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
 }
 
@@ -1662,6 +1668,7 @@ function PhoneController.init()
 	pages.bank = page("Bank")
 	pages.insider = page("Insider")
 	pages.crew = page("Crew")
+	pages.ranks = page("Ranks")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
 		Name = "Gps",
@@ -1677,6 +1684,9 @@ function PhoneController.init()
 	BankApp.build(pages.bank)
 	InsiderApp.build(pages.insider)
 	CrewApp.build(pages.crew)
+	RanksApp.build(pages.ranks, PhoneController.showApp, function()
+		return if activeContract then activeStage or "accepted" else nil
+	end)
 	SettingsApp.build(pages.settings, applySettings)
 	GpsApp.build(pages.gps, FullMap.open)
 	-- the player's saved look, once the server has it
@@ -1843,6 +1853,8 @@ function PhoneController.init()
 			InsiderApp.update(0.5)
 		elseif currentApp == "crew" then
 			CrewApp.update(0.5)
+		elseif currentApp == "ranks" then
+			RanksApp.update(0.5)
 		end
 	end)
 
