@@ -476,6 +476,8 @@ function GuideController.init()
 		elseif status == "pickedUp" then
 			stage = "pickedUp"
 			collector = if details then details.collector else nil
+		elseif status == "rerouted" then
+			job, collector = contract, if details then details.collector else nil
 		else
 			job, stage, passcode, collector = nil, nil, nil, nil
 			if status == "delivered" and running then

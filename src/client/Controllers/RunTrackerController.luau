@@ -64,7 +64,7 @@ local function refresh()
 	local streak = showStreak()
 	local run = current
 	if not run then
-		for _, name in { "Cargo", "Clock", "Smooth", "Unseen" } do
+		for _, name in { "Chased", "Cargo", "Clock", "Smooth", "Unseen" } do
 			show(name, nil)
 		end
 		strip.Visible = streak
@@ -91,6 +91,8 @@ local function refresh()
 	end
 	show("Smooth", if Config.Runs.Bonuses and RunRules.isDriven(run.kind) then "SMOOTH" else nil, C.Cash, run.crashes > 0)
 	show("Unseen", if Config.Runs.Bonuses then "UNSEEN" else nil, C.Cash, run.spotted)
+	-- someone's after the player (RetaliationService)
+	show("Chased", if Players.LocalPlayer:GetAttribute("HuntedBy") then "CHASED" else nil, C.Danger)
 	local any = false
 	for _, label in chips do
 		any = any or label.Visible
@@ -123,12 +125,13 @@ function RunTrackerController.init()
 		Padding = UDim.new(0, 14),
 		Parent = strip,
 	})
+	chip("Chased", 0)
 	chip("Cargo", 1)
 	chip("Clock", 2)
 	chip("Smooth", 3)
 	chip("Unseen", 4)
 	chip("Streak", 5)
-	for _, name in { "Streak", "StreakPot" } do
+	for _, name in { "Streak", "StreakPot", "HuntedBy" } do
 		Players.LocalPlayer:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()

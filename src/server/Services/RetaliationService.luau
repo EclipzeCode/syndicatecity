@@ -17,6 +17,10 @@
 -- A syndicate's rivals sometimes pay the player when a skim on it comes out. Confessing to the
 -- police (InterrogationService) is snitching: a bounty from the syndicate the player worked for.
 --
+-- The same driving also runs a rival syndicate's car after the cargo on a job (chase, for
+-- SurpriseService). That isn't about any grudge: it never shoots, backs off near the dropoff or
+-- when the police turn up, and what losing it or being caught means is up to the caller.
+--
 -- Remotes: GetGrudges () -> { GrudgeView }; SettleBounty (syndicateId) -> (ok, err?)
 
 local Players = game:GetService("Players")
@@ -40,13 +44,17 @@ local VehicleService = require(script.Parent.VehicleService)
 local WorldService = require(script.Parent.WorldService)
 
 local CFG = Config.Retaliation
+local SURPRISES = Config.Runs.Surprises
 local SEDAN = Config.Vehicles.Types.Sedan
 
 type Grudge = Retaliation.Grudge
+-- How a rival's chase ended: lost for good, its car shot out, the dropoff reached, caught, never
+-- met, the police after the player, or called off (the job or the player gone).
+export type ChaseEnd = "escaped" | "disabled" | "safe" | "caught" | "missed" | "police" | "gone"
 type Squad = {
 	player: Player,
 	syndicateId: string,
-	-- "squad": a hit squad; "bounty": hunters after the bounty
+	-- "squad": a hit squad; "bounty": hunters after the bounty; "rival": after the cargo
 	kind: string,
 	car: Model,
 	chassis: BasePart,
@@ -57,6 +65,11 @@ type Squad = {
 	health: number,
 	-- how close they are to cornering the player (0..1)
 	catch: number,
+	-- a rival's car: where the player is safe from it, whether it has caught sight of them yet,
+	-- and who to tell how it ended
+	safeAt: Vector3?,
+	seen: boolean?,
+	onEnd: ((outcome: ChaseEnd) -> ())?,
 }
 
 local RetaliationService = {}
@@ -260,7 +273,7 @@ function RetaliationService.view(player: Player): { Types.GrudgeView }
 				stage = Retaliation.Names[grudge.level] or "",
 				bounty = grudge.bounty,
 				banned = grudge.banned,
-				hunting = squad ~= nil and squad.syndicateId == syndicate.id,
+				hunting = squad ~= nil and squad.kind ~= "rival" and squad.syndicateId == syndicate.id,
 			})
 		end
 	end
@@ -289,7 +302,7 @@ function RetaliationService.settle(player: Player, syndicateId: unknown): (boole
 	escalate(player, syndicateId, grudge, 0)
 	grudge.squadAt = os.time()
 	local squad = squads[player]
-	if squad and squad.syndicateId == syndicateId then
+	if squad and squad.syndicateId == syndicateId and squad.kind ~= "rival" then
 		endSquad(squad, "called off")
 	end
 	notice:FireClient(player, "grudge", `Paid {nameOf(syndicateId)} {money(paid)}. The hunters are called off.`)
@@ -317,6 +330,10 @@ endSquad = function(squad: Squad, outcome: string)
 	task.delay(if outcome == "caught" then 4 else 1, function()
 		car:Destroy()
 	end)
+	if squad.onEnd then
+		task.spawn(squad.onEnd, outcome :: ChaseEnd)
+		return
+	end
 	if outcome == "escaped" or outcome == "disabled" then
 		local name = nameOf(squad.syndicateId)
 		local text = if outcome == "disabled"
@@ -327,28 +344,28 @@ endSquad = function(squad: Squad, outcome: string)
 	end
 end
 
--- Sends a hit squad (`kind` "squad") or bounty hunters ("bounty") from `syndicateId` after the
--- player, from a road out of sight. False if there's nowhere to start from or no player to hunt.
-local function dispatch(player: Player, syndicateId: string, kind: string): boolean
+-- Puts a car from `syndicate` on a road out of sight and sets it after the player. Nil if there's
+-- nowhere to start from, no player to hunt, or someone's after them already.
+local function sendCar(player: Player, syndicate: Syndicates.Syndicate, kind: string, near: NumberRange, far: NumberRange): Squad?
 	local root = huntable(player)
-	local syndicate = Syndicates.get(syndicateId)
-	local grudge = grudgeOf(player, syndicateId, false)
-	if not root or not syndicate or not grudge or squads[player] or not RoadGraph.nodes or next(RoadGraph.nodes) == nil then
-		return false
+	if not root or squads[player] or not RoadGraph.nodes or next(RoadGraph.nodes) == nil then
+		return nil
 	end
-	local spot = Driver.findSpawn(rng, { near = NumberRange.new(250, 550), around = root.Position })
-		or Driver.findSpawn(rng, { near = NumberRange.new(550, 1200), around = root.Position })
+	-- (a rival has only so long to find the player, so a road far off is no use to it)
+	local nearOnly = kind == "rival"
+	local spot = Driver.findSpawn(rng, { near = near, around = root.Position, nearOnly = nearOnly })
+		or Driver.findSpawn(rng, { near = far, around = root.Position, nearOnly = nearOnly })
 	if not spot then
-		return false
+		return nil
 	end
 	local car = VehicleService.spawn("Sedan", syndicate.jacket, spot.cframe)
 	car.Name = "HitSquad"
-	car:SetAttribute("HitSquad", syndicateId)
+	car:SetAttribute("HitSquad", syndicate.id)
 	WorldService.autoHeadlights(car)
 	local now = os.clock()
-	squads[player] = {
+	local squad: Squad = {
 		player = player,
-		syndicateId = syndicateId,
+		syndicateId = syndicate.id,
 		kind = kind,
 		car = car,
 		chassis = car.PrimaryPart :: BasePart,
@@ -359,6 +376,18 @@ local function dispatch(player: Player, syndicateId: string, kind: string): bool
 		health = CFG.SquadHealth,
 		catch = 0,
 	}
+	squads[player] = squad
+	return squad
+end
+
+-- Sends a hit squad (`kind` "squad") or bounty hunters ("bounty") from `syndicateId` after the
+-- player, from a road out of sight. False if there's nowhere to start from or no player to hunt.
+local function dispatch(player: Player, syndicateId: string, kind: string): boolean
+	local syndicate = Syndicates.get(syndicateId)
+	local grudge = grudgeOf(player, syndicateId, false)
+	if not syndicate or not grudge or not sendCar(player, syndicate, kind, NumberRange.new(250, 550), NumberRange.new(550, 1200)) then
+		return false
+	end
 	grudge.squadAt = os.time()
 	setHunted(player, syndicateId)
 	notice:FireClient(player, "squad", if kind == "bounty"
@@ -368,9 +397,38 @@ local function dispatch(player: Player, syndicateId: string, kind: string): bool
 	return true
 end
 
+-- Sends a car from `syndicateId`, a rival of whoever the player's job is for, after their cargo.
+-- They're safe from it close to `safeAt` (the dropoff). `onEnd` hears how it ended, once. False if
+-- it couldn't set out.
+function RetaliationService.chase(player: Player, syndicateId: string, safeAt: Vector3, onEnd: (outcome: ChaseEnd) -> ()): boolean
+	local syndicate = Syndicates.get(syndicateId)
+	local squad = syndicate and sendCar(player, syndicate, "rival", NumberRange.new(250, 400), NumberRange.new(400, 700))
+	if not squad then
+		return false
+	end
+	squad.safeAt, squad.seen, squad.onEnd = safeAt, false, onEnd
+	return true
+end
+
+-- The player sold `syndicateId`'s cargo to a rival: the grudge climbs like a bad skim's.
+function RetaliationService.betrayed(player: Player, syndicateId: string)
+	local grudge = grudgeOf(player, syndicateId, true)
+	if not grudge then
+		return
+	end
+	local vengefulness = vengefulnessOf(syndicateId)
+	Retaliation.update(grudge, os.time(), vengefulness)
+	grudge.score += SURPRISES.BetrayScore * (0.5 + vengefulness)
+	escalate(player, syndicateId, grudge, 0)
+end
+
 -- The squad got the player: a hit takes a share of their dirty cash, hunters take the bounty.
 -- Either way the grudge drops below the squad level.
 local function caughtBySquad(squad: Squad)
+	if squad.kind == "rival" then
+		endSquad(squad, "caught")
+		return
+	end
 	local player = squad.player
 	local grudge = grudgeOf(player, squad.syndicateId, false)
 	local name = nameOf(squad.syndicateId)
@@ -412,6 +470,25 @@ local function hasSight(squad: Squad, root: BasePart): boolean
 	return workspace:Raycast(origin, root.Position - origin, params) == nil
 end
 
+-- What ends a rival's chase before it's lost or caught them, if anything has.
+local function rivalDone(squad: Squad, root: BasePart, now: number): ChaseEnd?
+	local player = squad.player
+	if not player:GetAttribute("HasCargo") then
+		return "gone"
+	elseif player:GetAttribute("Wanted") then
+		return "police"
+	end
+	local away = root.Position - (squad.safeAt :: Vector3)
+	if Vector3.new(away.X, 0, away.Z).Magnitude <= SURPRISES.SafeDistance then
+		return if squad.seen then "safe" else "missed"
+	elseif not squad.seen and now - squad.started > SURPRISES.MeetSeconds then
+		return "missed"
+	elseif now - squad.started > SURPRISES.MaxSeconds then
+		return "escaped"
+	end
+	return nil
+end
+
 local function stepSquad(squad: Squad, dt: number, now: number)
 	local player = squad.player
 	if not squad.car.Parent or player.Parent ~= Players then
@@ -432,10 +509,24 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 		endSquad(squad, "gone")
 		return
 	end
+	local rival = squad.kind == "rival"
+	local done = if rival then rivalDone(squad, root, now) else nil
+	if done then
+		endSquad(squad, done)
+		return
+	end
 	local position = squad.chassis.Position
 	local distance = (root.Position - position).Magnitude
 	local sees = distance <= CFG.SquadSightRange and hasSight(squad, root)
 	if sees then
+		squad.lastSeen = now
+		if rival and not squad.seen then
+			squad.seen = true
+			setHunted(player, squad.syndicateId)
+			notice:FireClient(player, "rivalChase", `{nameOf(squad.syndicateId)} want your cargo. Lose them or reach the dropoff, and don't stop.`)
+		end
+	elseif rival and not squad.seen then
+		-- (still on the way)
 		squad.lastSeen = now
 	elseif now - squad.lastSeen > CFG.SquadLoseSeconds and distance > CFG.SquadLoseDistance then
 		endSquad(squad, "escaped")
@@ -446,7 +537,7 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 	local humanoid = (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
 	local onFoot = humanoid ~= nil and humanoid.SeatPart == nil
 	local topSpeed = SEDAN.MaxSpeed * CFG.SquadSpeed
-	if sees and onFoot and distance <= CFG.ShootRange then
+	if sees and onFoot and not rival and distance <= CFG.ShootRange then
 		-- pull up near them and shoot from the window
 		Driver.drive(squad.driver, root.Position, math.clamp(distance - 12, 0, 30), dt, now, options)
 		if now - squad.lastShot >= CFG.ShootInterval then
@@ -455,6 +546,11 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 				lastSquadHit[player] = now
 			end
 		end
+	elseif sees and rival and distance <= CFG.CatchDistance - 2 and root.AssemblyLinearVelocity.Magnitude <= CFG.CatchMaxSpeed then
+		-- got them boxed in: hold still beside them, rather than nudging them and backing off
+		VehicleService.setAIInput(squad.car, { throttle = 0, steer = 0, parked = true })
+		squad.driver.stuckTime = 0
+		squad.driver.path = {}
 	elseif sees then
 		local velocity = root.AssemblyLinearVelocity
 		local lead = if distance > 30 then velocity * math.clamp(distance / 120, 0, 0.6) else Vector3.zero
@@ -467,7 +563,7 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 
 	-- cornered: close by and not getting away
 	if distance <= CFG.CatchDistance and root.AssemblyLinearVelocity.Magnitude <= CFG.CatchMaxSpeed then
-		squad.catch += dt / CFG.CatchSeconds
+		squad.catch += dt / (if rival then SURPRISES.CatchSeconds else CFG.CatchSeconds)
 	else
 		squad.catch = math.max(0, squad.catch - dt / CFG.CatchSeconds)
 	end

@@ -728,6 +728,20 @@ From the second delivery in a row, each job adds a share of its pay to a pot: 10
 
 The pot shows on the strip under the objective and in the Bank app. `StreakEnded` logs how each one ended.
 
+### Surprises on the way
+
+About 1 in 5 road jobs (backpack, car and van) changes after the cargo is loaded. There's never more than one a job, none in a player's first five jobs or on the guided one, and none while they're wanted or within 20 seconds of the dropoff. Each kind has its own switch in `Config.Runs.Surprises`.
+
+| Surprise | What happens | What it's worth |
+| --- | --- | --- |
+| Changed dropoff | The syndicate moves the drop, at most 45 seconds further off. The target time allows for the new drive | +20% of the job's pay |
+| Rival chase | A rival syndicate's car comes for the cargo, announced once it has the player in sight. Lose it, shoot it out, last 75 seconds or get near the dropoff. Staying nearly stopped beside it for 4 seconds loses the cargo | +15% for keeping it. Losing it fails the job, with an arrest's reputation loss, and empties the streak's pot |
+| Buyer's offer | A rival offers 1.6 times the pay at another address, with 20 seconds to answer (Y or N, or the D-pad). Ignoring it costs nothing | The job becomes the rival's. The old syndicate drops reputation like a caught skim, its grudge climbs (at least a warning, a fine from most), and upfront pay is owed back |
+
+Rivals aren't hit squads: no grudge is involved, they never shoot, and they back off if the police turn up. Chases only come to players at the wheel, never after fragile cargo. If the car hasn't found the player in 25 seconds it gives up without a word. A lieutenant's own syndicate never robs them, and nobody offers to buy its cargo from them.
+
+The `Surprise` event logs each one and how it went. In Studio, `Debug:Invoke("surprise", 2)` sets one up (1: changed dropoff, 2: chase, 3: offer).
+
 ### Pay, rebalanced
 
 Cargo rules, bonuses and the streak all pay on top, so base pay was cut about 14%: Routine $350 to $650, Standard $650 to $1,150, High-value $1,200 to $1,950. A confession's bounty went from $1,200 to $1,050 with it. Against the pay before the rework (`tools/balance_v04.py`, with assumed player habits):

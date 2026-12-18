@@ -15,6 +15,7 @@ local SettingsService = require(Services.SettingsService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
 local StreakService = require(Services.StreakService)
+local SurpriseService = require(Services.SurpriseService)
 local CombatService = require(Services.CombatService)
 local RetaliationService = require(Services.RetaliationService)
 local ImpactService = require(Services.ImpactService)
@@ -67,12 +68,15 @@ RobberyService.init()
 GuideService.init()
 TipService.init()
 RunStatsService.init()
+SurpriseService.init()
 PublicStatsService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
 -- contract and opens its pickup contact's dialogue; Invoke("evidence", 60) adds evidence;
--- Invoke("grudge", 110) sets the Marlow Family's grudge (v0.4 retaliation).
+-- Invoke("grudge", 110) sets the Marlow Family's grudge (v0.4 retaliation); Invoke("surprise", 2)
+-- puts every player on a loaded car job, at the wheel at its pickup, with a surprise on the way
+-- (1: a new dropoff, 2: a rival's car, 3: a buyer's offer).
 if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
@@ -110,6 +114,7 @@ if game:GetService("RunService"):IsStudio() then
 				TipService = TipService,
 				RunStatsService = RunStatsService,
 				StreakService = StreakService,
+				SurpriseService = SurpriseService,
 				PublicStatsService = PublicStatsService,
 			}, command)
 		end
@@ -128,6 +133,41 @@ if game:GetService("RunService"):IsStudio() then
 		for _, player in game:GetService("Players"):GetPlayers() do
 			if command == "heat" then
 				HeatService.add(player, value or 60)
+			elseif command == "surprise" then
+				GuideService.skip(player)
+				JobService.debugFail(player)
+				RetaliationService.debugEndSquad(player)
+				-- (cash on delivery: dropping upfront jobs leaves debts that block the next one)
+				local offered = JobService.debugBoardWithTerms("disclosed")
+				JobService.debugAccept(player, offered and offered.id)
+				JobService.debugSetTrait(player, nil)
+				local contract = JobService.debugActive(player)
+				for _, pickup in game:GetService("CollectionService"):GetTagged(require(game:GetService("ReplicatedStorage").Shared.Config).Tags.Pickup) do
+					if contract and pickup.Name == contract.pickupName and player.Character then
+						player:RequestStreamAroundAsync((pickup :: BasePart).Position, 3)
+						player.Character:PivotTo((pickup :: BasePart).CFrame + Vector3.new(0, 4, 0))
+					end
+				end
+				-- (on whichever side there's ground: some pickups are at the edge of a pier)
+				local at = (player.Character :: Model):GetPivot()
+				local beside = at * CFrame.new(0, 4, -14)
+				for _, offset in { CFrame.new(0, 4, -14), CFrame.new(0, 4, 14), CFrame.new(14, 4, 0), CFrame.new(-14, 4, 0) } do
+					local ground = workspace:Raycast((at * offset).Position, Vector3.new(0, -14, 0))
+					if ground and ground.Material ~= Enum.Material.Water then
+						beside = at * offset
+						break
+					end
+				end
+				local car = VehicleService.debugGive(player, "Sedan", beside)
+				JobService.debugLoad(player)
+				task.wait(5)
+				local seat = car:FindFirstChildWhichIsA("VehicleSeat", true)
+				local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if seat and humanoid then
+					seat:Sit(humanoid)
+					task.wait(0.5)
+				end
+				print("[Debug] surprise:", SurpriseService.debugStart(player, ({ "reroute", "chase", "offer" } :: { any })[value or 1]))
 			elseif command == "rep" then
 				-- Invoke("rep", 30): that much reputation with every syndicate
 				for _, syndicate in require(script.Parent.Jobs.Syndicates).List do

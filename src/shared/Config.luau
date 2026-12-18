@@ -116,6 +116,44 @@ local Config = {
 			Step = 0.05,
 			MaxShare = 0.3,
 		},
+		-- Surprises on the way (server: SurpriseService): Chance of the road jobs (Kinds) get one,
+		-- never more, once the player has AfterJobs behind them, and never while they're wanted.
+		-- Reroute: the dropoff moves. Chase: a rival syndicate's car comes for the cargo. Offer: a
+		-- rival's buyer wants the load. Each has its own switch.
+		Surprises = {
+			Enabled = true,
+			Reroute = true,
+			Chase = true,
+			Offer = true,
+			Chance = 0.2,
+			AfterJobs = 5,
+			Kinds = { "backpack", "car", "van" },
+			-- it comes this many seconds after loading; if it can't just then (wanted, say) it
+			-- keeps trying for GiveUpSeconds, and not once the dropoff is under MinSecondsLeft away
+			Delay = { 6, 18 },
+			GiveUpSeconds = 30,
+			MinSecondsLeft = 20,
+			-- a new dropoff is at least MinRouteSeconds off, and no more than MaxExtraSeconds
+			-- further than the old one
+			MinRouteSeconds = 20,
+			MaxExtraSeconds = 45,
+			-- what the syndicate adds for the trouble, as a share of the job's pay
+			ReroutePay = 0.2,
+			ChasePay = 0.15,
+			-- the rival's car gives up if it hasn't caught sight of the player in MeetSeconds, after
+			-- MaxSeconds, or once they're within SafeDistance of the dropoff. Nearly stopping beside
+			-- it for CatchSeconds loses the cargo. (The rest is Retaliation's hit squad.)
+			MeetSeconds = 25,
+			MaxSeconds = 75,
+			SafeDistance = 70,
+			CatchSeconds = 4,
+			-- the buyer pays this many times the job's pay, and waits OfferSeconds for an answer.
+			-- Selling adds BetrayScore x (0.5 + vengefulness) to the syndicate's grudge and costs
+			-- reputation (Reputation.ReasonScale betrayed)
+			OfferPay = 1.6,
+			OfferSeconds = 20,
+			BetrayScore = 35,
+		},
 	},
 
 	Jobs = {
@@ -749,7 +787,7 @@ local Config = {
 		Gain = { Routine = 3, Standard = 5, ["High-value"] = 8 },
 		-- a job gone wrong costs FailLoss x ReasonScale x (0.5 + the syndicate's vengefulness)
 		FailLoss = 6,
-		ReasonScale = { failed = 1, busted = 0.6, abandoned = 1.5, skimmed = 2 },
+		ReasonScale = { failed = 1, busted = 0.6, abandoned = 1.5, skimmed = 2, betrayed = 2 },
 	},
 
 	-- v0.4 skimming at the dropoff (server: Jobs/Skim, JobService; client: HandoverController).

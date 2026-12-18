@@ -48,6 +48,8 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	-- v0.4 retaliation: a hit squad or bounty hunters coming, and catching up (RetaliationService)
 	squad = { title = "THEY'RE COMING", kind = "danger" },
 	squadCaught = { title = "CAUGHT", kind = "danger" },
+	-- a rival's car after the cargo (RetaliationService.chase, for SurpriseService)
+	rivalChase = { title = "RIVALS", kind = "danger" },
 	-- v0.4: a new smuggler rank (JobService)
 	promoted = { title = "PROMOTED", kind = "cash" },
 	-- v0.4 M5: a perk earned, and a crash pad raided (CrewService)
@@ -80,6 +82,7 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	grudge = { kind = "danger", title = "Word from the street" },
 	rival = { kind = "cash", title = "A friend of a friend" },
 	squadLost = { kind = "info", title = "Lost them" },
+	rivalLost = { kind = "cash", title = "Nice driving" },
 	-- v0.4 M5: a Fixer's brokered job paying out (JobService)
 	broker = { kind = "cash", title = "Your cut" },
 	bribe = { kind = "police", title = "Bribe" },

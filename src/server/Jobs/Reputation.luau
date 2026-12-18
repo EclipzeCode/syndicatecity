@@ -9,7 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local REP = Config.Reputation
 
-export type Loss = "failed" | "busted" | "abandoned" | "skimmed"
+export type Loss = "failed" | "busted" | "abandoned" | "skimmed" | "betrayed"
 
 local Reputation = {}
 

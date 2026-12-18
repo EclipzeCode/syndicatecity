@@ -22,6 +22,9 @@
 --                     cargo's rule ("plain": none), the job's size
 --   StreakEnded       value = what was in the hot streak's pot; fields = collected at the "bank" or
 --                     "pad", or lost: "busted", "cargo", "skim" or "quit"; deliveries in a row
+--   Surprise          value 1; fields = "reroute", "chase" or "offer"; how it went: "sent" (reroute);
+--                     "escaped", "disabled", "safe", "caught", "missed", "police" or "gone" (chase);
+--                     "sold", "declined" or "ignored" (offer)
 -- Every event also goes on a short list kept here, so tests can see what was logged.
 
 local AnalyticsService = game:GetService("AnalyticsService")

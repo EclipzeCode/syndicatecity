@@ -497,6 +497,9 @@ export type SpawnOptions = {
 	-- distance band from `around` (or from the nearest player when `around` is nil)
 	near: NumberRange?,
 	around: Vector3?,
+	-- look only at roads that come within `near` of `around`, and settle for nothing further off
+	-- (without it the tries are spread over the whole map, so out in the country few land close by)
+	nearOnly: boolean?,
 }
 
 -- out of sight of every player
@@ -583,6 +586,18 @@ function Driver.findSpawn(rng: Random, options: SpawnOptions?): Spawn?
 			end
 		end
 	end
+	local around, band = opts.around, opts.near
+	if opts.nearOnly and around and band then
+		local close = {}
+		for _, segment in segments do
+			local a, b = nodes[segment.from].position, nodes[segment.to].position
+			local along = math.clamp((around - a):Dot(b - a) / (b - a):Dot(b - a), 0, 1)
+			if (a:Lerp(b, along) - around).Magnitude <= band.Max and math.max((a - around).Magnitude, (b - around).Magnitude) >= band.Min then
+				table.insert(close, segment)
+			end
+		end
+		segments = close
+	end
 	if #segments == 0 then
 		return nil
 	end
@@ -605,7 +620,6 @@ function Driver.findSpawn(rng: Random, options: SpawnOptions?): Spawn?
 				if nearest < HIDDEN_DISTANCE then
 					continue
 				end
-				local band = opts.near
 				if band then
 					local distance = if opts.around then (opts.around - point).Magnitude else nearest
 					if distance ~= math.huge and (distance < band.Min or distance > band.Max) then
@@ -629,7 +643,7 @@ function Driver.findSpawn(rng: Random, options: SpawnOptions?): Spawn?
 		end
 		return nil
 	end
-	return attempt(true) or attempt(false)
+	return attempt(true) or (if opts.nearOnly then nil else attempt(false))
 end
 
 return Driver

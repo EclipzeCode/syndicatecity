@@ -328,10 +328,10 @@ function ContactController.init()
 	-- only the contact for this player's own pickup offers to talk
 	Remotes.event("ContractUpdated").OnClientEvent:Connect(function(status: Types.JobStatus, contract: Types.Contract?)
 		activePickup = if status == "accepted" and contract then contract.pickupName else ""
-		activeDropoff = if status == "pickedUp" and contract then contract.dropoffName else ""
+		activeDropoff = if (status == "pickedUp" or status == "rerouted") and contract then contract.dropoffName else ""
 		-- a pickup is closed by the answer reply, after the contact's last line; anything else
 		-- (failed, busted) ends the conversation at once
-		if status ~= "accepted" and status ~= "pickedUp" then
+		if status ~= "accepted" and status ~= "pickedUp" and status ~= "rerouted" then
 			ContactController.close(false)
 		end
 		updatePrompts()

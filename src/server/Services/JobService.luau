@@ -39,6 +39,9 @@
 -- bonuses for being fast, smooth and unseen. `job.run` follows them from loading the cargo; the
 -- player's tracker shows it ("RunUpdated") and the delivery's payout settles it. Deliveries also
 -- build the hot streak, and losing the cargo, a caught skim or an arrest ends it (StreakService).
+--
+-- A few runs change on the way (SurpriseService): reroute moves the dropoff, sellTo turns the job
+-- into one for a rival syndicate, addExtra puts something on top of the pay, and robbed loses it.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -104,6 +107,8 @@ type ActiveJob = {
 	-- when it last took a crash (os.clock())
 	run: Types.RunView?,
 	lastCrash: number?,
+	-- what a surprise on the way adds to the pay (SurpriseService)
+	extra: number?,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -714,7 +719,7 @@ local function spotted(player: Player)
 	end
 end
 
-local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?)
+local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?, robbedBy: string?)
 	local job = activeJobs[player]
 	if not job then
 		return
@@ -723,7 +728,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	showRun(player, nil)
 	Handoff.release(player)
 	Collectors.release(player)
-	local change = repLoss(player, job, if status == "busted" then "busted" elseif status == "canceled" then "abandoned" else "failed")
+	local change = repLoss(player, job, if status == "busted" or robbedBy then "busted" elseif status == "canceled" then "abandoned" else "failed")
 	local debt = owe(player, job)
 	if holdsCargo(job) and not job.contract.starter then
 		StreakService.lose(player, if status == "busted" then "busted" else "cargo")
@@ -733,7 +738,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 		job.dropped = nil
 	end
 	setCargo(player, false)
-	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor, missed = missed })
+	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor, missed = missed, robbedBy = robbedBy })
 end
 
 -- The player drops the job they're on (the phone's Cancel). Before the pickup it costs nothing;
@@ -758,6 +763,183 @@ function JobService.bust(player: Player)
 	StreakService.lose(player, "busted")
 end
 
+---------------------------------------------------------------------------------------------------
+-- Surprises on the way (SurpriseService decides when)
+---------------------------------------------------------------------------------------------------
+
+local function partNamed(points: { BasePart }, name: string): BasePart?
+	for _, part in points do
+		if part.Name == name then
+			return part
+		end
+	end
+	return nil
+end
+
+-- Estimated seconds by road from the player to `position`.
+local function secondsTo(player: Player, position: Vector3): number
+	local character = player.Character
+	return if character then RoadGraph.routeTime(character:GetPivot().Position, position, Config.Jobs.RouteSpeeds) else math.huge
+end
+
+-- The player's job and how many seconds from the dropoff they are, if they're on the road with the
+-- cargo aboard (not dropped, not at the dropoff yet). Nil otherwise.
+local function onTheRoad(player: Player): (ActiveJob?, number)
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or job.dropping or job.contract.starter or (job.run and job.run.arrivedAt) then
+		return nil, 0
+	end
+	local dropoff = partNamed(dropoffs, job.contract.dropoffName)
+	if not dropoff or JobKinds.pointsOf(dropoff) ~= "road" or not RoadGraph.nodes or next(RoadGraph.nodes) == nil then
+		return nil, 0
+	end
+	return job, secondsTo(player, dropoff.Position)
+end
+
+-- The contract the player is out delivering by road, and how many seconds they have left to go.
+function JobService.midRun(player: Player): (Contract?, number)
+	local job, left = onTheRoad(player)
+	return if job then job.contract else nil, left
+end
+
+-- Where the player's cargo is headed, if anywhere.
+function JobService.dropoffAt(player: Player): Vector3?
+	local job = activeJobs[player]
+	return if job then pointNamed(dropoffs, job.contract.dropoffName) else nil
+end
+
+-- What a contract pays as far as the player can tell: an undisclosed one counts as an average job
+-- of its kind, so nothing worked out from this gives it away.
+function JobService.worth(contract: Contract): number
+	if contract.payout > 0 then
+		return contract.payout
+	end
+	for _, tier in Config.Jobs.Tiers do
+		if tier.Name == contract.tier then
+			return JobKinds.payout(JobKinds.of(contract.kind), (tier.Payout[1] + tier.Payout[2]) / 2)
+		end
+	end
+	return 0
+end
+
+-- What the syndicate has already paid the player for the job they're on.
+function JobService.paidUpfront(player: Player): number
+	local job = activeJobs[player]
+	return if job then job.paidUpfront else 0
+end
+
+-- Another dropoff for the player's cargo, not much further than the one they're headed for. Nil if
+-- there's none (or they're not on the road).
+function JobService.otherDropoff(player: Player): string?
+	local job, left = onTheRoad(player)
+	local pickup = job and partNamed(pickups, job.contract.pickupName)
+	local current = job and partNamed(dropoffs, job.contract.dropoffName)
+	if not job or not pickup or not current then
+		return nil
+	end
+	local CFG = Config.Runs.Surprises
+	local premium = JobKinds.premium(pickup, current)
+	local options = {}
+	for _, part in dropoffs do
+		if part ~= current and JobKinds.pointsOf(part) == "road" and JobKinds.premium(pickup, part) == premium then
+			local seconds = secondsTo(player, part.Position)
+			if seconds >= CFG.MinRouteSeconds and seconds <= left + CFG.MaxExtraSeconds then
+				table.insert(options, part.Name)
+			end
+		end
+	end
+	return if #options > 0 then options[rng:NextInteger(1, #options)] else nil
+end
+
+-- Sends the cargo to `dropoffName` from here: whoever is waiting moves there, and the time to beat
+-- allows for the new drive (it never gets shorter).
+local function sendTo(player: Player, job: ActiveJob, dropoffName: string)
+	local contract = job.contract
+	contract.dropoffName = dropoffName
+	if job.impostor then
+		job.impostor = Collectors.impostorName(dropoffName)
+	end
+	job.talkingTo = nil
+	Collectors.expect(player, dropoffName, job.impostor)
+	local run, position = job.run, pointNamed(dropoffs, dropoffName)
+	if run and position then
+		local elapsed = workspace:GetServerTimeNow() - run.startedAt
+		local target = elapsed + RunRules.targetSeconds(contract.kind, secondsTo(player, position))
+		run.target = math.max(run.target, math.ceil(target / 5) * 5)
+		showRun(player, run)
+	end
+end
+
+-- Adds `share` of the job's pay to what it pays on delivery. Returns how much.
+function JobService.addExtra(player: Player, share: number): number
+	local job = activeJobs[player]
+	if not job then
+		return 0
+	end
+	local amount = math.round(JobService.worth(job.contract) * share / 10) * 10
+	job.extra = (job.extra or 0) + amount
+	return amount
+end
+
+-- The syndicate moves the dropoff to `dropoffName`, and pays `share` of the job's pay for it.
+function JobService.reroute(player: Player, dropoffName: string, share: number): boolean
+	local job = onTheRoad(player)
+	if not job then
+		return false
+	end
+	sendTo(player, job, dropoffName)
+	local extra = JobService.addExtra(player, share)
+	notify(player, "rerouted", job.contract, {
+		collector = Collectors.nameFor(dropoffName),
+		passcode = job.passcode,
+		extra = extra,
+	})
+	return true
+end
+
+-- The player sells the load to `buyerId` instead, for `price` at `dropoffName`. The syndicate it
+-- belonged to takes it as a betrayal (reputation, a grudge, and upfront pay is owed back); from
+-- here on it's an ordinary job for the buyer.
+function JobService.sellTo(player: Player, buyerId: string, price: number, dropoffName: string): boolean
+	local job = onTheRoad(player)
+	local buyer = Syndicates.get(buyerId)
+	if not job or not buyer then
+		return false
+	end
+	local old = job.contract
+	local change = repLoss(player, job, "betrayed")
+	local debt = owe(player, job)
+	local contract = table.clone(old)
+	contract.syndicate, contract.syndicateId, contract.syndicateColor = buyer.name, buyer.id, buyer.color
+	contract.terms, contract.payout, contract.note = "disclosed", price, nil
+	contract.goodsName, contract.goodsCount = nil, nil
+	job.contract = contract
+	job.secret = { base = price, scam = false, tells = {} }
+	job.paidUpfront = 0
+	job.impostor = nil
+	job.extra = nil
+	lastSyndicate[player] = buyer.id
+	sendTo(player, job, dropoffName)
+	notify(player, "rerouted", contract, {
+		collector = Collectors.nameFor(dropoffName),
+		passcode = job.passcode,
+		buyer = buyer.name,
+		betrayed = old.syndicate,
+		reputation = change,
+		debt = if debt > 0 then debt else nil,
+	})
+	RetaliationService.betrayed(player, old.syndicateId or "")
+	return true
+end
+
+-- `byName`, a rival syndicate, took the cargo off the player: the job's lost.
+function JobService.robbed(player: Player, byName: string)
+	local job = activeJobs[player]
+	if job and job.hasCargo then
+		failJob(player, "failed", nil, nil, byName)
+	end
+end
+
 -- The syndicate the player last took a job for, if any.
 function JobService.lastSyndicate(player: Player): string?
 	return lastSyndicate[player]
@@ -768,7 +950,7 @@ function JobService.isOnJob(player: Player): boolean
 	return activeJobs[player] ~= nil
 end
 
--- Runs `callback` with every job update sent to a player ("accepted", "pickedUp", "delivered",
+-- Runs `callback` with every job update sent to a player ("accepted", "pickedUp", "rerouted", "delivered",
 -- "failed"...), and with "viewed" when they look at the board.
 function JobService.onStatus(callback: (Player, string, Contract?) -> ())
 	table.insert(statusCallbacks, callback)
@@ -1171,6 +1353,9 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 				JobKinds.of(contract.kind).Id,
 			})
 		end
+		-- what a surprise on the way was worth (on the same terms as the bonuses)
+		local surprisePaid = if not noticed and not (secret.scam and terms ~= "items") then job.extra or 0 else 0
+		amount += surprisePaid
 		-- the hot streak: a share of what the job paid goes in the pot, or a caught skim empties it
 		local streakAdded = 0
 		if noticed then
@@ -1264,6 +1449,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			bonusPaid = if bonusPaid > 0 then bonusPaid else nil,
 			cargoLost = if cargoLost > 0 then cargoLost else nil,
 			streakAdded = if streakAdded > 0 then streakAdded else nil,
+			surprisePaid = if surprisePaid > 0 then surprisePaid else nil,
 		})
 	end
 

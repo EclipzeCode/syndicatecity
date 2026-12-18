@@ -95,6 +95,15 @@ export type ContractDetails = {
 	cargoLost: number?,
 	-- with "delivered": what the job added to the hot streak's pot
 	streakAdded: number?,
+	-- with "delivered": extra pay for a surprise on the way (already in `paid`)
+	surprisePaid: number?,
+	-- with "failed": the rival syndicate that took the cargo
+	robbedBy: string?,
+	-- with "rerouted" (the contract has the new dropoff): what the new address pays on top, or who
+	-- the load was sold to, and which syndicate that let down (`reputation` and `debt` are theirs)
+	extra: number?,
+	buyer: string?,
+	betrayed: string?,
 	-- v0.4 plane drops, with "failed": the crate missed the drop zone
 	missed: boolean?,
 }
@@ -132,7 +141,21 @@ export type HandoverView = {
 	npc: Model?,
 }
 
--- "accepted" | "pickedUp" | "delivered" | "failed" | "busted" | "canceled"
+-- A rival's offer for the load (server -> client "BuyerOffer"; SurpriseService).
+export type BuyerOffer = {
+	buyer: string,
+	color: Color3,
+	cargo: string,
+	price: number,
+	place: string,
+	-- who the job is for, and what they've already paid upfront (it would be owed back)
+	syndicate: string,
+	owed: number,
+	-- workspace:GetServerTimeNow() when it's off the table
+	expiresAt: number,
+}
+
+-- "accepted" | "pickedUp" | "rerouted" | "delivered" | "failed" | "busted" | "canceled"
 export type JobStatus = string
 
 export type VehicleTuning = {

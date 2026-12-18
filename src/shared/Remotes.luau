@@ -24,6 +24,7 @@ local FUNCTIONS = {
 	"GetBank", -- () -> BankView
 	"Deposit", -- (amount: number) -> (ok: boolean, result: DepositResult | string)
 	"Withdraw", -- (amount: number) -> (ok: boolean, err: string?)  clean money out as cash on you (v0.6)
+	"AnswerOffer", -- (accept: boolean) -> (ok: boolean, err: string?)  a rival buyer's offer for the load (SurpriseService)
 	"CollectStreak", -- () -> (ok: boolean, result: number | string)  the hot streak's pot, at the bank or your crash pad (StreakService)
 	"GetDealer", -- () -> DealerView
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
@@ -54,6 +55,7 @@ local FUNCTIONS = {
 
 local EVENTS = {
 	"ContractUpdated", -- server -> client: (status: JobStatus, contract: Contract?, details: ContractDetails?)
+	"BuyerOffer", -- server -> client: (offer: BuyerOffer?) a rival wants the load (nil: it's off the table)
 	"RunUpdated", -- server -> client: (run: RunView?) the cargo's state and the bonuses still on (nil: no run)
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)

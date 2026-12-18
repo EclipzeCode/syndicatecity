@@ -48,6 +48,10 @@ CFG = dict(
     streak=(2, 0.1, 0.05, 0.3),
     # and how players run it: chance of losing the pot on each job, jobs before they collect
     streak_players={"careless": (0.2, 4), "typical": (0.08, 5), "perfect": (0, 10)},
+    # surprises (Config.Runs.Surprises) on road jobs: chance of one, and what each adds to the pay
+    surprises=dict(chance=0.2, reroute=0.2, chase=0.15, offer=1.6),
+    # and how players take them: chance of keeping the cargo in a chase, and of selling to a buyer
+    surprise_players={"careless": (0.6, 0.5), "typical": (0.85, 0.3), "perfect": (1, 0.3)},
     # average tier pay before the loop rework, to compare with (v0.7)
     old_pay={"Routine": 575, "Standard": 1050, "High-value": 1850},
     players={"careless": (0.3, 0.2, 0.4, 2.0, 30), "typical": (0.5, 0.45, 0.65, 0.9, 20), "perfect": (1, 1, 1, 0, 0)},
@@ -219,6 +223,21 @@ for who in CFG["players"]:
     lose, every = CFG["streak_players"][who]
     print(f"{who:9} collects every {every} jobs, loses the pot on {lose:.0%} of jobs: +{streak_share(who):.1%}")
 
+
+
+def surprise_share(who):
+    """What surprises add on average, as a share of a road job's pay (before any fine)."""
+    S = CFG["surprises"]
+    keep, sell = CFG["surprise_players"][who]
+    each = (S["reroute"], keep * S["chase"] - (1 - keep), sell * (S["offer"] - 1))
+    return S["chance"] * sum(each) / 3
+
+
+print("\n== Surprises (added to the average road job's pay) ==")
+for who in CFG["players"]:
+    keep, sell = CFG["surprise_players"][who]
+    print(f"{who:9} keeps the cargo in {keep:.0%} of chases, sells to {sell:.0%} of buyers: {surprise_share(who):+.1%}")
+
 print("\n== All of it, against what jobs paid before the loop rework ==")
 print(f"{'kind':9}{'tier':12}" + "".join(f"{who:>10}" for who in CFG["players"]))
 for kind in CFG["kinds"]:
@@ -231,6 +250,6 @@ for kind in CFG["kinds"]:
             fast, smooth, unseen, _, _ = CFG["players"][who]
             bonus = CFG["bonus_share"] * (fast + unseen + (smooth if kind in ("car", "van") else 0))
             # the pot's share is of the pay before bonuses
-            total = trait / (1 + bonus) * (1 + bonus + streak_share(who))
+            total = trait / (1 + bonus) * (1 + bonus + streak_share(who) + (surprise_share(who) if kind in ("backpack", "car", "van") else 0))
             row += f"{base * total - 1:+10.0%}"
         print(f"{kind:9}{tier:12}{row}")

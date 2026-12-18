@@ -1024,6 +1024,22 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		else
 			HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName}{who}. Anyone else is not with us.`, 7)
 		end
+	elseif status == "rerouted" then
+		-- a surprise on the way: the dropoff moved, or the load's been sold to a rival
+		activeContract = contract
+		activeCollector = if details and typeof(details.collector) == "string" then details.collector else nil
+		local who = if activeCollector then ` · hand it to {activeCollector} only` else ""
+		HudController.setObjective(`Deliver to {contract.dropoffName}{who}`, "dropoff")
+		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
+		if details and details.buyer and details.betrayed then
+			local owes = if details.debt then ` · you owe {details.betrayed} {Theme.money(details.debt)}` else ""
+			HudController.notify("dropoff", `Sold to {details.buyer}`, `Take it to {contract.dropoffName}{who}{owes}{repText(details.reputation, details.betrayed)}`, 8, true)
+		else
+			local extra = details and details.extra
+			local more = if extra and extra > 0 then ` They're adding {Theme.money(extra)}.` else ""
+			HudController.notify("dropoff", "Change of plan", `{contract.syndicate} moved the drop to {contract.dropoffName}{who}.{more}`, 8, true)
+		end
+		refreshActiveCard()
 	else
 		activeContract, activeStage, activePasscode, activeCollector = nil, nil, nil, nil
 		fetchVehicle = nil
@@ -1058,6 +1074,10 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			if bonuses and bonusPaid then
 				skimText ..= ` · +{Theme.money(bonusPaid)} bonus ({table.concat(bonuses, ", ")})`
 			end
+			local surprisePaid = details and details.surprisePaid
+			if surprisePaid then
+				skimText ..= ` · +{Theme.money(surprisePaid)} for the trouble`
+			end
 			local streakAdded = details and details.streakAdded
 			if streakAdded then
 				skimText ..= ` · +{Theme.money(streakAdded)} to your streak pot`
@@ -1084,6 +1104,8 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 				HudController.notify("danger", "Missed the drop", `The crate came down nowhere near {contract.dropoffName}. It's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
 			elseif status == "failed" and details and details.impostor then
 				HudController.notify("danger", "Wrong collector", `That wasn't {contract.syndicate}'s collector. The cargo's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
+			elseif status == "failed" and details and details.robbedBy then
+				HudController.notify("danger", "Robbed", `{details.robbedBy} took the cargo off you.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
 			elseif status == "failed" then
 				HudController.notify("danger", "Job failed", `The cargo is gone.{owes}{repText(details and details.reputation, contract.syndicate)}`, 6)
 			else

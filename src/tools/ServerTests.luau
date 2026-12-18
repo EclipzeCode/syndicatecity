@@ -103,10 +103,28 @@ local function rootOf(player)
 end
 
 local function teleport(player, position)
-	local root = rootOf(player)
-	if root then
-		root.AssemblyLinearVelocity = Vector3.zero
-		player.Character:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+	-- (the ground there has to reach the client first, or now and then they fall through it)
+	pcall(function()
+		player:RequestStreamAroundAsync(position, 3)
+	end)
+	-- (the client owns its character: a late update from it can put them back where they were, so
+	-- make sure they've stayed, twice running)
+	local stayed = 0
+	for _ = 1, 12 do
+		local root = rootOf(player)
+		if not root then
+			return
+		end
+		if stayed == 0 then
+			root.AssemblyLinearVelocity = Vector3.zero
+			player.Character:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+		end
+		task.wait(0.15)
+		local off = root.Position - position
+		stayed = if Vector3.new(off.X, 0, off.Z).Magnitude < 8 then stayed + 1 else 0
+		if stayed == 2 then
+			return
+		end
 	end
 end
 
@@ -3554,6 +3572,7 @@ local balanceV04Tests = V04.balanceTests
 local garageTests, jouleTests = V04.garageTests, V04.jouleTests
 local guideTests = V04.guideTests
 local Runs = require(script.Parent.ServerTestsRuns)({ check = check, teleport = teleport })
+local Surprises = require(script.Parent.ServerTestsSurprises)({ check = check, teleport = teleport, waitFor = waitFor })
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -3570,6 +3589,7 @@ return function(services, mode: string?)
 	-- cargo rules and bonuses would change what the older tests expect to be paid
 	services.JobService.debugPauseRuns(true)
 	services.TipService.debugPause(true)
+	services.SurpriseService.debugPause(true)
 	suspicionTests()
 	Runs.runRuleTests()
 	Runs.streakRuleTests()
@@ -3658,6 +3678,9 @@ return function(services, mode: string?)
 		services.JobService.debugPauseRuns(true)
 		ok, err = pcall(Runs.streakTests, services, player)
 		check("hot streak tests ran", ok, err)
+		services.JobService.debugPauseRuns(true)
+		ok, err = pcall(Surprises.surpriseTests, services, player)
+		check("surprise tests ran", ok, err)
 		services.JobService.debugPauseRuns(true)
 		ok, err = pcall(garageTests, services, player)
 		check("garage tests ran", ok, err)
@@ -3753,6 +3776,7 @@ return function(services, mode: string?)
 		stopWatching()
 	end
 	services.TipService.debugPause(false)
+	services.SurpriseService.debugPause(false)
 	table.insert(results, `{failures} failure(s)`)
 	return table.concat(results, "\n")
 end
