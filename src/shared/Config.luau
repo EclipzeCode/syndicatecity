@@ -952,7 +952,7 @@ local Config = {
 		-- capitals) are how it looks in text chat (client: ChatRankController)
 		Ranks = {
 			{ Id = "courier", Name = "Courier", StreetRep = 0, Vehicle = "backpack", Color = Color3.fromRGB(168, 176, 190), Shout = false },
-			{ Id = "runner", Name = "Runner", StreetRep = 30, Vehicle = "car", Color = Color3.fromRGB(108, 214, 130), Shout = false },
+			{ Id = "runner", Name = "Runner", StreetRep = 15, Vehicle = "car", Color = Color3.fromRGB(108, 214, 130), Shout = false },
 			{ Id = "hauler", Name = "Hauler", StreetRep = 150, Vehicle = "van", Color = Color3.fromRGB(84, 176, 255), Shout = false },
 			{ Id = "captain", Name = "Captain", StreetRep = 400, Vehicle = "boat", Color = Color3.fromRGB(190, 120, 255), Shout = false },
 			{ Id = "kingpin", Name = "Kingpin", StreetRep = 900, Vehicle = "plane", Color = Color3.fromRGB(255, 190, 40), Shout = true },

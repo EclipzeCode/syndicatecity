@@ -3540,6 +3540,7 @@ local jobKindRuleTests, jobKindTests, crewRuleTests, crewTests = V04.jobKindRule
 local balanceV04Tests = V04.balanceTests
 local garageTests, jouleTests = V04.garageTests, V04.jouleTests
 local guideTests = V04.guideTests
+local Runs = require(script.Parent.ServerTestsRuns)({ check = check, teleport = teleport })
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -3604,6 +3605,8 @@ return function(services, mode: string?)
 		check("first-time tip tests ran", ok, err)
 		ok, err = pcall(V04.publicStatsTests, services, player)
 		check("public stats tests ran", ok, err)
+		ok, err = pcall(Runs.runStatsTests, services, player)
+		check("run measurement tests ran", ok, err)
 		ok, err = pcall(garageTests, services, player)
 		check("garage tests ran", ok, err)
 		ok, err = pcall(jouleTests, services, player)

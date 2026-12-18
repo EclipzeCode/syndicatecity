@@ -11,7 +11,7 @@ CFG = dict(
     },
     rep_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Reputation.Gain (syndicate rep)
     street_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Progression.Gain
-    ranks=[("courier", 0), ("runner", 30), ("hauler", 150), ("captain", 400), ("kingpin", 900)],
+    ranks=[("courier", 0), ("runner", 15), ("hauler", 150), ("captain", 400), ("kingpin", 900)],
     kinds={  # id: rank, tiers allowed, PayScale, UnitScale, RepScale, time factor (route time multiplier)
         "backpack": ("courier", ["Routine"], 0.55, 0.5, 1.0, 1.0),
         "car": ("runner", None, 1.0, 1.0, 1.0, 1.0),

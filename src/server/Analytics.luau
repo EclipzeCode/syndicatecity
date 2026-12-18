@@ -12,6 +12,12 @@
 --   InsiderHired      value = what it cost
 --   LeadKilled        value = what it cost; field = "gone" or "caught"
 --   ItemUsed          value 1; field = the item (fake plates, disguise, jerry can, burner)
+--   RunEnded          value = seconds since the job was taken; fields = "delivered", "failed", "busted",
+--                     "canceled" or "left", the job's size ("first": the guided one), its tier
+--   NextJob           value = seconds from one run's end to taking the next job; fields = how that
+--                     run ended, the next job's size
+--   SessionJobs       on leaving: value = contracts delivered this session; fields = rank, "mid-run"
+--                     or "between runs"
 -- Every event also goes on a short list kept here, so tests can see what was logged.
 
 local AnalyticsService = game:GetService("AnalyticsService")

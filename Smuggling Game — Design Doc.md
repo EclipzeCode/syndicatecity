@@ -599,7 +599,7 @@ Every clean delivery earns Street Rep, more for bigger tiers and bigger jobs. Re
 | Rank | Street Rep | Job size | Needs | Pay (x tier) |
 | --- | --- | --- | --- | --- |
 | Courier | 0 | Backpack: short Routine runs, worn on the back, half the police attention | Nothing | 0.55 |
-| Runner | 30 | Car boot, as before | Any car | 1 |
+| Runner | 15 | Car boot, as before | Any car | 1 |
 | Hauler | 150 | Van: Standard and High-value only, bigger loads | A van at the pickup | 1.7 |
 | Captain | 400 | Boat: dock to dock on the river and out at sea | A boat alongside the dock | 2.4 |
 | Kingpin | 900 | Plane drop: flown from the airstrip, the crate dropped over a drop zone by parachute | A plane on the runway | 2.8 |
@@ -650,10 +650,10 @@ A balance simulation (`tools/balance_v04.py`, run outside the game) mirrors the 
 
 | Rank | Reached after | Played |
 | --- | --- | --- |
-| Runner | 10 jobs | About 25 minutes |
-| Hauler | 25 jobs | About 1.5 hours |
-| Captain | 45 jobs | About 3.5 hours |
-| Kingpin | 73 jobs | About 6 hours |
+| Runner | 5 jobs | About 12 minutes |
+| Hauler | 23 jobs | About 1.5 hours |
+| Captain | 42 jobs | About 3.5 hours |
+| Kingpin | 70 jobs | About 6 hours |
 
 Each rank takes more work than the last, and none takes more than 40 of its best jobs.
 
@@ -688,6 +688,8 @@ New custom events cover v0.4:
 - promotions and plane drops;
 - rent, stash use and raids;
 - perks earned, lieutenant positions taken or quit, and brokered jobs.
+
+Three more measure the core loop, to compare one build with the next: `RunEnded` (how each run ended and how long it took), `NextJob` (seconds until the player took another) and `SessionJobs` (contracts delivered before leaving).
 
 ### Testing
 

@@ -32,6 +32,7 @@ local CrewService = require(Services.CrewService)
 local RobberyService = require(Services.RobberyService)
 local GuideService = require(Services.GuideService)
 local TipService = require(Services.TipService)
+local RunStatsService = require(Services.RunStatsService)
 local PublicStatsService = require(Services.PublicStatsService)
 
 PlayerDataService.init()
@@ -63,6 +64,7 @@ CrewService.init()
 RobberyService.init()
 GuideService.init()
 TipService.init()
+RunStatsService.init()
 PublicStatsService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
@@ -104,6 +106,7 @@ if game:GetService("RunService"):IsStudio() then
 				RobberyService = RobberyService,
 				GuideService = GuideService,
 				TipService = TipService,
+				RunStatsService = RunStatsService,
 				PublicStatsService = PublicStatsService,
 			}, command)
 		end

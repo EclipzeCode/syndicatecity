@@ -681,7 +681,7 @@ return function(helpers)
 		local toHauler = jobsFor(2, 3, "car", "High-value")
 		local toCaptain = jobsFor(3, 4, "van", "High-value")
 		local toKingpin = jobsFor(4, 5, "boat", "High-value")
-		check("a Courier is a Runner within a dozen backpack jobs", toRunner <= 12, toRunner)
+		check("a Courier is a Runner after about five backpack jobs", toRunner >= 4 and toRunner <= 6, toRunner)
 		check("each rank after takes more work than the last", toHauler < toCaptain and toCaptain < toKingpin, `{toHauler} {toCaptain} {toKingpin}`)
 		check("but no rank takes more than 40 of its best jobs", toKingpin <= 40, toKingpin)
 		-- money: every size pays more than the one below, and the top two aren't far apart
