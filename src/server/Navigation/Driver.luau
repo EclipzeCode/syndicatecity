@@ -419,13 +419,25 @@ function Driver.cruise(state: State, speed: number, dt: number, now: number, opt
 	Driver.drive(state, target, speed, dt, now, options)
 end
 
--- A random next node that isn't straight back, unless it's a dead end.
+-- A road that leads nowhere else (into the airstrip's lot, say): wandering cars keep out.
+local function deadEnd(id: string): boolean
+	return #RoadGraph.nodes[id].links <= 1
+end
+
+-- A random next node that isn't straight back or down a dead end, unless there's no other way.
 function Driver.randomNext(state: State, rng: Random): string
 	local here = RoadGraph.nodes[state.to]
 	local options = {}
 	for _, id in here.links do
-		if id ~= state.from then
+		if id ~= state.from and not deadEnd(id) then
 			table.insert(options, id)
+		end
+	end
+	if #options == 0 then
+		for _, id in here.links do
+			if id ~= state.from then
+				table.insert(options, id)
+			end
 		end
 	end
 	if #options == 0 then
@@ -565,7 +577,7 @@ function Driver.findSpawn(rng: Random, options: SpawnOptions?): Spawn?
 		local node = nodes[id]
 		if opts.district == nil or node.district == opts.district then
 			for _, other in node.links do
-				if (nodes[other].position - node.position).Magnitude >= SPAWN_NODE_MARGIN * 2 + 10 then
+				if not deadEnd(id) and not deadEnd(other) and (nodes[other].position - node.position).Magnitude >= SPAWN_NODE_MARGIN * 2 + 10 then
 					table.insert(segments, { from = id, to = other })
 				end
 			end

@@ -361,9 +361,9 @@ local function defineRoads()
 	chain("street", { "HW3", "S1", "S2", "S3", "S4", "HE1" })
 	chain("dirt", { "H4", "S5", "S3" })
 	chain("street", { "S4", "S6", "HE2" })
-	-- the road into the Old Airstrip: off the farm road's corner, straight down to the runway's
-	-- edge (a dead end; "late", so the original random layout stays the same)
-	node("AP", 1700, 1416, "Outskirts")
+	-- the road into the Old Airstrip: off the farm road's corner, straight east to its lot (a dead
+	-- end, which traffic keeps out of; "late", so the original random layout stays the same)
+	node("AP", 2066, 1300, "Outskirts")
 	link("S6", "AP", "street", true)
 
 	definePinehaven()
@@ -4981,6 +4981,43 @@ function MapBuilder.rebuildFarm(): string
 	local kit = builderKit()
 	Farmstead.build(map, kit)
 	return `painted {Farmstead.paint(kit.grassSlot)} voxels`
+end
+
+-- Rebuilds one airfield (Airfield.FIELDS) on an existing map: its runway, lot, hangar and
+-- dressing, and its plane pad and office. (Its apron and job point come from JobSites, with the
+-- waterways and job points.)
+local FIELD_PARTS = { Runway = true, RunwayDash = true, Lot = true, Hangar = true }
+function MapBuilder.rebuildAirfield(name: string): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local field
+	for _, f in Airfield.FIELDS do
+		if f.name == name then
+			field = f
+		end
+	end
+	assert(field, `no airfield {name}`)
+	local outskirts, waterways = map:FindFirstChild("Outskirts"), map:FindFirstChild("Waterways")
+	local gone = 0
+	local c, size = field.runway, field.size
+	for _, d in outskirts:GetChildren() do
+		local p = if d:IsA("Model") then d:GetPivot().Position elseif d:IsA("BasePart") then d.Position else nil
+		local inside = p and math.abs(p.X - c.X) < size.X / 2 + 20 and math.abs(p.Z - c.Z) < 240
+		if d.Name == name or (inside and FIELD_PARTS[d.Name]) then
+			d:Destroy()
+			gone += 1
+		end
+	end
+	for _, d in waterways:GetChildren() do
+		if d.Name == `{name} office` or (d.Name == "PlaneSpawn" and d:GetAttribute("Lot") == name) then
+			d:Destroy()
+			gone += 1
+		end
+	end
+	local kit = builderKit()
+	Airfield.buildField(outskirts, kit, field)
+	Airfield.office(waterways, { part = part, craftCounter = craftCounter, signBoard = signBoard }, field)
+	return `rebuilt {name} ({gone} old pieces removed)`
 end
 
 function MapBuilder.build()

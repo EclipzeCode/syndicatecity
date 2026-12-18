@@ -32,7 +32,7 @@ JobSites.Road = {
 	{ name = "Container Yard", tag = "Dropoff", district = "Docks", position = Vector3.new(3370, WALK, 120) },
 	{ name = "Highway Rest Stop", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1950, ROAD, 590) },
 	{ name = "Farmstead Barn", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-900, GRASS + 0.3, 1860) },
-	{ name = "Old Airstrip", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1840, ROAD + 0.1, 1540) },
+	{ name = "Old Airstrip", tag = "Dropoff", district = "Outskirts", position = Vector3.new(2100, ROAD + 0.1, 1330) },
 	{ name = "Pinehaven Gas", tag = "Dropoff", district = "Pinehaven", position = Vector3.new(-2520, WALK + 0.2, 90) },
 	{ name = "Highway Outlook", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-3130, GRASS, 392), layby = true },
 	{ name = "Logging Camp", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1432, GRASS, -2000), layby = true },
@@ -61,7 +61,8 @@ JobSites.Water = {
 -- theirs while flying). Only drops a proper flight from the apron are paired with it
 -- (Config.Jobs.MinOpenDistance).
 JobSites.Air = {
-	{ name = "Airstrip Apron", tag = "Pickup", district = "Outskirts", position = Vector3.new(1600, ROAD + 0.1, 1395) },
+	-- (at the Old Airstrip's east end, so a plane loaded there has the whole runway ahead of it)
+	{ name = "Airstrip Apron", tag = "Pickup", district = "Outskirts", position = Vector3.new(2335, ROAD + 0.1, 1395) },
 	{ name = "Westwind Apron", tag = "Pickup", district = "Outskirts", position = Vector3.new(-3320, ROAD + 0.1, 698) },
 	{ name = "Pine Ridge Clearing", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2000, GRASS, -1300) },
 	{ name = "Farmland Field", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1500, GRASS, 1500) },

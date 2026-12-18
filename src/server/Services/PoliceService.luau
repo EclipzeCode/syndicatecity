@@ -658,12 +658,19 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- The next node after arriving at `cop.driver.to`: on its beat when it can, heading back toward the
--- beat when it has wandered off it, never straight back unless it's a dead end.
+-- beat when it has wandered off it, never straight back unless it's a dead end, and never down a
+-- road that leads nowhere else (into the airstrip's lot) unless there's no other way.
 local function nextPatrolNode(cop: Cop): string
 	local here = nodes[cop.driver.to]
 	local options, onBeat = {}, {}
+	local through = 0
 	for _, id in here.links do
-		if id ~= cop.driver.from then
+		if id ~= cop.driver.from and #nodes[id].links > 1 then
+			through += 1
+		end
+	end
+	for _, id in here.links do
+		if id ~= cop.driver.from and (through == 0 or #nodes[id].links > 1) then
 			table.insert(options, id)
 			if cop.beat and nodes[id].district == cop.beat then
 				table.insert(onBeat, id)
