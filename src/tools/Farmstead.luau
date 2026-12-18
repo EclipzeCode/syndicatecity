@@ -5,7 +5,12 @@
 -- the cow pasture and the pigs on the east, the orchard past the house, and the fields behind,
 -- with sunflowers along the road.
 --
--- The models are from art/blender/farm.py and farm_props.py (Tools.Meshes). MapBuilder passes in its helpers (`kit`).
+-- The ground is painted into the terrain (Farmstead.paint): dirt for the yard and its lanes and
+-- tracks, soil for the fields, longer grass round them, so their edges blend instead of stopping
+-- at a line. Uncut verges, hedgerows with gates, a stone wall and power poles along the road, and
+-- shrubs and long grass along every fence carry the farm out into the country.
+--
+-- The models are from art/blender/farm.py, farm_props.py and farm_edges.py (Tools.Meshes). MapBuilder passes in its helpers (`kit`).
 
 local CollectionService = game:GetService("CollectionService")
 
@@ -20,8 +25,7 @@ Farmstead.GROUND = { -1200, 1740, -605, 2150 }
 local rgb = Color3.fromRGB
 local CREAM = rgb(250, 240, 214)
 local WARM = rgb(255, 214, 150)
-local SOIL = rgb(96, 68, 50)
-local DIRT_TOP = 0.2
+local DIRT_TOP = 0
 -- (near-white wood blooms in full sun)
 local FENCE = { tints = { Body = rgb(206, 202, 194) } }
 local WOOL = rgb(222, 217, 206)
@@ -37,6 +41,53 @@ local FIELDS = {
 	{ "CropPumpkin", -710, 2052, 4, 2 },
 	{ "CropCabbage", -710, 2112, 4, 2 },
 }
+
+-- The painted ground: terrain slots of its own (Terrain:SetMaterialSlot), so the colors are the
+-- farm's and nothing else's.
+local DIRT, SOIL, VERGE = 48, 49, 50
+local WORN = 51 -- (no longer painted: a rerun turns any left back to grass)
+local SLOTS = {
+	{ slot = DIRT, material = Enum.Material.Ground, color = rgb(214, 174, 122) },
+	{ slot = SOIL, material = Enum.Material.Mud, color = rgb(122, 88, 62) },
+	{ slot = VERGE, material = Enum.Material.Grass, color = rgb(140, 196, 92) },
+}
+
+-- Where the ground is dirt: { kind, ... }. "box" x0, z0, x1, z1, corner radius; "path" width, points.
+local YARD = {
+	{ "box", -982, 1778, -778, 1923, 18 }, -- the yard
+	{ "path", 13, { -778, 1712 }, { -778.5, 1746 }, { -780, 1784 } }, -- in from the road, under the gateway
+	{ "box", -923, 1915, -877, 1994, 5 }, -- through the barn
+	{ "path", 16, { -900, 1990 }, { -928, 2006 }, { -960, 2000 }, { -967, 1960 }, { -966, 1915 } }, -- the lane round behind it
+	{ "path", 11, { -1112, 2012 }, { -660, 2012 } }, -- the track along the fields
+	{ "path", 9, { -944, 2008 }, { -944, 2156 } }, -- out to the gates
+	{ "path", 9, { -781, 2008 }, { -781, 2156 } },
+	{ "path", 7, { -1028, 1906 }, { -985, 1900 } }, -- to the henhouse
+	{ "path", 10, { -785, 1879 }, { -762, 1879 } }, -- through the pasture gate
+	{ "box", -1060, 1912, -1016, 1958, 10 }, -- the hens' run
+}
+
+-- the fields' soil, { x0, z0, x1, z1 } with their margins (see FIELDS)
+local function fieldBox(f): { number }
+	local w, d = f[4] * TILE, f[5] * TILE
+	return { f[2] - w / 2 - 2, f[3] - d / 2 - 2, f[2] + w / 2 + 2, f[3] + d / 2 + 2 }
+end
+
+-- The uncut edges of the fields (FieldVerge runs), { x0, z0, x1, z1 } along their middle lines.
+local VERGES = {
+	{ -954, 1740, -806, 1740 }, { -958, 1744, -958, 1772 }, { -802, 1744, -802, 1772 }, -- sunflowers
+	{ -1114, 2022, -966, 2022 }, { -1114, 2130, -966, 2130 }, { -1118, 2026, -1118, 2126 }, { -962, 2026, -962, 2126 }, -- corn
+	{ -924, 2032, -800, 2032 }, { -924, 2140, -800, 2140 }, { -928, 2036, -928, 2136 }, { -796, 2036, -796, 2136 }, -- wheat
+	{ -760, 2022, -660, 2022 }, { -760, 2142, -660, 2142 }, { -760, 2082, -660, 2082 }, -- pumpkins and cabbages
+	{ -764, 2026, -764, 2138 }, { -656, 2026, -656, 2138 },
+}
+
+-- Hedgerows round the back and sides, gaps for the gates; and the stone wall along the road.
+local HEDGES = {
+	{ -1196, 2152, -952, 2152 }, { -936, 2152, -789, 2152 }, { -773, 2152, -620, 2152 },
+	{ -1198, 1746, -1198, 2150 }, { -618, 1746, -618, 2150 },
+}
+local GATES = { { -944, 2152 }, { -781, 2152 } }
+local WALLS = { { -1192, 1733, -796, 1733 }, { -761, 1733, -616, 1733 } }
 
 -- { animal, x, z, degrees, scale }
 local ANIMALS = {
@@ -65,6 +116,87 @@ local ANIMALS = {
 	{ "Chicken", -999, 1905, -20, 1 },
 }
 
+-- Signed distance from a point to a box with round corners (negative inside).
+local function boxDistance(x: number, z: number, x0: number, z0: number, x1: number, z1: number, radius: number): number
+	local qx = math.abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - radius)
+	local qz = math.abs(z - (z0 + z1) / 2) - ((z1 - z0) / 2 - radius)
+	return math.sqrt(math.max(qx, 0) ^ 2 + math.max(qz, 0) ^ 2) + math.min(math.max(qx, qz), 0) - radius
+end
+
+-- From a point to a path `width` wide (negative on it).
+local function pathDistance(x: number, z: number, width: number, points: { { number } }): number
+	local best = math.huge
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local abx, abz = b[1] - a[1], b[2] - a[2]
+		local t = math.clamp(((x - a[1]) * abx + (z - a[2]) * abz) / (abx * abx + abz * abz), 0, 1)
+		best = math.min(best, math.sqrt((x - a[1] - abx * t) ^ 2 + (z - a[2] - abz * t) ^ 2))
+	end
+	return best - width / 2
+end
+
+-- What the farm's ground is at a point: a slot, or nil for the plain grass.
+local function groundAt(x: number, z: number): number?
+	-- (edges wander, at more than one scale)
+	local wobble = math.noise(x / 26, z / 26, 4.1) * 5 + math.noise(x / 9, z / 9, 9.3) * 2
+	for _, f in FIELDS do
+		local b = fieldBox(f)
+		local d = boxDistance(x, z, b[1], b[2], b[3], b[4], 3)
+		if d < math.noise(x / 7, z / 7, 2.2) * 1.2 then
+			return SOIL
+		end
+	end
+	local yard = math.huge
+	for _, shape in YARD do
+		yard = math.min(yard, if shape[1] == "box" then boxDistance(x, z, shape[2], shape[3], shape[4], shape[5], shape[6]) else pathDistance(x, z, shape[2], { select(3, table.unpack(shape)) }))
+	end
+	if yard < wobble * 0.6 then
+		return DIRT
+	end
+	if boxDistance(x, z, -757, 1959, -711, 1989, 6) < 0 then -- the pigs' pen
+		return SOIL
+	end
+	for _, f in FIELDS do -- longer grass round the fields
+		local b = fieldBox(f)
+		if boxDistance(x, z, b[1], b[2], b[3], b[4], 3) < 8 + wobble * 0.6 then
+			return VERGE
+		end
+	end
+	return nil
+end
+
+-- Paints the farm's ground into the terrain (run after Landscape, which shapes the land).
+-- `grass` is the plain's grass slot (kit.grassSlot); only voxels of that, or of the farm's own
+-- slots, are repainted, so running it again is safe.
+function Farmstead.paint(grass: number)
+	local terrain = workspace.Terrain
+	for _, def in SLOTS do
+		terrain:SetMaterialSlot(def.slot, def.material, "", def.color)
+	end
+	local mine = { [grass] = true, [DIRT] = true, [SOIL] = true, [VERGE] = true, [WORN] = true }
+	local x0, z0, x1, z1 = -1216, 1720, -596, 2168
+	local region = Region3.new(Vector3.new(x0, -12, z0), Vector3.new(x1, 8, z1)):ExpandToGrid(4)
+	local channels = terrain:ReadVoxelChannels(region, 4, { "SolidMaterialIndex", "SolidOccupancy", "LiquidOccupancy" })
+	local material = channels.SolidMaterialIndex
+	local corner = region.CFrame.Position - region.Size / 2
+	local painted = 0
+	for i = 1, #material do
+		local x = corner.X + (i - 0.5) * 4
+		for k = 1, #material[i][1] do
+			local z = corner.Z + (k - 0.5) * 4
+			local slot = groundAt(x, z) or grass
+			for j = 1, #material[i] do
+				if mine[material[i][j][k]] and material[i][j][k] ~= slot then
+					material[i][j][k] = slot
+					painted += 1
+				end
+			end
+		end
+	end
+	terrain:WriteVoxelChannels(region, 4, { SolidMaterialIndex = material, SolidOccupancy = channels.SolidOccupancy, LiquidOccupancy = channels.LiquidOccupancy })
+	return painted
+end
+
 function Farmstead.build(map: Instance, kit)
 	local farm = Instance.new("Folder")
 	farm.Name = "Farmstead"
@@ -81,17 +213,39 @@ function Farmstead.build(map: Instance, kit)
 	local function put(asset: string, cf: CFrame, look): Model?
 		return Meshes.place(farm, asset, cf, look)
 	end
-	-- Flat ground of one color between two corners.
-	local function ground(name: string, x0: number, z0: number, x1: number, z1: number, color: Color3, top: number?)
-		local p = part(farm, {
-			Name = name,
-			Size = Vector3.new(x1 - x0, 1, z1 - z0),
-			Position = Vector3.new((x0 + x1) / 2, (top or DIRT_TOP) - 0.5, (z0 + z1) / 2),
-			Color = color,
-			CastShadow = false,
-		})
-		p:SetAttribute("Surface", "dirt")
-		return p
+	-- A row of `asset` from a to b, `each` studs a piece, along a straight line.
+	local function run(asset: string, each: number, a: { number }, b: { number }, look)
+		local from, to = Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2])
+		local along = (to - from).Unit
+		Meshes.run(farm, asset, CFrame.fromMatrix((from + to) / 2, along, Vector3.yAxis), (to - from).Magnitude, each, look)
+	end
+	-- Whether nothing stands within `r` of a point (the ground doesn't count).
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = { workspace.Terrain }
+	local function free(x: number, z: number, r: number): boolean
+		for _, hit in workspace:GetPartBoundsInBox(CFrame.new(x, 4, z), Vector3.new(r * 2, 6, r * 2), overlap) do
+			if hit.CanCollide or hit.Transparency < 1 then
+				return false
+			end
+		end
+		for _, hit in farm:GetDescendants() do
+			if hit:IsA("BasePart") and math.abs(x - hit.Position.X) < hit.Size.X / 2 + r and math.abs(z - hit.Position.Z) < hit.Size.Z / 2 + r then
+				return false
+			end
+		end
+		return true
+	end
+	-- Long grass, a flower patch or a shrub at a point, if there's room.
+	local function plant(x: number, z: number, shrubs: number?)
+		local roll = rng:NextNumber()
+		if roll < (shrubs or 0) then
+			if free(x, z, 3) then
+				put(if rng:NextNumber() < 0.5 then "ShrubWhite" else "ShrubPink", turned(x, z, rng:NextNumber(0, 360)), { scale = Vector3.one * rng:NextNumber(0.75, 1.15) })
+			end
+		elseif free(x, z, 1.5) then
+			put(if roll < 0.7 then "MeadowClump" else "MeadowClumpB", turned(x, z, rng:NextNumber(0, 360)), { scale = Vector3.one * rng:NextNumber(0.8, 1.3) })
+		end
 	end
 	-- Fence around a list of corners; `gaps` = { [side] = { from, to } } leaves part of a side open, in
 	-- studs along it.
@@ -157,9 +311,6 @@ function Farmstead.build(map: Instance, kit)
 			})
 		end
 	end
-	ground("Lot", -921, 1919, -879, 1986, Palette.Dirt, 0.16)
-	ground("Lot", -976, 1986, -880, 2010, Palette.Dirt, 0.18)
-	ground("Lot", -976, 1918, -952, 1987, Palette.Dirt, 0.17)
 	-- hay in the stalls and up in the lofts
 	for _, b in { { -16.2, 7, 0.2 }, { -16.2, -7, 0.2 }, { 16.2, 21, 0.2 }, { -16.2, 14, 14.4 }, { 16.2, 2, 14.4 }, { 16.2, 18, 14.4 }, { -16.2, -14, 14.4 } } do
 		put("HayStack", CFrame.new(-900, 0, 1955) * CFrame.new(b[1], b[3], b[2]) * CFrame.Angles(0, math.rad(90), 0), { scale = if b[3] > 10 then Vector3.one * 0.85 else nil })
@@ -238,12 +389,11 @@ function Farmstead.build(map: Instance, kit)
 	kit.tree(farm, Vector3.new(-655, 0, 1925), 1.1)
 	kit.tree(farm, Vector3.new(-650, 0, 1806), 1)
 
-	ground("Mud", -757, 1959, -711, 1989, rgb(118, 84, 62), 0.12)
 	fence("FarmFence", 12, { { -760, 1956 }, { -708, 1956 }, { -708, 1992 }, { -760, 1992 } })
 	put("WaterTrough", turned(-734, 1961, 0))
 
 	for _, a in ANIMALS do
-		put(a[1], turned(a[2], a[3], a[4], if a[1] == "Pig" then 0.12 else 0), { scale = Vector3.one * a[5], tints = if a[1] == "Sheep" then { Body = WOOL } else nil })
+		put(a[1], turned(a[2], a[3], a[4], 0), { scale = Vector3.one * a[5], tints = if a[1] == "Sheep" then { Body = WOOL } else nil })
 	end
 
 	for i = 0, 2 do
@@ -260,12 +410,11 @@ function Farmstead.build(map: Instance, kit)
 	for _, f in FIELDS do
 		local crop, cx, cz, nx, nz = f[1], f[2], f[3], f[4], f[5]
 		local w, d = nx * TILE, nz * TILE
-		ground("Field", cx - w / 2 - 2, cz - d / 2 - 2, cx + w / 2 + 2, cz + d / 2 + 2, SOIL, 0.14)
 		for i = 1, nx do
 			for j = 1, nz do
 				-- every other tile back to front, so they don't look the same (sunflowers all face the road)
 				local back = crop ~= "CropSunflower" and (i * 3 + j * 5) % 4 < 2
-				put(crop, CFrame.new(cx - w / 2 + (i - 0.5) * TILE, 0.1, cz - d / 2 + (j - 0.5) * TILE) * CFrame.Angles(0, if back then math.pi else 0, 0))
+				put(crop, CFrame.new(cx - w / 2 + (i - 0.5) * TILE, 0, cz - d / 2 + (j - 0.5) * TILE) * CFrame.Angles(0, if back then math.pi else 0, 0))
 			end
 		end
 		task.wait()
@@ -275,6 +424,114 @@ function Farmstead.build(map: Instance, kit)
 	for _, at in { { -794, 2046, 10 }, { -790, 2070, 80 }, { -794, 2098, 40 }, { -954, 2022, 60 } } do
 		put("HayRound", turned(at[1], at[2], at[3]))
 	end
+	-----------------------------------------------------------------------------------------------
+	-- The edges: verges round the fields, hedges and gates, the wall and poles along the road
+	-----------------------------------------------------------------------------------------------
+
+	for _, v in VERGES do
+		run("FieldVerge", TILE, { v[1], v[2] }, { v[3], v[4] })
+	end
+	for _, f in FIELDS do -- long grass at the fields' corners
+		local box = fieldBox(f)
+		for _, c in { { box[1] - 4, box[2] - 4 }, { box[3] + 4, box[2] - 4 }, { box[1] - 4, box[4] + 4 }, { box[3] + 4, box[4] + 4 } } do
+			put("MeadowClump", turned(c[1], c[2], rng:NextNumber(0, 360)), { scale = Vector3.one * 1.2 })
+		end
+	end
+	for _, h in HEDGES do
+		run("Hedgerow", 24, { h[1], h[2] }, { h[3], h[4] })
+	end
+	for _, g in GATES do
+		put("FieldGate", facing(g[1], g[2], NORTH))
+	end
+	for _, w in WALLS do
+		run("StoneWall", 12, { w[1], w[2] }, { w[3], w[4] })
+	end
+	-- an old tree in the hedge now and then, as hedgerows have
+	for _, at in { { -1150, 2150 }, { -1020, 2151 }, { -860, 2150 }, { -700, 2152 }, { -1197, 1840 }, { -1196, 2040 }, { -620, 1990 }, { -617, 2100 }, { -619, 1780 } } do
+		kit.tree(farm, Vector3.new(at[1] + rng:NextNumber(-3, 3), 0, at[2] + rng:NextNumber(-3, 3)), rng:NextNumber(1.1, 1.5))
+	end
+
+	-- power poles along the road, wired up
+	local poles = {}
+	for x = -1186, -610, 64 do
+		if math.abs(x - -778) > 14 then
+			local pole = put("UtilityPole", facing(x, 1726, NORTH))
+			if pole then
+				table.insert(poles, pole)
+			end
+		end
+	end
+	local function wirePoint(pole: Model, wx: number): Attachment
+		local post = pole:FindFirstChild("Pole") :: BasePart
+		local a = Instance.new("Attachment")
+		a.Name = "Wire"
+		a.Position = post.CFrame:PointToObjectSpace(pole:GetPivot() * Vector3.new(wx, 28.1, 0))
+		a.Parent = post
+		return a
+	end
+	for i = 1, #poles - 1 do
+		for _, wx in { -4, 0.9, 4 } do
+			local a0, a1 = wirePoint(poles[i], wx), wirePoint(poles[i + 1], wx)
+			local wire = Instance.new("Beam")
+			wire.Name = "Wire"
+			wire.Attachment0, wire.Attachment1 = a0, a1
+			wire.Width0, wire.Width1 = 0.14, 0.14
+			wire.Color = ColorSequence.new(rgb(46, 48, 54))
+			wire.LightInfluence = 1
+			wire.FaceCamera = true
+			wire.Segments = 12
+			-- (a sag in the middle)
+			wire.CurveSize0, wire.CurveSize1 = -6, 6
+			wire.Parent = a0.Parent
+		end
+	end
+
+	-- the woodpile and a barrow by the house
+	put("WoodPile", turned(-1084, 1878, 90))
+	put("Wheelbarrow", turned(-990, 1874, 125))
+	put("Wheelbarrow", turned(-1094, 2004, -30))
+	put("HayRound", turned(-1124, 2006, 15))
+	put("HayRound", turned(-1128, 2014, -40))
+
+	-- long grass, flowers and shrubs along the fences, the hedges, the wall and the yard's edge
+	local function along(a: { number }, b: { number }, step: number, offset: number, shrubs: number)
+		local from, to = Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2])
+		local dir = (to - from).Unit
+		local side = Vector3.new(-dir.Z, 0, dir.X)
+		for t = 0, (to - from).Magnitude, step do
+			for _, s in { -1, 1 } do
+				if rng:NextNumber() < 0.65 then
+					local p = from + dir * (t + rng:NextNumber(-step / 3, step / 3)) + side * s * (offset + rng:NextNumber(0, 2.5))
+					plant(p.X, p.Z, shrubs)
+				end
+			end
+		end
+	end
+	for _, line in {
+		{ { -768, 1792 }, { -636, 1792 } }, { { -636, 1792 }, { -636, 1946 } }, { { -768, 1946 }, { -636, 1946 } }, { { -768, 1792 }, { -768, 1870 } },
+		{ { -1092, 1800 }, { -996, 1800 } }, { { -1092, 1800 }, { -1092, 1896 } }, { { -1092, 1896 }, { -996, 1896 } },
+		{ { -1062, 1960 }, { -1014, 1960 } }, { { -1062, 1910 }, { -1062, 1960 } },
+		{ { -760, 1956 }, { -708, 1956 } }, { { -708, 1956 }, { -708, 1992 } },
+	} do
+		along(line[1], line[2], 9, 2, 0.12)
+	end
+	for _, h in HEDGES do
+		along({ h[1], h[2] }, { h[3], h[4] }, 14, 4.5, 0.25)
+	end
+	for _, w in WALLS do
+		along({ w[1], w[2] }, { w[3], w[4] }, 12, 3, 0.15)
+	end
+	-- round the yard, where the dirt gives way to grass
+	for t = 0, 1, 1 / 70 do
+		local a = t * math.tau
+		local x, z = -880 + math.cos(a) * 112, 1850 + math.sin(a) * 82
+		x, z = math.clamp(x, -995, -765), math.clamp(z, 1765, 1936)
+		if rng:NextNumber() < 0.55 then
+			plant(x + rng:NextNumber(-3, 3), z + rng:NextNumber(-3, 3), 0.1)
+		end
+	end
+	task.wait()
+
 	-- grass and flowers along the fences
 	for _ = 1, 70 do
 		local x, z = rng:NextNumber(-1190, -615), rng:NextNumber(1775, 2140)

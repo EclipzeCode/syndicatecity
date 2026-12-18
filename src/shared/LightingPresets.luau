@@ -1,6 +1,7 @@
 --!strict
--- The look of each time of day, for the polished-stylized lighting (v0.5): warm sun and soft
--- neutral shadows by day, a golden hour, a violet twilight and a readable moonlit blue night.
+-- The look of each time of day, for the polished-stylized lighting (v0.5, regraded in v1.1): a
+-- warm sun against cool blue shadows by day, with a clear deep-blue sky and only a light haze
+-- far off; a rich golden hour, a violet twilight and a readable moonlit blue night.
 -- MapBuilder.applyLighting bakes the day preset into the place; the client's LightingController
 -- blends between the presets as Lighting.ClockTime moves.
 
@@ -31,22 +32,22 @@ local rgb = Color3.fromRGB
 local LightingPresets = {}
 
 LightingPresets.Day = {
-	Brightness = 3.4,
-	ExposureCompensation = 0,
-	ColorShiftTop = rgb(255, 226, 186),
-	Ambient = rgb(92, 90, 104),
-	OutdoorAmbient = rgb(150, 148, 162),
-	AtmosphereColor = rgb(198, 222, 240),
-	AtmosphereDecay = rgb(100, 128, 172),
-	AtmosphereDensity = 0.3,
-	Glare = 0.3,
-	Haze = 1.1,
-	Saturation = 0.12,
-	Contrast = 0.1,
-	Tint = rgb(255, 244, 230),
-	BloomIntensity = 0.5,
-	BloomThreshold = 1.3,
-	SunRays = 0.05,
+	Brightness = 3.0,
+	ExposureCompensation = -0.05,
+	ColorShiftTop = rgb(255, 210, 158),
+	Ambient = rgb(88, 92, 122),
+	OutdoorAmbient = rgb(124, 134, 168),
+	AtmosphereColor = rgb(196, 214, 234),
+	AtmosphereDecay = rgb(92, 118, 172),
+	AtmosphereDensity = 0.28,
+	Glare = 0.6,
+	Haze = 1.3,
+	Saturation = 0.1,
+	Contrast = 0.18,
+	Tint = rgb(255, 242, 224),
+	BloomIntensity = 0.45,
+	BloomThreshold = 1.25,
+	SunRays = 0.08,
 } :: Preset
 
 LightingPresets.Dawn = {
@@ -57,34 +58,34 @@ LightingPresets.Dawn = {
 	OutdoorAmbient = rgb(140, 126, 150),
 	AtmosphereColor = rgb(255, 206, 190),
 	AtmosphereDecay = rgb(140, 110, 140),
-	AtmosphereDensity = 0.33,
-	Glare = 0.6,
+	AtmosphereDensity = 0.32,
+	Glare = 0.9,
 	Haze = 1.7,
-	Saturation = 0.15,
-	Contrast = 0.1,
-	Tint = rgb(255, 234, 226),
+	Saturation = 0.16,
+	Contrast = 0.14,
+	Tint = rgb(255, 232, 226),
 	BloomIntensity = 0.6,
 	BloomThreshold = 1.2,
-	SunRays = 0.08,
+	SunRays = 0.11,
 } :: Preset
 
 LightingPresets.Golden = {
 	Brightness = 3.0,
 	ExposureCompensation = 0,
-	ColorShiftTop = rgb(255, 172, 110),
-	Ambient = rgb(96, 82, 100),
-	OutdoorAmbient = rgb(150, 124, 140),
-	AtmosphereColor = rgb(255, 196, 160),
-	AtmosphereDecay = rgb(150, 96, 120),
+	ColorShiftTop = rgb(255, 160, 96),
+	Ambient = rgb(92, 80, 108),
+	OutdoorAmbient = rgb(140, 118, 146),
+	AtmosphereColor = rgb(255, 188, 146),
+	AtmosphereDecay = rgb(160, 96, 124),
 	AtmosphereDensity = 0.32,
-	Glare = 0.9,
-	Haze = 1.8,
-	Saturation = 0.22,
-	Contrast = 0.12,
-	Tint = rgb(255, 228, 206),
-	BloomIntensity = 0.6,
-	BloomThreshold = 1.2,
-	SunRays = 0.1,
+	Glare = 1.2,
+	Haze = 1.9,
+	Saturation = 0.24,
+	Contrast = 0.16,
+	Tint = rgb(255, 222, 196),
+	BloomIntensity = 0.65,
+	BloomThreshold = 1.15,
+	SunRays = 0.14,
 } :: Preset
 
 LightingPresets.Twilight = {
@@ -98,9 +99,9 @@ LightingPresets.Twilight = {
 	AtmosphereDensity = 0.33,
 	Glare = 0.3,
 	Haze = 1.6,
-	Saturation = 0.12,
-	Contrast = 0.12,
-	Tint = rgb(230, 214, 255),
+	Saturation = 0.14,
+	Contrast = 0.14,
+	Tint = rgb(228, 212, 255),
 	BloomIntensity = 0.55,
 	BloomThreshold = 1.3,
 	SunRays = 0,
@@ -112,16 +113,16 @@ LightingPresets.Night = {
 	ColorShiftTop = rgb(160, 174, 220),
 	Ambient = rgb(98, 102, 126),
 	OutdoorAmbient = rgb(132, 140, 172),
-	AtmosphereColor = rgb(76, 90, 132),
-	AtmosphereDecay = rgb(38, 46, 84),
+	AtmosphereColor = rgb(70, 86, 134),
+	AtmosphereDecay = rgb(34, 44, 88),
 	AtmosphereDensity = 0.34,
 	Glare = 0,
 	Haze = 1.4,
 	-- low bloom over a high threshold and gentle contrast: lamps and windows read as lit without
 	-- glaring
-	Saturation = -0.06,
-	Contrast = 0.04,
-	Tint = rgb(226, 232, 250),
+	Saturation = -0.02,
+	Contrast = 0.06,
+	Tint = rgb(218, 228, 255),
 	BloomIntensity = 0.5,
 	BloomThreshold = 1.35,
 	SunRays = 0,

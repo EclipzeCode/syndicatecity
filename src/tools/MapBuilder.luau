@@ -3137,16 +3137,19 @@ local function buildOutskirts(map: Instance)
 	cabin(outskirts, Vector3.new(-2900, GROUND_Y, -770), Vector3.new(0, 0, 1))
 	cabin(outskirts, Vector3.new(-2810, GROUND_Y, -735), Vector3.new(-0.4, 0, 1))
 
-	-- the farm's yard, on the south farm road (Farmstead.luau builds the rest)
+	-- the farm's yard, on the south farm road (Farmstead.luau builds the rest, and paints the dirt
+	-- into the terrain, its drive from the road too): this only marks where it is
 	local farmYard = part(outskirts, {
 		Name = "Lot",
 		Size = Vector3.new(200, 0.4, 140),
-		Position = Vector3.new(-880, GROUND_Y + 0.1, 1850),
-		Color = Palette.Dirt,
+		Position = Vector3.new(-880, GROUND_Y - 0.15, 1850),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
 		CastShadow = false,
 	})
 	farmYard:SetAttribute("Surface", "dirt")
-	farmYard:SetAttribute("NeedsDriveway", true)
 
 	Airfield.build(outskirts, { part = part, buildingTemplate = buildingTemplate, placeTemplate = placeTemplate, warehouse = warehouse, letterSign = letterSign, crateStack = crateStack, lampPost = lampPost })
 
@@ -4569,25 +4572,30 @@ function MapBuilder.applyLighting()
 	end)
 	Lighting.ClockTime = 14.5
 	Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
-	Lighting.EnvironmentDiffuseScale = 0.55
-	Lighting.EnvironmentSpecularScale = 0.6
-	Lighting.ShadowSoftness = 0.18
+	Lighting.EnvironmentDiffuseScale = 0.45
+	Lighting.EnvironmentSpecularScale = 0.7
+	Lighting.ShadowSoftness = 0.12
 	Lighting.GlobalShadows = true
 	Lighting.GeographicLatitude = 35
 
 	local atmosphere = ensure("Atmosphere", "Atmosphere") :: Atmosphere
-	atmosphere.Offset = 0.22
+	atmosphere.Offset = 0.15
 
 	local color = ensure("ColorCorrectionEffect", "ColorCorrection") :: ColorCorrectionEffect
 	color.Brightness = 0.01
 
 	local bloom = ensure("BloomEffect", "Bloom") :: BloomEffect
-	bloom.Size = 28
+	bloom.Size = 30
 
 	local rays = ensure("SunRaysEffect", "SunRays") :: SunRaysEffect
 	rays.Spread = 0.5
 
 	LightingPresets.apply(Lighting, LightingPresets.Day)
+
+	-- (v1.1) a deeper, less lime green for the plain's grass, and a breeze: it sways the long
+	-- terrain grass and carries the AmbientController's pollen and the smoke
+	workspace.Terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(98, 162, 72))
+	workspace.GlobalWind = Vector3.new(5, 0, 3)
 
 	-- the client draws a cartoon sun, moon and clouds (SkyController); keep the stars
 	local sky = ensure("Sky", "Sky") :: Sky
@@ -4962,6 +4970,19 @@ local function builderKit()
 	}
 end
 
+-- Rebuilds just Meadow Farm (Tools.Farmstead) in the finished map, and paints its ground again.
+function MapBuilder.rebuildFarm(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("Farmstead")
+	if old then
+		old:Destroy()
+	end
+	local kit = builderKit()
+	Farmstead.build(map, kit)
+	return `painted {Farmstead.paint(kit.grassSlot)} voxels`
+end
+
 function MapBuilder.build()
 	local old = workspace:FindFirstChild("Map")
 	if old then
@@ -4995,6 +5016,7 @@ function MapBuilder.build()
 	DocksDetail.build(map, kit)
 	Landscape.materials()
 	Landscape.build(map, kit)
+	Farmstead.paint(kit.grassSlot)
 	buildDriveways(map)
 	-- (v0.6) round the block corners the curves cut across, and list what else is on one
 	local curves = {}

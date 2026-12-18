@@ -74,7 +74,7 @@ MeshImporter.Buildings = {
 }
 -- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py, timber.py and farm.py write
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps" }
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -131,17 +131,21 @@ local SOFT: { [string]: boolean } = {}
 for _, name in { "Flag", "Water", "WaterTop", "Fall", "FallTop", "Flame", "FlameCore" } do
 	SOFT[name] = true
 end
+-- and long grass and flowers, wherever they grow (art/blender/farm_edges.py)
+for _, name in { "Grass", "GrassLight", "GrassDry", "Seeds", "Stems", "Moss", "Blossom", "FlowerWhite", "FlowerYellow", "FlowerBlue", "FlowerRed" } do
+	SOFT[name] = true
+end
 -- the forest's plants (art/blender/timber.py): like Nature, only a trunk stops anything
 local WILD: { [string]: boolean } = {}
 for _, name in { "FirGiant", "FirTall", "FirYoung", "TreeBirch", "Fern", "FlowersWhite", "FlowersPurple" } do
 	WILD[name] = true
 end
 -- and the farm's crops and orchard (farm_props.py)
-for _, name in { "CropCorn", "CropWheat", "CropCabbage", "CropPumpkin", "CropSunflower", "AppleTree" } do
+for _, name in { "CropCorn", "CropWheat", "CropCabbage", "CropPumpkin", "CropSunflower", "AppleTree", "FieldVerge", "MeadowClump", "MeadowClumpB", "ShrubWhite", "ShrubPink" } do
 	WILD[name] = true
 end
 -- ...but these are solid throughout: clipped hedges stand like a wall, and a dune is a hill
-local FIRM: { [string]: boolean } = { HedgeRow = true, JouleTopiary = true, SandDuneA = true, SandDuneB = true }
+local FIRM: { [string]: boolean } = { HedgeRow = true, Hedgerow = true, JouleTopiary = true, SandDuneA = true, SandDuneB = true }
 
 local function assetsFolder(): Folder
 	local assets = ServerStorage:FindFirstChild("Assets") :: Folder?
