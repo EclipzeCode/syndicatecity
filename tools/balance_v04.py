@@ -36,6 +36,15 @@ CFG = dict(
     # seconds per job that aren't the route: getting to the pickup (about the route again for
     # road jobs), the code word, loading and the handover
     overhead_s=40,
+    # cargo rules (Config.Runs.Traits): pay scale, cut per crash or second, floor, driven kinds
+    # only, needs cash on delivery; and the share of each tier's four cargoes that has each
+    traits={"fragile": (1.15, 0.1, 0.5, True, True), "hot": (1.25, 0, 1, False, False),
+            "timed": (1.2, 0.01, 0.6, False, True), "heavy": (1.15, 0, 1, True, False)},
+    cargo={"Routine": {"timed": 1}, "Standard": {"fragile": 1, "heavy": 1, "hot": 1}, "High-value": {"fragile": 2, "hot": 1, "timed": 1}},
+    cash_terms=8 / 12,  # the share of jobs paid in cash on delivery (Payments.TermWeights)
+    bonus_share=0.1,
+    # how players run them: chance of each bonus, crashes a run, seconds late when late
+    players={"careless": (0.3, 0.2, 0.4, 2.0, 30), "typical": (0.5, 0.45, 0.65, 0.9, 20), "perfect": (1, 1, 1, 0, 0)},
 )
 
 for arg in sys.argv[1:]:
@@ -157,3 +166,29 @@ for kind in CFG["kinds"]:
 for kind in ["car", "boat"]:
     p, m = payout("High-value", kind), minutes("High-value", kind)
     print(f"lieutenant on {kind} High-value: +${p * CFG['lt_bonus']:,.0f} a job (+${p * CFG['lt_bonus'] / m * 60:,.0f}/h); other syndicates' rep x{CFG['lt_rival']}")
+
+print("\n== Cargo rules and bonuses (average pay against a job with neither) ==")
+
+
+def run_scale(tier, kind, who):
+    fast, smooth, unseen, crashes, late = CFG["players"][who]
+    driven = kind in ("car", "van")
+    total = 0.0
+    for trait, n in CFG["cargo"][tier].items():
+        scale, cut, floor, driven_only, cash = CFG["traits"][trait]
+        if driven_only and not driven:
+            continue
+        kept = 1.0
+        if trait == "fragile":
+            kept = max(floor, 1 - cut * crashes)
+        elif trait == "timed":
+            kept = 1 - (1 - fast) * min(1 - floor, cut * late)
+        total += n / 4 * (CFG["cash_terms"] if cash else 1) * (scale * kept - 1)
+    bonus = CFG["bonus_share"] * (fast + unseen + (smooth if driven else 0))
+    return (1 + total) * (1 + bonus)
+
+
+print(f"{'kind':9}{'tier':12}" + "".join(f"{who:>10}" for who in CFG["players"]))
+for kind in CFG["kinds"]:
+    for tier in tiers_for(kind):
+        print(f"{kind:9}{tier:12}" + "".join(f"{run_scale(tier, kind, who) - 1:+10.0%}" for who in CFG["players"]))

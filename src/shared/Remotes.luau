@@ -53,6 +53,7 @@ local FUNCTIONS = {
 
 local EVENTS = {
 	"ContractUpdated", -- server -> client: (status: JobStatus, contract: Contract?, details: ContractDetails?)
+	"RunUpdated", -- server -> client: (run: RunView?) the cargo's state and the bonuses still on (nil: no run)
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)
 	"ReloadWeapon", -- client -> server: ()

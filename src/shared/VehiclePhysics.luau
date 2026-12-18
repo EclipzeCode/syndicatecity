@@ -227,6 +227,17 @@ function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
 	return fitted
 end
 
+-- The tuning a car or van drives with under a heavy load (Config.Runs.Traits "heavy").
+function VehiclePhysics.withLoad(tuning: Tuning, acceleration: number, brake: number): Tuning
+	if tuning.Kind then
+		return tuning
+	end
+	local loaded = table.clone(tuning)
+	loaded.Acceleration *= acceleration
+	loaded.Brake *= brake
+	return loaded
+end
+
 -- Steps any vehicle by its kind: cars here, boats in BoatPhysics and planes in PlanePhysics
 -- (v0.4).
 function VehiclePhysics.stepAny(car: Model, chassis: BasePart, tuning: Tuning, input: Input, dt: number)

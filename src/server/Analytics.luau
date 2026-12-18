@@ -18,6 +18,8 @@
 --                     run ended, the next job's size
 --   SessionJobs       on leaving: value = contracts delivered this session; fields = rank, "mid-run"
 --                     or "between runs"
+--   RunBonuses        on delivery: value = bonuses earned (0 to 3); fields = which ("fast+unseen"), the
+--                     cargo's rule ("plain": none), the job's size
 -- Every event also goes on a short list kept here, so tests can see what was logged.
 
 local AnalyticsService = game:GetService("AnalyticsService")

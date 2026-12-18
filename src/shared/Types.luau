@@ -42,6 +42,21 @@ export type Contract = {
 	blocked: string?,
 	-- a new player's guided first job (server: GuideService): theirs alone, and nothing can go wrong
 	starter: boolean?,
+	-- the cargo's rule (a Config.Runs.Traits Id), and the time to beat from the pickup
+	trait: string?,
+	targetSeconds: number?,
+}
+
+-- How the player's run is going (server -> client "RunUpdated"), from loading the cargo to the
+-- dropoff; times are workspace:GetServerTimeNow().
+export type RunView = {
+	kind: string?,
+	trait: string?,
+	startedAt: number,
+	target: number,
+	arrivedAt: number?,
+	crashes: number,
+	spotted: boolean,
 }
 
 -- Sent only to the player who accepted the contract, with the "accepted" update.
@@ -73,6 +88,11 @@ export type ContractDetails = {
 	-- v0.4 ranks, with "delivered": Street Rep earned, and the rank's name if it reached a new one
 	streetRep: number?,
 	promoted: string?,
+	-- with "delivered": the bonuses earned ("fast", "smooth", "unseen") and what they came to, and
+	-- what the cargo lost on the way (both already in `paid`)
+	bonuses: { string }?,
+	bonusPaid: number?,
+	cargoLost: number?,
 	-- v0.4 plane drops, with "failed": the crate missed the drop zone
 	missed: boolean?,
 }

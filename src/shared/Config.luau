@@ -21,6 +21,93 @@ local Config = {
 		ClearThreshold = 20,
 	},
 
+	-- What makes one run different from the next (shared: RunRules; server: JobService).
+	Runs = {
+		-- switches: cargo with its own rule, and the optional bonuses
+		CargoRules = true,
+		Bonuses = true,
+		-- the kinds of job driven on the road, where crashes count
+		DrivenKinds = { "car", "van" },
+		-- Each rule belongs to some cargo (Jobs.Tiers) and multiplies the job's pay by PayScale.
+		-- CutsPay: it can lower the pay, by Cut for each crash (fragile) or second late (timed),
+		-- never below Min of it; only on jobs that pay cash on delivery. DrivenOnly: DrivenKinds
+		-- only. RiskScale multiplies the cargo's police risk; Acceleration and Brake the car's.
+		Traits = {
+			{
+				Id = "fragile",
+				Name = "Fragile",
+				Rule = "Every hard crash cuts your pay 10%.",
+				Cargo = { "Stolen electronics", "Forged paintings", "Rare whiskey" },
+				Color = Color3.fromRGB(120, 214, 255),
+				PayScale = 1.15,
+				RiskScale = 1,
+				CutsPay = true,
+				DrivenOnly = true,
+				Cut = 0.1,
+				Min = 0.5,
+				Acceleration = 1,
+				Brake = 1,
+			},
+			{
+				Id = "hot",
+				Name = "Hot",
+				Rule = "Patrols notice it from further off.",
+				Cargo = { "Unlicensed fireworks", "Uncut gems" },
+				Color = Color3.fromRGB(255, 120, 96),
+				PayScale = 1.25,
+				RiskScale = 1.35,
+				CutsPay = false,
+				DrivenOnly = false,
+				Cut = 0,
+				Min = 1,
+				Acceleration = 1,
+				Brake = 1,
+			},
+			{
+				Id = "timed",
+				Name = "Timed",
+				Rule = "Your pay drops 1% for every second you're late.",
+				Cargo = { "Bootleg DVDs", "Prototype chips" },
+				Color = Color3.fromRGB(255, 204, 51),
+				PayScale = 1.2,
+				RiskScale = 1,
+				CutsPay = true,
+				DrivenOnly = false,
+				Cut = 0.01,
+				Min = 0.6,
+				Acceleration = 1,
+				Brake = 1,
+			},
+			{
+				Id = "heavy",
+				Name = "Heavy",
+				Rule = "Your car speeds up and brakes slower.",
+				Cargo = { "Car parts" },
+				Color = Color3.fromRGB(196, 186, 226),
+				PayScale = 1.15,
+				RiskScale = 1,
+				CutsPay = false,
+				DrivenOnly = true,
+				Cut = 0,
+				Min = 1,
+				Acceleration = 0.65,
+				Brake = 0.7,
+			},
+		},
+		-- The time to beat: the route's estimated seconds (Jobs.RouteSpeeds) times the kind's
+		-- Scale, plus Grace for loading, setting off and parking. Timed on real routes
+		-- (Tools.RouteTimes): keeping to the speed limit, a car takes 0.73 to 0.95 of the estimate,
+		-- usually 0.84. Boats and planes haven't been timed, so theirs are generous.
+		Target = {
+			Scale = { backpack = 1, car = 0.9, van = 0.95, boat = 1.1, plane = 1 } :: { [string]: number },
+			Grace = 20,
+		},
+		-- each bonus, as a share of the job's pay
+		BonusShare = 0.1,
+		-- knocks closer together than this are one crash
+		CrashGapSeconds = 1.5,
+	},
+
 	Jobs = {
 		BoardSize = 10,
 		-- jobs anyone can take (MinReputation 0) the board always keeps, so newcomers have work

@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
 local player = Players.LocalPlayer
@@ -240,6 +241,12 @@ function VehicleController.init()
 		local tuning = Config.Vehicles.Types[car:GetAttribute("VehicleType") :: string]
 		if tuning then
 			tuning = VehiclePhysics.withParts(car, tuning)
+		end
+		if tuning and player:GetAttribute("HeavyCargo") and player:GetAttribute("HasCargo") then
+			local heavy = RunRules.get("heavy")
+			if heavy then
+				tuning = VehiclePhysics.withLoad(tuning, heavy.Acceleration, heavy.Brake)
+			end
 		end
 		-- while the boost the server granted lasts: a faster, punchier car
 		local boostUntil = car:GetAttribute("BoostUntil")

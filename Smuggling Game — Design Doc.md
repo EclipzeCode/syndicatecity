@@ -695,6 +695,29 @@ Three more measure the core loop, to compare one build with the next: `RunEnded`
 
 The test suite grew to about 1,030 checks, and still runs twice in a row before each change ships. The v0.4 checks moved to their own module, because Studio caps a script at 200,000 characters. The tester's account (`Config.Debug.TestBankroll`) also holds at least Kingpin rank (`Config.Debug.TesterRank`).
 
+## Loop rework — what's built
+
+Work to make each run different, so the core loop stays interesting. Every feature has its own switch in `Config.Runs`.
+
+### Cargo rules
+
+Some cargo comes with a rule, shown on the job card, and pays more for it. The rule belongs to the cargo, so players learn what they're carrying.
+
+| Rule | Cargo | What it does | Pay |
+| --- | --- | --- | --- |
+| Fragile | Stolen electronics, forged paintings, rare whiskey | Each hard crash cuts the pay 10%, to half at worst | +15% |
+| Hot | Unlicensed fireworks, uncut gems | 35% more police risk, so patrols notice it from further off | +25% |
+| Timed | Bootleg DVDs, prototype chips | The pay drops 1% for each second past the target time, to 60% at worst | +20% |
+| Heavy | Car parts | The car speeds up and brakes slower | +15% |
+
+Fragile and heavy are for car and van jobs only. Fragile and timed cargo has no rule on upfront and goods-paid jobs, which have no cash on delivery to cut. The guided first job has no rules or bonuses.
+
+### Optional bonuses
+
+Each adds 10% of the job's pay, and missing one costs nothing: **fast** (beat the target time), **smooth** (no hard crashes, cars and vans only) and **unseen** (never tailed or wanted). The clock stops when the player reaches the collector. A caught skim or a cash scam pays no bonuses. While carrying cargo, a small tracker under the objective shows only what applies to that job.
+
+**Target times** come from real routes: AI cars keeping to the speed limit took 0.73 to 0.95 of the board's estimate, usually 0.84. A car's target is 0.9 of the estimate plus 20 seconds. `Debug:Invoke("routes", 12)` measures them again.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

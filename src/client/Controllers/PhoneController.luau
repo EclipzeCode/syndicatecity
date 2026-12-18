@@ -49,6 +49,7 @@ local FullMap = require(script.Parent.Parent.UI.FullMap)
 local WaypointPin = require(script.Parent.Parent.UI.WaypointPin)
 local TipCard = require(script.Parent.Parent.UI.TipCard)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -355,6 +356,26 @@ local function contractCard(contract: Types.Contract, index: number)
 			Parent = card,
 		})
 	end
+	-- what the cargo's rule means, and the time to beat
+	local trait = RunRules.get(contract.trait)
+	local beat = if contract.targetSeconds and not contract.starter and Config.Runs.Bonuses
+		then `Bonuses: under {RunRules.clock(contract.targetSeconds)}{if RunRules.isDriven(contract.kind) then ", no crashes" else ""}, never followed`
+		else nil
+	if trait or beat then
+		local rule = if trait then `<font color="#{trait.Color:ToHex()}"><b>{string.upper(trait.Name)}</b></font>  {trait.Rule}` else nil
+		Theme.label({
+			Text = if rule and beat then `{rule}\n{beat}` else rule or beat or "",
+			RichText = true,
+			TextSize = 12,
+			TextColor3 = C.TextDim,
+			TextTruncate = Enum.TextTruncate.None,
+			TextWrapped = true,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, 0, 0, 14),
+			LayoutOrder = 3,
+			Parent = card,
+		})
+	end
 	-- the terms, and the syndicate's note in its own words
 	local note = if contract.note then `  <i>"{contract.note}"</i>` else ""
 	local terms = if contract.terms == "items"
@@ -368,20 +389,20 @@ local function contractCard(contract: Types.Contract, index: number)
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 14),
-		LayoutOrder = 3,
+		LayoutOrder = 4,
 		Parent = card,
 	})
-	local pickupDistance = routeRow(card, 4, C.Pickup, "Pick up", contract.pickupName, distanceTo(pickup))
+	local pickupDistance = routeRow(card, 5, C.Pickup, "Pick up", contract.pickupName, distanceTo(pickup))
 	if pickup then
 		table.insert(liveDistances, { label = pickupDistance, position = pickup })
 	end
 	local route = if pickup and dropoff then Theme.distance((dropoff - pickup).Magnitude) else ""
-	routeRow(card, 5, C.Dropoff, "Deliver", contract.dropoffName, route)
+	routeRow(card, 6, C.Dropoff, "Deliver", contract.dropoffName, route)
 
 	local locked = contract.locked == true
 	local busy = activeContract ~= nil or locked
 	local accept = Theme.button({
-		LayoutOrder = 6,
+		LayoutOrder = 7,
 		Text = if contract.blocked == "banned"
 			then "They won't work with you any more"
 			elseif contract.blocked == "bounty" then "Pay off their bounty first"
@@ -411,7 +432,7 @@ local function contractCard(contract: Types.Contract, index: number)
 	if table.find(perks, "fixer") and not contract.blocked then
 		local cut = math.floor(BROKER_CUT * 100 + 0.5)
 		local brokerButton = Theme.button({
-			LayoutOrder = 7,
+			LayoutOrder = 8,
 			Text = `Broker it to a crew for {cut}%`,
 			TextSize = 13,
 			TextWrapped = true,
@@ -1026,6 +1047,16 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			local street = details and details.streetRep
 			if street then
 				skimText ..= ` · +{street} Street Rep`
+			end
+			-- the cargo's rule and the bonuses, already in what was paid
+			local cargoLost = details and details.cargoLost
+			if cargoLost then
+				local trait = RunRules.get(contract.trait)
+				skimText ..= ` · −{Theme.money(cargoLost)} {if trait and trait.Id == "timed" then "for being late" else "for damage"}`
+			end
+			local bonuses, bonusPaid = details and details.bonuses, details and details.bonusPaid
+			if bonuses and bonusPaid then
+				skimText ..= ` · +{Theme.money(bonusPaid)} bonus ({table.concat(bonuses, ", ")})`
 			end
 			if details and details.caught then
 				HudController.notify("danger", "Caught skimming", `{contract.syndicate} paid {Theme.money(paid)}, only for what you handed over{debtText}. They'll remember this.{repText(change, contract.syndicate)}`, 8, true)

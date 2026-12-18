@@ -110,6 +110,10 @@ if game:GetService("RunService"):IsStudio() then
 				PublicStatsService = PublicStatsService,
 			}, command)
 		end
+		if command == "routes" then
+			-- Invoke("routes", 10): AI cars time that many contract routes (takes a few minutes)
+			return (require(game:GetService("ServerStorage").Tools.RouteTimes :: ModuleScript) :: any)(value)
+		end
 		if command == "board" then
 			-- Invoke("board", 40): that many made-up players on the top 100 (in Studio's memory only)
 			local ranks = { "courier", "runner", "hauler", "captain", "kingpin" }

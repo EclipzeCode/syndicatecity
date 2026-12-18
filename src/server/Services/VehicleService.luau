@@ -69,6 +69,7 @@ local upsideDownSince: { [Model]: number } = {}
 type Sinking = { since: number, drift: Vector3, floorY: number }
 local sinking: { [Model]: Sinking } = {}
 local sankListeners: { (owner: Player) -> () } = {}
+local knockListeners: { (owner: Player, car: Model) -> () } = {}
 -- player cars: their speed last frame (for knocks) and since when their owner has been far away
 local lastSpeed: { [Model]: number } = {}
 local awaySince: { [Model]: number } = {}
@@ -595,7 +596,7 @@ end
 
 -- Knocks: a sudden change in a player car's speed adds to its Damage; past DamagedAt it's
 -- Damaged.
-local function checkKnocks(car: Model, chassis: BasePart, dt: number)
+local function checkKnocks(owner: Player, car: Model, chassis: BasePart, dt: number)
 	local velocity = chassis.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local before = lastSpeed[car]
@@ -605,6 +606,9 @@ local function checkKnocks(car: Model, chassis: BasePart, dt: number)
 		car:SetAttribute("Damage", math.floor(damage))
 		if damage >= EVIDENCE.DamagedAt then
 			car:SetAttribute("Damaged", true)
+		end
+		for _, listener in knockListeners do
+			listener(owner, car)
 		end
 	end
 end
@@ -866,7 +870,7 @@ local function simulate(dt: number)
 		local ownerId = car:GetAttribute("OwnerUserId")
 		local owner = if typeof(ownerId) == "number" then Players:GetPlayerByUserId(ownerId) else nil
 		if owner then
-			checkKnocks(car, chassis, dt)
+			checkKnocks(owner, car, chassis, dt)
 			burnFuel(car, chassis)
 		end
 		if checkHealth then
@@ -1024,6 +1028,11 @@ function VehicleService.debugAway(player: Player, seconds: number)
 		awaySince[car] = os.clock() - seconds
 		checkAbandoned(car, chassis, player, os.clock())
 	end
+end
+
+-- Calls `listener` whenever a player's car takes a hard knock (one crash can be several).
+function VehicleService.onKnock(listener: (owner: Player, car: Model) -> ())
+	table.insert(knockListeners, listener)
 end
 
 -- Calls `listener` with the owner whenever a player's car goes under.

@@ -33,6 +33,11 @@
 -- v0.4 M5 (Jobs/Crew): a lieutenant's own syndicate pays them more and never scams them, while
 -- other syndicates' work earns less reputation (not on Neutral Ground); Trusted Courier keeps
 -- fewer scams; a Fixer can broker a board contract to an NPC crew for a cut ("BrokerContract").
+--
+-- Cargo rules and bonuses (shared/RunRules, Config.Runs): some cargo comes with a rule (a
+-- contract's `trait`) and pays more for it, and every job but the guided first one can earn
+-- bonuses for being fast, smooth and unseen. `job.run` follows them from loading the cargo; the
+-- player's tracker shows it ("RunUpdated") and the delivery's payout settles it.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -41,6 +46,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
@@ -92,6 +98,10 @@ type ActiveJob = {
 	talkingTo: ("real" | "impostor")?,
 	-- v0.4 plane drops: the crate is on its way down
 	dropping: boolean?,
+	-- how the run is going, once the cargo's loaded (nil: no rules or bonuses on this one), and
+	-- when it last took a crash (os.clock())
+	run: Types.RunView?,
+	lastCrash: number?,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -120,6 +130,7 @@ local asks: { [Player]: { [string]: { number } } } = {}
 -- the tests decide whether the next pickup gets an impostor, or switch them off for a while
 local impostorOverride: { [Player]: boolean } = {}
 local impostorsPaused = false
+local runsPaused = false
 -- v0.4 M5 Fixer: the job each player is brokering (finish() pays the cut early, for tests), and
 -- when they last brokered one (os.clock())
 local brokering: { [Player]: { contract: Contract, finish: () -> () } } = {}
@@ -135,6 +146,7 @@ local VEHICLE_REFUSALS: { [string]: string } = {
 local contractUpdated = Remotes.event("ContractUpdated")
 local notice = Remotes.event("Notice")
 local collectorDialogue = Remotes.event("CollectorDialogue")
+local runUpdated = Remotes.event("RunUpdated")
 
 -- see onStatus
 local statusCallbacks: { (Player, string, Contract?) -> () } = {}
@@ -369,12 +381,21 @@ local function generateContract(forceKind: string?): Contract?
 	-- the pickup's owner; points nobody claims go to anyone
 	local syndicate = Syndicates.forPickup(route.pickup.Name) or Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
 	local premium = JobKinds.premium(route.pickup, route.dropoff)
+	local terms = Payments.pickTerms(rng, false)
+	local cargo = tier.Cargo[rng:NextInteger(1, #tier.Cargo)]
+	-- the cargo's own rule, which pays more
+	local trait = RunRules.traitFor(cargo, kind.Id, terms)
 	local base = JobKinds.payout(
 		kind,
-		Payments.round(rng:NextInteger(tier.Payout[1], tier.Payout[2]) * syndicate.generosity * (if premium then premium.PayScale else 1) * JobKinds.distancePay(route.seconds))
+		Payments.round(
+			rng:NextInteger(tier.Payout[1], tier.Payout[2])
+				* syndicate.generosity
+				* (if premium then premium.PayScale else 1)
+				* JobKinds.distancePay(route.seconds)
+				* (if trait then trait.PayScale else 1)
+		)
 	)
 
-	local terms = Payments.pickTerms(rng, false)
 	local scam = rng:NextNumber() < Payments.scamChance(syndicate.honesty, 0, terms)
 	local tells = Payments.pickTells(rng, scam)
 	-- a "remote" sign moves the dropoff somewhere out of the way, if this syndicate has such a run
@@ -423,8 +444,10 @@ local function generateContract(forceKind: string?): Contract?
 		goodsName = good and good.name,
 		goodsCount = goodsCount,
 		tier = tier.Name,
-		cargo = tier.Cargo[rng:NextInteger(1, #tier.Cargo)],
-		risk = JobKinds.risk(kind, tier.Risk) * syndicate.policePriority,
+		cargo = cargo,
+		trait = if trait then trait.Id else nil,
+		targetSeconds = RunRules.targetSeconds(kind.Id, route.seconds),
+		risk = JobKinds.risk(kind, tier.Risk) * syndicate.policePriority * (if trait then trait.RiskScale else 1),
 		routeSeconds = math.floor(route.seconds + 0.5),
 		minReputation = tier.MinReputation,
 		units = JobKinds.units(kind, rng:NextInteger(tier.Units[1], tier.Units[2])),
@@ -627,12 +650,75 @@ local function owe(player: Player, job: ActiveJob): number
 	return total
 end
 
+-- Shows the player's tracker how their run is going (or takes it away).
+local function showRun(player: Player, run: Types.RunView?)
+	if player.Parent == Players then
+		runUpdated:FireClient(player, run)
+	end
+end
+
+-- The cargo's loaded: from here on the clock runs, crashes count and being seen does too.
+local function startRun(player: Player, job: ActiveJob)
+	local contract = job.contract
+	local target = contract.targetSeconds
+	if contract.starter or runsPaused or not target then
+		player:SetAttribute("HeavyCargo", nil)
+		return
+	end
+	player:SetAttribute("HeavyCargo", if contract.trait == "heavy" then true else nil)
+	local run: Types.RunView = {
+		kind = contract.kind,
+		trait = contract.trait,
+		startedAt = workspace:GetServerTimeNow(),
+		target = target,
+		crashes = 0,
+		spotted = HeatService.isWanted(player) or player:GetAttribute("PoliceAttention") == "tailed",
+	}
+	job.run = run
+	showRun(player, run)
+end
+
+-- The player has reached the dropoff (or let the crate go over it): the clock stops.
+local function stopClock(player: Player, job: ActiveJob)
+	local run = job.run
+	if run and not run.arrivedAt then
+		run.arrivedAt = workspace:GetServerTimeNow()
+		showRun(player, run)
+	end
+end
+
+local function crashed(player: Player, job: ActiveJob)
+	local run = job.run
+	if not run or not RunRules.isDriven(run.kind) or run.arrivedAt then
+		return
+	end
+	-- one crash knocks the car about more than once
+	local now = os.clock()
+	if job.lastCrash and now - job.lastCrash < Config.Runs.CrashGapSeconds then
+		return
+	end
+	job.lastCrash = now
+	run.crashes += 1
+	showRun(player, run)
+end
+
+-- A patrol is tailing the player, or they're wanted: no longer unseen.
+local function spotted(player: Player)
+	local job = activeJobs[player]
+	local run = job and job.run
+	if run and not run.spotted and not run.arrivedAt then
+		run.spotted = true
+		showRun(player, run)
+	end
+end
+
 local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?)
 	local job = activeJobs[player]
 	if not job then
 		return
 	end
 	activeJobs[player] = nil
+	showRun(player, nil)
 	Handoff.release(player)
 	Collectors.release(player)
 	local change = repLoss(player, job, if status == "busted" then "busted" elseif status == "canceled" then "abandoned" else "failed")
@@ -856,6 +942,7 @@ local function loadCargo(player: Player, contractId: string): boolean
 		job.paidUpfront = job.contract.payout
 		EconomyService.grant(player, "dirty", job.paidUpfront, "upfront")
 	end
+	startRun(player, job)
 	notify(player, "pickedUp", job.contract, {
 		paid = if job.paidUpfront > 0 then job.paidUpfront else nil,
 		collector = Collectors.nameFor(job.contract.dropoffName),
@@ -912,6 +999,7 @@ local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
 		return
 	end
+	stopClock(player, job)
 	local impostor = viaImpostor == true and job.impostor ~= nil
 	job.talkingTo = if impostor then "impostor" else "real"
 	local contract = job.contract
@@ -999,7 +1087,9 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		failJob(player, "failed", true)
 		return { kept = kept, noticed = false, chance = 0, beats = {}, impostor = true }
 	end
+	stopClock(player, job)
 	activeJobs[player] = nil
+	showRun(player, nil)
 	local car = carNear(player, part.Position)
 	if car then
 		VehicleService.markUsed(car, contract.id)
@@ -1052,6 +1142,28 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		-- a lieutenant's own syndicate pays them more (v0.4 M5)
 		local sworn = if data then data.lieutenant else ""
 		amount = Crew.pay(amount, contract.syndicateId or "", sworn)
+		-- what the cargo's rule took off, and the bonuses on top: a share of what the job pays,
+		-- wherever it's paid. A caught skim gets none, nor does being stiffed (a goods scam does,
+		-- or it would give the fakes away)
+		local bonuses: { string }, bonusPaid, cargoLost = {}, 0, 0
+		local run = job.run
+		if run then
+			local arrived = run.arrivedAt or run.startedAt
+			local pay = if terms == "upfront" then job.paidUpfront elseif terms == "items" then contract.payout else amount
+			if terms ~= "upfront" and terms ~= "items" then
+				cargoLost = RunRules.lost(amount, RunRules.condition(run.trait, run.crashes, arrived - run.startedAt, run.target))
+			end
+			if not noticed and not (secret.scam and terms ~= "items") then
+				bonuses = RunRules.earned(run, arrived)
+				bonusPaid = RunRules.bonusPay(pay) * #bonuses
+			end
+			amount += bonusPaid - cargoLost
+			Analytics.event(player, "RunBonuses", #bonuses, {
+				if #bonuses > 0 then table.concat(bonuses, "+") else "none",
+				run.trait or "plain",
+				JobKinds.of(contract.kind).Id,
+			})
+		end
 		-- what the player owes this syndicate comes out of its payouts first
 		local debt = debtTo(player, contract.syndicateId)
 		local paid, repaid = Payments.settle(amount, debt)
@@ -1134,6 +1246,9 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			caught = if noticed then true else nil,
 			streetRep = if streetRep > 0 then streetRep else nil,
 			promoted = if promoted then promoted.Name else nil,
+			bonuses = if #bonuses > 0 then bonuses else nil,
+			bonusPaid = if bonusPaid > 0 then bonusPaid else nil,
+			cargoLost = if cargoLost > 0 then cargoLost else nil,
 		})
 	end
 
@@ -1471,6 +1586,7 @@ local function dropFrom(player: Player, from: Vector3): boolean?
 		return nil
 	end
 	job.dropping = true
+	stopClock(player, job)
 	player:SetAttribute("CargoInBoot", false)
 	local hits, off = JobKinds.dropHits(from, zone.Position)
 	local landing
@@ -1524,6 +1640,11 @@ local function watchCharacter(player: Player)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
 	end
+	player:GetAttributeChangedSignal("PoliceAttention"):Connect(function()
+		if player:GetAttribute("PoliceAttention") == "tailed" then
+			spotted(player)
+		end
+	end)
 end
 
 function JobService.init()
@@ -1553,6 +1674,17 @@ function JobService.init()
 		local job = activeJobs[owner]
 		if job and job.hasCargo then
 			failJob(owner, "failed")
+		end
+	end)
+	HeatService.onWantedChanged(function(player, wanted)
+		if wanted then
+			spotted(player)
+		end
+	end)
+	VehicleService.onKnock(function(owner, car)
+		local job = activeJobs[owner]
+		if job and job.hasCargo and VehicleService.getOccupiedCar(owner) == car then
+			crashed(owner, job)
 		end
 	end)
 	refillBoard()
@@ -1934,6 +2066,34 @@ end
 -- Stops (or restarts) impostors turning up on their own. Tests only.
 function JobService.debugPauseImpostors(paused: boolean)
 	impostorsPaused = paused
+end
+
+-- No cargo rules or bonuses on jobs loaded while paused, so they pay what they say. Tests only.
+function JobService.debugPauseRuns(paused: boolean)
+	runsPaused = paused
+end
+
+-- How the player's run is going, if they're on one. Tests only.
+function JobService.debugRun(player: Player): Types.RunView?
+	local job = activeJobs[player]
+	return job and job.run
+end
+
+-- Gives the player's contract this rule and these terms, before it's loaded. Tests only.
+function JobService.debugSetTrait(player: Player, trait: string?, terms: string?)
+	local job = activeJobs[player]
+	if job then
+		job.contract.trait = trait
+		job.contract.terms = terms or job.contract.terms
+	end
+end
+
+-- As if the player's car had just hit something hard. Tests only.
+function JobService.debugCrash(player: Player)
+	local job = activeJobs[player]
+	if job then
+		crashed(player, job)
+	end
 end
 
 -- Forgets when the player last asked collectors for the word. Tests only.
