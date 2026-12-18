@@ -475,7 +475,7 @@ An arrest with an open case or worse takes the player to one of four interview r
 
 | Choice | Outcome |
 | --- | --- |
-| Confess | 60% of the sentence. The syndicate they last worked for loses 10 reputation with them and wants $1,200 for the trouble |
+| Confess | 60% of the sentence. The syndicate they last worked for loses 10 reputation with them and wants $1,050 for the trouble |
 | Play dumb | Four claims, some from the file and some bluffs that read the same. Denying a real one is a lie (25% more time). Calling a bluff earns credit. Then the odds, better with credit and worse with more evidence and convictions, decide: walk free, or 85% of the sentence |
 | Stay silent | A case under 80 can't hold them. Anything stronger gets the maximum, and the syndicate respects it (+6 reputation) |
 
@@ -553,7 +553,7 @@ Each syndicate keeps a grudge score against the player. Every caught skim adds t
 Other effects:
 
 - **Rivals.** When a skim on a syndicate comes out, each of its rivals pays the player a little half the time, and thinks better of them.
-- **Confessing.** Confessing in the interview room now puts a $1,200 bounty on the player from the syndicate they were working for.
+- **Confessing.** Confessing in the interview room now puts a $1,050 bounty on the player from the syndicate they were working for.
 - **Gunfire.** Squads shoot only at players on foot, and it's stylised like the police's.
 
 ### Bribes
@@ -717,6 +717,30 @@ Fragile and heavy are for car and van jobs only. Fragile and timed cargo has no 
 Each adds 10% of the job's pay, and missing one costs nothing: **fast** (beat the target time), **smooth** (no hard crashes, cars and vans only) and **unseen** (never tailed or wanted). The clock stops when the player reaches the collector. A caught skim or a cash scam pays no bonuses. While carrying cargo, a small tracker under the objective shows only what applies to that job.
 
 **Target times** come from real routes: AI cars keeping to the speed limit took 0.73 to 0.95 of the board's estimate, usually 0.84. A car's target is 0.9 of the estimate plus 20 seconds. `Debug:Invoke("routes", 12)` measures them again.
+
+### Hot streak
+
+From the second delivery in a row, each job adds a share of its pay to a pot: 10%, then 15%, 20%, 25%, and 30% from the sixth on. The share is of the job's pay after any cargo damage and before bonuses. The guided first job doesn't count.
+
+- **Collecting.** At the bank or the player's own crash pad, with no cargo and no police after them. It pays out in dirty cash, and the next streak starts from zero. So the choice is to bank it now or keep the higher rate and risk the lot.
+- **Losing it.** An arrest, losing the cargo (a failed, canceled or stolen load) or a caught skim empties it. Dropping a job before the pickup, an unnoticed skim and being stiffed don't.
+- **Leaving.** The pot is saved, unless the player quits while wanted or carrying cargo. A server shutdown never costs it.
+
+The pot shows on the strip under the objective and in the Bank app. `StreakEnded` logs how each one ended.
+
+### Pay, rebalanced
+
+Cargo rules, bonuses and the streak all pay on top, so base pay was cut about 14%: Routine $350 to $650, Standard $650 to $1,150, High-value $1,200 to $1,950. A confession's bounty went from $1,200 to $1,050 with it. Against the pay before the rework (`tools/balance_v04.py`, with assumed player habits):
+
+| Player | Collects | Pay |
+| --- | --- | --- |
+| Careless (loses the pot on 1 job in 5) | Every 4 jobs | -2% to +7% |
+| Typical (1 in 12) | Every 5 jobs | +8% to +20% |
+| Perfect | Every 10 jobs | +28% to +48% |
+
+### Leaving the game
+
+Quitting mid-job was meant to cost reputation, and any upfront pay became a debt, but neither happened: services forgot the player before their save was settled. They now clean up through `PlayerDataService.onLeft`, which always runs last. The same fault had `SessionJobs` logging 0 for everyone.
 
 ## Not yet built from this doc
 

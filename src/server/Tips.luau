@@ -19,6 +19,8 @@ export type State = {
 	busted: boolean,
 	dirtyCash: number,
 	contracts: number,
+	-- what's in the hot streak's pot
+	streakPot: number?,
 }
 
 export type Tip = {
@@ -102,6 +104,17 @@ Tips.List = {
 		body = "Dirty cash buys gear that keeps the police off you, like a disguise or fake plates. Order in the Market app, then pick it up from the vendor.",
 		app = "market",
 		appName = "Market",
+	},
+	{
+		id = "streak",
+		after = 6,
+		when = function(s)
+			return (s.streakPot or 0) > 0 and not s.wanted and not s.jailed
+		end,
+		title = "You're on a streak",
+		body = "Every job in a row adds more to your pot. Collect it at the bank or your crash pad, or keep going. An arrest, lost cargo or a caught skim empties it.",
+		app = "bank",
+		appName = "Bank",
 	},
 } :: { Tip }
 

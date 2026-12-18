@@ -737,7 +737,7 @@ function MarketService.init()
 		return MarketService.sell(player, id, variant, quantity)
 	end
 
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		absentUntil[player] = nil
 		outcomeOverride[player] = nil
 		lastBuy[player] = nil

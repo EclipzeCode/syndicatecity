@@ -3,6 +3,9 @@
 -- what applies to this job. The clock counts down to the target time, SMOOTH and UNSEEN stay lit
 -- until a crash or a tail, and cargo that loses value shows how much of the pay is left.
 --
+-- The hot streak's pot is on it too, for as long as there is one (the Streak and StreakPot
+-- attributes, StreakService): while carrying cargo that's what's at stake.
+--
 -- The server sends the run's state when it changes ("RunUpdated"); the clock and the pay left are
 -- worked out here from the same rules (shared/RunRules).
 
@@ -49,10 +52,22 @@ local function show(name: string, text: string?, color: Color3?, gone: boolean?)
 	end
 end
 
+-- Returns whether there's a pot to show.
+local function showStreak(): boolean
+	local player = Players.LocalPlayer
+	local pot = (player:GetAttribute("StreakPot") :: number?) or 0
+	show("Streak", if pot > 0 then `STREAK ×{player:GetAttribute("Streak") or 0}  {Theme.money(pot)}` else nil, C.HeatLow)
+	return pot > 0
+end
+
 local function refresh()
+	local streak = showStreak()
 	local run = current
 	if not run then
-		strip.Visible = false
+		for _, name in { "Cargo", "Clock", "Smooth", "Unseen" } do
+			show(name, nil)
+		end
+		strip.Visible = streak
 		return
 	end
 	local now = workspace:GetServerTimeNow()
@@ -112,6 +127,11 @@ function RunTrackerController.init()
 	chip("Clock", 2)
 	chip("Smooth", 3)
 	chip("Unseen", 4)
+	chip("Streak", 5)
+	for _, name in { "Streak", "StreakPot" } do
+		Players.LocalPlayer:GetAttributeChangedSignal(name):Connect(refresh)
+	end
+	refresh()
 
 	Remotes.event("RunUpdated").OnClientEvent:Connect(function(run: Types.RunView?)
 		current = run

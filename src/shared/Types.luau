@@ -93,6 +93,8 @@ export type ContractDetails = {
 	bonuses: { string }?,
 	bonusPaid: number?,
 	cargoLost: number?,
+	-- with "delivered": what the job added to the hot streak's pot
+	streakAdded: number?,
 	-- v0.4 plane drops, with "failed": the crate missed the drop zone
 	missed: boolean?,
 }

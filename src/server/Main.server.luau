@@ -14,6 +14,7 @@ local InsiderService = require(Services.InsiderService)
 local SettingsService = require(Services.SettingsService)
 local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
+local StreakService = require(Services.StreakService)
 local CombatService = require(Services.CombatService)
 local RetaliationService = require(Services.RetaliationService)
 local ImpactService = require(Services.ImpactService)
@@ -49,6 +50,7 @@ BankService.init()
 DealershipService.init()
 VehicleService.init()
 JobService.init()
+StreakService.init()
 CombatService.init()
 RetaliationService.init()
 ImpactService.init()
@@ -107,6 +109,7 @@ if game:GetService("RunService"):IsStudio() then
 				GuideService = GuideService,
 				TipService = TipService,
 				RunStatsService = RunStatsService,
+				StreakService = StreakService,
 				PublicStatsService = PublicStatsService,
 			}, command)
 		end

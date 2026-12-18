@@ -24,6 +24,7 @@ local FUNCTIONS = {
 	"GetBank", -- () -> BankView
 	"Deposit", -- (amount: number) -> (ok: boolean, result: DepositResult | string)
 	"Withdraw", -- (amount: number) -> (ok: boolean, err: string?)  clean money out as cash on you (v0.6)
+	"CollectStreak", -- () -> (ok: boolean, result: number | string)  the hot streak's pot, at the bank or your crash pad (StreakService)
 	"GetDealer", -- () -> DealerView
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
 	"BuyPaint", -- (index: number) -> (ok: boolean, err: string?)

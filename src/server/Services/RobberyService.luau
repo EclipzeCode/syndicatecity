@@ -13,7 +13,6 @@
 -- player gets are decided here.
 
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -324,7 +323,7 @@ function RobberyService.init()
 		end
 	end
 	PoliceService.onBust(seize)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		hauls[player] = nil
 		for _, spot in spots do
 			spot.holding[player] = nil

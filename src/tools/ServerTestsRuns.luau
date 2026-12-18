@@ -44,6 +44,8 @@ return function(helpers)
 		Jobs.bust(player)
 		run = last("RunEnded")
 		check("an arrest is told apart", run.fields[1] == "busted", run.fields[1])
+		-- (an upfront job lost to it leaves a debt, and then no more upfront work)
+		table.clear(services.PlayerDataService.get(player).debts)
 
 		Jobs.debugAccept(player)
 		Jobs.debugLoad(player)
@@ -59,6 +61,7 @@ return function(helpers)
 		check("so is a delivery", run.fields[1] == "delivered", run.fields[1])
 		Stats.debugFinish(player)
 		local session = last("SessionJobs")
+		table.clear(services.PlayerDataService.get(player).debts)
 		check("leaving logs the deliveries this session", session and session.value == 1 and session.fields[2] == "between runs", session and session.value)
 
 		Jobs.debugAccept(player)
@@ -239,5 +242,175 @@ return function(helpers)
 		data.lieutenant = sworn
 	end
 
-	return { runStatsTests = runStatsTests, runRuleTests = runRuleTests, runTests = runTests }
+	-- The hot streak's shares (pure).
+	local function streakRuleTests()
+		local R, S = RunRules, Config.Runs.Streak
+		check("the first delivery adds nothing, the second 10%", R.streakShare(0) == 0 and R.streakShare(1) == 0 and math.abs(R.streakShare(2) - 0.1) < 1e-6)
+		check("each one after adds more, up to 30%", math.abs(R.streakShare(3) - 0.15) < 1e-6 and math.abs(R.streakShare(6) - 0.3) < 1e-6 and R.streakShare(500) == S.MaxShare)
+		check("in whole tens", R.streakPay(2, 1234) == 120 and R.streakPay(1, 1234) == 0 and R.streakPay(9, 0) == 0)
+		S.Enabled = false
+		check("switched off, nothing's added", R.streakShare(9) == 0)
+		S.Enabled = true
+	end
+
+	-- The streak on live jobs: what builds it, what empties it, and where it's collected.
+	local function streakTests(services, player)
+		local Jobs, Economy, Streak = services.JobService, services.EconomyService, services.StreakService
+		local data = services.PlayerDataService.get(player)
+		local sworn = data.lieutenant
+		data.lieutenant = ""
+		-- (these deliveries shouldn't earn the tests after them any perks)
+		local reputation = table.clone(data.reputation)
+		Jobs.debugPauseRuns(false)
+		Jobs.debugFail(player)
+		services.HeatService.clear(player)
+		Streak.debugSet(player, 0, 0)
+
+		local function start(terms, scam)
+			Jobs.debugFail(player)
+			services.HeatService.clear(player)
+			local contract = Jobs.debugBoardWithTerms(terms or "disclosed")
+			Jobs.debugSetDebt(player, contract.syndicateId, 0)
+			Jobs.debugAccept(player, contract.id)
+			Jobs.debugSetTrait(player, nil)
+			Jobs.debugSetScam(player, scam == true)
+			Jobs.debugLoad(player)
+			return contract
+		end
+		local function toDropoff(contract)
+			for _, part in CollectionService:GetTagged(Config.Tags.Dropoff) do
+				if part.Name == contract.dropoffName then
+					teleport(player, part.Position)
+				end
+			end
+			task.wait(0.2)
+		end
+		local function finish(contract)
+			toDropoff(contract)
+			Jobs.debugDropoff(player)
+		end
+		local function is(count, pot)
+			return data.streak.count == count and data.streak.pot == pot
+		end
+		local function state()
+			return `{data.streak.count} in a row, {data.streak.pot}`
+		end
+
+		finish(start())
+		check("one delivery is a streak of one, with no pot", is(1, 0), state())
+		local contract = start()
+		finish(contract)
+		local pot = RunRules.streakPay(2, contract.payout)
+		check("the second adds 10% of its pay", is(2, pot) and pot > 0, state())
+		contract = start("upfront")
+		finish(contract)
+		pot += RunRules.streakPay(3, contract.payout)
+		check("upfront pay counts too", is(3, pot), state())
+		task.wait(0.1)
+		check("the screens can see it", player:GetAttribute("Streak") == 3 and player:GetAttribute("StreakPot") == pot)
+
+		contract = start("disclosed", true)
+		local before = data.streak.pot
+		finish(contract)
+		check("being stiffed keeps the streak, for a share of what was paid", data.streak.count == 4 and data.streak.pot - before <= RunRules.streakPay(4, contract.payout), state())
+		pot = data.streak.pot
+
+		Jobs.debugAccept(player)
+		Jobs.debugFail(player)
+		check("dropping a job before the pickup costs nothing", is(4, pot), state())
+
+		-- collecting: in the right place, with nothing to hide
+		local cash = Economy.balance(player, "dirty")
+		local teller = CollectionService:GetTagged(Config.Tags.Bank)[1]
+		teleport(player, teller.Position + Vector3.new(0, 900, 0))
+		task.wait(0.2)
+		local ok, why = Streak.collect(player)
+		check("not just anywhere", not ok and is(4, pot), why)
+		start()
+		teleport(player, teller.Position)
+		task.wait(0.2)
+		ok, why = Streak.collect(player)
+		check("not with cargo", not ok and is(4, pot) and why == "Drop off your cargo first", why)
+		Jobs.debugFail(player)
+		check("and losing the cargo empties the pot", is(0, 0), state())
+
+		Streak.debugSet(player, 4, 500)
+		cash = Economy.balance(player, "dirty")
+		services.HeatService.raiseTo(player, Config.Heat.WantedThreshold + 5)
+		ok, why = Streak.collect(player)
+		check("not with the police after you", not ok and is(4, 500), why)
+		services.HeatService.clear(player)
+		local paid
+		ok, paid = Streak.collect(player)
+		check("the bank pays it out in cash", ok and paid == 500 and Economy.balance(player, "dirty") == cash + 500, paid)
+		check("and the streak starts over", is(0, 0), state())
+		ok, why = Streak.collect(player)
+		check("only once", not ok and Economy.balance(player, "dirty") == cash + 500, why)
+
+		local pad = data.crashPad
+		local door
+		for _, part in CollectionService:GetTagged(Config.Tags.CrashPad) do
+			door = if part.Name == "motel" then part else door
+		end
+		teleport(player, door.Position + door.CFrame.LookVector * 5)
+		task.wait(0.2)
+		Streak.debugSet(player, 3, 300)
+		data.crashPad = { place = "apartment", paidUntil = os.time() + 600, dirtyRent = 0, stash = pad.stash }
+		check("not at someone else's door", not Streak.collect(player) and is(3, 300))
+		data.crashPad = { place = "motel", paidUntil = os.time() - 5, dirtyRent = 0, stash = pad.stash }
+		check("nor at your own with the rent run out", not Streak.collect(player) and is(3, 300))
+		data.crashPad = { place = "motel", paidUntil = os.time() + 600, dirtyRent = 0, stash = pad.stash }
+		check("your own crash pad will do", Streak.collect(player) == true and is(0, 0))
+		data.crashPad = pad
+
+		-- what empties it
+		Streak.debugSet(player, 3, 300)
+		Jobs.bust(player)
+		check("an arrest empties it, even without cargo", is(0, 0), state())
+		Streak.debugSet(player, 3, 300)
+		contract = start()
+		toDropoff(contract)
+		-- (what's kept back goes again: hot goods would draw the police to the tests after these)
+		local goods = table.clone(data.goods)
+		local function putBack()
+			for key, count in table.clone(data.goods) do
+				services.GoodsService.take(player, key, count - (goods[key] or 0))
+			end
+		end
+		Jobs.debugHandOver(player, contract.units - 1, false)
+		putBack()
+		check("a skim nobody noticed keeps it going", data.streak.count == 4 and data.streak.pot > 300, state())
+		contract = start()
+		toDropoff(contract)
+		Jobs.debugHandOver(player, contract.units - 1, true)
+		putBack()
+		check("a caught one empties it", is(0, 0), state())
+		check("and nothing's left over", next(data.goods) == next(goods))
+		data.grudges[contract.syndicateId] = nil
+
+		-- leaving
+		Streak.debugSet(player, 3, 300)
+		Streak.debugLeave(player, false)
+		check("leaving with nothing on you keeps it", is(3, 300), state())
+		services.HeatService.raiseTo(player, Config.Heat.WantedThreshold + 5)
+		Streak.debugLeave(player, true)
+		check("a shutdown never costs it, even mid-chase", is(3, 300), state())
+		Streak.debugLeave(player, false)
+		check("quitting on the police does", is(0, 0), state())
+		services.HeatService.clear(player)
+		start()
+		Streak.debugSet(player, 3, 300)
+		Streak.debugLeave(player, false)
+		check("so does quitting with cargo", is(0, 0), state())
+		Jobs.debugFail(player)
+		local event = Analytics.debugRecent("StreakEnded")
+		check("each ending is logged", #event > 0 and event[#event].fields[1] == "quit" and event[#event].value == 300)
+
+		Jobs.debugPauseRuns(true)
+		Streak.debugSet(player, 0, 0)
+		data.reputation = reputation
+		data.lieutenant = sworn
+	end
+
+	return { streakRuleTests = streakRuleTests, streakTests = streakTests, runStatsTests = runStatsTests, runRuleTests = runRuleTests, runTests = runTests }
 end

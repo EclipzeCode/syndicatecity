@@ -426,7 +426,7 @@ function InterrogationService.init()
 			choose(player, session, "silent")
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		sessions[player] = nil
 	end)
 	task.spawn(function()

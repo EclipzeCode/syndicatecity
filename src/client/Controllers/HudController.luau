@@ -65,6 +65,8 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	insider = { kind = "police", title = "Your inside man" },
 	-- a crate dropped when the player went down, and picked up again (JobService)
 	cargoDropped = { kind = "danger", title = "Cargo dropped" },
+	-- the hot streak's pot gone (StreakService)
+	streakLost = { kind = "danger", title = "Streak over" },
 	cargoBack = { kind = "dropoff", title = "Cargo recovered" },
 	-- fuel (VehicleService) and black-market pickups (MarketService)
 	fuelLow = { kind = "danger", title = "Low fuel" },

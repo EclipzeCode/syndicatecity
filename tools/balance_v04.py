@@ -5,9 +5,9 @@ import sys
 
 CFG = dict(
     tiers={  # name: (payout lo, hi, units lo, hi, minRep, typical route seconds by car)
-        "Routine": (400, 750, 4, 6, 0, 48),
-        "Standard": (750, 1350, 6, 9, 8, 80),
-        "High-value": (1400, 2300, 8, 12, 25, 130),
+        "Routine": (350, 650, 4, 6, 0, 48),
+        "Standard": (650, 1150, 6, 9, 8, 80),
+        "High-value": (1200, 1950, 8, 12, 25, 130),
     },
     rep_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Reputation.Gain (syndicate rep)
     street_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Progression.Gain
@@ -16,8 +16,8 @@ CFG = dict(
         "backpack": ("courier", ["Routine"], 0.55, 0.5, 1.0, 1.0),
         "car": ("runner", None, 1.0, 1.0, 1.0, 1.0),
         "van": ("hauler", ["Standard", "High-value"], 1.7, 1.8, 1.6, 1.15),
-        "boat": ("captain", None, 2.4, 2.5, 2.2, 1.1),
-        "plane": ("kingpin", None, 2.8, 3.0, 3.0, 0.8),
+        "boat": ("captain", None, 3.4, 2.5, 2.2, 1.1),
+        "plane": ("kingpin", None, 4.8, 3.0, 3.0, 0.8),
     },
     generosity=[0.85, 1.15, 1.4],
     vengefulness={"saltline": 0.2, "marlow": 0.9, "ridgeback": 0.5},
@@ -44,6 +44,12 @@ CFG = dict(
     cash_terms=8 / 12,  # the share of jobs paid in cash on delivery (Payments.TermWeights)
     bonus_share=0.1,
     # how players run them: chance of each bonus, crashes a run, seconds late when late
+    # the hot streak (Config.Runs.Streak): from which delivery, first share, step, most
+    streak=(2, 0.1, 0.05, 0.3),
+    # and how players run it: chance of losing the pot on each job, jobs before they collect
+    streak_players={"careless": (0.2, 4), "typical": (0.08, 5), "perfect": (0, 10)},
+    # average tier pay before the loop rework, to compare with (v0.7)
+    old_pay={"Routine": 575, "Standard": 1050, "High-value": 1850},
     players={"careless": (0.3, 0.2, 0.4, 2.0, 30), "typical": (0.5, 0.45, 0.65, 0.9, 20), "perfect": (1, 1, 1, 0, 0)},
 )
 
@@ -192,3 +198,39 @@ print(f"{'kind':9}{'tier':12}" + "".join(f"{who:>10}" for who in CFG["players"])
 for kind in CFG["kinds"]:
     for tier in tiers_for(kind):
         print(f"{kind:9}{tier:12}" + "".join(f"{run_scale(tier, kind, who) - 1:+10.0%}" for who in CFG["players"]))
+
+
+def streak_share(who):
+    """What the pot adds on average, as a share of a job's pay."""
+    start, first, step, most = CFG["streak"]
+    lose, every = CFG["streak_players"][who]
+    # walk one streak: it ends when it's collected, or when a job goes wrong first
+    alive, jobs, pot, paid = 1.0, 0.0, 0.0, 0.0
+    for n in range(1, every + 1):
+        jobs += alive
+        alive *= 1 - lose
+        pot += min(most, first + (n - start) * step) if n >= start else 0
+    paid = alive * pot
+    return paid / jobs
+
+
+print("\n== The hot streak (added to the average job's pay) ==")
+for who in CFG["players"]:
+    lose, every = CFG["streak_players"][who]
+    print(f"{who:9} collects every {every} jobs, loses the pot on {lose:.0%} of jobs: +{streak_share(who):.1%}")
+
+print("\n== All of it, against what jobs paid before the loop rework ==")
+print(f"{'kind':9}{'tier':12}" + "".join(f"{who:>10}" for who in CFG["players"]))
+for kind in CFG["kinds"]:
+    for tier in tiers_for(kind):
+        lo, hi = CFG["tiers"][tier][0:2]
+        base = (lo + hi) / 2 / CFG["old_pay"][tier]
+        row = ""
+        for who in CFG["players"]:
+            trait = run_scale(tier, kind, who)
+            fast, smooth, unseen, _, _ = CFG["players"][who]
+            bonus = CFG["bonus_share"] * (fast + unseen + (smooth if kind in ("car", "van") else 0))
+            # the pot's share is of the pay before bonuses
+            total = trait / (1 + bonus) * (1 + bonus + streak_share(who))
+            row += f"{base * total - 1:+10.0%}"
+        print(f"{kind:9}{tier:12}{row}")

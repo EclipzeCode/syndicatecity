@@ -1058,6 +1058,10 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			if bonuses and bonusPaid then
 				skimText ..= ` · +{Theme.money(bonusPaid)} bonus ({table.concat(bonuses, ", ")})`
 			end
+			local streakAdded = details and details.streakAdded
+			if streakAdded then
+				skimText ..= ` · +{Theme.money(streakAdded)} to your streak pot`
+			end
 			if details and details.caught then
 				HudController.notify("danger", "Caught skimming", `{contract.syndicate} paid {Theme.money(paid)}, only for what you handed over{debtText}. They'll remember this.{repText(change, contract.syndicate)}`, 8, true)
 			elseif details and details.scammed then
@@ -1928,7 +1932,8 @@ function PhoneController.init()
 	-- the teller's prompt at the bank opens the Bank app
 	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
 		local parent = prompt.Parent
-		if parent and CollectionService:HasTag(parent, Config.Tags.Bank) then
+		-- (not the one that collects the hot streak: StreakController)
+		if parent and CollectionService:HasTag(parent, Config.Tags.Bank) and prompt.Name ~= "CollectStreak" then
 			PhoneController.open("bank")
 		end
 	end)

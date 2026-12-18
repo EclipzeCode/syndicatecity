@@ -1072,6 +1072,7 @@ return function(helpers)
 		for _ in veteran.tips do
 			known += 1
 		end
+		check("a pot on a streak has one too", due({ streakPot = 50 }) == "streak" and due({ streakPot = 50, wanted = true }) == "wanted")
 		check("veterans aren't given tips", known == #Tips.List, known)
 		check("newcomers are", next(newcomer.tips) == nil)
 

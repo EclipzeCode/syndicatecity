@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Suspicion = require(ServerScriptService.Server.Police.Suspicion)
 local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
 local Collectors = require(ServerScriptService.Server.Jobs.Collectors)
@@ -757,7 +758,10 @@ local function syndicateTests(services, player)
 				tier = t
 			end
 		end
-		scaled = scaled and owner ~= nil and tier ~= nil and math.abs(c.risk - tier.Risk * owner.policePriority) < 1e-6
+		-- (hot cargo draws more on top)
+		local trait = RunRules.get(c.trait)
+		local risk = if tier and owner then tier.Risk * owner.policePriority * (if trait then trait.RiskScale else 1) else 0
+		scaled = scaled and owner ~= nil and tier ~= nil and math.abs(c.risk - risk) < 1e-6
 	end
 	local starters = 0
 	for _, c in Jobs.debugFullBoard() do
@@ -1018,6 +1022,10 @@ local function evidenceTests(services, player)
 	check("the evidence file is ready", waitFor(10, function()
 		return Data.get(player) ~= nil
 	end))
+	-- (the Ghost perk, if the tests' deliveries have earned it, makes evidence fade faster)
+	local perks = Data.get(player).perks
+	local ghost = perks.ghost
+	perks.ghost = nil
 	-- the band is only shown with a bent cop on the payroll
 	services.InsiderService.debugHire(player, false)
 	check("nobody sees their case on their own", player:GetAttribute("CaseBand") == nil)
@@ -1063,6 +1071,7 @@ local function evidenceTests(services, player)
 	Ev.debugFade(player, Config.Evidence.OnlineHalfLife * 20)
 	check("enough time forgets everything", Ev.total(player) == 0 and player:GetAttribute("CaseBand") == "Quiet", Ev.total(player))
 	Ev.debugClear(player)
+	Data.get(player).perks.ghost = ghost
 end
 
 -- The pieces of `kind` (or whose kind starts with it) in the player's file.
@@ -2502,6 +2511,10 @@ local function bankTests(services, player)
 	local data = services.PlayerDataService.get(player)
 	local saved = { dirty = data.dirtyCash, clean = data.cleanCash, deposits = data.deposits, cars = data.cars, paint = data.paint }
 	data.dirtyCash, data.cleanCash, data.deposits, data.cars, data.paint = 10000, 0, {}, {}, 0
+	-- (hot goods from earlier tests would keep the heat up)
+	for key, count in table.clone(data.goods) do
+		services.GoodsService.take(player, key, count)
+	end
 	Heat.clear(player)
 	Bank.debugReset(player)
 
@@ -3559,6 +3572,7 @@ return function(services, mode: string?)
 	services.TipService.debugPause(true)
 	suspicionTests()
 	Runs.runRuleTests()
+	Runs.streakRuleTests()
 	reputationRuleTests()
 	paymentRuleTests()
 	goodsRuleTests()
@@ -3584,8 +3598,37 @@ return function(services, mode: string?)
 	V04.goalRuleTests()
 	balanceV04Tests()
 	local player = Players:GetPlayers()[1]
+	local watched, stopWatching = true, nil
 	if player and player.Character and rootOf(player) then
 		local home = player.Character:GetPivot()
+		-- dying mid-test fails whatever comes next, so say where it happened
+		local function watch(character)
+			local humanoid, root = character:WaitForChild("Humanoid"), character:WaitForChild("HumanoidRootPart")
+			local at = root.Position
+			local dead = false
+			humanoid.Died:Connect(function()
+				dead = true
+				if not watched then
+					return
+				end
+				check("the test player stays alive", false, `died at {root.Position}, {humanoid.Health} health`)
+			end)
+			task.spawn(function()
+				while root.Parent do
+					at = root.Position
+					task.wait()
+				end
+				if watched and not dead and player.Character == character then
+					check("the test player stays in the world", false, `gone at {at}`)
+				end
+			end)
+		end
+		task.spawn(watch, player.Character)
+		local watching = player.CharacterAdded:Connect(watch)
+		stopWatching = function()
+			watching:Disconnect()
+			watched = false
+		end
 		-- debts a previous run left behind (the jail's breakout deal) would stop upfront jobs
 		local data = services.PlayerDataService.get(player)
 		if data then
@@ -3612,6 +3655,9 @@ return function(services, mode: string?)
 		check("run measurement tests ran", ok, err)
 		ok, err = pcall(Runs.runTests, services, player)
 		check("cargo rule and bonus tests ran", ok, err)
+		services.JobService.debugPauseRuns(true)
+		ok, err = pcall(Runs.streakTests, services, player)
+		check("hot streak tests ran", ok, err)
 		services.JobService.debugPauseRuns(true)
 		ok, err = pcall(garageTests, services, player)
 		check("garage tests ran", ok, err)
@@ -3703,6 +3749,9 @@ return function(services, mode: string?)
 	services.RetaliationService.debugPauseDispatch(false)
 	services.JobService.debugPauseImpostors(false)
 	services.JobService.debugPauseRuns(false)
+	if stopWatching then
+		stopWatching()
+	end
 	services.TipService.debugPause(false)
 	table.insert(results, `{failures} failure(s)`)
 	return table.concat(results, "\n")

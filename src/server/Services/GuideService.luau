@@ -111,7 +111,7 @@ function GuideService.init()
 			player:SetAttribute("Guide", "done")
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		reached[player] = nil
 	end)
 end

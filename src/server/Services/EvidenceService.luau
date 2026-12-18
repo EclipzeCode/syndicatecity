@@ -336,7 +336,7 @@ function EvidenceService.init()
 	PlayerDataService.onLeaving(function(player)
 		fadeFile(player, false)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		ready[player] = nil
 		shownBand[player] = nil
 	end)

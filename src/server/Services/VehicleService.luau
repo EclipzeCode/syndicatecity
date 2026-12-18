@@ -914,7 +914,7 @@ function VehicleService.init()
 	Remotes.event("Boost").OnServerEvent:Connect(function(player)
 		VehicleService.boost(player)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		lastHeadlightToggle[player] = nil
 	end)
 
@@ -969,7 +969,7 @@ function VehicleService.init()
 			abandon(player, car)
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		despawnPlayerCar(player)
 		lastSpawn[player] = nil
 		cargoVehicle[player] = nil

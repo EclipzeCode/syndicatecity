@@ -402,7 +402,7 @@ function JailService.init()
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		inmates[player] = nil
 		offers[player] = nil
 		called[player] = nil

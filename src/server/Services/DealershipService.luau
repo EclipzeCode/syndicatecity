@@ -16,7 +16,6 @@
 -- them on the car (Tires and Brakes attributes), the one out now included.
 
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -400,7 +399,7 @@ function DealershipService.init()
 		end
 		return DealershipService.buyMod(player, carType, mod)
 	end
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		last[player] = nil
 	end)
 end

@@ -523,7 +523,7 @@ function RetaliationService.init()
 	Remotes.func("SettleBounty").OnServerInvoke = function(player: Player, syndicateId: unknown)
 		return RetaliationService.settle(player, syndicateId)
 	end
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		local squad = squads[player]
 		if squad then
 			endSquad(squad, "gone")

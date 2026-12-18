@@ -7,6 +7,8 @@
 -- everything (BankService); this shows what it says, and warns before a deposit that would be
 -- flagged.
 -- v0.6 withdrawals at the same teller: clean money back out as cash on you.
+-- The hot streak's pot has a card here while there is one, collected at the same teller or at the
+-- player's crash pad (StreakController).
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while it's
 -- showing.
 
@@ -18,6 +20,8 @@ local BankRules = require(ReplicatedStorage.Shared.BankRules)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = require(script.Parent.Parent.Controllers.HudController)
+local StreakController = require(script.Parent.Parent.Controllers.StreakController)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
 
@@ -286,6 +290,25 @@ function BankApp.build(into: Frame)
 	player:GetAttributeChangedSignal("CleanCash"):Connect(showMoney)
 	player:GetAttributeChangedSignal("DirtyCash"):Connect(showMoney)
 	showMoney()
+
+	-- the hot streak, while there's anything in its pot
+	local streakCard = card(1, 94)
+	Theme.caption("Hot streak", { TextSize = 10, Size = UDim2.new(0.5, 0, 0, 12), Parent = streakCard })
+	local streakText = Theme.label({ TextSize = 12, TextColor3 = C.TextDim, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 14), Parent = streakCard })
+	local collect = Theme.button({ TextSize = 13, BackgroundColor3 = P.Accent, TextColor3 = P.OnAccent, Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 46), Parent = streakCard })
+	collect.Activated:Connect(function()
+		StreakController.collect()
+	end)
+	local function showStreak()
+		local pot = (player:GetAttribute("StreakPot") :: number?) or 0
+		local count = (player:GetAttribute("Streak") :: number?) or 0
+		streakCard.Visible = pot > 0
+		streakText.Text = `{count} in a row. The next job adds {math.round(RunRules.streakShare(count + 1) * 100)}%.\nCollect here or at your crash pad.`
+		collect.Text = `Collect {Theme.money(pot)}`
+	end
+	player:GetAttributeChangedSignal("Streak"):Connect(showStreak)
+	player:GetAttributeChangedSignal("StreakPot"):Connect(showStreak)
+	showStreak()
 
 	-- how much attention the account is drawing
 	local activity = card(2, 56)

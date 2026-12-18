@@ -8,7 +8,6 @@
 -- validates the amount.
 
 local AnalyticsService = game:GetService("AnalyticsService")
-local Players = game:GetService("Players")
 
 local PlayerDataService = require(script.Parent.PlayerDataService)
 
@@ -127,7 +126,7 @@ function EconomyService.init()
 	PlayerDataService.onLoaded(function(player)
 		mirror(player)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		ledgers[player] = nil
 	end)
 end

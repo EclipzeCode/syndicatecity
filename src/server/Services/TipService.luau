@@ -39,6 +39,7 @@ local function stateOf(player: Player, data: PlayerDataService.Data, now: number
 		busted = bustedAt[player] ~= nil and now - bustedAt[player] < CFG.ArrestSeconds,
 		dirtyCash = data.dirtyCash,
 		contracts = data.contractsDone,
+		streakPot = data.streak.pot,
 	}
 end
 
@@ -95,7 +96,7 @@ function TipService.init()
 	PoliceService.onBust(function(player)
 		bustedAt[player] = os.clock()
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		bustedAt[player], shownAt[player], dueSince[player] = nil, nil, nil
 	end)
 	task.spawn(function()

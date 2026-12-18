@@ -397,7 +397,7 @@ function CrewService.init()
 			onCharacter(player)
 		end)
 	end
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		declined[player] = nil
 		raidOverride[player] = nil
 	end)

@@ -10,7 +10,6 @@
 -- bust can take and the black market takes. Nobody looks twice at money leaving a bank.
 
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BankRules = require(ReplicatedStorage.Shared.BankRules)
@@ -187,7 +186,7 @@ function BankService.init()
 	Remotes.func("Withdraw").OnServerInvoke = function(player: Player, amount: unknown)
 		return BankService.withdraw(player, amount)
 	end
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		lastDeposit[player] = nil
 		lastWithdrawal[player] = nil
 	end)

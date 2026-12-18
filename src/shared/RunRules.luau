@@ -102,6 +102,20 @@ function RunRules.bonusPay(pay: number): number
 	return math.max(0, math.round(pay * CFG.BonusShare / 10) * 10)
 end
 
+-- The share of its pay that delivery number `count` in a row adds to the streak's pot.
+function RunRules.streakShare(count: number): number
+	local S = CFG.Streak
+	if not S.Enabled or count < S.FromDelivery then
+		return 0
+	end
+	return math.min(S.MaxShare, S.FirstShare + (count - S.FromDelivery) * S.Step)
+end
+
+-- And what that comes to on a job paying `pay`.
+function RunRules.streakPay(count: number, pay: number): number
+	return math.max(0, math.round(pay * RunRules.streakShare(count) / 10) * 10)
+end
+
 -- What a delivery's cargo lost of its `pay` on the way.
 function RunRules.lost(pay: number, condition: number): number
 	return pay - math.round(pay * condition)

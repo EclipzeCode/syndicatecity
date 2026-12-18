@@ -37,7 +37,8 @@
 -- Cargo rules and bonuses (shared/RunRules, Config.Runs): some cargo comes with a rule (a
 -- contract's `trait`) and pays more for it, and every job but the guided first one can earn
 -- bonuses for being fast, smooth and unseen. `job.run` follows them from loading the cargo; the
--- player's tracker shows it ("RunUpdated") and the delivery's payout settles it.
+-- player's tracker shows it ("RunUpdated") and the delivery's payout settles it. Deliveries also
+-- build the hot streak, and losing the cargo, a caught skim or an arrest ends it (StreakService).
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -68,6 +69,7 @@ local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local RetaliationService = require(script.Parent.RetaliationService)
 local ProgressionService = require(script.Parent.ProgressionService)
+local StreakService = require(script.Parent.StreakService)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
 local Crew = require(script.Parent.Parent.Jobs.Crew)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
@@ -723,6 +725,9 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	Collectors.release(player)
 	local change = repLoss(player, job, if status == "busted" then "busted" elseif status == "canceled" then "abandoned" else "failed")
 	local debt = owe(player, job)
+	if holdsCargo(job) and not job.contract.starter then
+		StreakService.lose(player, if status == "busted" then "busted" else "cargo")
+	end
 	if job.dropped then
 		job.dropped:Destroy()
 		job.dropped = nil
@@ -749,6 +754,8 @@ end
 -- Arrest: the police confiscate the cargo and the contract is over.
 function JobService.bust(player: Player)
 	failJob(player, "busted")
+	-- (with or without cargo)
+	StreakService.lose(player, "busted")
 end
 
 -- The syndicate the player last took a job for, if any.
@@ -1147,9 +1154,9 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		-- or it would give the fakes away)
 		local bonuses: { string }, bonusPaid, cargoLost = {}, 0, 0
 		local run = job.run
+		local pay = if terms == "upfront" then job.paidUpfront elseif terms == "items" then contract.payout else amount
 		if run then
 			local arrived = run.arrivedAt or run.startedAt
-			local pay = if terms == "upfront" then job.paidUpfront elseif terms == "items" then contract.payout else amount
 			if terms ~= "upfront" and terms ~= "items" then
 				cargoLost = RunRules.lost(amount, RunRules.condition(run.trait, run.crashes, arrived - run.startedAt, run.target))
 			end
@@ -1163,6 +1170,13 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 				run.trait or "plain",
 				JobKinds.of(contract.kind).Id,
 			})
+		end
+		-- the hot streak: a share of what the job paid goes in the pot, or a caught skim empties it
+		local streakAdded = 0
+		if noticed then
+			StreakService.lose(player, "skim")
+		elseif not contract.starter and not runsPaused then
+			streakAdded = StreakService.delivered(player, pay - cargoLost)
 		end
 		-- what the player owes this syndicate comes out of its payouts first
 		local debt = debtTo(player, contract.syndicateId)
@@ -1249,6 +1263,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			bonuses = if #bonuses > 0 then bonuses else nil,
 			bonusPaid = if bonusPaid > 0 then bonusPaid else nil,
 			cargoLost = if cargoLost > 0 then cargoLost else nil,
+			streakAdded = if streakAdded > 0 then streakAdded else nil,
 		})
 	end
 
@@ -1730,9 +1745,13 @@ function JobService.init()
 		if job then
 			repLoss(player, job, "abandoned")
 			owe(player, job)
+			-- (a crate left lying in the street counts as cargo too)
+			if job.dropped then
+				StreakService.quit(player)
+			end
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		asks[player] = nil
 		guided[player] = nil
 		starters[player] = nil
@@ -2068,7 +2087,7 @@ function JobService.debugPauseImpostors(paused: boolean)
 	impostorsPaused = paused
 end
 
--- No cargo rules or bonuses on jobs loaded while paused, so they pay what they say. Tests only.
+-- No cargo rules, bonuses or streak on jobs loaded while paused, so they pay what they say. Tests only.
 function JobService.debugPauseRuns(paused: boolean)
 	runsPaused = paused
 end

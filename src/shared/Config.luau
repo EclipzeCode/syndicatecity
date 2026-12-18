@@ -106,6 +106,16 @@ local Config = {
 		BonusShare = 0.1,
 		-- knocks closer together than this are one crash
 		CrashGapSeconds = 1.5,
+		-- The hot streak (server: StreakService): delivery number FromDelivery in a row adds
+		-- FirstShare of its pay to the pot, and each one after it Step more, up to MaxShare.
+		-- Collecting the pot, or losing it, starts over.
+		Streak = {
+			Enabled = true,
+			FromDelivery = 2,
+			FirstShare = 0.1,
+			Step = 0.05,
+			MaxShare = 0.3,
+		},
 	},
 
 	Jobs = {
@@ -223,12 +233,14 @@ local Config = {
 		-- The board keeps at least one of each tier when it can. The syndicate behind a job scales
 		-- its payout and risk (server: Jobs/Syndicates), and only hands it to players with at least
 		-- MinReputation with them.
+		-- (Loop rework: cut about 14%, since cargo rules, bonuses and the hot streak pay on top. A
+		-- careless player earns what they did before and a good one more: tools/balance_v04.py.)
 		Tiers = {
 			{
 				Name = "Routine",
 				MinReputation = 0,
 				MaxSeconds = 75,
-				Payout = { 400, 750 },
+				Payout = { 350, 650 },
 				Risk = 0.8,
 				Weight = 3,
 				-- how many units the cargo is (v0.4: the player can skim some at the dropoff)
@@ -239,7 +251,7 @@ local Config = {
 				Name = "Standard",
 				MinReputation = 8,
 				MaxSeconds = 105,
-				Payout = { 750, 1350 },
+				Payout = { 650, 1150 },
 				Risk = 1,
 				Weight = 4,
 				Units = { 6, 9 },
@@ -249,7 +261,7 @@ local Config = {
 				Name = "High-value",
 				MinReputation = 25,
 				MaxSeconds = math.huge,
-				Payout = { 1400, 2300 },
+				Payout = { 1200, 1950 },
 				Risk = 1.5,
 				Weight = 2,
 				Units = { 8, 12 },
@@ -1114,7 +1126,7 @@ local Config = {
 		BountyMin = 1500,
 		-- confessing to the police (InterrogationService) puts a bounty this big on the player,
 		-- from the syndicate they were working for, and lifts its grudge to the bounty level
-		ConfessBounty = 1200,
+		ConfessBounty = 1050,
 		-- a syndicate's rivals each pay RivalShare x the street value kept, RivalChance of the
 		-- time, when a skim on it comes out (and like the player RivalRep more)
 		RivalChance = 0.5,

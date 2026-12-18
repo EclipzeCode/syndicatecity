@@ -181,7 +181,7 @@ function InsiderService.init()
 		wasHired[player] = InsiderService.isHired(player) or nil
 		EvidenceService.showBand(player)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		wasHired[player] = nil
 	end)
 	-- a retainer running out: the band goes dark, and they're told

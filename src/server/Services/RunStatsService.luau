@@ -6,7 +6,6 @@
 -- It only listens to job updates (JobService.onStatus) and logs custom events (see Analytics):
 --   RunEnded, NextJob, SessionJobs
 
-local Players = game:GetService("Players")
 
 local Analytics = require(script.Parent.Parent.Analytics)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
@@ -96,7 +95,7 @@ function RunStatsService.init()
 	JobService.onStatus(onJob)
 	-- (only players whose save loaded: nobody else could have taken a job)
 	PlayerDataService.onLeaving(finish)
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerDataService.onLeft(function(player)
 		sessions[player] = nil
 	end)
 end

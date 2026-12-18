@@ -128,6 +128,8 @@ export type Data = {
 	guide: string,
 	-- tip id -> true for the first-time tips the player has had (TipService)
 	tips: { [string]: boolean },
+	-- the hot streak (StreakService): deliveries in a row, and the pot still to collect
+	streak: { count: number, pot: number },
 }
 
 local TEMPLATE: Data = {
@@ -164,6 +166,7 @@ local TEMPLATE: Data = {
 	vendorTrust = {},
 	guide = "",
 	tips = {},
+	streak = { count = 0, pot = 0 },
 }
 
 type Profile = {
@@ -180,6 +183,7 @@ local PlayerDataService = {}
 local profiles: { [Player]: Profile } = {}
 local loadedCallbacks: { (Player, Data) -> () } = {}
 local leavingCallbacks: { (Player, Data) -> () } = {}
+local leftCallbacks: { (Player) -> () } = {}
 
 local useMock = RunService:IsStudio() and not Config.Data.StudioUsesRealSaves
 -- the tests switch the testers' bankroll off while they run (debugPauseBankroll)
@@ -360,6 +364,13 @@ function PlayerDataService.onLeaving(callback: (Player, Data) -> ())
 	table.insert(leavingCallbacks, callback)
 end
 
+-- Runs `callback` once a player has left and everything in onLeaving is done: where a service
+-- forgets them. Use this, not Players.PlayerRemoving: Roblox runs the newest connection first, so
+-- a service would forget them before the onLeaving callbacks could ask it anything.
+function PlayerDataService.onLeft(callback: (Player) -> ())
+	table.insert(leftCallbacks, callback)
+end
+
 -- Ends a player's session and starts it again, as if they had rejoined. Tests only.
 function PlayerDataService.debugReload(player: Player): Data?
 	local profile = profiles[player]
@@ -390,6 +401,11 @@ function PlayerDataService.init()
 					warn("[PlayerDataService] leaving callback failed:", err)
 				end
 			end
+		end
+		for _, callback in leftCallbacks do
+			task.spawn(callback, player)
+		end
+		if profile then
 			profiles[player] = nil
 			profile:EndSession()
 		end

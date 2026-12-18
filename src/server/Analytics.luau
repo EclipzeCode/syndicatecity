@@ -20,6 +20,8 @@
 --                     or "between runs"
 --   RunBonuses        on delivery: value = bonuses earned (0 to 3); fields = which ("fast+unseen"), the
 --                     cargo's rule ("plain": none), the job's size
+--   StreakEnded       value = what was in the hot streak's pot; fields = collected at the "bank" or
+--                     "pad", or lost: "busted", "cargo", "skim" or "quit"; deliveries in a row
 -- Every event also goes on a short list kept here, so tests can see what was logged.
 
 local AnalyticsService = game:GetService("AnalyticsService")
