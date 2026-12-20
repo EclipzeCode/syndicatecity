@@ -80,6 +80,20 @@ PublicStatsService.init()
 -- puts every player on a loaded car job, at the wheel at its pickup, with a surprise on the way
 -- (1: a new dropoff, 2: a rival's car, 3: a buyer's offer).
 if game:GetService("RunService"):IsStudio() then
+	-- A sedan next to the player, on whichever side there's ground (some pickups are at the edge of
+	-- a pier).
+	local function carBeside(player: Player): Model
+		local at = (player.Character :: Model):GetPivot()
+		local beside = at * CFrame.new(0, 4, -14)
+		for _, offset in { CFrame.new(0, 4, -14), CFrame.new(0, 4, 14), CFrame.new(14, 4, 0), CFrame.new(-14, 4, 0) } do
+			local ground = workspace:Raycast((at * offset).Position, Vector3.new(0, -14, 0))
+			if ground and ground.Material ~= Enum.Material.Water then
+				beside = at * offset
+				break
+			end
+		end
+		return VehicleService.debugGive(player, "Sedan", beside)
+	end
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
@@ -121,6 +135,32 @@ if game:GetService("RunService"):IsStudio() then
 				PublicStatsService = PublicStatsService,
 			}, command)
 		end
+		if command == "pair" then
+			-- Invoke("pair"): the first two players paired up in a car, on a loaded job (then
+			-- Invoke("rival") for a chase)
+			local host, mate = table.unpack(game:GetService("Players"):GetPlayers())
+			if not mate then
+				return "needs two players"
+			end
+			PartnerService.leave(host)
+			PartnerService.debugReset()
+			for _, player in { host, mate } do
+				GuideService.skip(player)
+				JobService.debugFail(player)
+			end
+			ProgressionService.debugSet(host, 900, "kingpin")
+			local offered = JobService.debugBoardWithTerms("disclosed")
+			JobService.debugAccept(host, offered and offered.id)
+			JobService.debugSetTrait(host, nil)
+			local car = carBeside(host)
+			mate.Character:PivotTo(host.Character:GetPivot() * CFrame.new(5, 0, 0))
+			task.wait(1)
+			print("[Debug] pair:", PartnerService.invite(host, mate.UserId), PartnerService.answer(mate, true))
+			JobService.debugLoad(host)
+			car:FindFirstChild("DriverSeat"):Sit(host.Character:FindFirstChildOfClass("Humanoid"))
+			car:FindFirstChild("PassengerSeat"):Sit(mate.Character:FindFirstChildOfClass("Humanoid"))
+			return true
+		end
 		if command == "routes" then
 			-- Invoke("routes", 10): AI cars time that many contract routes (takes a few minutes)
 			return (require(game:GetService("ServerStorage").Tools.RouteTimes :: ModuleScript) :: any)(value)
@@ -151,17 +191,7 @@ if game:GetService("RunService"):IsStudio() then
 						player.Character:PivotTo((pickup :: BasePart).CFrame + Vector3.new(0, 4, 0))
 					end
 				end
-				-- (on whichever side there's ground: some pickups are at the edge of a pier)
-				local at = (player.Character :: Model):GetPivot()
-				local beside = at * CFrame.new(0, 4, -14)
-				for _, offset in { CFrame.new(0, 4, -14), CFrame.new(0, 4, 14), CFrame.new(14, 4, 0), CFrame.new(-14, 4, 0) } do
-					local ground = workspace:Raycast((at * offset).Position, Vector3.new(0, -14, 0))
-					if ground and ground.Material ~= Enum.Material.Water then
-						beside = at * offset
-						break
-					end
-				end
-				local car = VehicleService.debugGive(player, "Sedan", beside)
+				local car = carBeside(player)
 				JobService.debugLoad(player)
 				task.wait(5)
 				local seat = car:FindFirstChildWhichIsA("VehicleSeat", true)
@@ -195,6 +225,15 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "clean" then
 				-- Invoke("clean", 200000): clean money in the bank (v0.6: buying a boat or plane)
 				EconomyService.grant(player, "clean", value or 1000, "debug")
+			elseif command == "rival" then
+				-- Invoke("rival"): loads the cargo of whoever's on a job, and sends a rival after it
+				-- (for two players: pair up and get in a car first)
+				if JobService.isOnJob(player) then
+					if player:GetAttribute("HasCargo") ~= true then
+						JobService.debugLoad(player)
+					end
+					print("[Debug] rival:", SurpriseService.debugStart(player, "chase"))
+				end
 			elseif command == "boat" then
 				-- Invoke("boat", 600): a boat on the river at that z
 				VehicleService.debugGive(player, "Boat", CFrame.new(1180, -6, value or 600))

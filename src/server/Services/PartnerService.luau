@@ -7,7 +7,10 @@
 --
 -- A pair stays together from job to job until either ends it, one leaves or is jailed, or the host
 -- has had no job for a while. Invites come from the host's phone, or by saying yes when someone
--- gets in their car. The Partner attribute on both is the other's name.
+-- gets in their car. The Partner attribute on both is the other's name, PartnerId their user id.
+--
+-- The partner can shoot from the passenger seat (shared: SeatShooting), heat from either's gunfire
+-- goes to both, and rivals come for the cargo more often (SurpriseService).
 --
 -- Remotes: InvitePartner (userId) -> (ok, err?); AnswerInvite (accept) -> (ok, err?);
 -- LeavePartner () -> ok; PartnerUpdate -> client: a PartnerUpdate (Types)
@@ -17,10 +20,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
 local Partners = require(script.Parent.Parent.Jobs.Partners)
+local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
+local CombatService = require(script.Parent.CombatService)
 local EconomyService = require(script.Parent.EconomyService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
@@ -43,6 +49,8 @@ type Pair = {
 	busyAt: number,
 	-- deliveries together
 	jobs: number,
+	-- who was after the host when last checked (a syndicate)
+	huntedBy: string?,
 }
 
 local PartnerService = {}
@@ -127,6 +135,8 @@ local function split(pair: Pair, reason: string, hostText: string, partnerText: 
 	pairOf[pair.host], pairOf[pair.partner] = nil, nil
 	pair.host:SetAttribute("Partner", nil)
 	pair.partner:SetAttribute("Partner", nil)
+	pair.host:SetAttribute("PartnerId", nil)
+	pair.partner:SetAttribute("PartnerId", nil)
 	local job = JobService.progressOf(pair.host)
 	if job then
 		sendJob(pair, "canceled", job.contract)
@@ -140,10 +150,12 @@ local function split(pair: Pair, reason: string, hostText: string, partnerText: 
 end
 
 local function pairUp(host: Player, partner: Player)
-	local pair: Pair = { host = host, partner = partner, trip = 0, ridden = 0, busyAt = os.clock(), jobs = 0 }
+	local pair: Pair = { host = host, partner = partner, trip = 0, ridden = 0, busyAt = os.clock(), jobs = 0, huntedBy = nil }
 	pairOf[host], pairOf[partner] = pair, pair
 	host:SetAttribute("Partner", partner.DisplayName)
 	partner:SetAttribute("Partner", host.DisplayName)
+	host:SetAttribute("PartnerId", partner.UserId)
+	partner:SetAttribute("PartnerId", host.UserId)
 	note(host, `{partner.DisplayName} is in`, `You make {math.round(CFG.HostBonus * 100)}% more with them along. Keep them close.`)
 	Analytics.event(host, "PartnerJoined", 1, { ProgressionService.rank(host).Id, ProgressionService.rank(partner).Id })
 	-- bring them up to date with the job
@@ -155,6 +167,31 @@ local function pairUp(host: Player, partner: Player)
 			runUpdated:FireClient(partner, job.run)
 		end
 	end
+end
+
+-- The host's partner, if one is along for the ride: close by, or in the seat beside them.
+function PartnerService.along(host: Player, inCar: boolean?): Player?
+	local pair = pairOf[host]
+	if not pair or pair.host ~= host or apart(host, pair.partner) > CFG.NearDistance then
+		return nil
+	end
+	if inCar then
+		local car = VehicleService.getOccupiedCar(host)
+		if not car or VehicleService.getOccupiedCar(pair.partner) ~= car then
+			return nil
+		end
+	end
+	return pair.partner
+end
+
+-- Who shares the heat when `player` shoots: the other of the two, if they're together.
+local function heatMate(player: Player): Player?
+	local pair = pairOf[player]
+	if not CFG.SharedHeat or not pair then
+		return nil
+	end
+	local other = if pair.host == player then pair.partner else pair.host
+	return if apart(player, other) <= CFG.NearDistance then other else nil
 end
 
 -- Why `target` can't join `host` now, or nil if they can. Checked when they're asked and again
@@ -395,6 +432,19 @@ local function check(dt: number)
 				end
 			end
 		end
+		-- the partner hears when someone's after the host, and what they can do about it
+		local hunter = pair.host:GetAttribute("HuntedBy") :: string?
+		if hunter ~= pair.huntedBy then
+			pair.huntedBy = hunter
+			local syndicate = Syndicates.get(hunter or "")
+			if syndicate then
+				note(
+					pair.partner,
+					`{syndicate.name} are after you two`,
+					if SeatShooting.seatOf(pair.partner) then "Get your pistol out and shoot their car." else `Help {pair.host.DisplayName} lose them.`
+				)
+			end
+		end
 		if pair.partner:GetAttribute("Jailed") then
 			split(pair, "jailed", `{pair.partner.DisplayName} got locked up.`, "You're no use to them in here.")
 		elseif pair.host:GetAttribute("Jailed") then
@@ -412,6 +462,7 @@ end
 
 function PartnerService.init()
 	JobService.onStatus(onJob)
+	CombatService.setHeatMate(heatMate)
 	JobService.setPartners({
 		-- a partner can't start a job of their own in the middle of someone else's; between jobs,
 		-- taking one ends the pair

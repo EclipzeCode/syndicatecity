@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local VehicleController = require(script.Parent.VehicleController)
 
@@ -254,9 +255,11 @@ function CarHudController.init()
 	})
 	local driverControls = { { "W S", "Gas / brake" }, { "A D", "Steer" }, { "Space", "Handbrake" }, { "L", "Lights" }, { "F", "Get out" }, { "P", "Phone" } }
 	local passengerControls = { { "F", "Get out" }, { "P", "Phone" } }
+	-- riding with a partner
+	local shooterControls = { { "1", "Pistol" }, { "R", "Reload" }, { "F", "Get out" }, { "P", "Phone" } }
 	local shownFor: string? = nil
-	local function showControls(isDriver: boolean, boost: boolean)
-		local key = `{isDriver}{boost}`
+	local function showControls(isDriver: boolean, boost: boolean, shooter: boolean)
+		local key = `{isDriver}{boost}{shooter}`
 		if shownFor == key then
 			return
 		end
@@ -266,7 +269,7 @@ function CarHudController.init()
 				child:Destroy()
 			end
 		end
-		local list = if isDriver then table.clone(driverControls) else passengerControls
+		local list = if isDriver then table.clone(driverControls) elseif shooter then shooterControls else passengerControls
 		if isDriver and boost then
 			table.insert(list, 5, { "B", "Boost" })
 		end
@@ -286,7 +289,7 @@ function CarHudController.init()
 		end
 		panel.Visible = true
 		local hasBoost = state.car:GetAttribute("Boost") == true
-		showControls(state.isDriver, hasBoost)
+		showControls(state.isDriver, hasBoost, not state.isDriver and SeatShooting.seatOf(player) ~= nil)
 		boostChip.Visible = hasBoost
 		if hasBoost then
 			local B = Config.Dealership.Boost

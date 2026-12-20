@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Analytics = require(ServerScriptService.Server.Analytics)
 local Partners = require(ServerScriptService.Server.Jobs.Partners)
 
@@ -31,6 +32,20 @@ return function(helpers)
 		check("not for part of the way", Partners.unpaid(true, 59, 100, 0) == "ride")
 		check("nor from far off", Partners.unpaid(false, 100, 100, 0) == "away")
 		check("nor past the hour's limit", Partners.unpaid(true, 100, 100, CFG.MaxPerHour) == "limit")
+
+		local SEAT = Config.Weapons.Pistol.Seat
+		check("aim from a parked car is steady", SeatShooting.spread(0) == SEAT.Spread)
+		check("worse at speed, up to a point", SeatShooting.spread(SEAT.FullSpeed / 2) > SEAT.Spread and SeatShooting.spread(1000) == SEAT.Spread + SEAT.MovingSpread)
+		local rng, widest = Random.new(5), 0
+		local ahead = Vector3.new(3, 1, -8) * 10
+		for _ = 1, 400 do
+			local off = SeatShooting.scatter(ahead, 3.5, rng)
+			widest = math.max(widest, math.deg(off:Angle(ahead)))
+			if math.abs(off.Magnitude - ahead.Magnitude) > 0.01 then
+				widest = math.huge
+			end
+		end
+		check("shots stay within the spread, and use it", widest <= 3.51 and widest > 2.5, widest)
 	end
 
 	-- What there is to check with one player.
@@ -227,7 +242,107 @@ return function(helpers)
 			return Partner.debugAskedAbout(host, partner)
 		end))
 		check("and can be asked from the seat", Partner.invite(host, partner.UserId) and Partner.answer(partner, true))
+
+		-- shooting from the seat
+		local Combat, Retaliation, Surprise = services.CombatService, services.RetaliationService, services.SurpriseService
+		local seat = car.PassengerSeat
+		partner.Character:FindFirstChildOfClass("Humanoid"):EquipTool(partner.Backpack:FindFirstChild("Pistol"))
+		host.Character:FindFirstChildOfClass("Humanoid"):EquipTool(host.Backpack:FindFirstChild("Pistol"))
+		task.wait(0.4)
+		local function ammo(player)
+			local tool = player.Character:FindFirstChild("Pistol")
+			return tool and tool:GetAttribute("Ammo")
+		end
+		local function shoot(player, target)
+			local had = ammo(player)
+			task.wait(0.35)
+			local from = SeatShooting.origin(seat, car)
+			Combat.debugFire(player, target or from + Vector3.new(0, 60, 0), from)
+			return had and ammo(player) == had - 1
+		end
+		Heat.clear(host)
+		Heat.clear(partner)
+		check("a partner can shoot from the seat", shoot(partner), ammo(partner))
+		check("the driver can't", not shoot(host))
+		check("the heat is both of theirs", Heat.getHeat(partner) > 0 and math.abs(Heat.getHeat(host) - Heat.getHeat(partner)) < 1, `{Heat.getHeat(host)} and {Heat.getHeat(partner)}`)
+		task.wait(0.35)
+		local had = ammo(partner)
+		for _, bad in { "x", 0 / 0, Vector3.new(0 / 0, 0, 0), Vector3.new(math.huge, 0, 0) } do
+			Combat.debugFire(partner, Vector3.new(0, 50, 0), bad)
+			task.wait(0.3)
+		end
+		Combat.debugFire(partner, Vector3.new(0, 50, 0))
+		check("not without saying from where", ammo(partner) >= had - 2, `{ammo(partner)} of {had}`)
+		local health = host.Character:FindFirstChildOfClass("Humanoid").Health
+		task.wait(0.35)
+		Combat.debugFire(partner, host.Character:GetPivot().Position, SeatShooting.origin(seat, car))
+		check("it can't hit the driver", host.Character:FindFirstChildOfClass("Humanoid").Health == health)
+
+		-- rivals
+		check("surprises come more often with a partner", Surprise.debugChance(host) == CFG.SurpriseChance and Surprise.debugChance(partner) == Config.Runs.Surprises.Chance)
+		Jobs.debugLoad(host)
+		Heat.clear(host)
+		Heat.clear(partner)
+		local sent = false
+		waitFor(20, function()
+			sent = sent or Surprise.debugStart(host, "chase")
+			return sent
+		end)
+		check("a rival comes for the two of them", sent)
+		local rival = Retaliation.debugSquad(host)
+		if rival then
+			-- (out in front, held still)
+			local root = rival.PrimaryPart
+			for _, offset in { CFrame.new(0, 2, -30), CFrame.new(0, 2, 30), CFrame.new(30, 2, 0), CFrame.new(-30, 2, 0) } do
+				root.Anchored = true
+				rival:PivotTo(car:GetPivot() * offset)
+				if waitFor(1.5, function()
+					return host:GetAttribute("HuntedBy") ~= nil
+				end) then
+					break
+				end
+			end
+			check("in sight", host:GetAttribute("HuntedBy") ~= nil)
+			local shots = 0
+			local stopped = false
+			while shots < 40 and not stopped do
+				car.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+				if partner:GetAttribute("Reloading") ~= true then
+					shoot(partner, root.Position)
+					shots += 1
+				else
+					task.wait(0.2)
+				end
+				stopped = Retaliation.debugSquad(host) == nil
+			end
+			local last = Analytics.debugRecent("Surprise")
+			check("the partner can shoot their car out", stopped and last[#last].fields[2] == "disabled", `{shots} shots, {last[#last] and last[#last].fields[2]}`)
+			check("it takes more hits than alone", shots >= CFG.RivalHealth, shots)
+			check("without getting the two of them wanted", not Heat.isWanted(host) and not Heat.isWanted(partner), `{Heat.getHeat(host)} and {Heat.getHeat(partner)}`)
+		end
+
+		-- the police, after both at once
+		Heat.raiseTo(host, Config.Heat.WantedThreshold + 5)
+		Heat.raiseTo(partner, Config.Heat.WantedThreshold + 5)
+		task.wait(2.5)
+		local chasing = 0
+		for _, vehicle in workspace.Vehicles:GetChildren() do
+			chasing += if vehicle:GetAttribute("Siren") == true then 1 else 0
+		end
+		check("one chase between them, not two", chasing > 0 and chasing <= Config.Police.PursuersPerPlayer, chasing)
+		Heat.clear(host)
+		Heat.clear(partner)
+
 		Partner.leave(host)
+		check("no shooting once they've split up", not shoot(partner))
+		check("and no sharing", (function()
+			Heat.clear(host)
+			Heat.clear(partner)
+			partner.Character:FindFirstChildOfClass("Humanoid").Sit = false
+			task.wait(0.5)
+			shoot(partner)
+			return Heat.getHeat(partner) > 0 and Heat.getHeat(host) == 0
+		end)(), `{Heat.getHeat(host)} and {Heat.getHeat(partner)}`)
 		for _, player in { host, partner } do
 			player.Character:FindFirstChildOfClass("Humanoid").Sit = false
 		end

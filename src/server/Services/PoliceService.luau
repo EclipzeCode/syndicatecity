@@ -285,10 +285,20 @@ local function returnToPatrol(cop: Cop)
 	end
 end
 
+-- Whether `cop` is chasing the player, or someone in the same car as them.
+local function isAfter(cop: Cop, player: Player): boolean
+	local target = cop.target
+	if not target or target == player then
+		return target == player
+	end
+	local car = VehicleService.getOccupiedCar(player)
+	return car ~= nil and VehicleService.getOccupiedCar(target) == car
+end
+
 local function pursuersOf(player: Player): number
 	local count = 0
 	for _, cop in cops do
-		if cop.target == player then
+		if isAfter(cop, player) then
 			count += 1
 		end
 	end
@@ -817,7 +827,7 @@ local function updateBust(player: Player, dt: number)
 	end
 	local close = false
 	for _, cop in cops do
-		if cop.target == player and cop.disabledUntil <= os.clock() then
+		if isAfter(cop, player) and cop.disabledUntil <= os.clock() then
 			if (cop.chassis.Position - root.Position).Magnitude <= POLICE.BustDistance then
 				close = true
 				break
@@ -1011,7 +1021,7 @@ local function update(dt: number)
 			chaseCar[player] = car or (if chaseCar[player] == nil then false else chaseCar[player])
 			local seen = false
 			for _, cop in cops do
-				if cop.target == player and cop.sees then
+				if isAfter(cop, player) and cop.sees then
 					seen = true
 					break
 				end

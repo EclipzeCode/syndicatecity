@@ -758,7 +758,7 @@ Quitting mid-job was meant to cost reputation, and any upfront pay became a debt
 
 ## Jobs with a friend — what's built
 
-Build 1 of 3: invite, ride, get paid. Numbers are in `Config.Partners`, which also has the switch to turn it all off.
+Builds 1 and 2 of 3: invite, ride and get paid, then something for the passenger to do. Numbers are in `Config.Partners`, which also has the switch to turn it all off.
 
 ### Pairing up
 
@@ -781,13 +781,28 @@ Build 1 of 3: invite, ride, get paid. Numbers are in `Config.Partners`, which al
 
 Per minute, two friends of the same rank make less riding together than on two jobs (`tools/balance_v04.py`: the partner makes about 60% of their best solo rate at that rank). A lower-ranked friend on a higher-ranked host's best job makes between 0.9 and 2 times their own best rate.
 
+### Shooting from the seat
+
+- A partner in the passenger seat can get their pistol out (1), click to shoot and press R to reload. They lean out of the window and turn to what they're shooting at.
+- Only a partner in their partner's car can. A stranger who hops in can't, and neither can the driver.
+- Shots stray by up to 1 degree when parked and 3.5 degrees at full speed. They can't hit anyone in the same car.
+- Shots are aimed relative to the car, so lag at speed doesn't leave them behind the target.
+- It works on rivals' cars, hit squads and police. Syndicate cars now smoke and break down like police cars.
+
+### Heat
+
+Heat from either's gunfire goes to both while they're within 60 studs, so neither can bring the police down on the other for free. A shot from the seat is worth 1.5 heat (4 on foot), but near police it's the usual 20, and hitting a police car 40. When both are wanted in the same car the police send one pair of cars, not two, and either can be arrested.
+
+### More chases
+
+With a partner along, 35% of jobs get a surprise (20% alone), and at least 60% of those try a rival's chase first. The rival's car takes 9 hits instead of 6 when the partner is in the car. By the simulation that's a chase on about a quarter of car and van jobs, against 1 in 15 alone.
+
 ### Testing
 
-`PartnerJoined`, `PartnerDeclined`, `PartnerPaid` and `PartnerSplit` log how it's used. The pairing rules need two real players, so they run in their own two-client test: `StudioTestService:ExecuteMultiplayerTestAsync(2, "partners")`.
+`PartnerJoined`, `PartnerDeclined`, `PartnerPaid` and `PartnerSplit` log how it's used. The pairing rules need two real players, so they run in their own two-client test: `StudioTestService:ExecuteMultiplayerTestAsync(2, "partners")`. To try it by hand, start a two-player test in Studio and run `game.ServerStorage.Debug:Invoke("pair")` on the server for a pair in a car on a loaded job, then `Invoke("rival")` for a chase.
 
 ### Next
 
-- Build 2: the passenger can shoot from the seat, heat is shared, and chases are more common with a partner
 - Build 3: the partner can do the pickup or the handover, a bonus for a good team, and some grace when one is arrested
 
 ## Not yet built from this doc

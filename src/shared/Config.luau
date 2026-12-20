@@ -178,6 +178,16 @@ local Config = {
 		JoinSeconds = 45,
 		-- a pair splits up once the host has had no job for this long
 		IdleSeconds = 300,
+		-- the passenger can shoot from the seat (Weapons.Pistol.Seat)
+		SeatShooting = true,
+		-- heat from either's gunfire goes to both while they're within NearDistance
+		SharedHeat = true,
+		-- a surprise comes this often with a partner along (Runs.Surprises.Chance alone), and it's
+		-- a rival's chase at least ChaseShare of the time, whose car takes RivalHealth hits with
+		-- the partner in the seat (Retaliation.SquadHealth otherwise)
+		SurpriseChance = 0.35,
+		ChaseShare = 0.6,
+		RivalHealth = 9,
 	},
 
 	Jobs = {
@@ -650,6 +660,19 @@ local Config = {
 			HeatPerShotNearPolice = 20,
 			NearPoliceRadius = 150,
 			HeatForHittingCop = 40,
+			-- from a partner's passenger seat (shared: SeatShooting). Shots go off by up to Spread
+			-- degrees, plus MovingSpread at FullSpeed studs/s; firing with no police about brings
+			-- less heat than on foot. They lean LeanOut past the door and LeanUp over the seat, and
+			-- shoot from Shoulder above that.
+			Seat = {
+				Spread = 1,
+				MovingSpread = 2.5,
+				FullSpeed = 90,
+				HeatPerShot = 1.5,
+				LeanOut = 0.6,
+				LeanUp = 1.4,
+				Shoulder = 2.2,
+			},
 		},
 	},
 

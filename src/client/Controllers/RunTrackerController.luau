@@ -97,8 +97,9 @@ local function refresh()
 	end
 	show("Smooth", if Config.Runs.Bonuses and RunRules.isDriven(run.kind) then "SMOOTH" else nil, C.Cash, run.crashes > 0)
 	show("Unseen", if Config.Runs.Bonuses then "UNSEEN" else nil, C.Cash, run.spotted)
-	-- someone's after the player (RetaliationService)
-	show("Chased", if Players.LocalPlayer:GetAttribute("HuntedBy") then "CHASED" else nil, C.Danger)
+	-- someone's after the player, or whoever they're working with (RetaliationService)
+	local mate = Players:GetPlayerByUserId((Players.LocalPlayer:GetAttribute("PartnerId") :: number?) or 0)
+	show("Chased", if Players.LocalPlayer:GetAttribute("HuntedBy") or (mate and mate:GetAttribute("HuntedBy")) then "CHASED" else nil, C.Danger)
 	local any = false
 	for _, label in chips do
 		any = any or label.Visible

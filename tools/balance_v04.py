@@ -54,7 +54,7 @@ CFG = dict(
     surprise_players={"careless": (0.6, 0.5), "typical": (0.85, 0.3), "perfect": (1, 0.3)},
     # jobs with a friend (Config.Partners): the partner's share of the pay (never of a job more than
     # one size above their rank) and of the Street Rep, the host's extra, and paid jobs an hour
-    partners=dict(pay=0.6, rep=0.5, host=0.1, per_hour=20),
+    partners=dict(pay=0.6, rep=0.5, host=0.1, per_hour=20, surprise=0.35, chase_share=0.6),
     # average tier pay before the loop rework, to compare with (v0.7)
     old_pay={"Routine": 575, "Standard": 1050, "High-value": 1850},
     players={"careless": (0.3, 0.2, 0.4, 2.0, 30), "typical": (0.5, 0.45, 0.65, 0.9, 20), "perfect": (1, 1, 1, 0, 0)},
@@ -266,6 +266,16 @@ def best_rate(rank):
     """What a player of that rank makes a minute alone, at their best job."""
     return max(payout(t, k) / minutes(t, k) for k in KINDS if rank_index(CFG["kinds"][k][0]) <= rank_index(rank) for t in tiers_for(k))
 
+
+# a partner along: more surprises, more of them chases, and somebody to shoot back (guess: half the
+# chases that would have lost the cargo alone don't)
+for who in CFG["players"]:
+    S, (keep, sell) = CFG["surprises"], CFG["surprise_players"][who]
+    kept = 1 - (1 - keep) / 2
+    chases = P["chase_share"] + (1 - P["chase_share"]) / 3
+    other = (1 - chases) / 2
+    each = other * S["reroute"] + chases * (kept * S["chase"] - (1 - kept)) + other * sell * (S["offer"] - 1)
+    print(f"{who:9} a chase on {P['surprise'] * chases:.0%} of jobs (alone {S['chance'] / 3:.0%}); surprises are worth {P['surprise'] * each:+.1%} of the pay (alone {surprise_share(who):+.1%})")
 
 print(f"{'host on':21}{'host':>7}{'+ friend':>9}" + "".join(f"{rank:>16}" for rank, _ in CFG["ranks"]))
 for kind in KINDS:

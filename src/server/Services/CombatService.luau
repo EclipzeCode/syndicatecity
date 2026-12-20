@@ -1,13 +1,15 @@
 --!strict
 -- Minimal shooting, kept stylized for a Mild maturity rating: hitscan shots with tracer and spark
 -- effects, no blood, and players who drop to 0 health are "knocked out" and respawn.
--- Every player gets a pistol; it only works on foot. Shots are validated and resolved on the server.
+-- Every player gets a pistol; it works on foot, and from the passenger seat of a partner's car
+-- (shared: SeatShooting). Shots are validated and resolved on the server.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local HeatService = require(script.Parent.HeatService)
 
 local WEAPON = Config.Weapons.Pistol
@@ -30,6 +32,10 @@ local knockoutHandler: ((player: Player) -> boolean)? = nil
 local extraKnockoutHandlers: { (player: Player) -> boolean } = {}
 -- every car a player's shot hits (hit squads: RetaliationService)
 local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
+
+-- who shares the heat from a player's gunfire, if anyone (PartnerService)
+local heatMate: ((player: Player) -> Player?)? = nil
+local rng = Random.new()
 
 local shotFired = Remotes.event("ShotFired")
 local notice = Remotes.event("Notice")
@@ -66,7 +72,7 @@ end
 local function buildPistol(): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = TOOL_NAME
-	tool.ToolTip = "Pistol (on foot only)"
+	tool.ToolTip = "Pistol"
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
 	tool.Grip = CFrame.new(0, -0.45, 0.35)
@@ -173,7 +179,18 @@ local function vehicleOf(instance: Instance): Model?
 	return nil
 end
 
-local function onFire(player: Player, target: unknown)
+-- Heat from shooting, for the player and whoever they're working with.
+local function addHeat(player: Player, amount: number)
+	HeatService.add(player, amount)
+	local mate = heatMate and heatMate(player)
+	if mate then
+		HeatService.add(mate, amount)
+	end
+end
+
+-- `from`: from a car seat, where the shot left from on the player's own screen. Only the way from
+-- there to `target` counts: at speed, the car has moved on by the time this gets here.
+local function onFire(player: Player, target: unknown, from: unknown)
 	if typeof(target) ~= "Vector3" or target ~= target or player:GetAttribute("Jailed") then
 		return
 	end
@@ -185,7 +202,11 @@ local function onFire(player: Player, target: unknown)
 	if not state or not tool or not humanoid or not handle or not character then
 		return
 	end
-	if humanoid.Health <= 0 or humanoid.SeatPart ~= nil or state.reloading then
+	local seat, seatCar = SeatShooting.seatOf(player)
+	if humanoid.SeatPart ~= nil and (not seat or typeof(from) ~= "Vector3" or from ~= from) then
+		return
+	end
+	if humanoid.Health <= 0 or state.reloading then
 		return
 	end
 	local now = os.clock()
@@ -203,14 +224,24 @@ local function onFire(player: Player, target: unknown)
 	local muzzle = handle:FindFirstChild("Muzzle") :: Attachment?
 	local origin = if muzzle then muzzle.WorldPosition else handle.Position
 	local direction = (target :: Vector3) - origin
-	if direction.Magnitude < 0.1 then
+	local ignore: { Instance } = { character }
+	if seat and seatCar then
+		origin = SeatShooting.origin(seat, seatCar)
+		direction = (target :: Vector3) - (from :: Vector3)
+		ignore = SeatShooting.ignored(character, seatCar)
+	end
+	-- (also false for a direction that isn't a number)
+	if not (direction.Magnitude >= 0.1 and direction.Magnitude < math.huge) then
 		return
 	end
 	direction = direction.Unit * WEAPON.Range
+	if seat then
+		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude), rng)
+	end
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
+	params.FilterDescendantsInstances = ignore
 	local result = workspace:Raycast(origin, direction, params)
 	local hitPosition = if result then result.Position else origin + direction
 	local hitCharacter = false
@@ -230,7 +261,7 @@ local function onFire(player: Player, target: unknown)
 			-- hits on any part of a police car (seats and wheels belong to the car model)
 			local car = if model:GetAttribute("VehicleType") then model else model:FindFirstAncestorOfClass("Model")
 			if car and car:GetAttribute("VehicleType") == "Police" then
-				HeatService.add(player, WEAPON.HeatForHittingCop)
+				addHeat(player, WEAPON.HeatForHittingCop)
 				for _, listener in copHitListeners do
 					task.spawn(listener, car, player)
 				end
@@ -243,7 +274,7 @@ local function onFire(player: Player, target: unknown)
 		end
 	end
 
-	HeatService.add(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice else WEAPON.HeatPerShot)
+	addHeat(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice elseif seat then WEAPON.Seat.HeatPerShot else WEAPON.HeatPerShot)
 	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character, hitKind, hitCar)
 	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
 	for _, listener in shotListeners do
@@ -320,6 +351,16 @@ end
 
 function CombatService.onCopHit(listener: (car: Model, shooter: Player) -> ())
 	table.insert(copHitListeners, listener)
+end
+
+-- Sets who shares the heat from a player's gunfire (nil: nobody).
+function CombatService.setHeatMate(mate: (player: Player) -> Player?)
+	heatMate = mate
+end
+
+-- As if the player had fired (validated like the real remote). Tests only.
+function CombatService.debugFire(player: Player, target: unknown, from: unknown)
+	onFire(player, target, from)
 end
 
 -- PoliceService claims knockouts of wanted players (they become arrests); returns true if handled.

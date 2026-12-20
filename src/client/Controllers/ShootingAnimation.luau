@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Rig = require(script.Parent.Rig)
 local ShotEffects = require(script.Parent.ShotEffects)
 
@@ -203,7 +204,7 @@ function ShootingAnimation.predict(target: Vector3): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local tool = character and character:FindFirstChild("Pistol")
-	if not character or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart or not tool then
+	if not character or not humanoid or humanoid.Health <= 0 or not tool or (humanoid.SeatPart and not SeatShooting.seatOf(player)) then
 		return false
 	end
 	if player:GetAttribute("Reloading") == true or player:GetAttribute("Jailed") or ((tool:GetAttribute("Ammo") :: number?) or 0) <= 0 then
@@ -248,7 +249,20 @@ function ShootingAnimation.facing(character: Model): Vector3?
 	return if gun and os.clock() - gun.shotAt < FACE_SECONDS then gun.target else nil
 end
 
-local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number): Rig.Pose
+-- Out of the window to shoot, turned to the target as a whole (the waist and arms do the rest on
+-- foot, where the feet turn too).
+local function leanPose(gun: Gun, root: BasePart, seat: BasePart, car: Model): CFrame
+	local yaw = 0
+	if gun.target then
+		local flat = root.CFrame:VectorToObjectSpace(gun.target - root.Position)
+		yaw = math.atan2(-flat.X, -flat.Z)
+	end
+	local chassis = car.PrimaryPart :: BasePart
+	local out = root.CFrame:VectorToObjectSpace(chassis.CFrame:VectorToWorldSpace(SeatShooting.lean(seat, car)))
+	return CFrame.new(out) * CFrame.Angles(0, yaw, 0)
+end
+
+local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number, turned: boolean): Rig.Pose
 	local pitch, yaw = 0, 0
 	local target = gun.target
 	if target then
@@ -256,7 +270,8 @@ local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number): 
 		if toTarget.Magnitude > 1 then
 			pitch = math.clamp(math.deg(math.asin(toTarget.Unit.Y)), -50, 55)
 			local flat = root.CFrame:VectorToObjectSpace(toTarget)
-			yaw = math.clamp(math.deg(math.atan2(-flat.X, -flat.Z)), -50, 50)
+			-- (leaning out of a car, the whole body's turned already: leanPose)
+			yaw = if turned then 0 else math.clamp(math.deg(math.atan2(-flat.X, -flat.Z)), -50, 50)
 		end
 	end
 	local k = kickAt(age)
@@ -366,8 +381,10 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 		gun.slide.C0 = gun.slideHome * CFrame.new(0, 0, SLIDE_TRAVEL * slideAt(gun, age, reload))
 	end
 
-	-- sitting down, the hands are for the wheel
-	local held = humanoid.SeatPart == nil and humanoid:GetState() ~= Enum.HumanoidStateType.Swimming
+	-- sitting down, the hands are for the wheel; a partner in the passenger seat can lean out of the
+	-- window and shoot
+	local seat, car = SeatShooting.seatOf(owner)
+	local held = (humanoid.SeatPart == nil or seat ~= nil) and humanoid:GetState() ~= Enum.HumanoidStateType.Swimming
 	gun.out = math.clamp(gun.out + (if held then dt else -dt) / 0.18, 0, 1)
 	local out = smooth(gun.out)
 	if out <= 0 then
@@ -380,7 +397,13 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 	blend(gun, READY, out)
 	if age < AIM_SECONDS + AIM_OUT then
 		local up = math.clamp(0.45 + (now - gun.raisedAt) / AIM_IN, 0, 1) * (1 - smooth(math.clamp((age - AIM_SECONDS) / AIM_OUT, 0, 1)))
-		blend(gun, aimPose(gun, root, torso, age), up * out)
+		blend(gun, aimPose(gun, root, torso, age, seat ~= nil), up * out)
+		if seat and car then
+			local motor = gun.motors.Root
+			if motor then
+				motor.Transform = motor.Transform:Lerp(leanPose(gun, root, seat, car), up * out)
+			end
+		end
 	end
 end
 

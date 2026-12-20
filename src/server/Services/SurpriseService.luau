@@ -23,11 +23,13 @@ local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
 local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
+local PartnerService = require(script.Parent.PartnerService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local RetaliationService = require(script.Parent.RetaliationService)
 local VehicleService = require(script.Parent.VehicleService)
 
 local CFG = Config.Runs.Surprises
+local PAIR = Config.Partners
 local CHECK_SECONDS = 1
 
 export type Kind = "reroute" | "chase" | "offer"
@@ -93,7 +95,9 @@ local function chase(player: Player, contract: Types.Contract): boolean
 	if not rival or not dropoff then
 		return false
 	end
-	return RetaliationService.chase(player, rival.id, dropoff, function(outcome)
+	-- two can shoot back, so it takes more to stop
+	local health = if PAIR.SeatShooting and PartnerService.along(player, true) then PAIR.RivalHealth else nil
+	return RetaliationService.chase(player, rival.id, dropoff, health, function(outcome)
 		log(player, "chase", outcome)
 		if player.Parent ~= Players then
 			return
@@ -103,6 +107,10 @@ local function chase(player: Player, contract: Types.Contract): boolean
 		elseif outcome == "escaped" or outcome == "disabled" or outcome == "safe" then
 			local extra = JobService.addExtra(player, CFG.ChasePay)
 			notice:FireClient(player, "rivalLost", `You kept the cargo. {contract.syndicate} adds ${extra} on delivery.`)
+			local mate = PartnerService.along(player)
+			if mate then
+				notice:FireClient(mate, "rivalLost", "You two kept the cargo.")
+			end
 		elseif outcome == "police" then
 			notice:FireClient(player, "squadLost", `{rival.name} backed off when the police turned up.`)
 		end
@@ -183,13 +191,23 @@ local function eligible(player: Player, contract: Types.Contract): boolean
 		and table.find(CFG.Kinds, JobKinds.of(contract.kind).Id) ~= nil
 end
 
--- Starts one of the surprises that are switched on, in any order, until one works out.
+-- How often a job gets one: more with a partner along.
+local function chance(player: Player): number
+	return if PartnerService.along(player) then PAIR.SurpriseChance else CFG.Chance
+end
+
+-- Starts one of the surprises that are switched on, in any order, until one works out. With a
+-- partner along, a chase often goes first.
 local function surprise(player: Player, contract: Types.Contract): Kind?
 	local kinds: { Kind } = {}
 	for kind, on in { reroute = CFG.Reroute, chase = CFG.Chase, offer = CFG.Offer } :: { [Kind]: boolean } do
 		if on then
 			table.insert(kinds, rng:NextInteger(1, #kinds + 1), kind)
 		end
+	end
+	local at = table.find(kinds, "chase")
+	if at and PartnerService.along(player) and rng:NextNumber() < PAIR.ChaseShare then
+		table.insert(kinds, 1, table.remove(kinds, at) :: Kind)
 	end
 	for _, kind in kinds do
 		local happened = if kind == "reroute" then reroute(player) elseif kind == "chase" then chase(player, contract) else offer(player, contract)
@@ -203,7 +221,7 @@ end
 local function onJob(player: Player, status: string, contract: Types.Contract?)
 	if status == "pickedUp" and contract then
 		plans[player] = nil
-		if not paused and eligible(player, contract) and rng:NextNumber() < CFG.Chance then
+		if not paused and eligible(player, contract) and rng:NextNumber() < chance(player) then
 			local at = os.clock() + rng:NextNumber(CFG.Delay[1], CFG.Delay[2])
 			plans[player] = { contractId = contract.id, at = at, giveUp = at + CFG.GiveUpSeconds }
 		end
@@ -268,6 +286,10 @@ function SurpriseService.debugStart(player: Player, kind: Kind): boolean
 		return false
 	end
 	return if kind == "reroute" then reroute(player) elseif kind == "chase" then chase(player, contract) else offer(player, contract)
+end
+
+function SurpriseService.debugChance(player: Player): number
+	return chance(player)
 end
 
 function SurpriseService.debugEligible(player: Player, contract: Types.Contract): boolean

@@ -16,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -337,6 +338,10 @@ function HudController.init()
 		local tool = character and character:FindFirstChild("Pistol")
 		if tool then
 			ammo.Visible = true
+			-- riding, the phone's open over its usual place: above the dashboard instead
+			local riding = SeatShooting.seatOf(player) ~= nil
+			ammo.AnchorPoint = Vector2.new(if riding then 0 else 1, 1)
+			ammo.Position = if riding then UDim2.new(0, 16, 1, -236) else UDim2.new(1, -16, 1, -84)
 			ammoValue.Text = if player:GetAttribute("Reloading") == true
 				then "reloading…"
 				else `{tool:GetAttribute("Ammo") or 0} / {tool:GetAttribute("MagazineSize") or 0}`

@@ -63,6 +63,7 @@ type Squad = {
 	lastSeen: number,
 	lastShot: number,
 	health: number,
+	maxHealth: number,
 	-- how close they are to cornering the player (0..1)
 	catch: number,
 	-- a rival's car: where the player is safe from it, whether it has caught sight of them yet,
@@ -327,7 +328,10 @@ endSquad = function(squad: Squad, outcome: string)
 	end
 	VehicleService.setAIInput(squad.car, { throttle = 0, steer = 0, parked = true })
 	local car = squad.car
-	task.delay(if outcome == "caught" then 4 else 1, function()
+	if outcome == "disabled" then
+		car:SetAttribute("BrokenDown", true)
+	end
+	task.delay(if outcome == "caught" or outcome == "disabled" then 4 else 1, function()
 		car:Destroy()
 	end)
 	if squad.onEnd then
@@ -374,6 +378,7 @@ local function sendCar(player: Player, syndicate: Syndicates.Syndicate, kind: st
 		lastSeen = now,
 		lastShot = 0,
 		health = CFG.SquadHealth,
+		maxHealth = CFG.SquadHealth,
 		catch = 0,
 	}
 	squads[player] = squad
@@ -398,15 +403,19 @@ local function dispatch(player: Player, syndicateId: string, kind: string): bool
 end
 
 -- Sends a car from `syndicateId`, a rival of whoever the player's job is for, after their cargo.
--- They're safe from it close to `safeAt` (the dropoff). `onEnd` hears how it ended, once. False if
+-- They're safe from it close to `safeAt` (the dropoff). It takes `health` hits (nil: the usual).
+-- `onEnd` hears how it ended, once. False if
 -- it couldn't set out.
-function RetaliationService.chase(player: Player, syndicateId: string, safeAt: Vector3, onEnd: (outcome: ChaseEnd) -> ()): boolean
+function RetaliationService.chase(player: Player, syndicateId: string, safeAt: Vector3, health: number?, onEnd: (outcome: ChaseEnd) -> ()): boolean
 	local syndicate = Syndicates.get(syndicateId)
 	local squad = syndicate and sendCar(player, syndicate, "rival", NumberRange.new(250, 400), NumberRange.new(400, 700))
 	if not squad then
 		return false
 	end
 	squad.safeAt, squad.seen, squad.onEnd = safeAt, false, onEnd
+	if health then
+		squad.health, squad.maxHealth = health, health
+	end
 	return true
 end
 
@@ -601,6 +610,8 @@ function RetaliationService.init()
 		for _, squad in squads do
 			if squad.car == car then
 				squad.health -= 1
+				-- clients show the damage (ShotEffects)
+				car:SetAttribute("ShotDamage", 1 - math.max(0, squad.health) / squad.maxHealth)
 			end
 		end
 	end)

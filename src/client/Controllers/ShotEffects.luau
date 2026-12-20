@@ -5,7 +5,7 @@
 --   * cars: what happens depends on what it struck. Bodywork sparks and is left with a hole,
 --     windows shatter outward and crack, a police car's light bar bursts and shorts out, tires
 --     thud. The whole car flashes white so a hit is never in doubt
---   * police cars wear their damage (the ShotDamage attribute, 0 to 1): smoke from the hood, then
+--   * police cars (and the syndicates') wear their damage (the ShotDamage attribute, 0 to 1): smoke from the hood, then
 --     darker smoke and stray sparks, and a big finish when it breaks down (BrokenDown). Repaired,
 --     they're clean again
 
@@ -654,7 +654,7 @@ local function wreck(car: Model)
 end
 
 local function watchCar(instance: Instance)
-	if not instance:IsA("Model") or instance:GetAttribute("VehicleType") ~= "Police" then
+	if not instance:IsA("Model") or (instance:GetAttribute("VehicleType") ~= "Police" and instance:GetAttribute("HitSquad") == nil) then
 		return
 	end
 	local car = instance :: Model
