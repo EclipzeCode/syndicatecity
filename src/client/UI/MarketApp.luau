@@ -481,7 +481,7 @@ local function paintVendors(vendors: { VendorView })
 		Theme.label({
 			Text = vendor.history,
 			TextSize = 11,
-			TextColor3 = if string.find(vendor.history, "short") or string.find(vendor.history, "dud") or string.find(vendor.history, "no-show") or string.find(vendor.history, "money") then C.Danger else C.TextDim,
+			TextColor3 = if string.find(vendor.history, "short") or string.find(vendor.history, "dud") or string.find(vendor.history, "no-show") or string.find(vendor.history, "money") or string.find(vendor.history, "owe you") then C.Danger else C.TextDim,
 			Size = UDim2.new(1, -20, 0, 14),
 			Position = UDim2.fromOffset(10, 44),
 			Parent = row,

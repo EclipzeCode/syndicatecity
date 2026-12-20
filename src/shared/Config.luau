@@ -1316,6 +1316,11 @@ local Config = {
 		-- player: no orders, no pickups) for GoneSeconds.
 		ScamChance = 0.12,
 		GoneSeconds = 900,
+		-- Getting your money back: after a short pickup or a dud, the player can confront that
+		-- vendor in person within ClaimSeconds. A trusted vendor always pays it back; any other
+		-- pays back as often as they're reliable. One who won't pays nothing, and SceneChance of
+		-- the time makes a scene: Heat, and the vendor won't hear another complaint for a while.
+		Refund = { ClaimSeconds = 1800, SceneChance = 0.5, Heat = 20 },
 	},
 
 	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing

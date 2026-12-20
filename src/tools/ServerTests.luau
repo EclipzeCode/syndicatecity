@@ -3305,6 +3305,10 @@ local function vendorRuleTests()
 	check("a scam goes on the record, not as a pickup", scammed.scams == 1 and scammed.orders == 0 and scammed.at == 9)
 	check("and says so", string.find(Vendors.historyText(scammed), "ran off with your money once") ~= nil, Vendors.historyText(scammed))
 	check("old records without scams still read", Vendors.historyText({ orders = 2, shorted = 1, duds = 0, noShows = 0, at = 0 }) == "2 pickups: 1 short")
+	local R = Config.VendorTrust.Refund
+	check("a trusted vendor always pays you back", Vendors.refund(0.97, 0.999, 0) == "refund")
+	check("others as often as they're reliable", Vendors.refund(0.6, 0.59, 0) == "refund" and Vendors.refund(0.6, 0.61, 0.99) == "refuse")
+	check("and some make a scene", Vendors.refund(0.6, 0.61, R.SceneChance - 0.01) == "scene")
 	local codes = ContactLinesModule.Collector
 	check("impostors have their tells", #codes.impostorOpen > 0 and #codes.impostorWrong > 0 and #codes.impostorDodge > 0 and #codes.impostorNervous > 0)
 end
@@ -3492,6 +3496,56 @@ local function vendorTrustTests(services, player)
 	end
 	check("coming back gets the same pickup", same)
 
+	-- getting money back: a short pickup leaves a claim; confronting the vendor settles it
+	M.debugForgetPlans(player)
+	table.clear(data.orders)
+	data.inventory.plates = nil
+	table.insert(data.orders, { item = "plates", count = 2, vendor = name, at = os.time(), paid = 1400 })
+	M.debugVendorOutcome(player, "short")
+	collect()
+	check("a short pickup leaves the vendor owing what's missing", M.debugOwed(player, name) == 700, M.debugOwed(player, name))
+	check("and a prompt to demand it", string.find((player:GetAttribute("RefundAt") :: string?) or "", name, 1, true) ~= nil)
+	local cashNow = Economy.balance(player, "dirty")
+	M.debugRefundOutcome(player, "refund")
+	local how, amount = M.demand(player, name)
+	check("a vendor who pays it back pays it all", how == "refund" and amount == 700 and Economy.balance(player, "dirty") == cashNow + 700, how)
+	check("and then owes nothing", M.debugOwed(player, name) == 0 and player:GetAttribute("RefundAt") == nil and M.demand(player, name) == nil)
+
+	table.insert(data.orders, { item = "plates", count = 2, vendor = name, at = os.time(), paid = 1400 })
+	M.debugVendorOutcome(player, "short")
+	collect()
+	cashNow = Economy.balance(player, "dirty")
+	M.debugRefundOutcome(player, "refuse")
+	how = M.demand(player, name)
+	check("one who refuses pays nothing, and that's the end of it", how == "refuse" and Economy.balance(player, "dirty") == cashNow and M.debugOwed(player, name) == 0)
+
+	table.insert(data.orders, { item = "plates", count = 2, vendor = name, at = os.time(), paid = 1400 })
+	M.debugVendorOutcome(player, "short")
+	collect()
+	services.HeatService.clear(player)
+	M.debugRefundOutcome(player, "scene")
+	how = M.demand(player, name)
+	check("one who makes a scene brings heat", how == "scene" and services.HeatService.getHeat(player) >= Config.VendorTrust.Refund.Heat)
+	services.HeatService.clear(player)
+	services.PoliceService.debugReset(player)
+	table.insert(data.orders, { item = "plates", count = 2, vendor = name, at = os.time(), paid = 1400 })
+	M.debugVendorOutcome(player, "short")
+	collect()
+	local again, whyNot = M.demand(player, name)
+	check("and won't hear another complaint for a while", again == nil and string.find(tostring(whyNot), "last time") ~= nil, whyNot)
+
+	-- a dud found out leaves a claim too
+	M.debugForgetPlans(player)
+	table.clear(data.orders)
+	data.inventory.plates = nil
+	data.inventory[`plates:dud@{name}`] = 1
+	services.HeatService.add(player, 10)
+	services.PoliceService.debugReset(player)
+	M.debugReset(player)
+	M.use(player, "plates")
+	check("a dud that's found out is owed too", M.debugOwed(player, name) > 0, M.debugOwed(player, name))
+	services.HeatService.clear(player)
+
 	-- the scammer: takes the money and runs
 	M.debugForgetPlans(player)
 	table.clear(data.orders)
@@ -3504,6 +3558,7 @@ local function vendorTrustTests(services, player)
 	check("a scam hands over nothing", not okScam and kind == "scam" and typeof(why) == "string", why)
 	check("and everything waiting there is lost", #data.orders == 0 and data.inventory.plates == nil)
 	check("it goes on the record", data.vendorTrust[name] and data.vendorTrust[name].scams == 1)
+	check("and you can't demand money from someone who's gone", M.demand(player, name) == nil)
 	Economy.grant(player, "dirty", 2000, "test")
 	M.debugReset(player, true)
 	local cashBefore = Economy.balance(player, "dirty")

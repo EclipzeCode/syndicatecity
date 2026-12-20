@@ -31,6 +31,10 @@
 -- first comes by and stays so for a while, so walking away only helps if they come back later.
 -- One vendor is an outright scammer: now and then they take the money and run, everything
 -- waiting with them is lost, and they're gone for that player for a while (Config.VendorTrust).
+-- Getting money back: a short pickup or a dud leaves the player a claim on that vendor (what the
+-- missing or dud units cost). Confronting the vendor in person ("Demand your money", a second
+-- prompt shown only to players with a claim there: the RefundAt attribute lists the vendors)
+-- settles it: paid back, refused, or refused with a scene (Vendors.refund).
 --
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
@@ -134,6 +138,12 @@ local rumorHonest: { [string]: boolean } = {}
 local absentUntil: { [Player]: { [string]: number } } = {}
 -- the scammer gone from a player until a time (os.time), after running off with their money
 local goneUntil: { [Player]: { [string]: number } } = {}
+-- what each vendor owes the player (dirty cash), until `expires` (os.time); and when each last
+-- made a scene at them (no more complaints there until the claim time has passed)
+local claims: { [Player]: { [string]: { amount: number, expires: number } } } = {}
+local sceneUntil: { [Player]: { [string]: number } } = {}
+-- the tests fix how the next complaint goes ("refund", "refuse", "scene")
+local refundOverride: { [Player]: string } = {}
 local rng = Random.new()
 -- the tests fix how the next pickup goes ("full", "short", "dud", "noShow")
 local outcomeOverride: { [Player]: string } = {}
@@ -321,6 +331,47 @@ local function tellFor(player: Player, vendorName: string): (string, boolean)
 	return Vendors.line(if nervous then "nervous" else "calm", plan.line), nervous
 end
 
+-- The player's live claims, as the RefundAt attribute the client shows prompts by.
+local function showClaims(player: Player)
+	local names = {}
+	for name, claim in claims[player] or {} do
+		if os.time() < claim.expires then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names)
+	player:SetAttribute("RefundAt", if #names > 0 then table.concat(names, "|") else nil)
+end
+
+-- What `vendorName` owes the player now (0 for nothing).
+local function owed(player: Player, vendorName: string): number
+	local claim = claims[player] and claims[player][vendorName]
+	return if claim and os.time() < claim.expires then claim.amount else 0
+end
+
+-- Adds to what a vendor owes the player for a short pickup or a dud.
+local function addClaim(player: Player, vendorName: string, amount: number)
+	if amount <= 0 or goneFrom(player, vendorName) then
+		return
+	end
+	claims[player] = claims[player] or {}
+	claims[player][vendorName] = {
+		amount = owed(player, vendorName) + math.floor(amount + 0.5),
+		expires = os.time() + Config.VendorTrust.Refund.ClaimSeconds,
+	}
+	showClaims(player)
+end
+
+-- What one unit of an order cost the player (what they paid, or the item's base price for
+-- orders saved before that was kept).
+local function unitPaid(order: { item: string, count: number, paid: number? }): number
+	if order.paid and order.count > 0 then
+		return order.paid / order.count
+	end
+	local item = Items.get(order.item)
+	return if item then item.price else 0
+end
+
 local function isWholeNumber(value: unknown, min: number, max: number): boolean
 	return typeof(value) == "number" and value == value and value % 1 == 0 and value >= min and value <= max
 end
@@ -408,7 +459,10 @@ function MarketService.view(player: Player): MarketView
 			name = spot.Name,
 			position = spot.Position,
 			rumor = Vendors.rumor(Vendors.reliability(spot.Name), rumorHonest[spot.Name] ~= false, Vendors.scamChance(spot.Name) > 0),
-			history = if goneFrom(player, spot.Name) then "Gone. Nobody's seen them since they ran off with your money." else Vendors.historyText(record),
+			history = if goneFrom(player, spot.Name)
+				then "Gone. Nobody's seen them since they ran off with your money."
+				elseif owed(player, spot.Name) > 0 then `{Vendors.historyText(record)} · they owe you ${owed(player, spot.Name)}`
+				else Vendors.historyText(record),
 			nearest = spot == nearest,
 		})
 	end
@@ -473,12 +527,13 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 	local merged = false
 	for _, order in data.orders do
 		if order.item == item.id and order.vendor == vendor.Name then
+			order.paid = unitPaid(order) * order.count + total
 			order.count += n
 			merged = true
 		end
 	end
 	if not merged then
-		table.insert(data.orders, { item = item.id, count = n, vendor = vendor.Name, at = os.time() })
+		table.insert(data.orders, { item = item.id, count = n, vendor = vendor.Name, at = os.time(), paid = total })
 	end
 	drift[item.id] = { value = Pricing.bump(driftOf(item.id), n, MARKET), at = os.clock() }
 	return true, vendor.Name
@@ -535,6 +590,7 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 			if record then
 				record.duds += 1
 			end
+			addClaim(player, from, item.price)
 			lastUse[player] = now
 			Analytics.event(player, "DudUsed", 1, { item.id, from })
 			return false, `Junk. The {string.lower(item.name)} from {from} {if item.id == "plates" then "don't" else "doesn't"} work.`
@@ -737,6 +793,11 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 		end
 		goneUntil[player] = goneUntil[player] or {}
 		goneUntil[player][vendorName] = now + Config.VendorTrust.GoneSeconds
+		-- (and whatever they owed goes with them)
+		if claims[player] then
+			claims[player][vendorName] = nil
+			showClaims(player)
+		end
 		if record then
 			Vendors.note(record, "scam", now)
 		end
@@ -782,6 +843,9 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 				data.inventory[order.item] = (data.inventory[order.item] or 0) + count
 			end
 			short = short or result == "short"
+			if result == "short" then
+				addClaim(player, vendorName, unitPaid(order) * (order.count - count))
+			end
 			handed += count
 			outcome = if result == "short" or outcome == "short" then "short" elseif result == "dud" then "dud" else outcome
 		end
@@ -792,12 +856,53 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 	end
 	Analytics.event(player, "VendorOutcome", handed, { vendorName, outcome })
 	if short then
-		return true, handed, `Picked up {handed} of {waiting}. The vendor came up short.`
+		return true, handed, `Picked up {handed} of {waiting}. The vendor came up short. Ask for your money back.`
 	end
 	return true, handed
 end
 
--- The vendors themselves: one avatar at each VendorSpot with a Collect prompt.
+-- Confronts the vendor at `vendorName` about what they owe the player, standing by them.
+-- Returns how it went ("refund", "refuse" or "scene") and the amount, or nil and why not.
+function MarketService.demand(player: Player, vendorName: string): (string?, number | string)
+	local spot = vendorNamed(vendorName)
+	local character = player.Character
+	if not spot or not character then
+		return nil, "Nobody here"
+	end
+	if (character:GetPivot().Position - spot.Position).Magnitude > MARKET.VendorReach then
+		return nil, "Get closer"
+	end
+	if policeOnPlayer(player) then
+		return nil, "Not with the police on you."
+	end
+	if goneFrom(player, vendorName) then
+		return nil, "They're gone. Nobody's seen them since."
+	end
+	local amount = owed(player, vendorName)
+	if amount <= 0 then
+		return nil, "They don't owe you anything."
+	end
+	local scene = sceneUntil[player] and sceneUntil[player][vendorName]
+	if scene and os.time() < scene then
+		return nil, "They won't hear it. Not after last time."
+	end
+	local result = (refundOverride[player] :: any) or Vendors.refund(Vendors.reliability(vendorName), rng:NextNumber(), rng:NextNumber())
+	refundOverride[player] = nil
+	claims[player][vendorName] = nil
+	showClaims(player)
+	if result == "refund" then
+		EconomyService.grant(player, "dirty", amount, "refund")
+	elseif result == "scene" then
+		HeatService.add(player, Config.VendorTrust.Refund.Heat)
+		sceneUntil[player] = sceneUntil[player] or {}
+		sceneUntil[player][vendorName] = os.time() + Config.VendorTrust.Refund.ClaimSeconds
+	end
+	Analytics.event(player, "VendorRefund", if result == "refund" then amount else 0, { vendorName, result })
+	return result, amount
+end
+
+-- The vendors themselves: one avatar at each VendorSpot with a Collect prompt (and one to demand
+-- money back, shown only to players owed some there).
 local function placeVendors()
 	local folder = Instance.new("Folder")
 	folder.Name = "Vendors"
@@ -815,6 +920,31 @@ local function placeVendors()
 		prompt.MaxActivationDistance = 10
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = spot
+		local demand = Instance.new("ProximityPrompt")
+		demand.ActionText = "Demand your money"
+		demand.ObjectText = spot.Name
+		demand.KeyboardKeyCode = Enum.KeyCode.F
+		demand.GamepadKeyCode = Enum.KeyCode.ButtonY
+		demand.HoldDuration = 0.8
+		demand.MaxActivationDistance = 10
+		demand.RequiresLineOfSight = false
+		demand.Parent = spot
+		CollectionService:AddTag(demand, "RefundPrompt")
+		demand.Triggered:Connect(function(who)
+			local result, amount = MarketService.demand(who, spot.Name)
+			if not result then
+				notice:FireClient(who, "info", amount :: string)
+				return
+			end
+			Remotes.event("NpcSay"):FireClient(who, model, Vendors.line(result :: any, rng:NextNumber()), spot.Name)
+			if result == "refund" then
+				notice:FireClient(who, "refund", `{spot.Name} paid back ${amount}.`)
+			elseif result == "scene" then
+				notice:FireClient(who, "vendorScene", "They made a scene. People are looking, and so are the police.")
+			else
+				notice:FireClient(who, "vendorRefused", `{spot.Name} won't pay. That money's gone.`)
+			end
+		end)
 		prompt.Triggered:Connect(function(who)
 			local ok, result, note = MarketService.collect(who, spot.Name)
 			if not ok and note == "scam" then
@@ -868,6 +998,9 @@ function MarketService.init()
 		outcomeOverride[player] = nil
 		plans[player] = nil
 		goneUntil[player] = nil
+		claims[player] = nil
+		sceneUntil[player] = nil
+		refundOverride[player] = nil
 		lastBuy[player] = nil
 		lastUse[player] = nil
 		lastSale[player] = nil
@@ -997,6 +1130,19 @@ end
 function MarketService.debugForgetPlans(player: Player)
 	plans[player] = nil
 	goneUntil[player] = nil
+	claims[player] = nil
+	sceneUntil[player] = nil
+	showClaims(player)
+end
+
+-- What `vendorName` owes the player. Tests only.
+function MarketService.debugOwed(player: Player, vendorName: string): number
+	return owed(player, vendorName)
+end
+
+-- How the player's next complaint goes: "refund", "refuse" or "scene" (nil: rolled). Tests only.
+function MarketService.debugRefundOutcome(player: Player, outcome: string?)
+	refundOverride[player] = outcome
 end
 
 function MarketService.debugCovered(player: Player): boolean

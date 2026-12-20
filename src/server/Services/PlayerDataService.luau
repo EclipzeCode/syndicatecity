@@ -24,7 +24,8 @@ local SCHEMA = 6
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
 -- `count` of item `item`, waiting with the vendor at `vendor` (a VendorSpot part's name)
-export type Order = { item: string, count: number, vendor: string, at: number }
+-- `paid`: what the player paid for it all (older saves don't have it)
+export type Order = { item: string, count: number, vendor: string, at: number, paid: number? }
 -- one skim from a syndicate's cargo: when (os.time()), how many units were kept back, what they
 -- were worth, and whether the collector noticed
 export type Skim = { at: number, units: number, value: number, caught: boolean }

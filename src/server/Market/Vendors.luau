@@ -94,6 +94,16 @@ function Vendors.nervous(reliability: number, bad: boolean, roll: number): boole
 	return not Vendors.trusted(reliability) and roll < CFG.Tell.FalseAlarm
 end
 
+-- How confronting a vendor about a short pickup or a dud goes: "refund" (they pay it back),
+-- "refuse" (they don't), or "scene" (they don't, loudly). `roll1`, `roll2` are 0..1.
+-- (Config.VendorTrust.Refund)
+function Vendors.refund(reliability: number, roll1: number, roll2: number): "refund" | "refuse" | "scene"
+	if Vendors.trusted(reliability) or roll1 < reliability then
+		return "refund"
+	end
+	return if roll2 < CFG.Refund.SceneChance then "scene" else "refuse"
+end
+
 -- what a vendor says as the player walks up: jumpy, at ease, or not dealing today (a no-show)
 Vendors.Lines = {
 	nervous = {
@@ -114,13 +124,27 @@ Vendors.Lines = {
 		"Wait here. The rest is in the van.",
 		"Hold on, I'll get the other box.",
 	},
+	-- confronted about a short pickup or a dud
+	refund = {
+		"My mistake. Here's your money.",
+		"Fine, fine. Take it and keep your voice down.",
+	},
+	refuse = {
+		"Prove it.",
+		"Never seen you before.",
+		"It was all there when it left me.",
+	},
+	scene = {
+		"You calling me a cheat? Everybody, look at this one!",
+		"Get lost before I start shouting about what you buy.",
+	},
 	away = {
 		"Not today. Too many eyes. Come back later.",
 		"I've got nothing for you right now. Later.",
 	},
 }
 
-function Vendors.line(kind: "nervous" | "calm" | "away" | "scam", roll: number): string
+function Vendors.line(kind: "nervous" | "calm" | "away" | "scam" | "refund" | "refuse" | "scene", roll: number): string
 	local lines = Vendors.Lines[kind]
 	return lines[math.clamp(math.floor(roll * #lines) + 1, 1, #lines)]
 end

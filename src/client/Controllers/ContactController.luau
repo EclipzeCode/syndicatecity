@@ -374,7 +374,7 @@ function ContactController.init()
 		-- (the Collect prompt is on their spot, not the model)
 		local prompts = {}
 		for _, prompt in if typeof(spot) == "Instance" then spot:GetChildren() else {} do
-			if prompt:IsA("ProximityPrompt") then
+			if prompt:IsA("ProximityPrompt") and not CollectionService:HasTag(prompt, "RefundPrompt") then
 				prompt.Enabled = false
 				table.insert(prompts, prompt)
 			end
@@ -388,6 +388,19 @@ function ContactController.init()
 			end
 		end)
 	end)
+	-- the "Demand your money" prompts only for vendors who owe the player (MarketService sets
+	-- RefundAt to their names, "|"-separated)
+	local function updateRefundPrompts()
+		local owedBy = string.split((Players.LocalPlayer:GetAttribute("RefundAt") :: string?) or "", "|")
+		for _, prompt in CollectionService:GetTagged("RefundPrompt") do
+			if prompt:IsA("ProximityPrompt") then
+				prompt.Enabled = table.find(owedBy, prompt.ObjectText) ~= nil
+			end
+		end
+	end
+	Players.LocalPlayer:GetAttributeChangedSignal("RefundAt"):Connect(updateRefundPrompts)
+	CollectionService:GetInstanceAddedSignal("RefundPrompt"):Connect(updateRefundPrompts)
+	updateRefundPrompts()
 	CollectionService:GetInstanceAddedSignal("ContactPrompt"):Connect(updatePrompt)
 	CollectionService:GetInstanceAddedSignal("CollectorPrompt"):Connect(updateCollectorPrompt)
 	updatePrompts()

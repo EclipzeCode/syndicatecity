@@ -600,6 +600,12 @@ The Market app lists every vendor. Each one shows a street rumor, true about 80%
 
 **The scammer.** The Fish market vendor mostly hands orders over, but 12% of pickups they take the money and run: "Wait here. The rest is in the van." They slip away, and everything waiting with them is lost. They're gone for that player for 15 minutes: no orders, no pickups, and the Market app says so. An honest rumor warns about them ("People pay there and never see them again"), a false one calls them solid. Their tell works like any vendor's: before running they usually look jumpy.
 
+**Getting your money back.** A short pickup, or a dud that's found out when used, leaves the vendor owing the player what it cost: the missing units at what the player paid, a dud at its base price. For 30 minutes, the player can go back and confront them with a "Demand your money" prompt (F), shown only at vendors who owe them. The Market app adds "they owe you $X" to that vendor.
+
+- A trusted vendor always pays it back. Any other pays as often as they're reliable (60–85%).
+- One who won't pays nothing, and that claim is gone. Half of those make a scene: 20 heat, and they won't hear another complaint for 30 minutes.
+- The scammer can't be confronted once they've run off, and what they owed goes with them.
+
 How the pickup goes is settled when the player first comes by, and stays settled for 4 minutes. So a jumpy vendor gives a real choice: take it now, or walk off and come back later for a fresh pickup. Walking off and straight back changes nothing.
 
 ### Smuggler ranks and job sizes
