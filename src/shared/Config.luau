@@ -156,6 +156,30 @@ local Config = {
 		},
 	},
 
+	-- Jobs with a friend (server: PartnerService, Jobs/Partners): a player on a job brings one other
+	-- along. The partner's pay is on top of the host's, not out of it.
+	Partners = {
+		Enabled = true,
+		-- the partner's share of the job's pay (for a job at most one size above their own rank) and
+		-- of its Street Rep, and what the host makes on top for bringing them
+		PayShare = 0.6,
+		RepShare = 0.5,
+		HostBonus = 0.1,
+		-- to be paid: within NearDistance of the host for RideShare of the trip, and at the handover;
+		-- and no more than MaxPerHour jobs an hour
+		NearDistance = 60,
+		RideShare = 0.6,
+		MaxPerHour = 20,
+		-- an invite reaches this far, lasts InviteSeconds, and can be repeated to the same player
+		-- after AskAgainSeconds. Nobody joins later than JoinSeconds after the cargo's loaded.
+		InviteDistance = 40,
+		InviteSeconds = 20,
+		AskAgainSeconds = 60,
+		JoinSeconds = 45,
+		-- a pair splits up once the host has had no job for this long
+		IdleSeconds = 300,
+	},
+
 	Jobs = {
 		BoardSize = 10,
 		-- jobs anyone can take (MinReputation 0) the board always keeps, so newcomers have work

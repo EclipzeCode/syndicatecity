@@ -52,6 +52,9 @@ CFG = dict(
     surprises=dict(chance=0.2, reroute=0.2, chase=0.15, offer=1.6),
     # and how players take them: chance of keeping the cargo in a chase, and of selling to a buyer
     surprise_players={"careless": (0.6, 0.5), "typical": (0.85, 0.3), "perfect": (1, 0.3)},
+    # jobs with a friend (Config.Partners): the partner's share of the pay (never of a job more than
+    # one size above their rank) and of the Street Rep, the host's extra, and paid jobs an hour
+    partners=dict(pay=0.6, rep=0.5, host=0.1, per_hour=20),
     # average tier pay before the loop rework, to compare with (v0.7)
     old_pay={"Routine": 575, "Standard": 1050, "High-value": 1850},
     players={"careless": (0.3, 0.2, 0.4, 2.0, 30), "typical": (0.5, 0.45, 0.65, 0.9, 20), "perfect": (1, 1, 1, 0, 0)},
@@ -253,3 +256,26 @@ for kind in CFG["kinds"]:
             total = trait / (1 + bonus) * (1 + bonus + streak_share(who) + (surprise_share(who) if kind in ("backpack", "car", "van") else 0))
             row += f"{base * total - 1:+10.0%}"
         print(f"{kind:9}{tier:12}{row}")
+
+print("\n== Jobs with a friend ($/min, before bonuses; the friend's best solo job alongside) ==")
+P = CFG["partners"]
+KINDS = list(CFG["kinds"])
+
+
+def best_rate(rank):
+    """What a player of that rank makes a minute alone, at their best job."""
+    return max(payout(t, k) / minutes(t, k) for k in KINDS if rank_index(CFG["kinds"][k][0]) <= rank_index(rank) for t in tiers_for(k))
+
+
+print(f"{'host on':21}{'host':>7}{'+ friend':>9}" + "".join(f"{rank:>16}" for rank, _ in CFG["ranks"]))
+for kind in KINDS:
+    tier = tiers_for(kind)[-1]
+    m = minutes(tier, kind)
+    row = f"{kind:9}{tier:12}{payout(tier, kind) / m:7.0f}{payout(tier, kind) * (1 + P['host']) / m:9.0f}"
+    for rank, _ in CFG["ranks"]:
+        top = max(i for i, k in enumerate(KINDS) if rank_index(CFG["kinds"][k][0]) <= rank_index(rank))
+        as_kind = KINDS[min(KINDS.index(kind), top + 1)]
+        cut = P["pay"] * payout(tier, kind) * CFG["kinds"][as_kind][2] / CFG["kinds"][kind][2]
+        rate = cut * min(1 / m, P["per_hour"] / 60)
+        row += f"{rate:9.0f} ({rate / best_rate(rank):4.0%})"
+    print(row)

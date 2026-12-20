@@ -63,11 +63,17 @@ end
 local function refresh()
 	local streak = showStreak()
 	local run = current
+	-- who the player is on a job with (PartnerService)
+	local partner = Players.LocalPlayer:GetAttribute("Partner")
+	if partner and utf8.len(partner) and (utf8.len(partner) :: number) > 12 then
+		partner = string.sub(partner, 1, utf8.offset(partner, 12) :: number - 1) .. "…"
+	end
+	show("Partner", if partner then `WITH {string.upper(tostring(partner))}` else nil, C.Accent)
 	if not run then
 		for _, name in { "Chased", "Cargo", "Clock", "Smooth", "Unseen" } do
 			show(name, nil)
 		end
-		strip.Visible = streak
+		strip.Visible = streak or partner ~= nil
 		return
 	end
 	local now = workspace:GetServerTimeNow()
@@ -131,7 +137,8 @@ function RunTrackerController.init()
 	chip("Smooth", 3)
 	chip("Unseen", 4)
 	chip("Streak", 5)
-	for _, name in { "Streak", "StreakPot", "HuntedBy" } do
+	chip("Partner", 6)
+	for _, name in { "Streak", "StreakPot", "HuntedBy", "Partner" } do
 		Players.LocalPlayer:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()

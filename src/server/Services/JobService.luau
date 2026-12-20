@@ -109,6 +109,19 @@ type ActiveJob = {
 	lastCrash: number?,
 	-- what a surprise on the way adds to the pay (SurpriseService)
 	extra: number?,
+	-- when the cargo was loaded (os.clock())
+	loadedAt: number?,
+}
+-- How far along a player's job is, for PartnerService.
+export type Progress = { contract: Contract, loadedAt: number?, collector: string?, run: Types.RunView? }
+-- Jobs with a friend (PartnerService): why a player can't take a job of their own (nil if they can);
+-- leaving someone else's (false: they're on none); what settles a partner's side of a delivery; and
+-- the run's state, for the partner's tracker.
+type PartnerHooks = {
+	refuse: (Player) -> string?,
+	cancel: (Player) -> boolean,
+	arrive: (Player) -> ((jobPay: number, clean: boolean) -> number)?,
+	run: (Player, Types.RunView?) -> (),
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -156,19 +169,20 @@ local collectorDialogue = Remotes.event("CollectorDialogue")
 local runUpdated = Remotes.event("RunUpdated")
 
 -- see onStatus
-local statusCallbacks: { (Player, string, Contract?) -> () } = {}
+local statusCallbacks: { (Player, string, Contract?, Types.ContractDetails?) -> () } = {}
+local partners: PartnerHooks? = nil
 -- players being walked through their first job, and the contract waiting for each of them
 local guided: { [Player]: boolean } = {}
 local starters: { [Player]: Contract } = {}
 
-local function tellStatus(player: Player, status: string, contract: Contract?)
+local function tellStatus(player: Player, status: string, contract: Contract?, details: Types.ContractDetails?)
 	for _, callback in statusCallbacks do
-		task.spawn(callback, player, status, contract)
+		task.spawn(callback, player, status, contract, details)
 	end
 end
 
 local function notify(player: Player, status: Types.JobStatus, contract: Contract?, details: Types.ContractDetails?)
-	tellStatus(player, status, contract)
+	tellStatus(player, status, contract, details)
 	contractUpdated:FireClient(player, status, contract, details)
 end
 
@@ -662,6 +676,9 @@ local function showRun(player: Player, run: Types.RunView?)
 	if player.Parent == Players then
 		runUpdated:FireClient(player, run)
 	end
+	if partners then
+		partners.run(player, run)
+	end
 end
 
 -- The cargo's loaded: from here on the clock runs, crashes count and being seen does too.
@@ -746,7 +763,10 @@ end
 -- any upfront pay becomes a debt), like leaving the game mid-run.
 local function onCancel(player: Player): (boolean, string?)
 	local job = activeJobs[player]
-	if not job then
+	if not job and partners and partners.cancel(player) then
+		-- (riding along on someone else's: they carry on without them)
+		return true, nil
+	elseif not job then
 		return false, "You're not on a job"
 	end
 	if job.dropping then
@@ -952,8 +972,30 @@ end
 
 -- Runs `callback` with every job update sent to a player ("accepted", "pickedUp", "rerouted", "delivered",
 -- "failed"...), and with "viewed" when they look at the board.
-function JobService.onStatus(callback: (Player, string, Contract?) -> ())
+function JobService.onStatus(callback: (Player, string, Contract?, Types.ContractDetails?) -> ())
 	table.insert(statusCallbacks, callback)
+end
+
+-- See PartnerHooks.
+function JobService.setPartners(hooks: PartnerHooks)
+	partners = hooks
+end
+
+-- The player's own job, if they're on one, and how far along it is.
+function JobService.progressOf(player: Player): Progress?
+	local job = activeJobs[player]
+	return if job
+		then {
+			contract = job.contract,
+			loadedAt = job.loadedAt,
+			collector = if job.loadedAt then Collectors.nameFor(job.contract.dropoffName) else nil,
+			run = job.run,
+		}
+		else nil
+end
+
+function JobService.isGuided(player: Player): boolean
+	return guided[player] == true
 end
 
 -- Whether the player is being walked through their first job: then the board shows them only
@@ -1021,6 +1063,10 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 	end
 	if not PlayerDataService.get(player) then
 		return false, "Still loading your save"
+	end
+	local riding = if partners then partners.refuse(player) else nil
+	if riding then
+		return false, riding
 	end
 	local starter = starters[player]
 	if starter and starter.id == contractId then
@@ -1106,6 +1152,7 @@ local function loadCargo(player: Player, contractId: string): boolean
 	local job = activeJobs[player] :: ActiveJob
 	local kind = JobKinds.of(job.contract.kind)
 	job.hasCargo = true
+	job.loadedAt = os.clock()
 	setCargo(player, true)
 	-- the contact hands the crate over, so look them up before they're let go
 	local contact = Handoff.contactAt(job.contract.pickupName)
@@ -1277,6 +1324,8 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		return { kept = kept, noticed = false, chance = 0, beats = {}, impostor = true }
 	end
 	stopClock(player, job)
+	-- (a partner has to be here now, not when the money comes)
+	local settlePartner = if partners then partners.arrive(player) else nil
 	activeJobs[player] = nil
 	showRun(player, nil)
 	local car = carNear(player, part.Position)
@@ -1327,7 +1376,8 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		end
 		settled = true
 		pendingSettles[player] = nil
-		local amount = Skim.payFor(Payments.onDelivery(secret.base, contract.payout, terms, secret.scam, rng), handed, units, noticed)
+		local full = Payments.onDelivery(secret.base, contract.payout, terms, secret.scam, rng)
+		local amount = Skim.payFor(full, handed, units, noticed)
 		-- a lieutenant's own syndicate pays them more (v0.4 M5)
 		local sworn = if data then data.lieutenant else ""
 		amount = Crew.pay(amount, contract.syndicateId or "", sworn)
@@ -1356,6 +1406,17 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		-- what a surprise on the way was worth (on the same terms as the bonuses)
 		local surprisePaid = if not noticed and not (secret.scam and terms ~= "items") then job.extra or 0 else 0
 		amount += surprisePaid
+		-- a partner's cut comes on top, worked out as if nothing was skimmed, and so does a little
+		-- extra for bringing them (on the same terms as the bonuses)
+		local partnerBonus = 0
+		if settlePartner then
+			local worth = if terms == "upfront" then job.paidUpfront elseif terms == "items" then contract.payout else full
+			if run and terms ~= "upfront" and terms ~= "items" then
+				worth -= RunRules.lost(full, RunRules.condition(run.trait, run.crashes, (run.arrivedAt or run.startedAt) - run.startedAt, run.target))
+			end
+			partnerBonus = settlePartner(worth, not noticed and not (secret.scam and terms ~= "items"))
+			amount += partnerBonus
+		end
 		-- the hot streak: a share of what the job paid goes in the pot, or a caught skim empties it
 		local streakAdded = 0
 		if noticed then
@@ -1450,6 +1511,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			cargoLost = if cargoLost > 0 then cargoLost else nil,
 			streakAdded = if streakAdded > 0 then streakAdded else nil,
 			surprisePaid = if surprisePaid > 0 then surprisePaid else nil,
+			partnerBonus = if partnerBonus > 0 then partnerBonus else nil,
 		})
 	end
 

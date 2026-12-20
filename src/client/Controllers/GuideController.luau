@@ -466,7 +466,8 @@ end
 function GuideController.init()
 	build()
 	Remotes.event("ContractUpdated").OnClientEvent:Connect(function(status: Types.JobStatus, contract: Types.Contract?, details: Types.ContractDetails?)
-		if not contract then
+		-- (nor on someone else's job)
+		if not contract or (details and details.host) then
 			return
 		end
 		if status == "accepted" then

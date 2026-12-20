@@ -31,10 +31,10 @@ PhoneStyles.Cases = {
 -- `waypoint` (v0.6) is the pin in the world over the GPS's destination (missing on older saves:
 -- on). `listed` lets other players find the player's stats in search and the top 100 (missing on
 -- older saves: on).
-export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean, waypoint: boolean?, listed: boolean? }
+export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean, waypoint: boolean?, listed: boolean?, partners: boolean? }
 
 function PhoneStyles.defaults(): Settings
-	return { wallpaper = 1, case = 1, ringtone = true, scanner = true, compartment = true, waypoint = true, listed = true }
+	return { wallpaper = 1, case = 1, ringtone = true, scanner = true, compartment = true, waypoint = true, listed = true, partners = true }
 end
 
 -- Whether a wallpaper is light enough that text on it should be dark (the home screen's labels

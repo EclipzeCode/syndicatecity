@@ -106,6 +106,30 @@ export type ContractDetails = {
 	betrayed: string?,
 	-- v0.4 plane drops, with "failed": the crate missed the drop zone
 	missed: boolean?,
+	-- on every update about a job the player is only riding along on: the host's name. With
+	-- "delivered", `paid` and `streetRep` are the partner's own, and `unpaid` is why they got
+	-- nothing: not there at the end, not along for enough of it, or over the hour's limit
+	host: string?,
+	unpaid: ("away" | "ride" | "limit")?,
+	-- with "delivered": the host's extra for bringing a partner (already in `paid`)
+	partnerBonus: number?,
+}
+
+-- Jobs with a friend, for the card and notices (PartnerController):
+--   "invite": `name` asks the player along on their job: the cargo, where to, and roughly the pay
+--   "rider": `name` (`userId`) got in the host's car; ask them along?
+--   "clear": the invite's off the table
+--   "note": just something to say
+export type PartnerUpdate = {
+	kind: "invite" | "rider" | "clear" | "note",
+	name: string?,
+	userId: number?,
+	cargo: string?,
+	place: string?,
+	pay: number?,
+	seconds: number?,
+	title: string?,
+	text: string?,
 }
 
 -- What a syndicate holds against the player (v0.4 retaliation), for the phone: how far up the

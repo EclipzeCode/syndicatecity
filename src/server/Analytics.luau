@@ -25,6 +25,12 @@
 --   Surprise          value 1; fields = "reroute", "chase" or "offer"; how it went: "sent" (reroute);
 --                     "escaped", "disabled", "safe", "caught", "missed", "police" or "gone" (chase);
 --                     "sold", "declined" or "ignored" (offer)
+--   PartnerJoined     value 1 (on the host); fields = the host's rank, the partner's
+--   PartnerDeclined   value 1 (on the host); field = "declined" or "ignored"
+--   PartnerPaid       value = the partner's pay; fields = "paid", or why not ("away", "ride", "limit"),
+--                     the job's size, its tier
+--   PartnerSplit      value = deliveries together (on the host); field = why: "host", "partner",
+--                     "own job", "jailed", "idle" or "left"
 -- Every event also goes on a short list kept here, so tests can see what was logged.
 
 local AnalyticsService = game:GetService("AnalyticsService")

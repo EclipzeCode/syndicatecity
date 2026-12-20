@@ -326,7 +326,11 @@ function ContactController.init()
 	end)
 
 	-- only the contact for this player's own pickup offers to talk
-	Remotes.event("ContractUpdated").OnClientEvent:Connect(function(status: Types.JobStatus, contract: Types.Contract?)
+	Remotes.event("ContractUpdated").OnClientEvent:Connect(function(status: Types.JobStatus, contract: Types.Contract?, details: Types.ContractDetails?)
+		-- (a partner's host does the talking)
+		if details and details.host then
+			return
+		end
 		activePickup = if status == "accepted" and contract then contract.pickupName else ""
 		activeDropoff = if (status == "pickedUp" or status == "rerouted") and contract then contract.dropoffName else ""
 		-- a pickup is closed by the answer reply, after the contact's last line; anything else

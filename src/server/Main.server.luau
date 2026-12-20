@@ -16,6 +16,7 @@ local VehicleService = require(Services.VehicleService)
 local JobService = require(Services.JobService)
 local StreakService = require(Services.StreakService)
 local SurpriseService = require(Services.SurpriseService)
+local PartnerService = require(Services.PartnerService)
 local CombatService = require(Services.CombatService)
 local RetaliationService = require(Services.RetaliationService)
 local ImpactService = require(Services.ImpactService)
@@ -69,6 +70,7 @@ GuideService.init()
 TipService.init()
 RunStatsService.init()
 SurpriseService.init()
+PartnerService.init()
 PublicStatsService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
@@ -81,7 +83,7 @@ if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
-		if command == "test" or command == "contact" then
+		if command == "test" or command == "contact" or command == "partners" then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
@@ -115,6 +117,7 @@ if game:GetService("RunService"):IsStudio() then
 				RunStatsService = RunStatsService,
 				StreakService = StreakService,
 				SurpriseService = SurpriseService,
+				PartnerService = PartnerService,
 				PublicStatsService = PublicStatsService,
 			}, command)
 		end
@@ -203,4 +206,18 @@ if game:GetService("RunService"):IsStudio() then
 		return true
 	end
 	debug.Parent = game:GetService("ServerStorage")
+	-- a two-player test, started with "partners" as its argument (Tools.ServerTestsPartners)
+	task.spawn(function()
+		local tests = game:GetService("StudioTestService")
+		local ok, argument = pcall(tests.GetTestArgs, tests)
+		if ok and argument == "partners" then
+			local players = game:GetService("Players")
+			while #players:GetPlayers() < 2 do
+				task.wait(0.5)
+			end
+			task.wait(12)
+			local _, result = pcall(debug.Invoke, debug, "partners")
+			tests:EndTest(tostring(result))
+		end
+	end)
 end

@@ -45,6 +45,7 @@ local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
 local PhoneIcons = require(script.Parent.Parent.UI.PhoneIcons)
+local PartnerRow = require(script.Parent.Parent.UI.PartnerRow)
 local FullMap = require(script.Parent.Parent.UI.FullMap)
 local WaypointPin = require(script.Parent.Parent.UI.WaypointPin)
 local TipCard = require(script.Parent.Parent.UI.TipCard)
@@ -106,6 +107,8 @@ local activeStage: string? = nil
 local activePasscode: string? = nil
 -- who to hand the cargo to at the dropoff (v0.4 code words)
 local activeCollector: string? = nil
+-- whose job it is, when the player is only riding along on it (PartnerService)
+local activeHost: string? = nil
 -- a boat or plane job whose vehicle the player still has to fetch: where from (the marina or
 -- airstrip the GPS sends them to first)
 local fetchVehicle: { vehicle: string, place: string, position: Vector3 }? = nil
@@ -484,7 +487,18 @@ end
 local function refreshActiveCard()
 	local contract = activeContract
 	activeCard.Visible = contract ~= nil
+	PartnerRow.setOwn(contract ~= nil and activeHost == nil)
 	if not contract then
+		return
+	end
+	-- (only the host can drop the job: a partner leaves it, on the row below)
+	cancelButton.Visible = activeHost == nil
+	if activeHost then
+		local loaded = activeStage == "pickedUp"
+		local place = if loaded then contract.dropoffName else contract.pickupName
+		activeTitle.Text = if loaded then `Deliver to {place}` else `Pick up at {place}`
+		activeBody.Text = `Riding with {activeHost} · {distanceTo(pointPosition(place, if loaded then Config.Tags.Dropoff else Config.Tags.Pickup))} away · stay close to be paid`
+		activeTitle.TextColor3 = if loaded then C.Dropoff else C.Pickup
 		return
 	end
 	local fetch = fetchVehicle
@@ -979,10 +993,66 @@ end
 -- Contract updates
 ---------------------------------------------------------------------------------------------------
 
+local UNPAID_TEXT = {
+	away = "You weren't there for the handover, so there's no pay.",
+	ride = "You weren't along for enough of the trip to be paid.",
+	limit = "You've had all the partner pay you can get this hour.",
+}
+
+-- News about a job the player is riding along on (PartnerService): the same objective and GPS as
+-- the host's, but nothing to do at either end.
+local function onPartnerJob(status: Types.JobStatus, contract: Types.Contract, details: Types.ContractDetails)
+	local host = details.host or "them"
+	if status == "accepted" then
+		activeContract, activeStage, activeHost = contract, "accepted", host
+		HudController.setObjective(`Ride with {host} to {contract.pickupName}`, "pickup")
+		GpsApp.setDestination(pointPosition(contract.pickupName, Config.Tags.Pickup), contract.pickupName, C.Pickup)
+		HudController.notify("pickup", `On a job with {host}`, `Stay with them to {contract.dropoffName} and you're paid on delivery.`, 7)
+	elseif status == "pickedUp" or status == "rerouted" then
+		activeContract, activeStage, activeHost = contract, "pickedUp", host
+		HudController.setObjective(`Ride with {host} to {contract.dropoffName}`, "dropoff")
+		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
+		if status == "pickedUp" then
+			HudController.notify("dropoff", "Cargo loaded", `Stay with {host} to {contract.dropoffName}.`, 5)
+		elseif details.buyer then
+			HudController.notify("dropoff", `Sold to {details.buyer}`, `{host} is taking the load to {contract.dropoffName} instead.`, 7, true)
+		else
+			HudController.notify("dropoff", "Change of plan", `The drop moved to {contract.dropoffName}.`, 7, true)
+		end
+	else
+		activeContract, activeStage, activeHost = nil, nil, nil
+		HudController.setObjective("")
+		GpsApp.setDestination(nil)
+		if status == "delivered" then
+			local paid = details.paid or 0
+			if details.unpaid then
+				HudController.notify("info", "Delivered, no pay", (UNPAID_TEXT :: any)[details.unpaid] or "", 7, true)
+			else
+				local street = if details.streetRep then ` · +{details.streetRep} Street Rep` else ""
+				HudController.notify("cash", `+{Theme.money(paid)}`, `Your cut for riding with {host}{street}`, 6, true)
+			end
+		elseif status == "failed" then
+			HudController.notify("danger", "Job failed", if details.robbedBy then `{details.robbedBy} took the cargo. It costs you nothing.` else "The cargo is gone. It costs you nothing.", 6)
+		elseif status == "busted" then
+			HudController.notify("police", "Cargo confiscated", `The police got {host}. It costs you nothing.`, 6)
+		end
+		-- ("canceled" comes with a note of its own, or the host just dropped the job)
+	end
+end
+
 local function onContractUpdated(status: Types.JobStatus, contract: Types.Contract?, details: Types.ContractDetails?)
 	if not contract then
 		return
 	end
+	if details and details.host then
+		onPartnerJob(status, contract, details)
+		refreshActiveCard()
+		if isOpen and currentApp == "contracts" then
+			task.spawn(reload)
+		end
+		return
+	end
+	activeHost = nil
 	if status == "accepted" then
 		activeContract, activeStage = contract, "accepted"
 		activePasscode = if details and typeof(details.passcode) == "string" then details.passcode else nil
@@ -1077,6 +1147,10 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			local surprisePaid = details and details.surprisePaid
 			if surprisePaid then
 				skimText ..= ` · +{Theme.money(surprisePaid)} for the trouble`
+			end
+			local partnerBonus = details and details.partnerBonus
+			if partnerBonus then
+				skimText ..= ` · +{Theme.money(partnerBonus)} for bringing {player:GetAttribute("Partner") or "a partner"}`
 			end
 			local streakAdded = details and details.streakAdded
 			if streakAdded then
@@ -1432,11 +1506,12 @@ local function buildContracts(page: Frame)
 		LayoutOrder = 3,
 		Parent = activeCard,
 	})
+	PartnerRow.build(column, 2)
 
 	list = Theme.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		LayoutOrder = 2,
+		LayoutOrder = 3,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),

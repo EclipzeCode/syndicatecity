@@ -756,6 +756,40 @@ Cargo rules, bonuses and the streak all pay on top, so base pay was cut about 14
 
 Quitting mid-job was meant to cost reputation, and any upfront pay became a debt, but neither happened: services forgot the player before their save was settled. They now clean up through `PlayerDataService.onLeft`, which always runs last. The same fault had `SessionJobs` logging 0 for everyone.
 
+## Jobs with a friend — what's built
+
+Build 1 of 3: invite, ride, get paid. Numbers are in `Config.Partners`, which also has the switch to turn it all off.
+
+### Pairing up
+
+- A player on a job can ask someone within 40 studs from the phone's Contracts page, or answer yes when someone gets into their passenger seat. The other player gets a card with 20 seconds to answer (Y or N, or the D-pad).
+- A pair lasts from job to job until either ends it, either leaves the game or is jailed, the partner takes a job of their own between jobs, or the host goes 5 minutes without one.
+- It's two to a job, and the job stays the host's. The partner sees the same objective, route and run tracker, but can't cancel the job, take the cargo or skim.
+- Nobody can join more than 45 seconds after the cargo is loaded. Players on their guided first job, on another job, wanted or jailed can't be asked.
+- Someone who said no can't be asked again by the same player for a minute. "Job invites from players" in the phone's settings turns invites off.
+
+### Pay
+
+| Who | Gets |
+| --- | --- |
+| Host | Full pay plus 10%. Reputation, streak and bonuses as usual |
+| Partner | 60% of the job's pay on top (before run bonuses) and half the Street Rep |
+
+- To be paid, the partner has to be within 60 studs of the host for 60% of the trip, and at the handover.
+- A partner is paid as if the job were at most one size above their own rank, and for at most 20 jobs an hour.
+- A failed job costs the partner nothing. If the host skims, the partner is still paid in full and isn't blamed.
+
+Per minute, two friends of the same rank make less riding together than on two jobs (`tools/balance_v04.py`: the partner makes about 60% of their best solo rate at that rank). A lower-ranked friend on a higher-ranked host's best job makes between 0.9 and 2 times their own best rate.
+
+### Testing
+
+`PartnerJoined`, `PartnerDeclined`, `PartnerPaid` and `PartnerSplit` log how it's used. The pairing rules need two real players, so they run in their own two-client test: `StudioTestService:ExecuteMultiplayerTestAsync(2, "partners")`.
+
+### Next
+
+- Build 2: the passenger can shoot from the seat, heat is shared, and chases are more common with a partner
+- Build 3: the partner can do the pickup or the handover, a bonus for a good team, and some grace when one is arrested
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad
