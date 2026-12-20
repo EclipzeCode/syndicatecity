@@ -114,7 +114,7 @@ local function open(v: Types.HandoverView)
 	speaker = if typeof(v.npc) == "Instance" and (v.npc :: Instance):IsA("Model") then v.npc else nil
 	SpeechBubble.say(speaker, `"{v.line}"`, { hold = true })
 	warnLabel.Visible = v.wary
-	controls.Visible = true
+	controls.Visible = v.owner == nil
 	submit.Visible = true
 	submit.Active = true
 	actions.Visible = true

@@ -234,6 +234,11 @@ if game:GetService("RunService"):IsStudio() then
 					end
 					print("[Debug] rival:", SurpriseService.debugStart(player, "chase"))
 				end
+			elseif command == "arrest" then
+				-- Invoke("arrest", userId): arrests that player (nil: everyone)
+				if value == nil or player.UserId == value then
+					PoliceService.bust(player)
+				end
 			elseif command == "boat" then
 				-- Invoke("boat", 600): a boat on the river at that z
 				VehicleService.debugGive(player, "Boat", CFrame.new(1180, -6, value or 600))

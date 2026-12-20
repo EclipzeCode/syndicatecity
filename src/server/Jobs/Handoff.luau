@@ -30,8 +30,11 @@ local CONTACT = Config.Jobs.Contact
 export type Api = {
 	-- true while `player`'s active contract is `contractId` and its cargo hasn't been loaded yet
 	canPickUp: (player: Player, contractId: string) -> boolean,
-	-- loads the cargo for that contract; false if the contract moved on in the meantime
-	loadCargo: (player: Player, contractId: string) -> boolean,
+	-- loads the cargo for that contract; false if the contract moved on in the meantime. `who` did
+	-- the talking (a partner can, for the player whose job it is)
+	loadCargo: (player: Player, contractId: string, who: Player) -> boolean,
+	-- whose job `who` can do the talking on: their own or their host's (nil: nobody's, and why not)
+	holderOf: (who: Player) -> (Player?, string?),
 	-- v0.4: why the contact won't load it here and now (the job needs a van, a boat or a plane
 	-- and the player didn't bring one), as the contact says it; nil when they will
 	refuse: ((player: Player, contractId: string) -> string?)?,
@@ -48,6 +51,8 @@ type Pending = {
 }
 
 type Session = {
+	-- whose job it is
+	holder: Player,
 	contractId: string,
 	pickupName: string,
 	lastAnswer: number,
@@ -190,20 +195,24 @@ end
 
 local function onTalk(player: Player, pickupName: string)
 	local contact = contacts[pickupName]
-	local job = pending[player]
-	if not contact or not job or job.pickupName ~= pickupName or sessions[player] then
+	local holder, problem = api.holderOf(player)
+	if contact and problem and withinReach(player, contact, 2) then
+		Remotes.event("NpcSay"):FireClient(player, contact.model, problem, contact.name)
+	end
+	local job = holder and pending[holder]
+	if not contact or not holder or not job or job.pickupName ~= pickupName or sessions[player] then
 		return
 	end
-	if not api.canPickUp(player, job.contractId) or not withinReach(player, contact, 2) then
+	if not api.canPickUp(holder, job.contractId) or not withinReach(player, contact, 2) then
 		return
 	end
-	local refusal = api.refuse and api.refuse(player, job.contractId)
+	local refusal = api.refuse and api.refuse(holder, job.contractId)
 	if refusal then
 		-- said over their head, not on the phone
 		Remotes.event("NpcSay"):FireClient(player, contact.model, refusal, contact.name)
 		return
 	end
-	sessions[player] = { contractId = job.contractId, pickupName = pickupName, lastAnswer = 0 }
+	sessions[player] = { holder = holder, contractId = job.contractId, pickupName = pickupName, lastAnswer = 0 }
 	-- turn to face the driver
 	local root = rootOf(player)
 	if root then
@@ -273,7 +282,7 @@ type Reply = { ok: boolean, line: string, done: boolean }
 
 local function onAnswer(player: Player, choice: unknown): Reply?
 	local session = sessions[player]
-	local job = pending[player]
+	local job = session and pending[session.holder]
 	if not session or not job or job.contractId ~= session.contractId then
 		return nil
 	end
@@ -287,7 +296,7 @@ local function onAnswer(player: Player, choice: unknown): Reply?
 		return nil
 	end
 	local contact = contacts[job.pickupName]
-	if not contact or not api.canPickUp(player, job.contractId) or not withinReach(player, contact, 8) then
+	if not contact or api.holderOf(player) ~= session.holder or not api.canPickUp(session.holder, job.contractId) or not withinReach(player, contact, 8) then
 		closeSession(player, "The contact won't talk to you here.")
 		return { ok = false, line = "", done = true }
 	end
@@ -298,7 +307,7 @@ local function onAnswer(player: Player, choice: unknown): Reply?
 	-- not a "close" event, should be what ends the dialogue on the client
 	sessions[player] = nil
 	-- loadCargo re-checks the contract, so a replayed answer can't load a second crate
-	if not api.loadCargo(player, job.contractId) then
+	if not api.loadCargo(session.holder, job.contractId, player) then
 		return { ok = false, line = "", done = true }
 	end
 	return { ok = true, line = pickLine(voiceOf(job).correct), done = true }
@@ -366,6 +375,12 @@ function Handoff.release(player: Player, lingerSeconds: number?)
 	local job = pending[player]
 	pending[player] = nil
 	closeSession(player)
+	-- (a partner may be in the middle of talking for them)
+	for who, session in table.clone(sessions) do
+		if session.holder == player then
+			closeSession(who)
+		end
+	end
 	if job then
 		removeUser(job.pickupName, player, lingerSeconds or 0)
 	end
@@ -388,7 +403,7 @@ end
 
 -- Studio test hook: open the dialogue as if the player had triggered the contact's prompt.
 function Handoff.debugTalk(player: Player)
-	local job = pending[player]
+	local job = pending[api.holderOf(player) or player]
 	if job then
 		onTalk(player, job.pickupName)
 	end
@@ -425,7 +440,7 @@ function Handoff.init(pickupParts: { BasePart }, callbacks: Api)
 			task.wait(0.5)
 			for player, session in sessions do
 				local contact = contacts[session.pickupName]
-				if not player.Parent or not contact or not api.canPickUp(player, session.contractId) then
+				if not player.Parent or not contact or api.holderOf(player) ~= session.holder or not api.canPickUp(session.holder, session.contractId) then
 					closeSession(player)
 				elseif not withinReach(player, contact, 8) then
 					closeSession(player, "You walked away from the contact.")

@@ -75,6 +75,7 @@ local ProgressionService = require(script.Parent.ProgressionService)
 local StreakService = require(script.Parent.StreakService)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
 local Crew = require(script.Parent.Parent.Jobs.Crew)
+local Partners = require(script.Parent.Parent.Jobs.Partners)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
 local VehicleService = require(script.Parent.VehicleService)
 local EvidenceService = require(script.Parent.EvidenceService)
@@ -111,17 +112,30 @@ type ActiveJob = {
 	extra: number?,
 	-- when the cargo was loaded (os.clock())
 	loadedAt: number?,
+	-- the police don't look at the cargo until then (os.clock()): it's just been taken over
+	graceUntil: number?,
+	-- the player's finishing this for someone who was arrested (handOn): whose job it really is, who
+	-- gets paid for it and answers for it. They have until finishBy (server time)
+	owner: Player?,
+	finishBy: number?,
+	-- what a partner has already cost the host's name at the handover (blame)
+	blamed: { [string]: boolean }?,
+	-- who has the handover panel open
+	openFor: { [Player]: boolean }?,
 }
 -- How far along a player's job is, for PartnerService.
-export type Progress = { contract: Contract, loadedAt: number?, collector: string?, run: Types.RunView? }
+export type Progress = { contract: Contract, loadedAt: number?, collector: string?, passcode: string, run: Types.RunView? }
 -- Jobs with a friend (PartnerService): why a player can't take a job of their own (nil if they can);
--- leaving someone else's (false: they're on none); what settles a partner's side of a delivery; and
--- the run's state, for the partner's tracker.
+-- leaving someone else's (false: they're on none); what settles a partner's side of a delivery;
+-- the run's state, for the partner's tracker; whose job a player can do the talking on (nil: nobody's,
+-- and why not, if they'd expect to); and who finishes the job of someone just arrested, if anyone.
 type PartnerHooks = {
 	refuse: (Player) -> string?,
 	cancel: (Player) -> boolean,
-	arrive: (Player) -> ((jobPay: number, clean: boolean) -> number)?,
+	arrive: (Player, Contract) -> ((jobPay: number, clean: boolean) -> number)?,
 	run: (Player, Types.RunView?) -> (),
+	standIn: (Player) -> (Player?, string?),
+	arrested: (Player) -> Player?,
 }
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
@@ -736,6 +750,26 @@ local function spotted(player: Player)
 	end
 end
 
+-- Whose job `who` can act on at the pickup and the dropoff: their own, or the host's they're
+-- riding with. Nil if nobody's, with why not if they'd expect to.
+local function holderOf(who: Player): (Player?, string?)
+	if activeJobs[who] then
+		return who, nil
+	elseif partners then
+		return partners.standIn(who)
+	end
+	return nil, nil
+end
+
+-- Takes a crate back off the road, gives up a lent car: what's left of finishing someone's job.
+local function endFinish(player: Player, job: ActiveJob, delaySeconds: number?)
+	if job.owner then
+		player:SetAttribute("FinishBy", nil)
+		job.owner:SetAttribute("FinishBy", nil)
+		VehicleService.endLoan(player, delaySeconds)
+	end
+end
+
 local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?, robbedBy: string?)
 	local job = activeJobs[player]
 	if not job then
@@ -745,9 +779,15 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	showRun(player, nil)
 	Handoff.release(player)
 	Collectors.release(player)
-	local change = repLoss(player, job, if status == "busted" or robbedBy then "busted" elseif status == "canceled" then "abandoned" else "failed")
-	local debt = owe(player, job)
-	if holdsCargo(job) and not job.contract.starter then
+	-- finishing it for someone who was arrested, it ends as their arrest would have: it's their name
+	-- and their debt, and costs whoever tried nothing
+	local owner = job.owner or player
+	if job.owner then
+		status = "failed"
+	end
+	local change = repLoss(owner, job, if job.owner or status == "busted" or robbedBy then "busted" elseif status == "canceled" then "abandoned" else "failed")
+	local debt = owe(owner, job)
+	if holdsCargo(job) and not job.contract.starter and not job.owner then
 		StreakService.lose(player, if status == "busted" then "busted" else "cargo")
 	end
 	if job.dropped then
@@ -755,7 +795,15 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 		job.dropped = nil
 	end
 	setCargo(player, false)
-	notify(player, status, job.contract, { reputation = change, debt = if debt > 0 then debt else nil, impostor = impostor, missed = missed, robbedBy = robbedBy })
+	endFinish(player, job, 5)
+	notify(owner, status, job.contract, {
+		reputation = change,
+		debt = if debt > 0 then debt else nil,
+		impostor = impostor,
+		missed = missed,
+		robbedBy = robbedBy,
+		finishedBy = if job.owner then player.DisplayName else nil,
+	})
 end
 
 -- The player drops the job they're on (the phone's Cancel). Before the pickup it costs nothing;
@@ -776,9 +824,90 @@ local function onCancel(player: Player): (boolean, string?)
 	return true, nil
 end
 
--- Arrest: the police confiscate the cargo and the contract is over.
+-- Roughly how long there is to finish the job in `player`'s hands for someone arrested: the drive
+-- that's left and some.
+function JobService.finishSeconds(player: Player): number
+	local job = activeJobs[player]
+	local at = job and pointNamed(dropoffs, job.contract.dropoffName)
+	local character = player.Character
+	local drive = if at and character then RoadGraph.routeTime(character:GetPivot().Position, at, Config.Jobs.RouteSpeeds) else 0
+	-- (no road there: as the crow flies, for a boat or a plane)
+	if at and character and (drive ~= drive or drive >= 1e5) then
+		drive = (character:GetPivot().Position - at).Magnitude / 60
+	end
+	return Partners.finishSeconds(drive)
+end
+
+-- `host` has been arrested with the cargo loaded, and `to` was there: they have the cargo now, and
+-- the car, and a short time to deliver it for both. Returns whether they do.
+local function handOn(host: Player, to: Player): boolean
+	local job = activeJobs[host]
+	if not job or not job.hasCargo or job.dropping or job.contract.starter or job.owner or activeJobs[to] then
+		return false
+	end
+	local contract = job.contract
+	local inBoot = host:GetAttribute("CargoInBoot") == true
+	local onBack = host:GetAttribute("CargoOnBack") == true
+	local heavy = host:GetAttribute("HeavyCargo")
+	activeJobs[host], activeJobs[to] = nil, job
+	job.owner, job.talkingTo = host, nil
+	job.openFor = nil
+	setCargo(host, false)
+	showRun(host, nil)
+	Collectors.release(host)
+	local car = VehicleService.lend(host, to, 120)
+	to:SetAttribute("HeavyCargo", heavy)
+	setCargo(to, true)
+	if onBack then
+		wearBackpack(to, true)
+	elseif inBoot and car then
+		to:SetAttribute("CargoInBoot", true)
+	end
+	Collectors.expect(to, contract.dropoffName, job.impostor)
+	showRun(to, job.run)
+	-- the police got who they came for: whoever's left has a moment before they look twice
+	HeatService.clear(to)
+	local seconds = JobService.finishSeconds(to)
+	job.finishBy = workspace:GetServerTimeNow() + seconds
+	job.graceUntil = os.clock() + Config.Partners.Finish.Grace
+	to:SetAttribute("FinishBy", job.finishBy)
+	host:SetAttribute("FinishBy", job.finishBy)
+	contractUpdated:FireClient(host, "busted", contract, { finishedBy = to.DisplayName })
+	contractUpdated:FireClient(to, "pickedUp", contract, {
+		collector = Collectors.nameFor(contract.dropoffName),
+		passcode = job.passcode,
+		finishing = host.DisplayName,
+	})
+	Analytics.event(to, "FinishStarted", seconds, { JobKinds.of(contract.kind).Id, contract.tier or "" })
+	task.delay(seconds, function()
+		if activeJobs[to] == job then
+			notice:FireClient(to, "info", `Too late: {contract.syndicate} gave up on the cargo.`)
+			failJob(to, "failed")
+		end
+	end)
+	return true
+end
+
+-- Whose job the player is finishing for them, if they're doing that.
+function JobService.finishingFor(player: Player): Player?
+	local job = activeJobs[player]
+	return if job then job.owner else nil
+end
+
+-- Gives up on finishing someone's job (the pair has split up).
+function JobService.stopFinishing(player: Player)
+	if JobService.finishingFor(player) then
+		failJob(player, "failed")
+	end
+end
+
+-- Arrest: the police confiscate the cargo and the contract is over, unless a partner who was there
+-- can finish it.
 function JobService.bust(player: Player)
-	failJob(player, "busted")
+	local heir = partners and partners.arrested(player)
+	if not (heir and handOn(player, heir)) then
+		failJob(player, "busted")
+	end
 	-- (with or without cargo)
 	StreakService.lose(player, "busted")
 end
@@ -989,6 +1118,7 @@ function JobService.progressOf(player: Player): Progress?
 			contract = job.contract,
 			loadedAt = job.loadedAt,
 			collector = if job.loadedAt then Collectors.nameFor(job.contract.dropoffName) else nil,
+			passcode = job.passcode,
 			run = job.run,
 		}
 		else nil
@@ -1010,7 +1140,7 @@ end
 -- How much police attention the player's cargo draws (0 when they aren't carrying any).
 function JobService.getCargoRisk(player: Player): number
 	local job = activeJobs[player]
-	if not job or not job.hasCargo or job.dropping then
+	if not job or not job.hasCargo or job.dropping or (job.graceUntil and os.clock() < job.graceUntil) then
 		return 0
 	end
 	for _, cover in cargoCovers do
@@ -1145,7 +1275,8 @@ local function refusal(player: Player, contractId: string): string?
 	return line
 end
 
-local function loadCargo(player: Player, contractId: string): boolean
+-- `who`: who did the talking, if it wasn't the player (a partner, for them).
+local function loadCargo(player: Player, contractId: string, who: Player?): boolean
 	if not canPickUp(player, contractId) or refusal(player, contractId) then
 		return false
 	end
@@ -1191,13 +1322,13 @@ local function loadCargo(player: Player, contractId: string): boolean
 		return true
 	end
 	local root = player.Character and player.Character:GetPivot().Position or Vector3.zero
-	CargoMoves.load(player, pointNamed(pickups, job.contract.pickupName) or root, function()
+	CargoMoves.load(who or player, pointNamed(pickups, job.contract.pickupName) or root, function()
 		-- the job may have ended while the crate was on its way
 		if activeJobs[player] == job then
 			player:SetAttribute("CargoInBoot", true)
 			cargoSound(player, "CargoLoad")
 		end
-	end, contact)
+	end, contact, player)
 	return true
 end
 
@@ -1230,17 +1361,26 @@ end
 
 -- The collector's prompt: opens the handover, where the player picks how many of the cargo's
 -- units to hand over (HandOverCargo answers it). `viaImpostor`: it was the impostor's prompt.
-local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
-	local job = activeJobs[player]
-	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(player, part) then
+local function onDropoff(who: Player, part: BasePart, viaImpostor: boolean?)
+	local holder, problem = holderOf(who)
+	if problem and isWithinReach(who, part) then
+		Remotes.event("NpcSay"):FireClient(who, Collectors.modelAt(part.Name), problem, Collectors.nameFor(part.Name))
+	end
+	local job = holder and activeJobs[holder]
+	if not holder or not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not isWithinReach(who, part) then
 		return
 	end
-	stopClock(player, job)
+	-- whose job it is, and whether someone's standing in for them
+	local player = job.owner or holder
+	local standIn = who ~= player
+	stopClock(holder, job)
+	job.openFor = job.openFor or {};
+	(job.openFor :: any)[who] = true
 	local impostor = viaImpostor == true and job.impostor ~= nil
 	job.talkingTo = if impostor then "impostor" else "real"
 	local contract = job.contract
 	local syndicate = Syndicates.get(contract.syndicateId or "")
-	local wary = not contract.starter and Skim.isWary(if syndicate then syndicate.vengefulness else 0.5, recentSkims(player, contract.syndicateId))
+	local wary = not standIn and not contract.starter and Skim.isWary(if syndicate then syndicate.vengefulness else 0.5, recentSkims(player, contract.syndicateId))
 	local good = Goods.forCargo(contract.cargo)
 	local hot = Skim.isHot(contract.risk)
 	local units = unitsOf(contract)
@@ -1250,7 +1390,9 @@ local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 		syndicate = contract.syndicate,
 		cargo = contract.cargo or "Cargo",
 		units = units,
-		minHanded = math.min(Config.Skim.MinHanded, units),
+		-- (keeping some back is for the one whose job it is)
+		minHanded = if standIn then units else math.min(Config.Skim.MinHanded, units),
+		owner = if standIn then player.DisplayName else nil,
 		unitOffer = if good then Goods.offer(good, if hot then "hot" else "clean", 0) else 0,
 		hot = hot,
 		line = pick(if impostor
@@ -1261,9 +1403,9 @@ local function onDropoff(player: Player, part: BasePart, viaImpostor: boolean?)
 			then ContactLines.Collector.syndicate[contract.syndicateId or ""]
 			else ContactLines.Collector.open),
 		wary = wary,
-		npc = if impostor then (Collectors.impostorOf(player)) else Collectors.modelAt(part.Name),
+		npc = if impostor then (Collectors.impostorOf(holder)) else Collectors.modelAt(part.Name),
 	}
-	collectorDialogue:FireClient(player, "open", view)
+	collectorDialogue:FireClient(who, "open", view)
 end
 
 -- the mark over the collector's head for each beat of their reaction, and its color
@@ -1298,14 +1440,23 @@ end
 -- A full handover is settled at once; a skim is settled once the collector's reaction has
 -- played out (at once if `instant`, or if the player leaves first). Returns what happened, or
 -- nil if the handover wasn't valid.
-local function deliver(player: Player, part: BasePart, handed: number, forceNoticed: boolean?, instant: boolean?, airDrop: boolean?): HandoverResult?
-	local job = activeJobs[player]
-	if not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not (airDrop or isWithinReach(player, part)) then
+local function deliver(who: Player, part: BasePart, handed: number, forceNoticed: boolean?, instant: boolean?, airDrop: boolean?): HandoverResult?
+	-- `who` is doing the handing over. `holder` has the cargo (`who` is their partner, if it isn't
+	-- them), and `player` is whose job it is (arrested, if it isn't the holder: handOn)
+	local holder = holderOf(who)
+	local job = holder and activeJobs[holder]
+	if not holder or not job or not job.hasCargo or job.contract.dropoffName ~= part.Name or not (airDrop or isWithinReach(who, part)) then
 		return nil
+	end
+	local player = job.owner or holder
+	for other in job.openFor or {} do
+		if other ~= who and other.Parent == Players then
+			collectorDialogue:FireClient(other, "close")
+		end
 	end
 	local contract, secret = job.contract, job.secret
 	local units = unitsOf(contract)
-	handed = math.clamp(handed, math.min(Config.Skim.MinHanded, units), units)
+	handed = if who ~= player then units else math.clamp(handed, math.min(Config.Skim.MinHanded, units), units)
 	local kept = units - handed
 	if job.talkingTo == "impostor" and job.impostor then
 		-- handed to an impostor: the cargo's gone, like a failed job (what was kept back is still
@@ -1314,25 +1465,29 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		if kept > 0 and good then
 			GoodsService.add(player, Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean"), kept)
 		end
-		player:SetAttribute("HasCargo", false)
-		Analytics.event(player, "ImpostorHandover", handed, { contract.syndicateId or "", contract.tier or "" })
-		if player.Parent == Players then
-			collectorDialogue:FireClient(player, "beat", { kind = "caught", line = "Pleasure. Bye now." })
-			collectorDialogue:FireClient(player, "close")
+		holder:SetAttribute("HasCargo", false)
+		Analytics.event(who, "ImpostorHandover", handed, { contract.syndicateId or "", contract.tier or "" })
+		if who.Parent == Players then
+			collectorDialogue:FireClient(who, "beat", { kind = "caught", line = "Pleasure. Bye now." })
+			collectorDialogue:FireClient(who, "close")
 		end
-		failJob(player, "failed", true)
+		failJob(holder, "failed", true)
 		return { kept = kept, noticed = false, chance = 0, beats = {}, impostor = true }
 	end
-	stopClock(player, job)
+	stopClock(holder, job)
 	-- (a partner has to be here now, not when the money comes)
-	local settlePartner = if partners then partners.arrive(player) else nil
-	activeJobs[player] = nil
-	showRun(player, nil)
-	local car = carNear(player, part.Position)
+	local settlePartner = if partners then partners.arrive(player, contract) else nil
+	activeJobs[holder] = nil
+	showRun(holder, nil)
+	local car = carNear(holder, part.Position)
 	if car then
 		VehicleService.markUsed(car, contract.id)
 	end
-	mayInform(player, job, part.Name, car)
+	if not job.owner then
+		mayInform(player, job, part.Name, car)
+	end
+	-- (once the crate's out of it)
+	endFinish(holder, job, 12)
 
 	-- does the collector notice? (how much is missing, how vengeful they are, how often this
 	-- player has done it lately, and how much they trust them)
@@ -1366,7 +1521,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 	-- the collector stays to take the crate, react and set it down, then a moment more
 	local collector = Collectors.modelAt(part.Name)
 	local reacting = if kept > 0 then Skim.duration(beats) else 0
-	Collectors.release(player, Config.Jobs.Contact.LingerSeconds + 8 + reacting)
+	Collectors.release(holder, Config.Jobs.Contact.LingerSeconds + 8 + reacting)
 
 	local terms = (contract.terms or "disclosed") :: Payments.Terms
 	local settled = false
@@ -1421,7 +1576,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 		local streakAdded = 0
 		if noticed then
 			StreakService.lose(player, "skim")
-		elseif not contract.starter and not runsPaused then
+		elseif not contract.starter and not runsPaused and not job.owner then
 			streakAdded = StreakService.delivered(player, pay - cargoLost)
 		end
 		-- what the player owes this syndicate comes out of its payouts first
@@ -1512,6 +1667,7 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			streakAdded = if streakAdded > 0 then streakAdded else nil,
 			surprisePaid = if surprisePaid > 0 then surprisePaid else nil,
 			partnerBonus = if partnerBonus > 0 then partnerBonus else nil,
+			finishedBy = if job.owner then holder.DisplayName else nil,
 		})
 	end
 
@@ -1523,25 +1679,25 @@ local function deliver(player: Player, part: BasePart, handed: number, forceNoti
 			return
 		end
 		reacted = true
-		task.spawn(playReaction, player, part.Name, beats, settle)
+		task.spawn(playReaction, who, part.Name, beats, settle)
 	end
 
 	-- the crate stays in the boot until the player has walked round to take it out (a backpack
 	-- comes straight off; a plane's crate has already landed)
-	player:SetAttribute("HasCargo", false)
+	holder:SetAttribute("HasCargo", false)
 	if airDrop then
 		onDown()
-	elseif player:GetAttribute("CargoOnBack") then
-		wearBackpack(player, false)
-		cargoSound(player, "CargoUnload")
+	elseif holder:GetAttribute("CargoOnBack") then
+		wearBackpack(holder, false)
+		cargoSound(holder, "CargoUnload")
 		onDown()
 	else
-		CargoMoves.unload(player, part.Position, function()
-			player:SetAttribute("CargoInBoot", false)
+		CargoMoves.unload(who, part.Position, function()
+			holder:SetAttribute("CargoInBoot", false)
 		end, function()
-			cargoSound(player, "CargoUnload")
+			cargoSound(holder, "CargoUnload")
 			onDown()
-		end, collector)
+		end, collector, holder)
 	end
 
 	if kept == 0 or instant then
@@ -1563,9 +1719,10 @@ end
 -- Returns what the collector says (`line`), how it reads (`kind`: "word", "annoyed",
 -- "suspicious", "fled", "refused"), and whether the panel closes (`close`); nil if there's no
 -- handover going on.
-local function onHandoverAction(player: Player, action: unknown): { line: string, kind: string, close: boolean }?
-	local job = activeJobs[player]
-	if not job or not job.hasCargo or not job.talkingTo or (action ~= "ask" and action ~= "refuse") then
+local function onHandoverAction(who: Player, action: unknown): { line: string, kind: string, close: boolean }?
+	local holder = holderOf(who)
+	local job = holder and activeJobs[holder]
+	if not holder or not job or not job.hasCargo or not job.talkingTo or (action ~= "ask" and action ~= "refuse") then
 		return nil
 	end
 	local part
@@ -1574,8 +1731,21 @@ local function onHandoverAction(player: Player, action: unknown): { line: string
 			part = p
 		end
 	end
-	if not part or not isWithinReach(player, part) then
+	if not part or not isWithinReach(who, part) then
 		return nil
+	end
+	local player = job.owner or holder
+	-- what rubs the collector the wrong way is on whoever's job it is. Someone standing in for them
+	-- can only do each thing to their name once
+	local function blame(what: string): boolean
+		if who == player then
+			return true
+		end
+		local blamed = job.blamed or {}
+		job.blamed = blamed
+		local first = not blamed[what]
+		blamed[what] = true
+		return first
 	end
 	local CW = Config.CodeWords
 	local syndicateId = job.contract.syndicateId or ""
@@ -1599,25 +1769,30 @@ local function onHandoverAction(player: Player, action: unknown): { line: string
 			return { line = line, kind = "suspicious", close = false }
 		end
 		-- turned away: they run, and the real collector turns up shortly
-		Collectors.flee(player)
+		Collectors.flee(holder)
 		job.impostor = nil
 		job.talkingTo = nil
 		ReputationService.add(player, syndicateId, CW.CaughtImpostorRep)
 		Analytics.event(player, "ImpostorSpotted", 1, { syndicateId })
-		notice:FireClient(player, "grudge", `Good eye. That wasn't {job.contract.syndicate}'s collector. The real one is on the way.`)
+		notice:FireClient(who, "grudge", `Good eye. That wasn't {job.contract.syndicate}'s collector. The real one is on the way.`)
 		task.delay(CW.RealArriveSeconds, function()
-			if activeJobs[player] == job then
-				Collectors.expect(player, job.contract.dropoffName)
+			if activeJobs[holder] == job then
+				Collectors.expect(holder, job.contract.dropoffName)
 			end
 		end)
 		return { line = pick(L.impostorFlees), kind = "fled", close = true }
 	end
 	if action == "refuse" then
 		job.talkingTo = nil
-		ReputationService.add(player, syndicateId, CW.RefuseRealRep)
+		if blame("refuse") then
+			ReputationService.add(player, syndicateId, CW.RefuseRealRep)
+		end
 		return { line = pick(L.refusedReal), kind = "refused", close = true }
 	end
 	-- asking an honest collector: fine now and then, insulting if it's every time
+	if not blame("ask") then
+		return { line = fillWord(pick(L.askHonest), job.passcode), kind = "word", close = false }
+	end
 	local now = os.time()
 	local mine = asks[player] or {}
 	asks[player] = mine
@@ -1636,7 +1811,8 @@ end
 
 -- The player's answer at the handover: how many units to hand over.
 local function onHandOver(player: Player, request: unknown): boolean
-	local job = activeJobs[player]
+	local holder = holderOf(player)
+	local job = holder and activeJobs[holder]
 	if not job or not job.hasCargo then
 		return false
 	end
@@ -1712,7 +1888,7 @@ local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
 	crate.Parent = workspace
 	job.dropped = crate
 
-	if not job.contract.starter then
+	if not job.contract.starter and not job.owner then
 		EvidenceService.record(player, "cargo", Config.Evidence.Strength.DroppedCargo, {
 			job = job.contract.id,
 			route = routeOf(job.contract),
@@ -1882,7 +2058,7 @@ end
 local function onDropCargo(player: Player)
 	local plane = VehicleService.getOccupiedCar(player)
 	local chassis = plane and plane.PrimaryPart
-	if not plane or not chassis or plane ~= VehicleService.getPlayerCraft(player) or plane:GetAttribute("VehicleType") ~= "Plane" then
+	if not plane or not chassis or not table.find(VehicleService.getPlayerVehicles(player), plane) or plane:GetAttribute("VehicleType") ~= "Plane" then
 		return
 	end
 	dropFrom(player, chassis.Position - Vector3.new(0, chassis.Size.Y, 0))
@@ -1928,7 +2104,7 @@ function JobService.init()
 		table.insert(syndicateIds, syndicate.id)
 	end
 	Avatars.init(syndicateIds)
-	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo, refuse = refusal })
+	Handoff.init(pickups, { canPickUp = canPickUp, loadCargo = loadCargo, refuse = refusal, holderOf = holderOf })
 	Remotes.event("DropCargo").OnServerEvent:Connect(onDropCargo)
 	Remotes.func("BrokerContract").OnServerInvoke = broker
 	Collectors.init(dropoffs, onDropoff)
@@ -1989,8 +2165,16 @@ function JobService.init()
 		if settle then
 			settle()
 		end
+		-- someone finishing their job for them has nobody to finish it for
+		for holder, theirs in table.clone(activeJobs) do
+			if theirs.owner == player then
+				failJob(holder, "failed")
+			end
+		end
 		local job = activeJobs[player]
-		if job then
+		if job and job.owner then
+			failJob(player, "failed")
+		elseif job then
 			repLoss(player, job, "abandoned")
 			owe(player, job)
 			-- (a crate left lying in the street counts as cargo too)
@@ -2270,7 +2454,8 @@ end
 -- (nil: rolled). Settled at once, unless `live` (then after the collector's reaction, as in
 -- play). Returns what happened.
 function JobService.debugHandOver(player: Player, handed: number, noticed: boolean?, live: boolean?): HandoverResult?
-	local job = activeJobs[player]
+	local holder = holderOf(player)
+	local job = holder and activeJobs[holder]
 	if not job then
 		return nil
 	end
@@ -2314,7 +2499,8 @@ end
 -- Opens the handover with the impostor (`impostor`) or the real collector, as their prompt
 -- does. Tests only.
 function JobService.debugTalkTo(player: Player, impostor: boolean)
-	local job = activeJobs[player]
+	local holder = holderOf(player)
+	local job = holder and activeJobs[holder]
 	if not job then
 		return
 	end

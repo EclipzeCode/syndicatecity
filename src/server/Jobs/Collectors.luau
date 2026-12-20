@@ -95,7 +95,8 @@ local function build(dropoff: BasePart, name: string, owner: Player?): Collector
 	prompt.Parent = root
 	CollectionService:AddTag(prompt, "CollectorPrompt")
 	prompt.Triggered:Connect(function(player)
-		if owner and player ~= owner then
+		-- (an impostor is there for one player, and whoever's riding with them)
+		if owner and player ~= owner and owner:GetAttribute("PartnerId") ~= player.UserId then
 			return
 		end
 		onDeliver(player, dropoff, owner ~= nil)

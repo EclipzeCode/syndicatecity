@@ -33,14 +33,26 @@ function Partners.paidAs(kindId: string?, rankId: string?): JobKinds.Kind
 	return Config.Jobs.Kinds[math.min(index, limit)] or kind
 end
 
--- The partner's cut of a job that paid `jobPay`. It's on top of what the host gets.
-function Partners.pay(jobPay: number, kindId: string?, rankId: string?): number
-	return round10(jobPay * CFG.PayShare * Partners.paidAs(kindId, rankId).PayScale / JobKinds.of(kindId).PayScale)
+-- The partner's cut of a job that paid `jobPay`. It's on top of what the host gets. `team`: teamShare.
+function Partners.pay(jobPay: number, kindId: string?, rankId: string?, team: number?): number
+	return round10(jobPay * CFG.PayShare * (1 + (team or 0)) * Partners.paidAs(kindId, rankId).PayScale / JobKinds.of(kindId).PayScale)
+end
+
+-- A good team: what both make on top of their part for their `count`-th job in a row together.
+function Partners.teamShare(count: number): number
+	return math.clamp((count - 1) * CFG.TeamStep, 0, CFG.TeamMax)
+end
+
+-- How long there is to finish a job for someone who's been arrested, `drive` seconds from the
+-- dropoff.
+function Partners.finishSeconds(drive: number): number
+	local F = CFG.Finish
+	return math.ceil(math.clamp(drive * F.Slack + F.Extra, F.Min, F.Max) / 5) * 5
 end
 
 -- What the host makes on top for bringing someone.
-function Partners.hostBonus(jobPay: number): number
-	return round10(jobPay * CFG.HostBonus)
+function Partners.hostBonus(jobPay: number, team: number?): number
+	return round10(jobPay * (CFG.HostBonus + (team or 0)))
 end
 
 function Partners.streetRep(kindId: string?, tier: string?, rankId: string?): number

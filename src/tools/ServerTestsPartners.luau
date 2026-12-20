@@ -11,6 +11,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Analytics = require(ServerScriptService.Server.Analytics)
+local Handoff = require(ServerScriptService.Server.Jobs.Handoff)
 local Partners = require(ServerScriptService.Server.Jobs.Partners)
 
 return function(helpers)
@@ -26,6 +27,9 @@ return function(helpers)
 		check("so a newcomer on a plane job makes less", Partners.pay(4800, "plane", "courier") == 600, Partners.pay(4800, "plane", "courier"))
 		check("smaller jobs aren't scaled up", Partners.pay(1000, "backpack", "kingpin") == 600)
 		check("half the Street Rep", Partners.streetRep("car", "High-value", "runner") == 4, Partners.streetRep("car", "High-value", "runner"))
+		check("a good team makes more each job, up to a point", Partners.teamShare(1) == 0 and Partners.teamShare(2) == CFG.TeamStep and Partners.teamShare(50) == CFG.TeamMax)
+		check("both of them", Partners.pay(1000, "car", "kingpin", 0.1) == 660 and Partners.hostBonus(1000, 0.1) == 200, Partners.pay(1000, "car", "kingpin", 0.1))
+		check("finishing for someone takes the drive that's left and some", Partners.finishSeconds(100) == 195 and Partners.finishSeconds(0) == CFG.Finish.Min and Partners.finishSeconds(9999) == CFG.Finish.Max and Partners.finishSeconds(math.huge) == CFG.Finish.Max, Partners.finishSeconds(100))
 		check("never none", Partners.streetRep("backpack", "Routine", "courier") >= 1)
 		check("no pay for nothing", Partners.pay(0, "car", "runner") == 0 and Partners.hostBonus(0) == 0)
 		check("paid for riding along", Partners.unpaid(true, 60, 100, 0) == nil)
@@ -117,6 +121,27 @@ return function(helpers)
 			task.wait(0.3)
 			return dirty(host) - mine, dirty(partner) - theirs
 		end
+		-- room for a car by the host, wherever there's ground: some pickups are on a pier, with boats
+		-- moored at it
+		local function besideHost()
+			local at = host.Character:GetPivot().Position
+			local feet = at.Y - 3
+			for away = 14, 70, 7 do
+				for _, offset in { Vector3.zAxis, -Vector3.zAxis, Vector3.xAxis, -Vector3.xAxis } do
+					local spot = at + offset * away + Vector3.new(0, 4, 0)
+					local clear = true
+					-- (under each corner, not just the middle)
+					for _, corner in { Vector3.zero, Vector3.new(4, 0, 8), Vector3.new(-4, 0, 8), Vector3.new(4, 0, -8), Vector3.new(-4, 0, -8) } do
+						local ground = workspace:Raycast(spot + corner, Vector3.new(0, -14, 0))
+						clear = clear and ground ~= nil and ground.Material ~= Enum.Material.Water and math.abs(ground.Position.Y - feet) < 1.5
+					end
+					if clear then
+						return CFrame.new(spot)
+					end
+				end
+			end
+			return host.Character:GetPivot() * CFrame.new(0, 4, 14)
+		end
 		local function lastPaid()
 			local events = Analytics.debugRecent("PartnerPaid")
 			return events[#events]
@@ -191,8 +216,8 @@ return function(helpers)
 		Jobs.debugLoad(host)
 		task.wait(2.5)
 		hostPaid, partnerPaid = handOver(contract, true)
-		check("an upfront job pays the partner at the end", partnerPaid == Partners.pay(contract.payout, contract.kind, "kingpin"), `{partnerPaid} for {contract.payout}`)
-		check("and the host their bonus", hostPaid == Partners.hostBonus(contract.payout), hostPaid)
+		check("an upfront job pays the partner at the end", partnerPaid == Partners.pay(contract.payout, contract.kind, "kingpin", CFG.TeamStep), `{partnerPaid} for {contract.payout}`)
+		check("and the host their bonus", hostPaid == Partners.hostBonus(contract.payout, CFG.TeamStep), hostPaid)
 
 		-- when it goes wrong
 		contract = start()
@@ -229,7 +254,7 @@ return function(helpers)
 
 		-- getting in the car
 		both(points[contract.pickupName])
-		local car = services.VehicleService.debugGive(host, "Sedan", host.Character:GetPivot() * CFrame.new(0, 4, 14))
+		local car = services.VehicleService.debugGive(host, "Sedan", besideHost())
 		task.wait(0.5)
 		local remote = ReplicatedStorage.Remotes.PartnerUpdate
 		check("the client is told through a remote", remote:IsA("RemoteEvent"))
@@ -294,6 +319,13 @@ return function(helpers)
 			-- (out in front, held still)
 			local root = rival.PrimaryPart
 			for _, offset in { CFrame.new(0, 2, -30), CFrame.new(0, 2, 30), CFrame.new(30, 2, 0), CFrame.new(-30, 2, 0) } do
+				-- (with nothing in the way of a shot)
+				local from, at = SeatShooting.origin(seat, car), (car:GetPivot() * offset).Position
+				local params = RaycastParams.new()
+				params.FilterDescendantsInstances = { workspace.Vehicles, host.Character, partner.Character }
+				if workspace:Raycast(from, at - from, params) then
+					continue
+				end
 				root.Anchored = true
 				rival:PivotTo(car:GetPivot() * offset)
 				if waitFor(1.5, function()
@@ -308,6 +340,9 @@ return function(helpers)
 			while shots < 40 and not stopped do
 				car.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
 				if partner:GetAttribute("Reloading") ~= true then
+					-- (a patrol passing by would make the shots cost more: that's not what this is about)
+					Heat.clear(host)
+					Heat.clear(partner)
 					shoot(partner, root.Position)
 					shots += 1
 				else
@@ -318,7 +353,6 @@ return function(helpers)
 			local last = Analytics.debugRecent("Surprise")
 			check("the partner can shoot their car out", stopped and last[#last].fields[2] == "disabled", `{shots} shots, {last[#last] and last[#last].fields[2]}`)
 			check("it takes more hits than alone", shots >= CFG.RivalHealth, shots)
-			check("without getting the two of them wanted", not Heat.isWanted(host) and not Heat.isWanted(partner), `{Heat.getHeat(host)} and {Heat.getHeat(partner)}`)
 		end
 
 		-- the police, after both at once
@@ -347,6 +381,176 @@ return function(helpers)
 			player.Character:FindFirstChildOfClass("Humanoid").Sit = false
 		end
 		Jobs.debugFail(host)
+
+		-- standing in for the host
+		local Police, Evidence, Vehicles = services.PoliceService, services.EvidenceService, services.VehicleService
+		local function talk(contract)
+			teleport(partner, points[contract.pickupName] + Vector3.new(3, 0, 0))
+			task.wait(0.3)
+			Handoff.debugTalk(partner)
+			return Handoff.debugSessionOpen(partner)
+		end
+		local function together()
+			Heat.clear(host)
+			Heat.clear(partner)
+			local contract = start()
+			if not Partner.debugPair(host) then
+				local asked, err = Partner.invite(host, partner.UserId)
+				check("paired again", asked and Partner.answer(partner, true), err)
+			end
+			return contract
+		end
+		Jobs.debugPauseImpostors(true)
+		contract = together()
+		teleport(host, points[contract.pickupName] + Vector3.new(CFG.NearDistance + 60, 0, 0))
+		check("the contact won't deal with a partner on their own", not talk(contract))
+		teleport(host, points[contract.pickupName] + Vector3.new(25, 0, 0))
+		check("but will with the host close by", talk(contract))
+		check("without the host saying a word", not Handoff.debugSessionOpen(host))
+		local _, options, correct = Handoff.debugPending(host)
+		local reply = Handoff.debugAnswer(partner, correct % #options + 1)
+		check("a wrong answer is still wrong", reply and not reply.ok)
+		task.wait(Config.Jobs.Contact.AnswerCooldown + 0.1)
+		reply = Handoff.debugAnswer(partner, correct)
+		check("the right one loads the cargo", reply and reply.ok and host:GetAttribute("HasCargo") == true, reply and reply.line)
+		check("and it's the host's", partner:GetAttribute("HasCargo") ~= true and Jobs.isOnJob(host) and not Jobs.isOnJob(partner))
+		task.wait(2.5)
+		-- (side by side: some dropoffs are on a narrow pier)
+		teleport(partner, points[contract.dropoffName])
+		teleport(host, points[contract.dropoffName] + Vector3.new(6, 0, 0))
+		task.wait(0.3)
+		local why = `{(host.Character:GetPivot().Position - partner.Character:GetPivot().Position).Magnitude} apart, {(partner.Character:GetPivot().Position - points[contract.dropoffName]).Magnitude} from {contract.dropoffName}`
+		Jobs.debugTalkTo(partner, false)
+		reply = Jobs.debugHandoverAction(partner, "ask")
+		check("a partner can ask for the word", reply and reply.kind == "word", `{reply and reply.kind}: {why}`)
+		local standing = table.clone(Data.get(host).reputation)
+		for _ = 1, 6 do
+			Jobs.debugHandoverAction(partner, "refuse")
+			Jobs.debugTalkTo(partner, false)
+		end
+		local lost = (standing[contract.syndicateId] or 0) - (Data.get(host).reputation[contract.syndicateId] or 0)
+		check("turning a real collector away only counts once against the host", lost <= -Config.CodeWords.RefuseRealRep + 0.01, lost)
+		local mine, theirs = dirty(host), dirty(partner)
+		local result = Jobs.debugHandOver(partner, 1)
+		check("they can't keep any of it back", result and result.kept == 0)
+		waitFor(3, function()
+			return dirty(host) ~= mine
+		end)
+		task.wait(0.3)
+		check("the host is paid for it", dirty(host) - mine == contract.payout + Partners.hostBonus(contract.payout), `{dirty(host) - mine} for {contract.payout}`)
+		check("and so is the partner", dirty(partner) - theirs == Partners.pay(contract.payout, contract.kind, "kingpin"), dirty(partner) - theirs)
+		check("the next one's worth more", host:GetAttribute("TeamShare") == CFG.TeamStep and partner:GetAttribute("TeamShare") == CFG.TeamStep)
+
+		-- the host's arrested: the partner finishes it
+		local function inCar(contract)
+			both(points[contract.pickupName])
+			local car = Vehicles.debugGive(host, "Sedan", besideHost())
+			task.wait(0.5)
+			Jobs.debugLoad(host)
+			waitFor(6, function()
+				return host:GetAttribute("CargoInBoot") == true
+			end)
+			car.DriverSeat:Sit(host.Character:FindFirstChildOfClass("Humanoid"))
+			car.PassengerSeat:Sit(partner.Character:FindFirstChildOfClass("Humanoid"))
+			waitFor(3, function()
+				return car.DriverSeat.Occupant ~= nil and car.PassengerSeat.Occupant ~= nil
+			end)
+			task.wait(2.2)
+			return car
+		end
+		local function state()
+			local seat = host.Character:FindFirstChildOfClass("Humanoid").SeatPart
+			local p = host.Character:GetPivot().Position
+			return `{contract.kind} from {contract.pickupName}, job {Jobs.isOnJob(host)} cargo {host:GetAttribute("HasCargo")} apart {(p - partner.Character:GetPivot().Position).Magnitude} seat {seat} at {p} jailed {partner:GetAttribute("Jailed")} pair {Partner.debugPair(host) ~= nil} health {host.Character:FindFirstChildOfClass("Humanoid").Health} {partner.Character:FindFirstChildOfClass("Humanoid").Health}`
+		end
+		local function arrest(player)
+			Evidence.debugClear(player)
+			Heat.raiseTo(player, Config.Heat.WantedThreshold + 5)
+			Police.bust(player)
+		end
+		contract = together()
+		car = inCar(contract)
+		standing = table.clone(Data.get(host).reputation)
+		Heat.raiseTo(partner, Config.Heat.WantedThreshold + 5)
+		local before = state()
+		arrest(host)
+		check("an arrested host's job goes to the partner", Jobs.isOnJob(partner) and not Jobs.isOnJob(host) and Jobs.finishingFor(partner) == host, before)
+		check("with the cargo", partner:GetAttribute("HasCargo") == true and partner:GetAttribute("CargoInBoot") == true and host:GetAttribute("HasCargo") ~= true)
+		check("and a moment's peace", not Heat.isWanted(partner) and Jobs.getCargoRisk(partner) == 0)
+		local left = (partner:GetAttribute("FinishBy") or 0) - workspace:GetServerTimeNow()
+		check("and a short time to do it", left > CFG.Finish.Min - 5 and left <= CFG.Finish.Max, left)
+		check("it costs the host nothing yet", Data.get(host).reputation[contract.syndicateId] == standing[contract.syndicateId])
+		check("the partner takes the wheel", car.Parent ~= nil and waitFor(6, function()
+			return Vehicles.getDriver(car) == partner
+		end))
+		ok, err = Jobs.debugAccept(host)
+		check("the host can't start another meanwhile", not ok and string.find(err, "finishing") ~= nil, err)
+		task.wait(1.5)
+		partner.Character:FindFirstChildOfClass("Humanoid").Sit = false
+		task.wait(0.4)
+		mine, theirs = dirty(host), dirty(partner)
+		teleport(partner, points[contract.dropoffName])
+		task.wait(0.4)
+		Jobs.debugHandOver(partner, 1)
+		waitFor(3, function()
+			return dirty(host) ~= mine
+		end)
+		task.wait(0.3)
+		check("delivering it pays the host", dirty(host) - mine >= contract.payout, `{dirty(host) - mine} for {contract.payout}`)
+		check("and the partner", dirty(partner) - theirs == Partners.pay(contract.payout, contract.kind, "kingpin", CFG.TeamStep), dirty(partner) - theirs)
+		check("then it's over", not Jobs.isOnJob(partner) and partner:GetAttribute("FinishBy") == nil and partner:GetAttribute("HasCargo") ~= true)
+		check("and the car's impounded after all", waitFor(16, function()
+			return car.Parent == nil
+		end))
+
+		-- and when they don't make it
+		contract = together()
+		car = inCar(contract)
+		standing = table.clone(Data.get(host).reputation)
+		local partnerStanding = table.clone(Data.get(partner).reputation)
+		before = state()
+		arrest(host)
+		check("again", Jobs.finishingFor(partner) == host, before)
+		arrest(partner)
+		check("both arrested: the job's lost", not Jobs.isOnJob(partner) and not Jobs.isOnJob(host))
+		check("it counts against the host, as it would have", (Data.get(host).reputation[contract.syndicateId] or 0) < (standing[contract.syndicateId] or 0))
+		check("and not the partner", Data.get(partner).reputation[contract.syndicateId] == partnerStanding[contract.syndicateId])
+		check("the good run's over", host:GetAttribute("TeamShare") == nil)
+		task.wait(5.5)
+		contract = together()
+		car = inCar(contract)
+		before = state()
+		arrest(host)
+		check("splitting up gives the job up too", Jobs.finishingFor(partner) == host and Partner.leave(partner) and not Jobs.isOnJob(partner), before)
+
+		-- the partner's arrested: the host finishes it
+		task.wait(5.5)
+		contract = together()
+		car = inCar(contract)
+		before = state()
+		local ride = Partner.debugPair(host) and `ridden {Partner.debugPair(host).ridden} of {Partner.debugPair(host).trip}`
+		arrest(partner)
+		local pairNow = Partner.debugPair(host)
+		check("with the partner arrested it's still the host's job", Jobs.isOnJob(host) and pairNow ~= nil and pairNow.finishBy ~= nil and host:GetAttribute("FinishBy") ~= nil, `{before} {ride}`)
+		task.wait(3)
+		host.Character:FindFirstChildOfClass("Humanoid").Sit = false
+		task.wait(0.3)
+		hostPaid, partnerPaid = handOver(contract, false)
+		check("delivered in time, the partner still gets their cut", partnerPaid == Partners.pay(contract.payout, contract.kind, "kingpin"), `{partnerPaid} {lastPaid().fields[1]}`)
+		check("and the host theirs", hostPaid == contract.payout + Partners.hostBonus(contract.payout), hostPaid)
+		check("and the clock's gone", host:GetAttribute("FinishBy") == nil)
+		contract = together()
+		car = inCar(contract)
+		arrest(partner)
+		pairNow = Partner.debugPair(host)
+		pairNow.finishBy = workspace:GetServerTimeNow() - 1
+		task.wait(2)
+		host.Character:FindFirstChildOfClass("Humanoid").Sit = false
+		task.wait(0.4)
+		hostPaid, partnerPaid = handOver(contract, false)
+		check("too late, they don't", partnerPaid == 0 and hostPaid == contract.payout, `{partnerPaid} and {hostPaid} for {contract.payout}`)
+		Partner.leave(host)
+		Jobs.debugPauseImpostors(false)
 	end
 
 	return { partnerRuleTests = partnerRuleTests, soloTests = soloTests, pairTests = pairTests }

@@ -68,12 +68,18 @@ local function refresh()
 	if partner and utf8.len(partner) and (utf8.len(partner) :: number) > 12 then
 		partner = string.sub(partner, 1, utf8.offset(partner, 12) :: number - 1) .. "…"
 	end
-	show("Partner", if partner then `WITH {string.upper(tostring(partner))}` else nil, C.Accent)
+	-- (and what being a good team adds to the next job)
+	local team = (Players.LocalPlayer:GetAttribute("TeamShare") :: number?) or 0
+	show("Partner", if partner then `WITH {string.upper(tostring(partner))}{if team > 0 then ` +{math.round(team * 100)}%` else ""}` else nil, C.Accent)
+	-- one of the two was arrested: how long there is to finish for both
+	local finishBy = Players.LocalPlayer:GetAttribute("FinishBy") :: number?
+	local finish = if finishBy then finishBy - workspace:GetServerTimeNow() else 0
+	show("Finish", if finish > 0 then `FINISH {RunRules.clock(finish)}` else nil, C.Danger)
 	if not run then
 		for _, name in { "Chased", "Cargo", "Clock", "Smooth", "Unseen" } do
 			show(name, nil)
 		end
-		strip.Visible = streak or partner ~= nil
+		strip.Visible = streak or partner ~= nil or finish > 0
 		return
 	end
 	local now = workspace:GetServerTimeNow()
@@ -132,6 +138,7 @@ function RunTrackerController.init()
 		Padding = UDim.new(0, 14),
 		Parent = strip,
 	})
+	chip("Finish", -1)
 	chip("Chased", 0)
 	chip("Cargo", 1)
 	chip("Clock", 2)
@@ -139,7 +146,7 @@ function RunTrackerController.init()
 	chip("Unseen", 4)
 	chip("Streak", 5)
 	chip("Partner", 6)
-	for _, name in { "Streak", "StreakPot", "HuntedBy", "Partner" } do
+	for _, name in { "Streak", "StreakPot", "HuntedBy", "Partner", "TeamShare", "FinishBy" } do
 		Players.LocalPlayer:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()
@@ -151,7 +158,7 @@ function RunTrackerController.init()
 	task.spawn(function()
 		while true do
 			task.wait(TICK)
-			if current then
+			if current or Players.LocalPlayer:GetAttribute("FinishBy") then
 				refresh()
 			end
 		end

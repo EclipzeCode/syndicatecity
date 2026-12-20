@@ -188,6 +188,17 @@ local Config = {
 		SurpriseChance = 0.35,
 		ChaseShare = 0.6,
 		RivalHealth = 9,
+		-- the partner can talk to the contact and the collector for the host (who has to be within
+		-- NearDistance, at the wheel say); not on Courier jobs, whose cargo is on the host's back
+		StandIn = true,
+		-- a good team: each job in a row that went well adds this much to what both make on the next
+		TeamStep = 0.05,
+		TeamMax = 0.15,
+		-- one of them is arrested with the cargo loaded: the other can still finish the job for both.
+		-- They get the drive that's left, times Slack and Extra seconds on top, between Min and Max;
+		-- for Grace seconds the police don't look at the cargo they've just taken over
+		FinishTogether = true,
+		Finish = { Slack = 1.5, Extra = 45, Min = 90, Max = 300, Grace = 20 },
 	},
 
 	Jobs = {

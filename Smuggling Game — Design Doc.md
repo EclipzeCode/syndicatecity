@@ -758,13 +758,13 @@ Quitting mid-job was meant to cost reputation, and any upfront pay became a debt
 
 ## Jobs with a friend — what's built
 
-Builds 1 and 2 of 3: invite, ride and get paid, then something for the passenger to do. Numbers are in `Config.Partners`, which also has the switch to turn it all off.
+All three builds: invite, ride and get paid; something for the passenger to do; and splitting the work. Numbers are in `Config.Partners`, which also has the switch to turn it all off.
 
 ### Pairing up
 
 - A player on a job can ask someone within 40 studs from the phone's Contracts page, or answer yes when someone gets into their passenger seat. The other player gets a card with 20 seconds to answer (Y or N, or the D-pad).
 - A pair lasts from job to job until either ends it, either leaves the game or is jailed, the partner takes a job of their own between jobs, or the host goes 5 minutes without one.
-- It's two to a job, and the job stays the host's. The partner sees the same objective, route and run tracker, but can't cancel the job, take the cargo or skim.
+- It's two to a job, and the job stays the host's. The partner sees the same objective, route and run tracker, but can't cancel the job or skim.
 - Nobody can join more than 45 seconds after the cargo is loaded. Players on their guided first job, on another job, wanted or jailed can't be asked.
 - Someone who said no can't be asked again by the same player for a minute. "Job invites from players" in the phone's settings turns invites off.
 
@@ -797,13 +797,29 @@ Heat from either's gunfire goes to both while they're within 60 studs, so neithe
 
 With a partner along, 35% of jobs get a surprise (20% alone), and at least 60% of those try a rival's chase first. The rival's car takes 9 hits instead of 6 when the partner is in the car. By the simulation that's a chase on about a quarter of car and van jobs, against 1 in 15 alone.
 
+### Splitting the work
+
+- With the host within 60 studs (at the wheel, say), the partner can talk to the contact at the pickup and to the collector at the dropoff. They're given the code word and the collector's name. With the host further off, neither will deal with them.
+- A partner always hands over all of it. Asking for the word too often or turning a real collector away counts against the host once per job at most, however often the partner does it. They can still fall for an impostor, and that loses the job.
+- Courier jobs are the exception: the cargo is on the host's back, so the host does the talking.
+
+### A good team
+
+Each job in a row that goes well adds 5% for both on the next, up to 15% from the fourth job. The host's 10% becomes up to 25%, and the partner's cut is worth up to 15% more. A lost job or splitting up starts it over. The tracker shows what the next job adds.
+
+### If one is arrested
+
+Only with the cargo already loaded, and only once per job: if the second is arrested too, it's over.
+
+- The host is arrested with the partner within 60 studs: the partner takes over the cargo and the host's car (sliding over from the passenger seat), and has a short time to deliver it. Both are then paid as usual. The host still takes the fine or jail and loses their streak. The partner's heat is cleared, and police ignore the cargo for 20 seconds.
+- If the partner doesn't make it, the host loses the reputation, and owes any upfront pay, as the arrest would have cost them. It costs the partner nothing. The car is impounded either way.
+- The partner is arrested after riding along for enough of the trip: the host has a short time to deliver for the partner to still get their cut. After that the job is still the host's.
+- The time is the drive that's left, times 1.5, plus 45 seconds, between 1:30 and 5:00. Both see it count down.
+- The pair stays together through it, even with one of them in jail, and splits afterward if they're still locked up.
+
 ### Testing
 
-`PartnerJoined`, `PartnerDeclined`, `PartnerPaid` and `PartnerSplit` log how it's used. The pairing rules need two real players, so they run in their own two-client test: `StudioTestService:ExecuteMultiplayerTestAsync(2, "partners")`. To try it by hand, start a two-player test in Studio and run `game.ServerStorage.Debug:Invoke("pair")` on the server for a pair in a car on a loaded job, then `Invoke("rival")` for a chase.
-
-### Next
-
-- Build 3: the partner can do the pickup or the handover, a bonus for a good team, and some grace when one is arrested
+`PartnerJoined`, `PartnerDeclined`, `PartnerPaid` and `PartnerSplit` log how it's used. The pairing rules need two real players, so they run in their own two-client test: `StudioTestService:ExecuteMultiplayerTestAsync(2, "partners")`. To try it by hand, start a two-player test in Studio and run `game.ServerStorage.Debug:Invoke("pair")` on the server for a pair in a car on a loaded job, then `Invoke("rival")` for a chase, or `Invoke("arrest", userId)` to arrest one of them. `FinishStarted` logs each time someone's left to finish.
 
 ## Not yet built from this doc
 

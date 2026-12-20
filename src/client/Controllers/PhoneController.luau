@@ -496,8 +496,9 @@ local function refreshActiveCard()
 	if activeHost then
 		local loaded = activeStage == "pickedUp"
 		local place = if loaded then contract.dropoffName else contract.pickupName
+		local say = if not activePasscode then "" elseif loaded then `{if activeCollector then `{activeCollector} · ` else ""}word "{activePasscode}" · ` else `Code: {activePasscode} · `
 		activeTitle.Text = if loaded then `Deliver to {place}` else `Pick up at {place}`
-		activeBody.Text = `Riding with {activeHost} · {distanceTo(pointPosition(place, if loaded then Config.Tags.Dropoff else Config.Tags.Pickup))} away · stay close to be paid`
+		activeBody.Text = `{say}Riding with {activeHost} · {distanceTo(pointPosition(place, if loaded then Config.Tags.Dropoff else Config.Tags.Pickup))} away · stay close to be paid`
 		activeTitle.TextColor3 = if loaded then C.Dropoff else C.Pickup
 		return
 	end
@@ -1000,17 +1001,22 @@ local UNPAID_TEXT = {
 }
 
 -- News about a job the player is riding along on (PartnerService): the same objective and GPS as
--- the host's, but nothing to do at either end.
+-- the host's. They can do the talking at either end too, when the details have the word to say.
 local function onPartnerJob(status: Types.JobStatus, contract: Types.Contract, details: Types.ContractDetails)
 	local host = details.host or "them"
+	activePasscode, activeCollector = details.passcode, details.collector
+	local code = if activePasscode then ` · code "{activePasscode}"` else ""
+	local who = if activePasscode and activeCollector then ` · hand it to {activeCollector} only` else ""
 	if status == "accepted" then
 		activeContract, activeStage, activeHost = contract, "accepted", host
-		HudController.setObjective(`Ride with {host} to {contract.pickupName}`, "pickup")
+		HudController.setObjective(`Ride with {host} to {contract.pickupName}{code}`, "pickup")
 		GpsApp.setDestination(pointPosition(contract.pickupName, Config.Tags.Pickup), contract.pickupName, C.Pickup)
-		HudController.notify("pickup", `On a job with {host}`, `Stay with them to {contract.dropoffName} and you're paid on delivery.`, 7)
+		HudController.notify("pickup", `On a job with {host}`, if activePasscode
+			then `Either of you can talk to the contact{code}. Stay together to {contract.dropoffName} and you're paid on delivery.`
+			else `Stay with them to {contract.dropoffName} and you're paid on delivery.`, 8)
 	elseif status == "pickedUp" or status == "rerouted" then
 		activeContract, activeStage, activeHost = contract, "pickedUp", host
-		HudController.setObjective(`Ride with {host} to {contract.dropoffName}`, "dropoff")
+		HudController.setObjective(`Ride with {host} to {contract.dropoffName}{who}`, "dropoff")
 		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
 		if status == "pickedUp" then
 			HudController.notify("dropoff", "Cargo loaded", `Stay with {host} to {contract.dropoffName}.`, 5)
@@ -1020,7 +1026,7 @@ local function onPartnerJob(status: Types.JobStatus, contract: Types.Contract, d
 			HudController.notify("dropoff", "Change of plan", `The drop moved to {contract.dropoffName}.`, 7, true)
 		end
 	else
-		activeContract, activeStage, activeHost = nil, nil, nil
+		activeContract, activeStage, activeHost, activePasscode, activeCollector = nil, nil, nil, nil, nil
 		HudController.setObjective("")
 		GpsApp.setDestination(nil)
 		if status == "delivered" then
@@ -1029,7 +1035,9 @@ local function onPartnerJob(status: Types.JobStatus, contract: Types.Contract, d
 				HudController.notify("info", "Delivered, no pay", (UNPAID_TEXT :: any)[details.unpaid] or "", 7, true)
 			else
 				local street = if details.streetRep then ` · +{details.streetRep} Street Rep` else ""
-				HudController.notify("cash", `+{Theme.money(paid)}`, `Your cut for riding with {host}{street}`, 6, true)
+				local team = if details.teamShare then ` · {math.round(details.teamShare * 100)}% more for a good team` else ""
+				local what = if details.finishedBy then `You got paid after all, with {host}` else `Your cut for riding with {host}`
+				HudController.notify("cash", `+{Theme.money(paid)}`, `{what}{team}{street}`, 6, true)
 			end
 		elseif status == "failed" then
 			HudController.notify("danger", "Job failed", if details.robbedBy then `{details.robbedBy} took the cargo. It costs you nothing.` else "The cargo is gone. It costs you nothing.", 6)
@@ -1077,15 +1085,21 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			HudController.notify("pickup", "Contract accepted", `Meet the contact at {contract.pickupName}{code}`, 8)
 		end
 	elseif status == "pickedUp" then
-		activeStage = "pickedUp"
+		activeContract, activeStage = contract, "pickedUp"
 		fetchVehicle = nil
+		if details and details.finishing then
+			activePasscode = details.passcode
+		end
 		activeCollector = if details and typeof(details.collector) == "string" then details.collector else nil
 		local who = if activeCollector then ` · hand it to {activeCollector} only` else ""
 		HudController.setObjective(`Deliver to {contract.dropoffName}{who}`, "dropoff")
 		GpsApp.setDestination(pointPosition(contract.dropoffName, Config.Tags.Dropoff), contract.dropoffName, C.Dropoff)
 		DropZoneMarker.set(if contract.kind == "plane" then pointPosition(contract.dropoffName, Config.Tags.Dropoff) else nil)
 		local paid = details and details.paid
-		if paid and paid > 0 then
+		if details and details.finishing then
+			-- (taken over from a host who was arrested: PartnerService has said what's going on)
+			HudController.setObjective(`Finish {details.finishing}'s job: {contract.dropoffName}{who}`, "dropoff")
+		elseif paid and paid > 0 then
 			HudController.notify("cash", `+{Theme.money(paid)} upfront`, `Cargo loaded · deliver to {contract.dropoffName}. Lose it and you owe them.`, 6, true)
 		elseif contract.kind == "plane" then
 			HudController.notify("dropoff", "Cargo loaded", `Fly over {contract.dropoffName} and press G to drop it. Low and close, or it's lost.`, 8)
@@ -1152,6 +1166,9 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			if partnerBonus then
 				skimText ..= ` · +{Theme.money(partnerBonus)} for bringing {player:GetAttribute("Partner") or "a partner"}`
 			end
+			if details and details.finishedBy then
+				skimText ..= ` · {details.finishedBy} finished it for you`
+			end
 			local streakAdded = details and details.streakAdded
 			if streakAdded then
 				skimText ..= ` · +{Theme.money(streakAdded)} to your streak pot`
@@ -1174,7 +1191,12 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		elseif status == "failed" or status == "busted" then
 			local debt = details and details.debt
 			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
-			if status == "failed" and details and details.missed then
+			if status == "busted" and details and details.finishedBy then
+				-- (a partner has the cargo: not over yet, and PartnerService has said so)
+				activeHost = nil
+			elseif status == "failed" and details and details.finishedBy then
+				HudController.notify("danger", "Job failed", `{details.finishedBy} couldn't finish it. The cargo is gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
+			elseif status == "failed" and details and details.missed then
 				HudController.notify("danger", "Missed the drop", `The crate came down nowhere near {contract.dropoffName}. It's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
 			elseif status == "failed" and details and details.impostor then
 				HudController.notify("danger", "Wrong collector", `That wasn't {contract.syndicate}'s collector. The cargo's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)

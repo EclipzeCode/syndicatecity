@@ -59,7 +59,7 @@ local function updateCollectorPrompt(prompt: Instance)
 	if prompt:IsA("ProximityPrompt") then
 		local forUser = prompt:GetAttribute("ForUserId")
 		prompt.Enabled = activeDropoff ~= "" and prompt:GetAttribute("DropoffName") == activeDropoff
-			and (forUser == nil or forUser == player.UserId)
+			and (forUser == nil or forUser == player.UserId or forUser == player:GetAttribute("PartnerId"))
 	end
 end
 
@@ -327,8 +327,8 @@ function ContactController.init()
 
 	-- only the contact for this player's own pickup offers to talk
 	Remotes.event("ContractUpdated").OnClientEvent:Connect(function(status: Types.JobStatus, contract: Types.Contract?, details: Types.ContractDetails?)
-		-- (a partner's host does the talking)
-		if details and details.host then
+		-- a partner can do the talking for their host when the server gives them the word to say
+		if details and details.host and not details.passcode and (status == "accepted" or status == "pickedUp" or status == "rerouted") then
 			return
 		end
 		activePickup = if status == "accepted" and contract then contract.pickupName else ""

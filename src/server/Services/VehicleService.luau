@@ -61,6 +61,8 @@ local idleSince: { [Model]: number } = {}
 local idleWarned: { [Model]: boolean } = {}
 -- which of a player's vehicles the cargo crate went into
 local cargoVehicle: { [Player]: Model } = {}
+-- vehicles of someone who's been arrested, with the partner who's finishing the job in them (lend)
+local borrowed: { [Player]: Model } = {}
 local CRAFT = Config.Vehicles.Craft
 local lastSpawn: { [Player]: number } = {}
 local aiInputs: { [Model]: VehiclePhysics.Input } = {}
@@ -147,6 +149,9 @@ function VehicleService.getPlayerVehicles(player: Player): { Model }
 	end
 	if playerCraft[player] then
 		table.insert(list, playerCraft[player])
+	end
+	if borrowed[player] then
+		table.insert(list, borrowed[player])
 	end
 	return list
 end
@@ -353,8 +358,8 @@ local function setupPlayerCar(player: Player, car: Model)
 	drive.RequiresLineOfSight = false
 	drive.Parent = chassis
 	drive.Triggered:Connect(function(who)
-		-- only the owner drives; anyone can ride along
-		if who == player then
+		-- only the owner drives (or whoever it's been lent to); anyone can ride along
+		if who == player or borrowed[who] == car then
 			sit(who, driverSeat)
 		elseif passengerSeat then
 			sit(who, passengerSeat)
@@ -630,7 +635,7 @@ local function checkAbandoned(car: Model, chassis: BasePart, owner: Player, now:
 end
 
 local function removeCar(car: Model)
-	for _, slot in { playerCars, playerCraft } do
+	for _, slot in { playerCars, playerCraft, borrowed } do
 		for player, owned in slot do
 			if owned == car then
 				slot[player] = nil
@@ -739,6 +744,17 @@ local function startSinking(car: Model, chassis: BasePart, wrecked: boolean?)
 				for _, listener in sankListeners do
 					task.spawn(listener, player)
 				end
+			end
+		end
+	end
+	for player, lent in borrowed do
+		if lent == car then
+			local owner = Players:GetPlayerByUserId((car:GetAttribute("OwnerUserId") :: number?) or 0)
+			if craft and owner then
+				DealershipService.markWrecked(owner, vehicleType :: string)
+			end
+			for _, listener in sankListeners do
+				task.spawn(listener, player)
 			end
 		end
 	end
@@ -870,7 +886,8 @@ local function simulate(dt: number)
 		local ownerId = car:GetAttribute("OwnerUserId")
 		local owner = if typeof(ownerId) == "number" then Players:GetPlayerByUserId(ownerId) else nil
 		if owner then
-			checkKnocks(owner, car, chassis, dt)
+			local driver = VehicleService.getDriver(car)
+			checkKnocks(if driver and borrowed[driver] == car then driver else owner, car, chassis, dt)
 			burnFuel(car, chassis)
 		end
 		if checkHealth then
@@ -971,6 +988,7 @@ function VehicleService.init()
 	end)
 	PlayerDataService.onLeft(function(player)
 		despawnPlayerCar(player)
+		VehicleService.endLoan(player)
 		lastSpawn[player] = nil
 		cargoVehicle[player] = nil
 	end)
@@ -1079,6 +1097,62 @@ function VehicleService.burn(player: Player, seconds: number, which: Model?): st
 		removeCar(car)
 	end)
 	return if typeof(key) == "string" then key else nil
+end
+
+-- `owner` has been arrested, and `to` is finishing the job for them: the vehicle they were using
+-- (the nearest within `reach` of `to`) is `to`'s to drive until endLoan, instead of being impounded.
+-- If `to` was in the passenger seat they slide over to the wheel. Returns the vehicle, if any.
+function VehicleService.lend(owner: Player, to: Player, reach: number): Model?
+	local character = to.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local car = if character then VehicleService.nearestOwnVehicle(owner, character:GetPivot().Position, reach) else nil
+	if not car or not humanoid or car:GetAttribute("Sinking") == true or car:GetAttribute("Burning") == true then
+		return nil
+	end
+	VehicleService.endLoan(to)
+	for _, slot in { playerCars, playerCraft } do
+		if slot[owner] == car then
+			slot[owner] = nil
+		end
+	end
+	borrowed[to] = car
+	local passengerSeat = car:FindFirstChild("PassengerSeat")
+	local driverSeat = car:FindFirstChild("DriverSeat")
+	if humanoid.SeatPart and humanoid.SeatPart == passengerSeat and driverSeat and driverSeat:IsA("VehicleSeat") then
+		task.spawn(function()
+			humanoid:UnequipTools()
+			local giveUp = os.clock() + 4
+			while borrowed[to] == car and humanoid.Health > 0 and humanoid.SeatPart ~= driverSeat and os.clock() < giveUp do
+				if not driverSeat.Occupant then
+					if humanoid.SeatPart then
+						humanoid.Sit = false
+					else
+						driverSeat:Sit(humanoid)
+					end
+				end
+				task.wait(0.2)
+			end
+		end)
+	end
+	return car
+end
+
+-- Takes a lent vehicle away (impounded like any other). Safe to call more than once.
+function VehicleService.endLoan(to: Player, delaySeconds: number?)
+	local car = borrowed[to]
+	if not car then
+		return
+	end
+	if delaySeconds then
+		task.delay(delaySeconds, function()
+			if borrowed[to] == car then
+				VehicleService.endLoan(to)
+			end
+		end)
+		return
+	end
+	borrowed[to] = nil
+	car:Destroy()
 end
 
 -- Removes a player's car and craft (impounded on arrest).

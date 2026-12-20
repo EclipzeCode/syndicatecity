@@ -113,6 +113,13 @@ export type ContractDetails = {
 	unpaid: ("away" | "ride" | "limit")?,
 	-- with "delivered": the host's extra for bringing a partner (already in `paid`)
 	partnerBonus: number?,
+	-- with "delivered": what being a good team added to both parts (0.1: 10%)
+	teamShare: number?,
+	-- the host was arrested, and this is who has the cargo now: with "busted", they're trying to
+	-- finish the job; with "delivered" and "failed", how that went
+	finishedBy: string?,
+	-- with "pickedUp": the player has taken over the job of this (arrested) host
+	finishing: string?,
 }
 
 -- Jobs with a friend, for the card and notices (PartnerController):
@@ -161,6 +168,8 @@ export type HandoverView = {
 	hot: boolean,
 	line: string,
 	wary: boolean,
+	-- whose job it is, when the player is only standing in for them: no keeping anything back
+	owner: string?,
 	-- who's talking (the collector, or an impostor): their lines show over their head
 	npc: Model?,
 }

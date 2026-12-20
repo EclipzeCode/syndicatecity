@@ -37,7 +37,8 @@ local function walkSeconds(from: Vector3, to: Vector3): number
 	return math.min(flat.Magnitude / Config.Movement.WalkSpeed, MOVES.MaxWalkSeconds)
 end
 
-local function sceneFor(player: Player): Scene?
+-- `owner`: whose car the crate goes in, if it's not the player's own (a partner carrying for them).
+local function sceneFor(player: Player, owner: Player?): Scene?
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = humanoid and humanoid.RootPart
@@ -53,7 +54,7 @@ local function sceneFor(player: Player): Scene?
 		boot = nil,
 		bootStand = nil,
 	}
-	local car = VehicleService.nearestOwnVehicle(player, root.Position, math.huge)
+	local car = VehicleService.nearestOwnVehicle(owner or player, root.Position, math.huge)
 	local crate = car and car:FindFirstChild("CargoCrate") :: BasePart?
 	local chassis = car and car.PrimaryPart
 	if crate and chassis and (crate.Position - root.Position).Magnitude <= MOVES.CarReach then
@@ -96,8 +97,8 @@ local function besideNpc(npc: Model, root: BasePart): CFrame
 end
 
 -- Plays the pickup. `onStowed` runs once the crate is in the boot. `npc` is the contact.
-function CargoMoves.load(player: Player, pickup: Vector3, onStowed: () -> (), npc: Model?)
-	local scene = sceneFor(player)
+function CargoMoves.load(player: Player, pickup: Vector3, onStowed: () -> (), npc: Model?, owner: Player?)
+	local scene = sceneFor(player, owner)
 	if not scene then
 		onStowed()
 		return
@@ -136,8 +137,8 @@ end
 
 -- Plays the delivery. `onTaken` runs when the crate leaves the boot, `onDelivered` when it's down.
 -- `npc` is the collector.
-function CargoMoves.unload(player: Player, dropoff: Vector3, onTaken: () -> (), onDelivered: () -> (), npc: Model?)
-	local scene = sceneFor(player)
+function CargoMoves.unload(player: Player, dropoff: Vector3, onTaken: () -> (), onDelivered: () -> (), npc: Model?, owner: Player?)
+	local scene = sceneFor(player, owner)
 	if not scene then
 		onTaken()
 		onDelivered()
