@@ -110,6 +110,8 @@ type ActiveJob = {
 	lastCrash: number?,
 	-- what a surprise on the way adds to the pay (SurpriseService)
 	extra: number?,
+	-- the dropoff changed on the way (a reroute or a sale): the time doesn't count as a best
+	rerouted: boolean?,
 	-- when the cargo was loaded (os.clock())
 	loadedAt: number?,
 	-- the police don't look at the cargo until then (os.clock()): it's just been taken over
@@ -1005,6 +1007,7 @@ end
 local function sendTo(player: Player, job: ActiveJob, dropoffName: string)
 	local contract = job.contract
 	contract.dropoffName = dropoffName
+	job.rerouted = true
 	if job.impostor then
 		job.impostor = Collectors.impostorName(dropoffName)
 	end
@@ -1101,6 +1104,14 @@ end
 
 -- Runs `callback` with every job update sent to a player ("accepted", "pickedUp", "rerouted", "delivered",
 -- "failed"...), and with "viewed" when they look at the board.
+-- Personal bests (BestsService): told about every delivery, and returns how it measured up.
+-- `seconds` is nil when the time doesn't count.
+export type BestRun = { kind: string, pickup: string, dropoff: string, seconds: number?, paid: number, streak: number }
+local bestsHook: ((Player, BestRun) -> Types.BestView?)? = nil
+function JobService.setBestsHook(hook: (Player, BestRun) -> Types.BestView?)
+	bestsHook = hook
+end
+
 function JobService.onStatus(callback: (Player, string, Contract?, Types.ContractDetails?) -> ())
 	table.insert(statusCallbacks, callback)
 end
@@ -1649,7 +1660,24 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 			contract.syndicateId or "",
 			if noticed then "caught" elseif kept > 0 then "skimmed" else "clean",
 		})
+		-- how it measured up: the time counts when the run was measured, the dropoff never moved
+		-- and the player finished it themselves
+		local best: Types.BestView? = nil
+		if bestsHook then
+			local run = job.run
+			local counts = run ~= nil and run.arrivedAt ~= nil and not job.rerouted and not job.owner
+			local ok, result = pcall(bestsHook, player, {
+				kind = JobKinds.of(contract.kind).Id,
+				pickup = contract.pickupName,
+				dropoff = contract.dropoffName,
+				seconds = if counts and run then (run.arrivedAt :: number) - run.startedAt else nil,
+				paid = paid,
+				streak = if data then data.streak.count else 0,
+			})
+			best = if ok then result else nil
+		end
 		notify(player, "delivered", contract, {
+			best = best,
 			reputation = change,
 			paid = paid,
 			repaid = if repaid > 0 then repaid else nil,

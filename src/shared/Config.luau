@@ -1395,6 +1395,24 @@ local Config = {
 
 	-- What anyone can look up about a player (server: PublicStatsService): the search and top 100
 	-- in the phone's Ranks app. Don't rename the stores: what's in them would be left behind.
+	-- Personal bests (server: BestsService, rules in Shared/Bests): the best time on each route,
+	-- by kind of job, from loading the cargo to reaching the collector; the biggest payout, the
+	-- longest streak and the fastest escape from a rival chase. A time counts only when the
+	-- dropoff never changed on the way and the player finished it themselves. Friends' bests come
+	-- from ordered data stores, one per route (StorePrefix plus a hash) and one for each of the
+	-- others, read for the friends who have played (cached FriendsSeconds; their times
+	-- CacheSeconds). The phone shows the Recent routes the player drove last.
+	Bests = {
+		Enabled = true,
+		StorePrefix = "RouteBest_",
+		PayoutStore = "BestPayout",
+		StreakStore = "BestStreak",
+		EscapeStore = "BestEscape",
+		Recent = 5,
+		FriendsSeconds = 600,
+		CacheSeconds = 120,
+	},
+
 	PublicStats = {
 		StatsStore = "PublicStats",
 		BoardStore = "TopContracts",

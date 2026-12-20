@@ -59,6 +59,34 @@ export type RunView = {
 	spotted: boolean,
 }
 
+-- How a delivery measured up (BestsService). Times in tenths of a second (Shared/Bests).
+--   time        this run's time, when it counts
+--   was         the best it beat (nil: there wasn't one; with time only when it's a new best)
+--   newBest     it's the player's best on this route
+--   friend      a friend who has done this route faster, and their time
+--   payout      the biggest payout they've had; streak: the longest streak, when it's a new one
+export type BestView = {
+	time: number?,
+	was: number?,
+	newBest: boolean?,
+	friend: string?,
+	friendTime: number?,
+	payout: boolean?,
+	streak: number?,
+}
+
+-- The Ranks app's bests card: the player's own, and their friends' best where there is one.
+export type BestRow = { label: string, kind: string, time: number, friend: string?, friendTime: number? }
+export type BestsCard = {
+	payout: number,
+	streak: number,
+	escape: number,
+	friendPayout: { name: string, value: number }?,
+	friendStreak: { name: string, value: number }?,
+	friendEscape: { name: string, value: number }?,
+	routes: { BestRow },
+}
+
 -- Sent only to the player who accepted the contract, with the "accepted" update.
 export type ContractDetails = {
 	-- the code word the pickup contact asks for (with "accepted")
@@ -113,6 +141,8 @@ export type ContractDetails = {
 	unpaid: ("away" | "ride" | "limit")?,
 	-- with "delivered": the host's extra for bringing a partner (already in `paid`)
 	partnerBonus: number?,
+	-- with "delivered": how the run measured up to the player's bests (BestsService)
+	best: BestView?,
 	-- with "delivered": what being a good team added to both parts (0.1: 10%)
 	teamShare: number?,
 	-- the host was arrested, and this is who has the cargo now: with "busted", they're trying to

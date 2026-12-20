@@ -50,6 +50,7 @@ local FullMap = require(script.Parent.Parent.UI.FullMap)
 local WaypointPin = require(script.Parent.Parent.UI.WaypointPin)
 local TipCard = require(script.Parent.Parent.UI.TipCard)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
+local Bests = require(ReplicatedStorage.Shared.Bests)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
@@ -1172,6 +1173,21 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			local streakAdded = details and details.streakAdded
 			if streakAdded then
 				skimText ..= ` · +{Theme.money(streakAdded)} to your streak pot`
+			end
+			-- personal bests (BestsService): one short line at most
+			local best = details and details.best
+			if best then
+				if best.newBest and best.time then
+					skimText ..= `\nNew best: {Bests.format(best.time)}{if best.was then ` (was {Bests.format(best.was)})` else ""}`
+				end
+				if best.friend and best.friendTime then
+					skimText ..= `{if best.newBest then " · " else "\n"}{best.friend}'s best: {Bests.format(best.friendTime)}`
+				end
+				if best.streak then
+					skimText ..= ` · longest streak yet ({best.streak})`
+				elseif best.payout then
+					skimText ..= " · biggest payout yet"
+				end
 			end
 			if details and details.caught then
 				HudController.notify("danger", "Caught skimming", `{contract.syndicate} paid {Theme.money(paid)}, only for what you handed over{debtText}. They'll remember this.{repText(change, contract.syndicate)}`, 8, true)

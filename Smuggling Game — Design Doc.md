@@ -837,6 +837,17 @@ Only with the cargo already loaded, and only once per job: if the second is arre
 
 `PartnerJoined`, `PartnerDeclined`, `PartnerPaid` and `PartnerSplit` log how it's used. The pairing rules need two real players, so they run in their own two-client test: `StudioTestService:ExecuteMultiplayerTestAsync(2, "partners")`. To try it by hand, start a two-player test in Studio and run `game.ServerStorage.Debug:Invoke("pair")` on the server for a pair in a car on a loaded job, then `Invoke("rival")` for a chase, or `Invoke("arrest", userId)` to arrest one of them. `FinishStarted` logs each time someone's left to finish.
 
+## Personal bests — what's built
+
+Build 1 of the plan for bests, heists and server events.
+
+- **What's kept:** the best time on each route, separately by kind of job (on foot, car, van, boat, plane). Also the fastest escape from a rival chase (shaking it off or stopping its car), the longest streak and the biggest payout. All are in the save.
+- **What counts:** the time runs from loading the cargo to reaching the collector, the same clock as the fast bonus. It doesn't count if the dropoff changed on the way (a reroute or a buyer's offer), if a partner finished the job after an arrest, or on the guided first job.
+- **After a delivery:** the delivery alert gets one more line at most: "New best: 1:42.3 (was 1:55.0)", a faster friend ("Speedy's best: 1:35.8"), and "longest streak yet" or "biggest payout yet". Nothing new stays on screen.
+- **On the phone:** a "Your bests" card on the Ranks app's Me page lists the 5 routes driven last, plus the other three bests. Under each is the best of the player's friends, where one of them has done it.
+- **Friends:** each best also goes in an ordered data store keyed by user id, one per route (`RouteBest_` plus a hash of the route) and one each for the others (`BestPayout`, `BestStreak`, `BestEscape`). Friends who have played are read with one `BatchGetAsync` per store, both cached. Someone with "show my stats" off isn't written.
+- **Testing:** `Debug:Invoke("bests")` fills in sample bests and a friend called Speedy. `NewBest` logs each new route best.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

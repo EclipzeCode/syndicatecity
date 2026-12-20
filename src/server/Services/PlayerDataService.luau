@@ -133,6 +133,10 @@ export type Data = {
 	tips: { [string]: boolean },
 	-- the hot streak (StreakService): deliveries in a row, and the pot still to collect
 	streak: { count: number, pot: number },
+	-- personal bests (BestsService): best time per route (Shared/Bests key -> tenths of a second),
+	-- the routes driven last, newest first, the biggest payout, the longest streak, and the
+	-- fastest escape from a rival chase (tenths; 0 for none yet)
+	bests: { routes: { [string]: number }, recent: { string }, payout: number, streak: number, escape: number },
 }
 
 local TEMPLATE: Data = {
@@ -170,6 +174,7 @@ local TEMPLATE: Data = {
 	guide = "",
 	tips = {},
 	streak = { count = 0, pot = 0 },
+	bests = { routes = {}, recent = {}, payout = 0, streak = 0, escape = 0 },
 }
 
 type Profile = {

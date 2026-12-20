@@ -53,6 +53,7 @@ local FUNCTIONS = {
 	-- public stats (server: PublicStatsService): looking up anyone who's played, and the top 100
 	"FindPlayer", -- (query: string | number) -> PlayerLookup  an exact username, or a user id
 	"GetTopPlayers", -- () -> BoardView
+	"GetBests", -- () -> BestsCard (BestsService)
 	-- v0.4 M5 Fixer perk (server: JobService): hand a board contract to an NPC crew for a cut
 	"BrokerContract", -- (contractId: string) -> (ok: boolean, err: string?)
 }

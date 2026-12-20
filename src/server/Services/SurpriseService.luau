@@ -21,6 +21,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
 local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
+local BestsService = require(script.Parent.BestsService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
 local PartnerService = require(script.Parent.PartnerService)
@@ -97,8 +98,13 @@ local function chase(player: Player, contract: Types.Contract): boolean
 	end
 	-- two can shoot back, so it takes more to stop
 	local health = if PAIR.SeatShooting and PartnerService.along(player, true) then PAIR.RivalHealth else nil
+	local chaseFrom = os.clock()
 	return RetaliationService.chase(player, rival.id, dropoff, health, function(outcome)
 		log(player, "chase", outcome)
+		-- shaking them off or stopping their car counts toward the fastest escape
+		if outcome == "escaped" or outcome == "disabled" then
+			BestsService.escaped(player, os.clock() - chaseFrom)
+		end
 		if player.Parent ~= Players then
 			return
 		end

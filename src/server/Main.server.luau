@@ -37,6 +37,7 @@ local GuideService = require(Services.GuideService)
 local TipService = require(Services.TipService)
 local RunStatsService = require(Services.RunStatsService)
 local PublicStatsService = require(Services.PublicStatsService)
+local BestsService = require(Services.BestsService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -72,6 +73,7 @@ RunStatsService.init()
 SurpriseService.init()
 PartnerService.init()
 PublicStatsService.init()
+BestsService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
@@ -133,6 +135,7 @@ if game:GetService("RunService"):IsStudio() then
 				SurpriseService = SurpriseService,
 				PartnerService = PartnerService,
 				PublicStatsService = PublicStatsService,
+				BestsService = BestsService,
 			}, command)
 		end
 		if command == "pair" then
@@ -239,6 +242,9 @@ if game:GetService("RunService"):IsStudio() then
 				if value == nil or player.UserId == value then
 					PoliceService.bust(player)
 				end
+			elseif command == "bests" then
+				-- Invoke("bests"): a few sample bests, and a friend faster on one route, for the Ranks app
+				BestsService.debugSample(player)
 			elseif command == "boat" then
 				-- Invoke("boat", 600): a boat on the river at that z
 				VehicleService.debugGive(player, "Boat", CFrame.new(1180, -6, value or 600))

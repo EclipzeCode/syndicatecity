@@ -4,13 +4,15 @@
 -- for their profile. Both are already public to every client (the Rank and StreetRep attributes
 -- and leaderstats: ProgressionService, BountyService). Top 100: the most contracts delivered by
 -- anyone, ever. Find: anyone who has played, by their exact username. Those two ask the server
--- (PublicStatsService). Other players' evidence, cash and stashes are never shown. The rules are
+-- (PublicStatsService). Me also has the player's bests, with their friends' best next to each
+-- (BestsService, asked for when the app opens). Other players' evidence, cash and stashes are never shown. The rules are
 -- in Shared/Goals. PhoneController builds it into a page and calls shown() / update().
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Bests = require(ReplicatedStorage.Shared.Bests)
 local Goals = require(ReplicatedStorage.Shared.Goals)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -25,6 +27,7 @@ local RANKS = Config.Progression.Ranks
 
 local findPlayer = Remotes.func("FindPlayer")
 local getTopPlayers = Remotes.func("GetTopPlayers")
+local getBests = Remotes.func("GetBests")
 
 local RanksApp = {}
 
@@ -61,6 +64,12 @@ local nextBody: TextLabel
 local nextButton: TextButton
 local nextApp = ""
 local ladder: { { dot: Frame, name: TextLabel, need: TextLabel } } = {}
+
+-- the bests card on Me: its rows, and when it was last asked for
+local bestsCard: Frame
+local bestsRows: { GuiObject } = {}
+local bestsAsked = -math.huge
+local KIND_WORDS: { [string]: string } = { backpack = "on foot", car = "by car", van = "by van", boat = "by boat", plane = "by plane" }
 
 local rows: { [Player]: Row } = {}
 local profileHero: Hero
@@ -224,6 +233,70 @@ local function paintMe()
 		rung.need.Text = if i == at then "You" elseif reached then "Done" else `{RANKS[i].StreetRep} rep`
 		rung.need.TextColor3 = if i == at then RANKS[i].Color else C.TextDim
 	end
+end
+
+-- One best on the card: what it is across the top, and under it a note (how, or a friend's
+-- best) with the player's own on the right.
+local function bestLine(order: number, title: string, value: string, note: string?)
+	local row = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = order, Parent = bestsCard })
+	Theme.label({ Text = title, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, 0, 0, 17), Parent = row })
+	Theme.label({ Text = note or "", TextSize = 11, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -70, 0, 15), Position = UDim2.fromOffset(0, 18), Parent = row })
+	Theme.label({ Text = value, Font = F.Bold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 68, 0, 17), Position = UDim2.new(1, -68, 0, 17), Parent = row })
+	table.insert(bestsRows, row)
+end
+
+local function paintBests(view: Types.BestsCard?)
+	for _, row in bestsRows do
+		row:Destroy()
+	end
+	table.clear(bestsRows)
+	if not view then
+		return
+	end
+	local function friendText(line: { name: string, value: number }?, show: (number) -> string): string?
+		return if line then `{line.name}: {show(line.value)}` else nil
+	end
+	local any = false
+	for i, route in view.routes do
+		any = true
+		local how = KIND_WORDS[route.kind] or ""
+		bestLine(i, route.label, Bests.format(route.time), if route.friend and route.friendTime then `{how} · {route.friend} {Bests.format(route.friendTime)}` else how)
+	end
+	if view.escape > 0 then
+		any = true
+		bestLine(20, "Fastest escape from a chase", Bests.format(view.escape), friendText(view.friendEscape, Bests.format))
+	end
+	if view.streak > 1 then
+		any = true
+		bestLine(21, "Longest streak", `{view.streak} in a row`, friendText(view.friendStreak, function(n)
+			return `{n} in a row`
+		end))
+	end
+	if view.payout > 0 then
+		any = true
+		bestLine(22, "Biggest payout", Theme.money(view.payout), friendText(view.friendPayout, Theme.money))
+	end
+	if not any then
+		local empty = text(bestsCard, 1, 12, C.TextDim)
+		empty.Text = "Deliver a job to set your first best."
+		table.insert(bestsRows, empty)
+	end
+end
+
+-- Asks for the bests again if it's been a while.
+local function loadBests()
+	if os.clock() - bestsAsked < 20 then
+		return
+	end
+	bestsAsked = os.clock()
+	task.spawn(function()
+		local ok, view = pcall(function()
+			return getBests:InvokeServer()
+		end)
+		if ok and typeof(view) == "table" then
+			paintBests(view)
+		end
+	end)
 end
 
 -- The parts every list row has: a button with a place number, a picture and a name. `right` is
@@ -549,7 +622,9 @@ function RanksApp.build(page: Frame, open: (string) -> (), stage: () -> string?)
 			openApp(nextApp)
 		end
 	end)
-	local steps = card(views.me, 3)
+	bestsCard = card(views.me, 3)
+	Theme.caption("Your bests", { Size = UDim2.new(1, 0, 0, 12), LayoutOrder = 0, Parent = bestsCard })
+	local steps = card(views.me, 4)
 	Theme.caption("Ranks and what they unlock", { Size = UDim2.new(1, 0, 0, 12), LayoutOrder = 1, Parent = steps })
 	-- (each rank sits close to its own line, with the gap above it)
 	;(steps:FindFirstChildOfClass("UIListLayout") :: UIListLayout).Padding = UDim.new(0, 1)
@@ -610,6 +685,7 @@ end
 -- Always opens on your own page.
 function RanksApp.shown()
 	show("me")
+	loadBests()
 end
 
 function RanksApp.update(_dt: number)
