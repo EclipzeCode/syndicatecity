@@ -75,7 +75,8 @@ JobSites.Air = {
 	{ name = "Mill Road Meadow", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1350, GRASS, -600) },
 	{ name = "River Bend", tag = "Dropoff", district = "Outskirts", position = Vector3.new(880, GRASS, -1225) },
 	{ name = "Orchard Field", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1150, GRASS, 950) },
-	{ name = "Harbor Headland", tag = "Dropoff", district = "Outskirts", position = Vector3.new(3000, GRASS, 1750) },
+	-- (on the hill there: the ground is 24 studs up)
+	{ name = "Harbor Headland", tag = "Dropoff", district = "Outskirts", position = Vector3.new(3000, GRASS + 24.2, 1750) },
 	{ name = "River Meadow", tag = "Dropoff", district = "Outskirts", position = Vector3.new(700, GRASS, 1250) },
 	{ name = "Ridge Foot", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1600, GRASS, -700) },
 	{ name = "Southern Headland", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2300, GRASS, 1950) },
