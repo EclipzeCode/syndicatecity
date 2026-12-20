@@ -3297,6 +3297,14 @@ local function vendorRuleTests()
 	check("a shady one sometimes does anyway", Vendors.nervous(0.6, false, T.FalseAlarm - 0.01) and not Vendors.nervous(0.6, false, T.FalseAlarm + 0.01))
 	check("so a jumpy vendor is a warning, not proof", T.FalseAlarm > 0 and T.Chance < 1)
 	check("each kind of line has some to pick from", #Vendors.Lines.nervous > 1 and #Vendors.Lines.calm > 1 and Vendors.line("calm", 0.999) == Vendors.Lines.calm[#Vendors.Lines.calm] and Vendors.line("nervous", 0) == Vendors.Lines.nervous[1])
+	check("one vendor is a scammer", Vendors.scamChance("Fish market") == Config.VendorTrust.ScamChance and Vendors.scamChance("Alley off Sixth") == 0)
+	check("an honest rumor warns about them", Vendors.rumor(0.7, true, true) ~= Vendors.rumor(0.7, true) and string.find(Vendors.rumor(0.7, true, true), "never see them") ~= nil)
+	check("a false one says they're solid", Vendors.rumor(0.7, false, true) == Vendors.rumor(0.97, true))
+	local scammed = { orders = 0, shorted = 0, duds = 0, noShows = 0, at = 0 }
+	Vendors.note(scammed, "scam", 9)
+	check("a scam goes on the record, not as a pickup", scammed.scams == 1 and scammed.orders == 0 and scammed.at == 9)
+	check("and says so", string.find(Vendors.historyText(scammed), "ran off with your money once") ~= nil, Vendors.historyText(scammed))
+	check("old records without scams still read", Vendors.historyText({ orders = 2, shorted = 1, duds = 0, noShows = 0, at = 0 }) == "2 pickups: 1 short")
 	local codes = ContactLinesModule.Collector
 	check("impostors have their tells", #codes.impostorOpen > 0 and #codes.impostorWrong > 0 and #codes.impostorDodge > 0 and #codes.impostorNervous > 0)
 end
@@ -3483,6 +3491,35 @@ local function vendorTrustTests(services, player)
 		same = same and again[1] == first[1] and again[2] == first[2]
 	end
 	check("coming back gets the same pickup", same)
+
+	-- the scammer: takes the money and runs
+	M.debugForgetPlans(player)
+	table.clear(data.orders)
+	order("plates", 1)
+	order("burner", 1)
+	M.debugVendorOutcome(player, "scam")
+	line, jumpy = M.debugTell(player, name, 0)
+	check("a vendor about to run looks jumpy too", jumpy and nervousLine(line), line)
+	local okScam, why, kind = collect()
+	check("a scam hands over nothing", not okScam and kind == "scam" and typeof(why) == "string", why)
+	check("and everything waiting there is lost", #data.orders == 0 and data.inventory.plates == nil)
+	check("it goes on the record", data.vendorTrust[name] and data.vendorTrust[name].scams == 1)
+	Economy.grant(player, "dirty", 2000, "test")
+	M.debugReset(player, true)
+	local cashBefore = Economy.balance(player, "dirty")
+	local boughtThere, whyNot = M.buy(player, "plates", 1, nil, name)
+	check("then they're gone: no orders there", not boughtThere and Economy.balance(player, "dirty") == cashBefore, whyNot)
+	local goneRow
+	for _, v in M.view(player).vendors do
+		if v.name == name then
+			goneRow = v
+		end
+	end
+	check("and the Market says so", goneRow and string.find(goneRow.history, "Gone") ~= nil and not goneRow.nearest, goneRow and goneRow.history)
+	M.debugReset(player, true)
+	local boughtNear, nearVendor = M.buy(player, "plates", 1)
+	check("orders go to someone else instead", boughtNear and nearVendor ~= name, nearVendor)
+	M.debugVendorOutcome(player, nil)
 	M.debugForgetPlans(player)
 	table.clear(data.orders)
 	data.inventory.plates = nil

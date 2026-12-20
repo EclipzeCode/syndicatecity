@@ -12,8 +12,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local CFG = Config.VendorTrust
 
-export type Outcome = "full" | "short" | "dud" | "noShow"
-export type Record = { orders: number, shorted: number, duds: number, noShows: number, at: number }
+export type Outcome = "full" | "short" | "dud" | "noShow" | "scam"
+export type Record = { orders: number, shorted: number, duds: number, noShows: number, scams: number?, at: number }
 
 local Vendors = {}
 
@@ -26,9 +26,19 @@ local RELIABILITY: { [string]: number } = {
 	["Old Mill lay-by"] = 0.6,
 }
 local DEFAULT_RELIABILITY = 0.85
+-- the outright scammer: mostly hands it over, but now and then takes the money and runs
+-- (Config.VendorTrust.ScamChance)
+local SCAMMERS: { [string]: boolean } = {
+	["Fish market"] = true,
+}
 
 function Vendors.reliability(name: string): number
 	return RELIABILITY[name] or DEFAULT_RELIABILITY
+end
+
+-- How often a vendor takes the money and runs on a pickup (0 for all but the scammer).
+function Vendors.scamChance(name: string): number
+	return if SCAMMERS[name] then CFG.ScamChance else 0
 end
 
 -- Whether a vendor is one players can trust (what an honest rumor says).
@@ -62,8 +72,12 @@ function Vendors.roll(reliability: number, count: number, usable: boolean, roll1
 	return "dud", count
 end
 
--- What the street says about a vendor: the truth when `honest`, the opposite otherwise.
-function Vendors.rumor(reliability: number, honest: boolean): string
+-- What the street says about a vendor: the truth when `honest`, the opposite otherwise. `scams`:
+-- they're the scammer (an honest rumor warns about that above all).
+function Vendors.rumor(reliability: number, honest: boolean, scams: boolean?): string
+	if scams then
+		return if honest then "Careful. People pay there and never see them again." else "Solid. Never heard a complaint."
+	end
 	local good = Vendors.trusted(reliability) == honest
 	if good then
 		return if reliability >= 0.95 or not honest then "Solid. Never heard a complaint." else "Mostly straight, people say."
@@ -95,20 +109,25 @@ Vendors.Lines = {
 		"Take your time. It's all there.",
 		"Here you go. Pleasure doing business.",
 	},
+	-- the scammer, as they take the money and go
+	scam = {
+		"Wait here. The rest is in the van.",
+		"Hold on, I'll get the other box.",
+	},
 	away = {
 		"Not today. Too many eyes. Come back later.",
 		"I've got nothing for you right now. Later.",
 	},
 }
 
-function Vendors.line(kind: "nervous" | "calm" | "away", roll: number): string
+function Vendors.line(kind: "nervous" | "calm" | "away" | "scam", roll: number): string
 	local lines = Vendors.Lines[kind]
 	return lines[math.clamp(math.floor(roll * #lines) + 1, 1, #lines)]
 end
 
 -- The player's own record with a vendor, as the Market app shows it.
 function Vendors.historyText(record: Record?): string
-	if not record or record.orders == 0 then
+	if not record or record.orders + record.shorted + record.duds + record.noShows + (record.scams or 0) == 0 then
 		return "You haven't bought here yet"
 	end
 	local bad = {}
@@ -121,13 +140,19 @@ function Vendors.historyText(record: Record?): string
 	if record.noShows > 0 then
 		table.insert(bad, `{record.noShows} no-show`)
 	end
+	if (record.scams or 0) > 0 then
+		table.insert(bad, `ran off with your money {if record.scams == 1 then "once" else `{record.scams} times`}`)
+	end
+	if record.orders == 0 then
+		return `Never handed anything over: {table.concat(bad, ", ")}`
+	end
 	local orders = `{record.orders} {if record.orders == 1 then "pickup" else "pickups"}`
 	return if #bad == 0 then `{orders}, all good` else `{orders}: {table.concat(bad, ", ")}`
 end
 
 -- Writes a collection's outcome into the player's record with that vendor.
 function Vendors.note(record: Record, outcome: Outcome, now: number): Record
-	if outcome ~= "noShow" then
+	if outcome ~= "noShow" and outcome ~= "scam" then
 		record.orders += 1
 	end
 	if outcome == "short" then
@@ -136,6 +161,8 @@ function Vendors.note(record: Record, outcome: Outcome, now: number): Record
 		record.duds += 1
 	elseif outcome == "noShow" then
 		record.noShows += 1
+	elseif outcome == "scam" then
+		record.scams = (record.scams or 0) + 1
 	end
 	record.at = now
 	return record

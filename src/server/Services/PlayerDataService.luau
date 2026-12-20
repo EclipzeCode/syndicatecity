@@ -57,6 +57,8 @@ export type VendorRecord = {
 	shorted: number,
 	duds: number,
 	noShows: number,
+	-- times they took the money and ran (the scammer; older saves don't have it)
+	scams: number?,
 	at: number,
 }
 

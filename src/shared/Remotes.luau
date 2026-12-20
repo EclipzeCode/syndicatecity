@@ -71,6 +71,7 @@ local EVENTS = {
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)
 	"CloseContact", -- client -> server: () the player closed the contact dialogue
 	"NpcSay", -- server -> client: (npc: Model?, line: string, speaker: string) a one-off line shown over an NPC's head
+	"VendorGone", -- server -> client: (npc: Model, spot: BasePart, seconds: number) a vendor who ran off with the player's money; hidden for them that long
 	-- server -> client: ("open", HandoverView) | ("beat", { kind, line }) | ("close") the dropoff handover (v0.4)
 	"CollectorDialogue",
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS

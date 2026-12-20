@@ -1311,6 +1311,11 @@ local Config = {
 		-- time. The pickup is settled for NoShowSeconds, so walking away and coming back later gets
 		-- a fresh one. They say it again after Repeat seconds.
 		Tell = { Chance = 0.75, FalseAlarm = 0.2, Range = 22, Repeat = 45 },
+		-- The scammer (Market/Vendors names them): on a pickup, ScamChance of the time they take
+		-- the money and run. Everything waiting with them is lost, and they're gone (for that
+		-- player: no orders, no pickups) for GoneSeconds.
+		ScamChance = 0.12,
+		GoneSeconds = 900,
 	},
 
 	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing

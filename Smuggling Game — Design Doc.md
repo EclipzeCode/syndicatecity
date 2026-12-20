@@ -598,6 +598,8 @@ The Market app lists every vendor. Each one shows a street rumor, true about 80%
 - On a pickup that's fine, a vendor who isn't trusted still looks jumpy 20% of the time, so it's a warning, not proof. Trusted vendors are calm when it's fine.
 - On a no-show, they say they're not dealing today.
 
+**The scammer.** The Fish market vendor mostly hands orders over, but 12% of pickups they take the money and run: "Wait here. The rest is in the van." They slip away, and everything waiting with them is lost. They're gone for that player for 15 minutes: no orders, no pickups, and the Market app says so. An honest rumor warns about them ("People pay there and never see them again"), a false one calls them solid. Their tell works like any vendor's: before running they usually look jumpy.
+
 How the pickup goes is settled when the player first comes by, and stays settled for 4 minutes. So a jumpy vendor gives a real choice: take it now, or walk off and come back later for a fresh pickup. Walking off and straight back changes nothing.
 
 ### Smuggler ranks and job sizes

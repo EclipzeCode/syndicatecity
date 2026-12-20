@@ -76,6 +76,7 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	fuel = { kind = "cash", title = "Filled up" },
 	orderCollected = { kind = "cash", title = "Order collected" },
 	vendorShort = { kind = "danger", title = "Came up short" },
+	vendorScam = { kind = "danger", title = "Scammed" },
 	-- out of jail, or the search for an escapee called off (JailService)
 	free = { kind = "info", title = "Free" },
 	-- v0.4: a syndicate's grudge moving up the ladder, a rival's thanks, a squad shaken off

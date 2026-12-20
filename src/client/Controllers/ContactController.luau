@@ -352,6 +352,42 @@ function ContactController.init()
 			HudController.notify("info", if typeof(who) == "string" then who else "Contact", `"{text}"`, 8)
 		end
 	end)
+	-- a vendor who ran off with the player's money (MarketService): they slip away after their
+	-- line, and stay out of sight on this player's screen for `seconds`
+	Remotes.event("VendorGone").OnClientEvent:Connect(function(npc: any, spot: any, seconds: any)
+		if typeof(npc) ~= "Instance" or not npc:IsA("Model") or typeof(seconds) ~= "number" then
+			return
+		end
+		local parts = {}
+		for _, d in npc:GetDescendants() do
+			if d:IsA("BasePart") or d:IsA("Decal") then
+				table.insert(parts, d)
+			end
+		end
+		task.wait(2.5)
+		for step = 1, 10 do
+			for _, part in parts do
+				part.LocalTransparencyModifier = step / 10
+			end
+			task.wait(0.08)
+		end
+		-- (the Collect prompt is on their spot, not the model)
+		local prompts = {}
+		for _, prompt in if typeof(spot) == "Instance" then spot:GetChildren() else {} do
+			if prompt:IsA("ProximityPrompt") then
+				prompt.Enabled = false
+				table.insert(prompts, prompt)
+			end
+		end
+		task.delay(seconds, function()
+			for _, part in parts do
+				part.LocalTransparencyModifier = 0
+			end
+			for _, prompt in prompts do
+				prompt.Enabled = true
+			end
+		end)
+	end)
 	CollectionService:GetInstanceAddedSignal("ContactPrompt"):Connect(updatePrompt)
 	CollectionService:GetInstanceAddedSignal("CollectorPrompt"):Connect(updateCollectorPrompt)
 	updatePrompts()

@@ -29,6 +29,8 @@
 -- In person, the vendor says something as the player walks up, and a vendor about to short them
 -- or hand over duds usually looks jumpy (Vendors.nervous). Each pickup is settled when the player
 -- first comes by and stays so for a while, so walking away only helps if they come back later.
+-- One vendor is an outright scammer: now and then they take the money and run, everything
+-- waiting with them is lost, and they're gone for that player for a while (Config.VendorTrust).
 --
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
@@ -130,13 +132,15 @@ local scannerUpdate = Remotes.event("ScannerUpdate")
 local rumorHonest: { [string]: boolean } = {}
 -- vendors not showing up for a player until a time (os.time), after a no-show
 local absentUntil: { [Player]: { [string]: number } } = {}
+-- the scammer gone from a player until a time (os.time), after running off with their money
+local goneUntil: { [Player]: { [string]: number } } = {}
 local rng = Random.new()
 -- the tests fix how the next pickup goes ("full", "short", "dud", "noShow")
 local outcomeOverride: { [Player]: string } = {}
 -- how a pickup at each vendor will go, settled when the player first comes by: random numbers for
 -- the visit (a no-show), for each item, and for the tell; until `expires` (os.time). `said`: when
 -- the vendor last spoke to them (os.clock)
-type Plan = { expires: number, visit: { number }, items: { [string]: { number } }, tell: number, line: number, said: number? }
+type Plan = { expires: number, visit: { number }, items: { [string]: { number } }, tell: number, line: number, scam: number, said: number? }
 local plans: { [Player]: { [string]: Plan } } = {}
 local vendorModels: { [string]: Model } = {}
 
@@ -230,7 +234,8 @@ local function nearestVendor(player: Player): BasePart?
 	local best, bestDistance = nil, math.huge
 	for _, spot in vendorSpots() do
 		local distance = (spot.Position - position).Magnitude
-		if distance < bestDistance then
+		local gone = goneUntil[player] and goneUntil[player][spot.Name]
+		if distance < bestDistance and not (gone and os.time() < gone) then
 			best, bestDistance = spot, distance
 		end
 	end
@@ -248,6 +253,7 @@ local function planFor(player: Player, vendorName: string): Plan
 			items = {},
 			tell = rng:NextNumber(),
 			line = rng:NextNumber(),
+			scam = rng:NextNumber(),
 		}
 		mine[vendorName] = plan
 	end
@@ -260,9 +266,27 @@ local function itemRolls(plan: Plan, item: string): { number }
 	return rolls
 end
 
+-- whether the scammer is about to take the money and run on this pickup
+local function scamPlanned(player: Player, vendorName: string): boolean
+	local override = outcomeOverride[player]
+	if override then
+		return override == "scam"
+	end
+	return planFor(player, vendorName).scam < Vendors.scamChance(vendorName)
+end
+
+-- Whether a vendor has run off from the player (after a scam), and is still gone.
+local function goneFrom(player: Player, vendorName: string): boolean
+	local away = goneUntil[player] and goneUntil[player][vendorName]
+	return away ~= nil and os.time() < away
+end
+
 -- How the player's pickup at a vendor will go: whether the vendor doesn't show, and whether any
--- of it comes up short or dud.
+-- of it comes up short or dud (or worse).
 local function planned(player: Player, vendorName: string): (boolean, boolean)
+	if scamPlanned(player, vendorName) then
+		return false, true
+	end
 	local override = outcomeOverride[player]
 	if override then
 		return override == "noShow", override ~= "full"
@@ -383,8 +407,8 @@ function MarketService.view(player: Player): MarketView
 		table.insert(vendors, {
 			name = spot.Name,
 			position = spot.Position,
-			rumor = Vendors.rumor(Vendors.reliability(spot.Name), rumorHonest[spot.Name] ~= false),
-			history = Vendors.historyText(record),
+			rumor = Vendors.rumor(Vendors.reliability(spot.Name), rumorHonest[spot.Name] ~= false, Vendors.scamChance(spot.Name) > 0),
+			history = if goneFrom(player, spot.Name) then "Gone. Nobody's seen them since they ran off with your money." else Vendors.historyText(record),
 			nearest = spot == nearest,
 		})
 	end
@@ -437,6 +461,9 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 	local vendor = (if typeof(vendorName) == "string" then vendorNamed(vendorName) else nil) or nearestVendor(player)
 	if not vendor then
 		return false, "Nobody's selling right now"
+	end
+	if goneFrom(player, vendor.Name) then
+		return false, "They're gone. Nobody's seen them since."
 	end
 	if not EconomyService.spend(player, "dirty", total, "market") then
 		return false, "Not enough dirty cash"
@@ -695,9 +722,27 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 	local reliability = Vendors.reliability(vendorName)
 	local outcome: Vendors.Outcome = "full"
 	local record = trustRecord(player, vendorName)
+	if goneFrom(player, vendorName) then
+		return false, "They're gone. Nobody's seen them since."
+	end
 	-- (settled when they came by: see planFor)
 	local plan = planFor(player, vendorName)
 	plans[player][vendorName] = nil
+	-- the scammer takes the money and runs: everything waiting with them is lost
+	if override == "scam" or (override == nil and plan.scam < Vendors.scamChance(vendorName)) then
+		for i = #data.orders, 1, -1 do
+			if data.orders[i].vendor == vendorName then
+				table.remove(data.orders, i)
+			end
+		end
+		goneUntil[player] = goneUntil[player] or {}
+		goneUntil[player][vendorName] = now + Config.VendorTrust.GoneSeconds
+		if record then
+			Vendors.note(record, "scam", now)
+		end
+		Analytics.event(player, "VendorOutcome", 0, { vendorName, "scam" })
+		return false, "They never came back. Your money's gone, and so are they.", "scam"
+	end
 	if override == "noShow" or (override == nil and select(1, Vendors.roll(reliability, 1, true, plan.visit[1], plan.visit[2])) == "noShow") then
 		absentUntil[player] = absentUntil[player] or {}
 		absentUntil[player][vendorName] = now + Config.VendorTrust.NoShowSeconds
@@ -772,7 +817,14 @@ local function placeVendors()
 		prompt.Parent = spot
 		prompt.Triggered:Connect(function(who)
 			local ok, result, note = MarketService.collect(who, spot.Name)
-			if ok and note then
+			if not ok and note == "scam" then
+				-- they say their line, slip away (on this player's screen), and the bad news follows
+				Remotes.event("NpcSay"):FireClient(who, model, Vendors.line("scam", rng:NextNumber()), spot.Name)
+				Remotes.event("VendorGone"):FireClient(who, model, spot, Config.VendorTrust.GoneSeconds)
+				task.delay(4, function()
+					notice:FireClient(who, "vendorScam", result :: string)
+				end)
+			elseif ok and note then
 				notice:FireClient(who, "vendorShort", note)
 			elseif ok then
 				notice:FireClient(who, "orderCollected", `Picked up {result} {if result == 1 then "item" else "items"} at {spot.Name}.`)
@@ -815,6 +867,7 @@ function MarketService.init()
 		absentUntil[player] = nil
 		outcomeOverride[player] = nil
 		plans[player] = nil
+		goneUntil[player] = nil
 		lastBuy[player] = nil
 		lastUse[player] = nil
 		lastSale[player] = nil
@@ -836,7 +889,7 @@ function MarketService.init()
 				for _, order in data.orders do
 					local spot = vendorNamed(order.vendor)
 					local model = vendorModels[order.vendor]
-					if spot and model and (spot.Position - at).Magnitude <= TELL.Range then
+					if spot and model and not goneFrom(player, order.vendor) and (spot.Position - at).Magnitude <= TELL.Range then
 						local plan = planFor(player, order.vendor)
 						if not plan.said or os.clock() - plan.said >= TELL.Repeat then
 							plan.said = os.clock()
@@ -939,9 +992,11 @@ function MarketService.debugTell(player: Player, vendorName: string, tell: numbe
 	return tellFor(player, vendorName)
 end
 
--- Forgets how the player's pickups were settled. Tests only.
+-- Forgets how the player's pickups were settled, and brings back any vendor who ran off.
+-- Tests only.
 function MarketService.debugForgetPlans(player: Player)
 	plans[player] = nil
+	goneUntil[player] = nil
 end
 
 function MarketService.debugCovered(player: Player): boolean
