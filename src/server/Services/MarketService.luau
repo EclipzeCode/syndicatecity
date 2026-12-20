@@ -26,6 +26,9 @@
 -- duds (kept in the inventory as "<item>:dud@<vendor>", counted like the real thing until
 -- used, when they do nothing), or the vendor doesn't show for a while. The Market app shows a
 -- street rumor about each vendor and the player's own history with them (Data.vendorTrust).
+-- In person, the vendor says something as the player walks up, and a vendor about to short them
+-- or hand over duds usually looks jumpy (Vendors.nervous). Each pickup is settled when the player
+-- first comes by and stays so for a while, so walking away only helps if they come back later.
 --
 -- The fence buys the stolen goods item payments hand out (Market/Goods, GoodsService) for dirty
 -- cash. It pays less for hot goods and for kinds it's been sold a lot of lately, spots fakes only
@@ -130,6 +133,12 @@ local absentUntil: { [Player]: { [string]: number } } = {}
 local rng = Random.new()
 -- the tests fix how the next pickup goes ("full", "short", "dud", "noShow")
 local outcomeOverride: { [Player]: string } = {}
+-- how a pickup at each vendor will go, settled when the player first comes by: random numbers for
+-- the visit (a no-show), for each item, and for the tell; until `expires` (os.time). `said`: when
+-- the vendor last spoke to them (os.clock)
+type Plan = { expires: number, visit: { number }, items: { [string]: { number } }, tell: number, line: number, said: number? }
+local plans: { [Player]: { [string]: Plan } } = {}
+local vendorModels: { [string]: Model } = {}
 
 local function driftOf(id: string): number
 	local entry = drift[id]
@@ -226,6 +235,66 @@ local function nearestVendor(player: Player): BasePart?
 		end
 	end
 	return best
+end
+
+local function planFor(player: Player, vendorName: string): Plan
+	local mine = plans[player] or {}
+	plans[player] = mine
+	local plan = mine[vendorName]
+	if not plan or os.time() >= plan.expires then
+		plan = {
+			expires = os.time() + Config.VendorTrust.NoShowSeconds,
+			visit = { rng:NextNumber(), rng:NextNumber() },
+			items = {},
+			tell = rng:NextNumber(),
+			line = rng:NextNumber(),
+		}
+		mine[vendorName] = plan
+	end
+	return plan
+end
+
+local function itemRolls(plan: Plan, item: string): { number }
+	local rolls = plan.items[item] or { rng:NextNumber(), rng:NextNumber() }
+	plan.items[item] = rolls
+	return rolls
+end
+
+-- How the player's pickup at a vendor will go: whether the vendor doesn't show, and whether any
+-- of it comes up short or dud.
+local function planned(player: Player, vendorName: string): (boolean, boolean)
+	local override = outcomeOverride[player]
+	if override then
+		return override == "noShow", override ~= "full"
+	end
+	local data = PlayerDataService.get(player)
+	local plan = planFor(player, vendorName)
+	local reliability = Vendors.reliability(vendorName)
+	if (Vendors.roll(reliability, 1, true, plan.visit[1], plan.visit[2])) == "noShow" then
+		return true, true
+	end
+	for _, order in if data then data.orders else {} do
+		if order.vendor == vendorName then
+			local item = Items.get(order.item)
+			local rolls = itemRolls(plan, order.item)
+			local result = Vendors.roll(reliability, order.count, item ~= nil and Items.isUsable(item), rolls[1], rolls[2])
+			if result == "short" or result == "dud" then
+				return false, true
+			end
+		end
+	end
+	return false, false
+end
+
+-- What the vendor says as the player walks up, and whether they look jumpy.
+local function tellFor(player: Player, vendorName: string): (string, boolean)
+	local noShow, bad = planned(player, vendorName)
+	local plan = planFor(player, vendorName)
+	if noShow then
+		return Vendors.line("away", plan.line), false
+	end
+	local nervous = Vendors.nervous(Vendors.reliability(vendorName), bad, plan.tell)
+	return Vendors.line(if nervous then "nervous" else "calm", plan.line), nervous
 end
 
 local function isWholeNumber(value: unknown, min: number, max: number): boolean
@@ -626,7 +695,10 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 	local reliability = Vendors.reliability(vendorName)
 	local outcome: Vendors.Outcome = "full"
 	local record = trustRecord(player, vendorName)
-	if override == "noShow" or (override == nil and select(1, Vendors.roll(reliability, 1, true, rng:NextNumber(), rng:NextNumber())) == "noShow") then
+	-- (settled when they came by: see planFor)
+	local plan = planFor(player, vendorName)
+	plans[player][vendorName] = nil
+	if override == "noShow" or (override == nil and select(1, Vendors.roll(reliability, 1, true, plan.visit[1], plan.visit[2])) == "noShow") then
 		absentUntil[player] = absentUntil[player] or {}
 		absentUntil[player][vendorName] = now + Config.VendorTrust.NoShowSeconds
 		if record then
@@ -651,7 +723,8 @@ function MarketService.collect(player: Player, vendorName: string): (boolean, nu
 					count -= 1
 				end
 			else
-				result, count = Vendors.roll(reliability, order.count, usable, rng:NextNumber(), rng:NextNumber())
+				local rolls = itemRolls(plan, order.item)
+				result, count = Vendors.roll(reliability, order.count, usable, rolls[1], rolls[2])
 				-- (a no-show was rolled for the whole visit above)
 				if result == "noShow" then
 					result, count = "full", order.count
@@ -688,6 +761,7 @@ local function placeVendors()
 	for _, spot in vendorSpots() do
 		local model = Avatars.make("collector", spot.CFrame * CFrame.new(0, -spot.Size.Y / 2, 0), folder)
 		model.Name = `Vendor ({spot.Name})`
+		vendorModels[spot.Name] = model
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Collect order"
 		prompt.ObjectText = spot.Name
@@ -740,9 +814,39 @@ function MarketService.init()
 	PlayerDataService.onLeft(function(player)
 		absentUntil[player] = nil
 		outcomeOverride[player] = nil
+		plans[player] = nil
 		lastBuy[player] = nil
 		lastUse[player] = nil
 		lastSale[player] = nil
+	end)
+
+	-- vendors speak up as a player with an order waiting walks up to them
+	local npcSay = Remotes.event("NpcSay")
+	local TELL = Config.VendorTrust.Tell
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			for _, player in Players:GetPlayers() do
+				local data = PlayerDataService.get(player)
+				local character = player.Character
+				if not data or not character or #data.orders == 0 then
+					continue
+				end
+				local at = character:GetPivot().Position
+				for _, order in data.orders do
+					local spot = vendorNamed(order.vendor)
+					local model = vendorModels[order.vendor]
+					if spot and model and (spot.Position - at).Magnitude <= TELL.Range then
+						local plan = planFor(player, order.vendor)
+						if not plan.said or os.clock() - plan.said >= TELL.Repeat then
+							plan.said = os.clock()
+							local line = tellFor(player, order.vendor)
+							npcSay:FireClient(player, model, line, order.vendor)
+						end
+					end
+				end
+			end
+		end
 	end)
 
 	-- the scanner feed, and the compartment marked on the cars it's fitted to
@@ -824,6 +928,20 @@ function MarketService.debugRumor(vendorName: string, honest: boolean?): boolean
 		rumorHonest[vendorName] = honest
 	end
 	return rumorHonest[vendorName] ~= false
+end
+
+-- What the vendor would say to the player now, and whether they look jumpy. `tell`, if given,
+-- fixes the tell's roll for the pickup. Tests only.
+function MarketService.debugTell(player: Player, vendorName: string, tell: number?): (string, boolean)
+	if tell then
+		planFor(player, vendorName).tell = tell
+	end
+	return tellFor(player, vendorName)
+end
+
+-- Forgets how the player's pickups were settled. Tests only.
+function MarketService.debugForgetPlans(player: Player)
+	plans[player] = nil
 end
 
 function MarketService.debugCovered(player: Player): boolean

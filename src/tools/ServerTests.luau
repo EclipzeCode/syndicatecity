@@ -3291,6 +3291,12 @@ local function vendorRuleTests()
 	check("the record keeps count", record.orders == 2 and record.shorted == 1 and record.noShows == 1 and record.at == 7)
 	check("and says how it went", Vendors.historyText(record) == "2 pickups: 1 short, 1 no-show", Vendors.historyText(record))
 	check("a clean record says so", Vendors.historyText({ orders = 3, shorted = 0, duds = 0, noShows = 0, at = 0 }) == "3 pickups, all good")
+	local T = Config.VendorTrust.Tell
+	check("a vendor about to burn you usually looks jumpy", Vendors.nervous(0.97, true, T.Chance - 0.01) and not Vendors.nervous(0.97, true, T.Chance + 0.01))
+	check("a trusted vendor on a good pickup never does", not Vendors.nervous(0.97, false, 0))
+	check("a shady one sometimes does anyway", Vendors.nervous(0.6, false, T.FalseAlarm - 0.01) and not Vendors.nervous(0.6, false, T.FalseAlarm + 0.01))
+	check("so a jumpy vendor is a warning, not proof", T.FalseAlarm > 0 and T.Chance < 1)
+	check("each kind of line has some to pick from", #Vendors.Lines.nervous > 1 and #Vendors.Lines.calm > 1 and Vendors.line("calm", 0.999) == Vendors.Lines.calm[#Vendors.Lines.calm] and Vendors.line("nervous", 0) == Vendors.Lines.nervous[1])
 	local codes = ContactLinesModule.Collector
 	check("impostors have their tells", #codes.impostorOpen > 0 and #codes.impostorWrong > 0 and #codes.impostorDodge > 0 and #codes.impostorNervous > 0)
 end
@@ -3450,6 +3456,37 @@ local function vendorTrustTests(services, player)
 	local trueSay = Vendors.rumor(Vendors.reliability(name), true)
 	check("and what the street says", mine and (mine.rumor == trueSay or not honest))
 	M.debugRumor(name, honest)
+
+	-- in person: the vendor's tell, settled with the pickup
+	local function nervousLine(line)
+		return table.find(Vendors.Lines.nervous, line) ~= nil
+	end
+	M.debugForgetPlans(player)
+	M.debugVendorsBack(player)
+	data.inventory.plates = nil
+	order("plates", 2)
+	M.debugVendorOutcome(player, "short")
+	local line, jumpy = M.debugTell(player, name, 0)
+	check("a vendor about to short you looks jumpy", jumpy and nervousLine(line), line)
+	M.debugVendorOutcome(player, "noShow")
+	line, jumpy = M.debugTell(player, name)
+	check("one who won't deal today says so", not jumpy and table.find(Vendors.Lines.away, line) ~= nil, line)
+	M.debugVendorOutcome(player, "full")
+	line, jumpy = M.debugTell(player, name, 0.99)
+	check("one handing it all over is calm", not jumpy and table.find(Vendors.Lines.calm, line) ~= nil, line)
+	-- (rolled: the tell and the pickup agree, and walking off and back doesn't change either)
+	M.debugVendorOutcome(player, nil)
+	local first = { M.debugTell(player, name) }
+	local same = true
+	for _ = 1, 5 do
+		local again = { M.debugTell(player, name) }
+		same = same and again[1] == first[1] and again[2] == first[2]
+	end
+	check("coming back gets the same pickup", same)
+	M.debugForgetPlans(player)
+	table.clear(data.orders)
+	data.inventory.plates = nil
+	data.vendorTrust = {}
 
 	data.vendorTrust = saved.trust
 	table.clear(data.inventory)

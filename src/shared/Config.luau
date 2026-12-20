@@ -1305,6 +1305,12 @@ local Config = {
 		NoShowSeconds = 240,
 		BadOutcomeWeights = { short = 0.4, dud = 0.35, noShow = 0.25 },
 		RumorAccuracy = 0.8,
+		-- In person: walking up to a vendor (within Range studs) with an order waiting, they say
+		-- something. On a pickup that's about to go wrong they give themselves away Chance of the
+		-- time; on one that's fine, a vendor who isn't trusted still looks jumpy FalseAlarm of the
+		-- time. The pickup is settled for NoShowSeconds, so walking away and coming back later gets
+		-- a fresh one. They say it again after Repeat seconds.
+		Tell = { Chance = 0.75, FalseAlarm = 0.2, Range = 22, Repeat = 45 },
 	},
 
 	-- v0.4 police bribes (server: PoliceService, rules in Police/Bribe). A patrol that's tailing

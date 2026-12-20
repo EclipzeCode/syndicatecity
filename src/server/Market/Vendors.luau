@@ -71,6 +71,41 @@ function Vendors.rumor(reliability: number, honest: boolean): string
 	return if reliability < 0.65 and honest then "Word is they burn people. Often." else "People say boxes come up light here."
 end
 
+-- In person: whether the vendor looks jumpy. `bad`: this pickup is about to go wrong. `roll` is
+-- 0..1. (Config.VendorTrust.Tell)
+function Vendors.nervous(reliability: number, bad: boolean, roll: number): boolean
+	if bad then
+		return roll < CFG.Tell.Chance
+	end
+	return not Vendors.trusted(reliability) and roll < CFG.Tell.FalseAlarm
+end
+
+-- what a vendor says as the player walks up: jumpy, at ease, or not dealing today (a no-show)
+Vendors.Lines = {
+	nervous = {
+		"Quick. Take it and go.",
+		"Don't open it here. Just go.",
+		"Hurry up, I don't like this corner.",
+		"You didn't get it from me, alright?",
+		"Yeah, yeah, it's all there. Probably.",
+	},
+	calm = {
+		"Your order's here. Count it if you like.",
+		"All there, same as always.",
+		"Take your time. It's all there.",
+		"Here you go. Pleasure doing business.",
+	},
+	away = {
+		"Not today. Too many eyes. Come back later.",
+		"I've got nothing for you right now. Later.",
+	},
+}
+
+function Vendors.line(kind: "nervous" | "calm" | "away", roll: number): string
+	local lines = Vendors.Lines[kind]
+	return lines[math.clamp(math.floor(roll * #lines) + 1, 1, #lines)]
+end
+
 -- The player's own record with a vendor, as the Market app shows it.
 function Vendors.historyText(record: Record?): string
 	if not record or record.orders == 0 then

@@ -590,7 +590,15 @@ Each black-market vendor has a hidden reliability, from the Alley off Sixth (ver
 - **Duds:** the items look real and count as owned, but do nothing when used.
 - **No-show:** the vendor isn't there, and the player tries again in 4 minutes.
 
-The Market app lists every vendor. Each one shows a street rumour, true about 80% of the time per server, and the player's own record with them. The player can send orders to any vendor.
+The Market app lists every vendor. Each one shows a street rumor, true about 80% of the time per server, and the player's own record with them. The player can send orders to any vendor.
+
+**In person.** Walking up to a vendor with an order waiting (within 22 studs), they say something in a speech bubble:
+
+- Before a short or dud pickup, they look jumpy ("Quick. Take it and go.") 75% of the time.
+- On a pickup that's fine, a vendor who isn't trusted still looks jumpy 20% of the time, so it's a warning, not proof. Trusted vendors are calm when it's fine.
+- On a no-show, they say they're not dealing today.
+
+How the pickup goes is settled when the player first comes by, and stays settled for 4 minutes. So a jumpy vendor gives a real choice: take it now, or walk off and come back later for a fresh pickup. Walking off and straight back changes nothing.
 
 ### Smuggler ranks and job sizes
 
