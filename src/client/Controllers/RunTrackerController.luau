@@ -65,7 +65,11 @@ local function refresh()
 	local run = current
 	-- who the player is on a job with (PartnerService)
 	local partner = Players.LocalPlayer:GetAttribute("Partner")
-	if partner and utf8.len(partner) and (utf8.len(partner) :: number) > 12 then
+	-- (a host with a crew of several: how many, rather than every name)
+	local crewSize = Players.LocalPlayer:GetAttribute("CrewSize") :: number?
+	if partner and crewSize then
+		partner = `{crewSize} OTHERS`
+	elseif partner and utf8.len(partner) and (utf8.len(partner) :: number) > 12 then
 		partner = string.sub(partner, 1, utf8.offset(partner, 12) :: number - 1) .. "…"
 	end
 	-- (and what being a good team adds to the next job)
@@ -146,7 +150,7 @@ function RunTrackerController.init()
 	chip("Unseen", 4)
 	chip("Streak", 5)
 	chip("Partner", 6)
-	for _, name in { "Streak", "StreakPot", "HuntedBy", "Partner", "TeamShare", "FinishBy" } do
+	for _, name in { "Streak", "StreakPot", "HuntedBy", "Partner", "CrewSize", "TeamShare", "FinishBy" } do
 		Players.LocalPlayer:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()

@@ -545,7 +545,7 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 		Name = "CargoCrate",
 		Size = Vector3.new(3.4, 2.2, 3),
 		CFrame = if isVan
-			then CFrame.new(0, half.Y + 1.1, half.Z - 4.5)
+			then CFrame.new(0, half.Y + 1.1, half.Z - 2.6)
 			else CFrame.new(0, half.Y + 1.1, half.Z - 2),
 		Color = Palette.Wood,
 		Transparency = 1,
@@ -610,6 +610,24 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 		weld.Part1 = passenger
 		weld.Parent = passenger
 		passenger.Parent = model
+		-- a van seats two more behind them, ahead of the load bay (Config.Partners.Seats)
+		if isVan then
+			for _, x in { -seatX, seatX } do
+				local rear = Instance.new("Seat")
+				rear.Name = "RearSeat"
+				rear.Size = Vector3.new(2, 0.4, 2)
+				rear.CFrame = chassis.CFrame * CFrame.new(x, seatY, cabinOffsetZ + 2.1)
+				rear.Transparency = 1
+				rear.CanCollide = false
+				rear.CanTouch = false
+				rear.Massless = true
+				local rearWeld = Instance.new("WeldConstraint")
+				rearWeld.Part0 = chassis
+				rearWeld.Part1 = rear
+				rearWeld.Parent = rear
+				rear.Parent = model
+			end
+		end
 	end
 
 	local template = meshTemplate(vehicleType)

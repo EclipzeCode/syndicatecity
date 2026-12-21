@@ -260,9 +260,10 @@ if game:GetService("RunService"):IsStudio() then
 	task.spawn(function()
 		local tests = game:GetService("StudioTestService")
 		local ok, argument = pcall(tests.GetTestArgs, tests)
-		if ok and argument == "partners" then
+		if ok and (argument == "partners" or argument == "crew") then
+			-- ("crew": three of them)
 			local players = game:GetService("Players")
-			while #players:GetPlayers() < 2 do
+			while #players:GetPlayers() < (if argument == "crew" then 3 else 2) do
 				task.wait(0.5)
 			end
 			task.wait(12)

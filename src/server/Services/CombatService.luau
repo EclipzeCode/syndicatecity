@@ -34,7 +34,7 @@ local extraKnockoutHandlers: { (player: Player) -> boolean } = {}
 local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
 
 -- who shares the heat from a player's gunfire, if anyone (PartnerService)
-local heatMate: ((player: Player) -> Player?)? = nil
+local heatMate: ((player: Player) -> { Player })? = nil
 local rng = Random.new()
 
 local shotFired = Remotes.event("ShotFired")
@@ -182,8 +182,7 @@ end
 -- Heat from shooting, for the player and whoever they're working with.
 local function addHeat(player: Player, amount: number)
 	HeatService.add(player, amount)
-	local mate = heatMate and heatMate(player)
-	if mate then
+	for _, mate in if heatMate then heatMate(player) else {} do
 		HeatService.add(mate, amount)
 	end
 end
@@ -354,7 +353,7 @@ function CombatService.onCopHit(listener: (car: Model, shooter: Player) -> ())
 end
 
 -- Sets who shares the heat from a player's gunfire (nil: nobody).
-function CombatService.setHeatMate(mate: (player: Player) -> Player?)
+function CombatService.setHeatMate(mate: (player: Player) -> { Player })
 	heatMate = mate
 end
 

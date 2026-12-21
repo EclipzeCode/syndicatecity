@@ -37,6 +37,16 @@ return function(helpers)
 		check("nor from far off", Partners.unpaid(false, 100, 100, 0) == "away")
 		check("nor past the hour's limit", Partners.unpaid(true, 100, 100, CFG.MaxPerHour) == "limit")
 
+		-- crews
+		check("each of a crew of three makes less", Partners.pay(1000, "van", "kingpin", 0, 2) == 510 and Partners.pay(1000, "van", "kingpin", 0, 3) == 420, Partners.pay(1000, "van", "kingpin", 0, 3))
+		check("but more come, so it adds up to more", 3 * Partners.pay(1000, "van", "kingpin", 0, 3) > 2 * Partners.pay(1000, "van", "kingpin", 0, 2))
+		check("still less each than jobs of their own", Partners.pay(1000, "van", "kingpin", 0, 3) < 1000 / 2)
+		check("never more than the crew's biggest share", Partners.crewScale(9) == CFG.CrewScale[#CFG.CrewScale] and Partners.crewScale(0) == 1)
+		check("the host makes a bit more for each one", Partners.hostBonus(1000, 0, 2) == 150 and Partners.hostBonus(1000, 0, 3) == 200, Partners.hostBonus(1000, 0, 3))
+		check("and nothing for nobody", Partners.hostBonus(1000, 0, 0) == 0)
+		check("a van seats a crew of four", Partners.seats("van") == 3 and Partners.seats("car") == 1, `{Partners.seats("van")} {Partners.seats("car")}`)
+		check("on foot, anyone", Partners.seats("backpack") == CFG.CrewSize - 1)
+
 		local SEAT = Config.Weapons.Pistol.Seat
 		check("aim from a parked car is steady", SeatShooting.spread(0) == SEAT.Spread)
 		check("worse at speed, up to a point", SeatShooting.spread(SEAT.FullSpeed / 2) > SEAT.Spread and SeatShooting.spread(1000) == SEAT.Spread + SEAT.MovingSpread)
@@ -553,5 +563,159 @@ return function(helpers)
 		Jobs.debugPauseImpostors(false)
 	end
 
-	return { partnerRuleTests = partnerRuleTests, soloTests = soloTests, pairTests = pairTests }
+	-- Three players: a host and two riding along (ExecuteMultiplayerTestAsync(3, "crew")).
+	local function crewTests(services, host, a, b)
+		local Jobs, Partner, Economy, Heat = services.JobService, services.PartnerService, services.EconomyService, services.HeatService
+		local points = {}
+		for _, tag in { Config.Tags.Pickup, Config.Tags.Dropoff } do
+			for _, part in CollectionService:GetTagged(tag) do
+				points[part.Name] = part.Position
+			end
+		end
+		local everyone = { host, a, b }
+		for _, player in everyone do
+			services.GuideService.skip(player)
+			services.ProgressionService.debugSet(player, 900, "kingpin")
+			table.clear(services.PlayerDataService.get(player).debts)
+			Jobs.debugFail(player)
+			Heat.clear(player)
+		end
+		Partner.leave(host)
+		Partner.debugReset()
+		local function all(position)
+			for i, player in everyone do
+				teleport(player, position + Vector3.new(6 * (i - 1), 0, 0))
+			end
+			task.wait(0.3)
+		end
+		local function take(kindId)
+			Jobs.debugFail(host)
+			local contract = Jobs.debugBoardKind(kindId)
+			local ok, err = Jobs.debugAccept(host, contract and contract.id)
+			check(`the host takes a {kindId} job`, ok, err)
+			Jobs.debugSetTrait(host, nil)
+			Jobs.debugSetScam(host, false)
+			all(points[contract.pickupName])
+			return contract
+		end
+		local function dirty(player)
+			return Economy.balance(player, "dirty")
+		end
+
+		-- a car job: room for one
+		take("car")
+		check("one comes along", Partner.invite(host, a.UserId) and Partner.answer(a, true))
+		local ok, err = Partner.invite(host, b.UserId)
+		check("a car has no room for another", not ok and string.find(err or "", "only room for one") ~= nil, err)
+		Partner.leave(host)
+
+		-- a van job: room for three
+		local contract = take("van")
+		check("the first says yes", Partner.invite(host, a.UserId) and Partner.answer(a, true))
+		ok, err = Partner.invite(a, b.UserId)
+		check("only the host brings people", not ok and string.find(err or "", "someone else's") ~= nil, err)
+		ok, err = Partner.invite(host, b.UserId)
+		check("then the second's asked", ok and Partner.debugInvite(b) ~= nil, err)
+		check("and says yes", Partner.answer(b, true))
+		local crew = Partner.debugCrew(host)
+		check("that's a crew of three", crew ~= nil and #crew.members == 2 and Partner.debugCrew(a) == crew and Partner.debugCrew(b) == crew)
+		check("the host's name is on both", a:GetAttribute("PartnerId") == host.UserId and b:GetAttribute("PartnerId") == host.UserId and b:GetAttribute("Partner") == host.DisplayName)
+		check("and both their names on the host", host:GetAttribute("CrewSize") == 2 and string.find(host:GetAttribute("Partner") or "", a.DisplayName, 1, true) ~= nil and string.find(host:GetAttribute("Partner") or "", b.DisplayName, 1, true) ~= nil, host:GetAttribute("Partner"))
+		check("none of them can take a job meanwhile", not Jobs.debugAccept(b))
+
+		-- four in the van
+		local car = services.VehicleService.debugGive(host, "Van", host.Character:GetPivot() * CFrame.new(0, 4, 18))
+		task.wait(0.5)
+		local rear = {}
+		for _, seat in car:GetChildren() do
+			if seat.Name == "RearSeat" then
+				table.insert(rear, seat)
+			end
+		end
+		check("a van has two seats in the back", #rear == 2, #rear)
+		car.DriverSeat:Sit(host.Character:FindFirstChildOfClass("Humanoid"))
+		car.PassengerSeat:Sit(a.Character:FindFirstChildOfClass("Humanoid"))
+		if rear[1] then
+			rear[1]:Sit(b.Character:FindFirstChildOfClass("Humanoid"))
+		end
+		check("they all fit", waitFor(3, function()
+			return car.DriverSeat.Occupant ~= nil and car.PassengerSeat.Occupant ~= nil and rear[1] ~= nil and rear[1].Occupant ~= nil
+		end))
+		check("the back seat can shoot too", SeatShooting.seatOf(b) == rear[1])
+		check("all of them count as along", #Partner.crewAlong(host, true) == 2)
+
+		-- heat reaches all of them
+		for _, player in everyone do
+			Heat.clear(player)
+		end
+		b.Character:FindFirstChildOfClass("Humanoid"):EquipTool(b.Backpack:FindFirstChild("Pistol"))
+		task.wait(0.6)
+		services.CombatService.debugFire(b, rear[1].Position + Vector3.new(0, 60, 0), SeatShooting.origin(rear[1], car))
+		check("one shot heats all three", Heat.getHeat(b) > 0 and Heat.getHeat(host) > 0 and Heat.getHeat(a) > 0, `{Heat.getHeat(host)} {Heat.getHeat(a)} {Heat.getHeat(b)}`)
+		for _, player in everyone do
+			Heat.clear(player)
+			player.Character:FindFirstChildOfClass("Humanoid").Sit = false
+		end
+		task.wait(0.4)
+
+		-- paid
+		Jobs.debugLoad(host)
+		crew.trip = 100
+		for _, member in crew.members do
+			member.ridden = 100
+		end
+		all(points[contract.dropoffName])
+		local had = { dirty(host), dirty(a), dirty(b) }
+		Jobs.debugHandOver(host, 999)
+		waitFor(3, function()
+			return dirty(host) ~= had[1]
+		end)
+		task.wait(0.3)
+		-- (the board doesn't always say what a job pays: worked out from the riders' cut)
+		local cut, hostGot = dirty(a) - had[2], dirty(host) - had[1]
+		local jobPay = cut / (CFG.PayShare * Partners.crewScale(2))
+		check("each rider gets the crew's cut", cut > 0 and dirty(b) - had[3] == cut, `{cut} {dirty(b) - had[3]}`)
+		check("and the host a bigger bonus", math.abs(hostGot - jobPay * (1 + CFG.HostBonus + CFG.HostExtra)) <= 20, `{hostGot} for about {jobPay}`)
+		check("still together after", Partner.debugCrew(b) == crew and crew.jobs == 1)
+
+		-- one leaves, the rest carry on
+		take("van")
+		check("one can leave", Partner.leave(a) and Partner.debugCrew(a) == nil and Partner.debugCrew(b) == crew)
+		check("the names catch up", host:GetAttribute("Partner") == b.DisplayName and host:GetAttribute("CrewSize") == nil and a:GetAttribute("PartnerId") == nil)
+		check("and there's room again", Partner.invite(host, a.UserId) and Partner.answer(a, true) and #crew.members == 2)
+
+		-- the host's arrested: the nearest takes over
+		services.VehicleService.debugGive(host, "Van", host.Character:GetPivot() * CFrame.new(0, 4, 18))
+		task.wait(0.5)
+		Jobs.debugLoad(host)
+		waitFor(6, function()
+			return host:GetAttribute("HasCargo") == true
+		end)
+		crew.trip = 30
+		for _, member in crew.members do
+			member.ridden = 30
+		end
+		teleport(a, host.Character:GetPivot().Position + Vector3.new(20, 0, 0))
+		teleport(b, host.Character:GetPivot().Position + Vector3.new(5, 0, 0))
+		task.wait(0.3)
+		services.EvidenceService.debugClear(host)
+		Heat.raiseTo(host, Config.Heat.WantedThreshold + 5)
+		services.PoliceService.bust(host)
+		check("the nearest one takes the cargo", waitFor(3, function()
+			return Jobs.finishingFor(b) == host
+		end) and Jobs.finishingFor(a) ~= host, `{Jobs.finishingFor(b)} {Jobs.finishingFor(a)}`)
+		check("and nobody new joins meanwhile", crew.finishing == true)
+		Jobs.stopFinishing(b)
+		Partner.leave(host)
+		for _, player in everyone do
+			Jobs.debugFail(player)
+			Heat.clear(player)
+			if player:GetAttribute("Jailed") then
+				services.JailService.release(player, "served")
+			end
+		end
+		check("the crew's gone at the end", Partner.debugCrew(a) == nil and Partner.debugCrew(b) == nil and host:GetAttribute("Partner") == nil)
+	end
+
+	return { partnerRuleTests = partnerRuleTests, soloTests = soloTests, pairTests = pairTests, crewTests = crewTests }
 end

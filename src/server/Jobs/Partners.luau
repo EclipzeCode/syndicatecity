@@ -33,9 +33,20 @@ function Partners.paidAs(kindId: string?, rankId: string?): JobKinds.Kind
 	return Config.Jobs.Kinds[math.min(index, limit)] or kind
 end
 
--- The partner's cut of a job that paid `jobPay`. It's on top of what the host gets. `team`: teamShare.
-function Partners.pay(jobPay: number, kindId: string?, rankId: string?, team: number?): number
-	return round10(jobPay * CFG.PayShare * (1 + (team or 0)) * Partners.paidAs(kindId, rankId).PayScale / JobKinds.of(kindId).PayScale)
+-- How much of a partner's cut each of `size` riders gets (1: just one along).
+function Partners.crewScale(size: number?): number
+	return CFG.CrewScale[math.clamp(size or 1, 1, #CFG.CrewScale)]
+end
+
+-- The partner's cut of a job that paid `jobPay`. It's on top of what the host gets. `team`:
+-- teamShare; `size`: how many rode along.
+function Partners.pay(jobPay: number, kindId: string?, rankId: string?, team: number?, size: number?): number
+	return round10(jobPay * CFG.PayShare * Partners.crewScale(size) * (1 + (team or 0)) * Partners.paidAs(kindId, rankId).PayScale / JobKinds.of(kindId).PayScale)
+end
+
+-- How many can come along on a `kindId` job: the seats its vehicle has beside the driver.
+function Partners.seats(kindId: string?): number
+	return math.min(CFG.Seats[JobKinds.of(kindId).Id] or 1, CFG.CrewSize - 1)
 end
 
 -- A good team: what both make on top of their part for their `count`-th job in a row together.
@@ -50,9 +61,13 @@ function Partners.finishSeconds(drive: number): number
 	return math.ceil(math.clamp(drive * F.Slack + F.Extra, F.Min, F.Max) / 5) * 5
 end
 
--- What the host makes on top for bringing someone.
-function Partners.hostBonus(jobPay: number, team: number?): number
-	return round10(jobPay * (CFG.HostBonus + (team or 0)))
+-- What the host makes on top for bringing `count` people (1 if nil) who were paid.
+function Partners.hostBonus(jobPay: number, team: number?, count: number?): number
+	local n = count or 1
+	if n <= 0 then
+		return 0
+	end
+	return round10(jobPay * (CFG.HostBonus + CFG.HostExtra * (n - 1) + (team or 0)))
 end
 
 function Partners.streetRep(kindId: string?, tier: string?, rankId: string?): number

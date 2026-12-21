@@ -346,7 +346,6 @@ end
 local function setupPlayerCar(player: Player, car: Model)
 	local chassis = car.PrimaryPart :: BasePart
 	local driverSeat = car:FindFirstChild("DriverSeat") :: VehicleSeat
-	local passengerSeat = car:FindFirstChild("PassengerSeat") :: Seat?
 	car:SetAttribute("OwnerUserId", player.UserId)
 
 	local drive = Instance.new("ProximityPrompt")
@@ -361,8 +360,16 @@ local function setupPlayerCar(player: Player, car: Model)
 		-- only the owner drives (or whoever it's been lent to); anyone can ride along
 		if who == player or borrowed[who] == car then
 			sit(who, driverSeat)
-		elseif passengerSeat then
-			sit(who, passengerSeat)
+		else
+			-- the front seat first, then the back (a van has two there)
+			for _, name in { "PassengerSeat", "RearSeat" } do
+				for _, seat in car:GetChildren() do
+					if seat.Name == name and seat:IsA("Seat") and not seat.Occupant then
+						sit(who, seat)
+						return
+					end
+				end
+			end
 		end
 	end)
 
@@ -1116,9 +1123,9 @@ function VehicleService.lend(owner: Player, to: Player, reach: number): Model?
 		end
 	end
 	borrowed[to] = car
-	local passengerSeat = car:FindFirstChild("PassengerSeat")
 	local driverSeat = car:FindFirstChild("DriverSeat")
-	if humanoid.SeatPart and humanoid.SeatPart == passengerSeat and driverSeat and driverSeat:IsA("VehicleSeat") then
+	-- (from any of the other seats)
+	if humanoid.SeatPart and humanoid.SeatPart.Parent == car and humanoid.SeatPart ~= driverSeat and driverSeat and driverSeat:IsA("VehicleSeat") then
 		task.spawn(function()
 			humanoid:UnequipTools()
 			local giveUp = os.clock() + 4

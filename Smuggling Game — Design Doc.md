@@ -848,6 +848,17 @@ Build 1 of the plan for bests, heists and server events.
 - **Friends:** each best also goes in an ordered data store keyed by user id, one per route (`RouteBest_` plus a hash of the route) and one each for the others (`BestPayout`, `BestStreak`, `BestEscape`). Friends who have played are read with one `BatchGetAsync` per store, both cached. Someone with "show my stats" off isn't written.
 - **Testing:** `Debug:Invoke("bests")` fills in sample bests and a friend called Speedy. `NewBest` logs each new route best.
 
+## Crews — what's built
+
+Build 2 of the plan for bests, heists and server events.
+
+- **Up to four:** a host on a job can bring up to three others, as many as the job's vehicle seats: one on a car, boat or plane job, three in a van or on foot (`Config.Partners.CrewSize`, `Seats`). Only the host invites. "Bring someone else" sits under the crew line on the phone while there's room.
+- **Vans seat four:** two rear seats behind the cab, and the cargo crate moved back to make room. The drive prompt fills the front passenger seat, then the back. Riders in the back can shoot from the seat too.
+- **Pay:** each rider gets the partner's 60% times `CrewScale` for how many came (100%, 85%, 70%), so 60%, 51% or 42% of the job each. The host's bonus grows from 10% by 5% for each extra rider who was paid. A crew of four makes 246% of one job all told, about 62% each: well short of four jobs of their own (`tools/balance_v04.py`). The good-team bonus adds to everyone's share.
+- **Everything else carries over:** heat from anyone's shots reaches everyone close by. Each rider is paid only for riding along. If the host is arrested, the nearest rider takes over the cargo. If a rider is arrested, the host can still deliver in time for their cut. Any rider can do the talking. A rider can leave on their own and the crew carries on; it ends when the last one goes.
+- **On screen:** a rider sees "WITH HOST", the host sees "WITH NAME" or "WITH 2 OTHERS". Each rider gets their own delivery alert.
+- **Testing:** `ExecuteMultiplayerTestAsync(3, "crew")` runs the three-player tests; `(2, "partners")` still runs the two-player ones.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

@@ -23,7 +23,7 @@ function SeatShooting.seatOf(player: Player): (BasePart?, Model?)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local seat = humanoid and humanoid.SeatPart
 	local car = seat and seat.Parent
-	if mate == nil or not seat or seat.Name ~= "PassengerSeat" or not car or not car:IsA("Model") or not car.PrimaryPart then
+	if mate == nil or not seat or (seat.Name ~= "PassengerSeat" and seat.Name ~= "RearSeat") or not car or not car:IsA("Model") or not car.PrimaryPart then
 		return nil, nil
 	end
 	if car:GetAttribute("OwnerUserId") ~= mate then

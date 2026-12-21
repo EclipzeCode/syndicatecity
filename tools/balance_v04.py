@@ -54,7 +54,8 @@ CFG = dict(
     surprise_players={"careless": (0.6, 0.5), "typical": (0.85, 0.3), "perfect": (1, 0.3)},
     # jobs with a friend (Config.Partners): the partner's share of the pay (never of a job more than
     # one size above their rank) and of the Street Rep, the host's extra, and paid jobs an hour
-    partners=dict(pay=0.6, rep=0.5, host=0.1, per_hour=20, surprise=0.35, chase_share=0.6, team_step=0.05, team_max=0.15),
+    partners=dict(pay=0.6, rep=0.5, host=0.1, per_hour=20, surprise=0.35, chase_share=0.6, team_step=0.05, team_max=0.15,
+                  crew_scale=[1, 0.85, 0.7], host_extra=0.05),
     # average tier pay before the loop rework, to compare with (v0.7)
     old_pay={"Routine": 575, "Standard": 1050, "High-value": 1850},
     players={"careless": (0.3, 0.2, 0.4, 2.0, 30), "typical": (0.5, 0.45, 0.65, 0.9, 20), "perfect": (1, 1, 1, 0, 0)},
@@ -293,3 +294,12 @@ for kind in KINDS:
         rate = cut * min(1 / m, P["per_hour"] / 60)
         row += f"{rate:9.0f} ({rate / best_rate(rank):4.0%})"
     print(row)
+
+# crews (Config.Partners.CrewScale): what each rider and the host make, and the crew all told, set
+# against everyone running a job of their own
+print(f"\n{'crew':6}{'each rider':>11}{'host +':>8}{'all told':>10}{'vs all solo':>13}")
+for size in range(1, len(P["crew_scale"]) + 1):
+    each = P["pay"] * P["crew_scale"][size - 1]
+    host = P["host"] + P["host_extra"] * (size - 1)
+    total = 1 + host + each * size
+    print(f"{size + 1:<6}{each:11.0%}{host:8.0%}{total:10.0%}{total / (size + 1):13.0%}")

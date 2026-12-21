@@ -1,22 +1,27 @@
 --!strict
--- Jobs with a friend: a player on a job (the host) brings one other player along. The job stays the
--- host's: JobService knows nothing of partners beyond the hooks set here. The partner is sent the
+-- Jobs with friends: a player on a job (the host) brings up to Config.Partners.CrewSize - 1 others
+-- along, as many as the job's vehicle has seats for (Jobs/Partners.seats). The job stays the
+-- host's: JobService knows nothing of the crew beyond the hooks set here. Each member is sent the
 -- same job updates (with `host` in the details), and is paid on top of the host when it's
 -- delivered, if they rode along for most of the trip and were there at the end (Jobs/Partners).
--- They can't cancel or skim, and lose nothing when a job goes wrong.
+-- The more of them came, the smaller each cut. They can't cancel or skim, and lose nothing when a
+-- job goes wrong.
 --
--- With the host close by, the partner can do the talking at the pickup and the dropoff (standIn).
--- Jobs in a row that go well are worth more to both (Partners.teamShare; the TeamShare attribute is
--- what the next one adds). If one of them is arrested with the cargo loaded the other can still
--- finish: the partner takes over the host's job for a while (JobService.bust), or the host delivers
--- it in time for the partner to be paid. FinishBy on whoever's left is when that runs out.
+-- With the host close by, a member can do the talking at the pickup and the dropoff (standIn).
+-- Jobs in a row that go well are worth more to all of them (Partners.teamShare; the TeamShare
+-- attribute is what the next one adds). If someone is arrested with the cargo loaded the rest can
+-- still finish: the nearest member takes over the host's job for a while (JobService.bust), or the
+-- host delivers it in time for an arrested member to be paid. FinishBy on whoever's left is when
+-- that runs out. That happens once a job.
 --
--- A pair stays together from job to job until either ends it, one leaves or is jailed, or the host
--- has had no job for a while. Invites come from the host's phone, or by saying yes when someone
--- gets in their car. The Partner attribute on both is the other's name, PartnerId their user id.
+-- A crew stays together from job to job until the host ends it, everyone leaves, the host leaves
+-- or is jailed, or the host has had no job for a while; a member can leave on their own. Invites
+-- come from the host's phone, or by saying yes when someone gets in their car. On a member the
+-- Partner attribute is the host's name and PartnerId the host's user id; on the host, Partner names
+-- the crew, PartnerId is the first member's id and CrewSize how many there are (2 or more).
 --
--- The partner can shoot from the passenger seat (shared: SeatShooting), heat from either's gunfire
--- goes to both, and rivals come for the cargo more often (SurpriseService).
+-- Members can shoot from the passenger seats (shared: SeatShooting), heat from anyone's gunfire
+-- goes to the others close by, and rivals come for the cargo more often (SurpriseService).
 --
 -- Remotes: InvitePartner (userId) -> (ok, err?); AnswerInvite (accept) -> (ok, err?);
 -- LeavePartner () -> ok; PartnerUpdate -> client: a PartnerUpdate (Types)
@@ -45,30 +50,37 @@ local VehicleService = require(script.Parent.VehicleService)
 local CFG = Config.Partners
 local CHECK_SECONDS = 1
 
-type Pair = {
-	host: Player,
-	partner: Player,
-	-- this job, since the cargo was loaded (or they joined): seconds it's taken, and how many of
-	-- them the partner was along for
-	trip: number,
+type Member = {
+	player: Player,
+	-- seconds of this job's trip they were along for
 	ridden: number,
+	-- they were arrested on this job: the host has until then (server time) to deliver it for them
+	-- to be paid
+	owedUntil: number?,
+}
+
+export type Crew = {
+	host: Player,
+	-- in the order they joined
+	members: { Member },
+	-- this job, since the cargo was loaded (or they joined): seconds it's taken
+	trip: number,
 	-- when the host last had a job (os.clock())
 	busyAt: number,
 	-- deliveries together
 	jobs: number,
 	-- jobs in a row that went well
 	team: number,
-	-- the partner was arrested on this job: the host has until then (server time) to deliver it for
-	-- the partner to be paid
-	finishBy: number?,
+	-- someone was arrested on this job and the rest are finishing it: once a job
+	finishing: boolean,
 	-- who was after the host when last checked (a syndicate)
 	huntedBy: string?,
 }
 
 local PartnerService = {}
 
--- by either of the two
-local pairOf: { [Player]: Pair } = {}
+-- by any of them
+local crewOf: { [Player]: Crew } = {}
 -- invites waiting for an answer, by who was asked
 local invites: { [Player]: { host: Player, expires: number } } = {}
 -- when each host last asked each player (os.clock())
@@ -95,18 +107,50 @@ local function note(player: Player, title: string, text: string)
 	tell(player, { kind = "note", title = title, text = text })
 end
 
--- Whether a partner can do the talking on this job: not when the cargo's on the host's back.
+local function memberOf(crew: Crew, player: Player): Member?
+	for _, member in crew.members do
+		if member.player == player then
+			return member
+		end
+	end
+	return nil
+end
+
+-- "Ann", "Ann and Bo", "Ann, Bo and Cy"
+local function namesOf(players: { Player }): string
+	local names = {}
+	for _, player in players do
+		table.insert(names, player.DisplayName)
+	end
+	if #names <= 1 then
+		return names[1] or ""
+	end
+	return `{table.concat(names, ", ", 1, #names - 1)} and {names[#names]}`
+end
+
+local function memberPlayers(crew: Crew): { Player }
+	local list = {}
+	for _, member in crew.members do
+		table.insert(list, member.player)
+	end
+	return list
+end
+
+-- Whether a member can do the talking on this job: not when the cargo's on the host's back.
 local function canStandIn(contract: Types.Contract): boolean
 	return CFG.StandIn and not contract.starter and JobKinds.of(contract.kind).Id ~= "backpack"
 end
 
--- Job news for the partner's phone. `host` in the details marks it as someone else's job, and
--- `passcode` that they can do the talking on it.
-local function sendJob(pair: Pair, status: string, contract: Types.Contract, details: Types.ContractDetails?)
-	if pair.partner.Parent == Players then
-		local mine: Types.ContractDetails = details or {}
-		mine.host = pair.host.DisplayName
-		contractUpdated:FireClient(pair.partner, status, contract, mine)
+-- Job news for the members' phones (just `only`'s, if given). `host` in the details marks it as
+-- someone else's job, and `passcode` that they can do the talking on it.
+local function sendJob(crew: Crew, status: string, contract: Types.Contract, details: Types.ContractDetails?, only: Player?)
+	for _, member in crew.members do
+		local player = member.player
+		if player.Parent == Players and (only == nil or only == player) then
+			local mine: Types.ContractDetails = table.clone(details or {})
+			mine.host = crew.host.DisplayName
+			contractUpdated:FireClient(player, status, contract, mine)
+		end
 	end
 end
 
@@ -135,7 +179,7 @@ local function paidThisHour(player: Player): number
 end
 
 ---------------------------------------------------------------------------------------------------
--- Pairing up and splitting
+-- Joining and leaving
 ---------------------------------------------------------------------------------------------------
 
 local function dropInvite(target: Player)
@@ -145,94 +189,169 @@ local function dropInvite(target: Player)
 	end
 end
 
--- What the pair's next job together adds for both.
-local function showTeam(pair: Pair, count: number)
-	pair.team = count
+-- What the crew's next job together adds for all of them.
+local function showTeam(crew: Crew, count: number)
+	crew.team = count
 	local share = Partners.teamShare(count + 1)
-	for _, player in { pair.host, pair.partner } do
-		player:SetAttribute("TeamShare", if share > 0 then share else nil)
+	crew.host:SetAttribute("TeamShare", if share > 0 and #crew.members > 0 then share else nil)
+	for _, member in crew.members do
+		member.player:SetAttribute("TeamShare", if share > 0 then share else nil)
 	end
 end
 
-local function clearFinish(pair: Pair)
-	if pair.finishBy then
-		pair.finishBy = nil
-		pair.host:SetAttribute("FinishBy", nil)
+-- The host's FinishBy: the soonest an arrested member's cut runs out.
+local function showOwed(crew: Crew)
+	local soonest: number? = nil
+	for _, member in crew.members do
+		if member.owedUntil and (not soonest or member.owedUntil < soonest) then
+			soonest = member.owedUntil
+		end
+	end
+	-- (a member finishing the host's job has their own FinishBy: JobService)
+	local finishing = false
+	for _, member in crew.members do
+		finishing = finishing or JobService.finishingFor(member.player) == crew.host
+	end
+	if not finishing then
+		crew.host:SetAttribute("FinishBy", soonest)
 	end
 end
 
--- Ends the pair. `hostText` and `partnerText` say why, to each of them.
-local function split(pair: Pair, reason: string, hostText: string, partnerText: string)
-	if pairOf[pair.host] ~= pair then
+local function clearOwed(crew: Crew)
+	for _, member in crew.members do
+		member.owedUntil = nil
+	end
+	showOwed(crew)
+end
+
+-- The names on everyone (see the top).
+local function showNames(crew: Crew)
+	local host = crew.host
+	local players = memberPlayers(crew)
+	host:SetAttribute("Partner", if #players > 0 then namesOf(players) else nil)
+	host:SetAttribute("PartnerId", if players[1] then players[1].UserId else nil)
+	host:SetAttribute("CrewSize", if #players > 1 then #players else nil)
+	for _, player in players do
+		player:SetAttribute("Partner", host.DisplayName)
+		player:SetAttribute("PartnerId", host.UserId)
+	end
+end
+
+-- Takes `member` out of the crew. `hostText` and `memberText` say why, to each of them (nil: tell
+-- the host nothing, unless they're left alone). The crew ends with its last member.
+local function removeMember(crew: Crew, member: Member, reason: string, hostText: string?, memberText: string)
+	if crewOf[member.player] ~= crew then
 		return
 	end
-	-- (a job one of them was finishing for the other ends with it)
-	if JobService.finishingFor(pair.partner) == pair.host then
-		JobService.stopFinishing(pair.partner)
+	local player = member.player
+	-- (a job they were finishing for the host ends with it)
+	if JobService.finishingFor(player) == crew.host then
+		JobService.stopFinishing(player)
+		crew.finishing = false
 	end
-	clearFinish(pair)
-	showTeam(pair, 0)
-	pairOf[pair.host], pairOf[pair.partner] = nil, nil
-	pair.host:SetAttribute("Partner", nil)
-	pair.partner:SetAttribute("Partner", nil)
-	pair.host:SetAttribute("PartnerId", nil)
-	pair.partner:SetAttribute("PartnerId", nil)
-	local job = JobService.progressOf(pair.host)
-	if job then
-		sendJob(pair, "canceled", job.contract)
+	table.remove(crew.members, table.find(crew.members, member) :: number)
+	crewOf[player] = nil
+	player:SetAttribute("Partner", nil)
+	player:SetAttribute("PartnerId", nil)
+	player:SetAttribute("TeamShare", nil)
+	local job = JobService.progressOf(crew.host)
+	if player.Parent == Players then
+		if job then
+			contractUpdated:FireClient(player, "canceled", job.contract, { host = crew.host.DisplayName })
+		end
+		runUpdated:FireClient(player, nil)
 	end
-	if pair.partner.Parent == Players then
-		runUpdated:FireClient(pair.partner, nil)
+	note(player, "No longer riding along", memberText)
+	showOwed(crew)
+	if #crew.members == 0 then
+		crewOf[crew.host] = nil
+		crew.host:SetAttribute("TeamShare", nil)
+		crew.host:SetAttribute("FinishBy", nil)
+		note(crew.host, "On your own again", hostText or memberText)
+	elseif hostText then
+		note(crew.host, `{player.DisplayName} is out`, hostText)
 	end
-	note(pair.host, "On your own again", hostText)
-	note(pair.partner, "No longer riding along", partnerText)
-	Analytics.event(pair.host, "PartnerSplit", pair.jobs, { reason })
+	showNames(crew)
+	Analytics.event(crew.host, "PartnerSplit", crew.jobs, { reason })
 end
 
-local function pairUp(host: Player, partner: Player)
-	local pair: Pair = { host = host, partner = partner, trip = 0, ridden = 0, busyAt = os.clock(), jobs = 0, team = 0, finishBy = nil, huntedBy = nil }
-	pairOf[host], pairOf[partner] = pair, pair
-	host:SetAttribute("Partner", partner.DisplayName)
-	partner:SetAttribute("Partner", host.DisplayName)
-	host:SetAttribute("PartnerId", partner.UserId)
-	partner:SetAttribute("PartnerId", host.UserId)
-	note(host, `{partner.DisplayName} is in`, `You make {math.round(CFG.HostBonus * 100)}% more with them along. Keep them close.`)
-	Analytics.event(host, "PartnerJoined", 1, { ProgressionService.rank(host).Id, ProgressionService.rank(partner).Id })
+-- Ends the crew. `hostText` and `memberText` say why.
+local function disband(crew: Crew, reason: string, hostText: string, memberText: string)
+	for _, member in table.clone(crew.members) do
+		removeMember(crew, member, reason, if #crew.members == 1 then hostText else nil, memberText)
+	end
+end
+
+local function join(host: Player, player: Player)
+	local crew: Crew = crewOf[host]
+		or { host = host, members = {}, trip = 0, busyAt = os.clock(), jobs = 0, team = 0, finishing = false, huntedBy = nil }
+	crewOf[host] = crew
+	table.insert(crew.members, { player = player, ridden = 0, owedUntil = nil })
+	crewOf[player] = crew
+	showNames(crew)
+	showTeam(crew, crew.team)
+	note(
+		host,
+		`{player.DisplayName} is in`,
+		if #crew.members == 1
+			then `You make {math.round(CFG.HostBonus * 100)}% more with them along. Keep them close.`
+			else `That's {#crew.members} riding with you. Keep them close.`
+	)
+	for _, member in crew.members do
+		if member.player ~= player then
+			note(member.player, `{player.DisplayName} is in`, `They're riding with {host.DisplayName} too.`)
+		end
+	end
+	Analytics.event(host, "PartnerJoined", #crew.members, { ProgressionService.rank(host).Id, ProgressionService.rank(player).Id })
 	-- bring them up to date with the job
 	local job = JobService.progressOf(host)
 	if job then
 		local passcode = if canStandIn(job.contract) then job.passcode else nil
-		sendJob(pair, "accepted", job.contract, { passcode = passcode })
+		sendJob(crew, "accepted", job.contract, { passcode = passcode }, player)
 		if job.loadedAt then
-			sendJob(pair, "pickedUp", job.contract, { collector = job.collector, passcode = passcode })
-			runUpdated:FireClient(partner, job.run)
+			sendJob(crew, "pickedUp", job.contract, { collector = job.collector, passcode = passcode }, player)
+			runUpdated:FireClient(player, job.run)
 		end
 	end
 end
 
--- The host's partner, if one is along for the ride: close by, or in the seat beside them.
+-- The crew members along for the host's ride: close by, or in the host's car with `inCar`.
+function PartnerService.crewAlong(host: Player, inCar: boolean?): { Player }
+	local crew = crewOf[host]
+	local list = {}
+	if not crew or crew.host ~= host then
+		return list
+	end
+	local car = if inCar then VehicleService.getOccupiedCar(host) else nil
+	for _, member in crew.members do
+		local player = member.player
+		if apart(host, player) <= CFG.NearDistance and (not inCar or (car ~= nil and VehicleService.getOccupiedCar(player) == car)) then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- The first of the host's crew along for the ride, if any (see crewAlong).
 function PartnerService.along(host: Player, inCar: boolean?): Player?
-	local pair = pairOf[host]
-	if not pair or pair.host ~= host or apart(host, pair.partner) > CFG.NearDistance then
-		return nil
-	end
-	if inCar then
-		local car = VehicleService.getOccupiedCar(host)
-		if not car or VehicleService.getOccupiedCar(pair.partner) ~= car then
-			return nil
-		end
-	end
-	return pair.partner
+	return PartnerService.crewAlong(host, inCar)[1]
 end
 
--- Who shares the heat when `player` shoots: the other of the two, if they're together.
-local function heatMate(player: Player): Player?
-	local pair = pairOf[player]
-	if not CFG.SharedHeat or not pair then
-		return nil
+-- Who shares the heat when `player` shoots: the rest of the crew close by.
+local function heatMates(player: Player): { Player }
+	local crew = crewOf[player]
+	local list = {}
+	if not CFG.SharedHeat or not crew then
+		return list
 	end
-	local other = if pair.host == player then pair.partner else pair.host
-	return if apart(player, other) <= CFG.NearDistance then other else nil
+	local everyone = memberPlayers(crew)
+	table.insert(everyone, crew.host)
+	for _, other in everyone do
+		if other ~= player and apart(player, other) <= CFG.NearDistance then
+			table.insert(list, other)
+		end
+	end
+	return list
 end
 
 -- Why `target` can't join `host` now, or nil if they can. Checked when they're asked and again
@@ -240,12 +359,19 @@ end
 local function whyNot(host: Player, target: Player): string?
 	local name = target.DisplayName
 	local job = JobService.progressOf(host)
-	if not job then
+	local crew = crewOf[host]
+	if crew and crew.host ~= host then
+		return "You're riding on someone else's job"
+	elseif not job then
 		return "Take a job first"
 	elseif job.contract.starter then
 		return "Do your first job on your own"
-	elseif pairOf[host] then
-		return if pairOf[host].host == host then "You already have a partner" else "You're riding on someone else's job"
+	elseif crew and #crew.members >= Partners.seats(job.contract.kind) then
+		return if Partners.seats(job.contract.kind) == 1
+			then `There's only room for one more on a {string.lower(JobKinds.of(job.contract.kind).Name)} job`
+			else "Your crew's full"
+	elseif crew and crew.finishing then
+		return "Not while your crew's finishing this one"
 	elseif job.loadedAt and os.clock() - job.loadedAt > CFG.JoinSeconds then
 		return "It's too late to bring someone in on this run"
 	elseif target == host or target.Parent ~= Players or not PlayerDataService.get(target) then
@@ -254,7 +380,7 @@ local function whyNot(host: Player, target: Player): string?
 		return `{name} isn't taking invites`
 	elseif JobService.isGuided(target) then
 		return `{name} is still on their first job`
-	elseif JobService.isOnJob(target) or pairOf[target] then
+	elseif JobService.isOnJob(target) or crewOf[target] then
 		return `{name} is busy with another job`
 	elseif target:GetAttribute("Jailed") or HeatService.isWanted(target) then
 		return `{name} has the police to deal with`
@@ -298,6 +424,7 @@ function PartnerService.invite(host: Player, userId: unknown): (boolean, string?
 	asked[host][target.UserId] = now
 	invites[target] = { host = host, expires = now + CFG.InviteSeconds }
 	local contract = (JobService.progressOf(host) :: JobService.Progress).contract
+	local crew = crewOf[host]
 	tell(target, {
 		kind = "invite",
 		name = host.DisplayName,
@@ -305,7 +432,7 @@ function PartnerService.invite(host: Player, userId: unknown): (boolean, string?
 		place = contract.dropoffName,
 		-- (an undisclosed job keeps its secret, and goods aren't priced on the card)
 		pay = if contract.payout > 0 and contract.terms ~= "items"
-			then Partners.pay(contract.payout, contract.kind, ProgressionService.rank(target).Id)
+			then Partners.pay(contract.payout, contract.kind, ProgressionService.rank(target).Id, nil, (if crew then #crew.members else 0) + 1)
 			else nil,
 		seconds = CFG.InviteSeconds,
 	})
@@ -328,27 +455,27 @@ function PartnerService.answer(target: Player, accept: unknown): (boolean, strin
 	local problem = whyNot(host, target)
 	if problem then
 		-- (the reasons are worded for the host)
-		note(host, "No partner", `{problem}.`)
+		note(host, "Nobody new", `{problem}.`)
 		return false, "You can't join them now"
 	end
 	-- (the wait is for people who said no: two who split up can team up again at once)
 	if asked[host] then
 		asked[host][target.UserId] = nil
 	end
-	pairUp(host, target)
+	join(host, target)
 	return true, nil
 end
 
--- Either of the two calls it off.
+-- The host ends the crew, or a member leaves it.
 function PartnerService.leave(player: Player): boolean
-	local pair = pairOf[player]
-	if not pair then
+	local crew = crewOf[player]
+	if not crew then
 		return false
 	end
-	if pair.host == player then
-		split(pair, "host", `You sent {pair.partner.DisplayName} off.`, `{pair.host.DisplayName} is going on alone.`)
+	if crew.host == player then
+		disband(crew, "host", `You sent {namesOf(memberPlayers(crew))} off.`, `{player.DisplayName} is going on alone.`)
 	else
-		split(pair, "partner", `{pair.partner.DisplayName} got out of it. The job's still yours.`, `You left {pair.host.DisplayName}'s job.`)
+		removeMember(crew, memberOf(crew, player) :: Member, "partner", `{player.DisplayName} got out of it. The job's still yours.`, `You left {crew.host.DisplayName}'s job.`)
 	end
 	return true
 end
@@ -357,53 +484,74 @@ end
 -- The job
 ---------------------------------------------------------------------------------------------------
 
--- The host reached the collector. Returns what settles the partner's side once the job pays, or
--- nil when they're alone. It takes what the job paid for (before bonuses, and as if nothing was
+type Due = { player: Player, unpaid: ("away" | "ride" | "limit")?, finished: boolean }
+
+-- The host reached the collector. Returns what settles the crew's side once the job pays, or nil
+-- when they're alone. It takes what the job paid for (before bonuses, and as if nothing was
 -- skimmed: that's the host's business) and whether the host is in good standing, and returns the
 -- host's bonus.
 local function arrive(host: Player, contract: Types.Contract): ((jobPay: number, clean: boolean) -> number)?
-	local pair = pairOf[host]
-	if not pair or pair.host ~= host then
+	local crew = crewOf[host]
+	if not crew or crew.host ~= host then
 		return nil
 	end
-	local partner = pair.partner
-	-- (one of them was arrested, and the other got it there in time: nobody has to be close)
-	local finished = JobService.finishingFor(partner) == host or (pair.finishBy ~= nil and workspace:GetServerTimeNow() <= pair.finishBy)
-	local unpaid = Partners.unpaid(finished or apart(host, partner) <= CFG.NearDistance, pair.ridden, pair.trip, paidThisHour(partner))
-	local team = Partners.teamShare(pair.team + 1)
-	clearFinish(pair)
-	return function(jobPay: number, clean: boolean): number
-		if partner.Parent ~= Players then
-			return 0
-		end
-		local rank = ProgressionService.rank(partner).Id
-		local paid = if unpaid then 0 else Partners.pay(jobPay, contract.kind, rank, team)
-		local streetRep, promoted = 0, nil
-		if not unpaid then
-			paidAt[partner.UserId] = paidAt[partner.UserId] or {}
-			table.insert(paidAt[partner.UserId], os.clock())
-			if paid > 0 then
-				EconomyService.grant(partner, "dirty", paid, "partner")
-			end
-			streetRep, promoted = ProgressionService.add(partner, Partners.streetRep(contract.kind, contract.tier, rank))
-			pair.jobs += 1
-			if pairOf[host] == pair then
-				showTeam(pair, pair.team + 1)
-			end
-		end
-		sendJob(pair, "delivered", contract, {
-			paid = paid,
-			streetRep = if streetRep > 0 then streetRep else nil,
-			unpaid = unpaid,
-			teamShare = if not unpaid and team > 0 then team else nil,
-			finishedBy = if finished then partner.DisplayName else nil,
+	local now = workspace:GetServerTimeNow()
+	local team = Partners.teamShare(crew.team + 1)
+	-- who's paid: close by, or arrested and the job got there in time, or the one who finished it
+	local due: { Due } = {}
+	for _, member in crew.members do
+		local player = member.player
+		local finished = JobService.finishingFor(player) == host
+		local covered = finished or (member.owedUntil ~= nil and now <= member.owedUntil)
+		table.insert(due, {
+			player = player,
+			unpaid = Partners.unpaid(covered or apart(host, player) <= CFG.NearDistance, member.ridden, crew.trip, paidThisHour(player)),
+			finished = finished,
 		})
-		if promoted then
-			notice:FireClient(partner, "promoted", `You're a {promoted.Name} now.`)
-			Analytics.event(partner, "promoted", 1, { promoted.Id })
+	end
+	clearOwed(crew)
+	crew.finishing = false
+	local size = #due
+	return function(jobPay: number, clean: boolean): number
+		local paidCount = 0
+		for _, entry in due do
+			local partner = entry.player
+			if partner.Parent ~= Players then
+				continue
+			end
+			local unpaid = entry.unpaid
+			local rank = ProgressionService.rank(partner).Id
+			local paid = if unpaid then 0 else Partners.pay(jobPay, contract.kind, rank, team, size)
+			local streetRep, promoted = 0, nil
+			if not unpaid then
+				paidCount += 1
+				paidAt[partner.UserId] = paidAt[partner.UserId] or {}
+				table.insert(paidAt[partner.UserId], os.clock())
+				if paid > 0 then
+					EconomyService.grant(partner, "dirty", paid, "partner")
+				end
+				streetRep, promoted = ProgressionService.add(partner, Partners.streetRep(contract.kind, contract.tier, rank))
+			end
+			sendJob(crew, "delivered", contract, {
+				paid = paid,
+				streetRep = if streetRep > 0 then streetRep else nil,
+				unpaid = unpaid,
+				teamShare = if not unpaid and team > 0 then team else nil,
+				finishedBy = if entry.finished then partner.DisplayName else nil,
+			}, partner)
+			if promoted then
+				notice:FireClient(partner, "promoted", `You're a {promoted.Name} now.`)
+				Analytics.event(partner, "promoted", 1, { promoted.Id })
+			end
+			Analytics.event(partner, "PartnerPaid", paid, { unpaid or "paid", JobKinds.of(contract.kind).Id, contract.tier or "", tostring(size) })
 		end
-		Analytics.event(partner, "PartnerPaid", paid, { unpaid or "paid", JobKinds.of(contract.kind).Id, contract.tier or "" })
-		return if clean and not unpaid then Partners.hostBonus(jobPay, team) else 0
+		if paidCount > 0 then
+			crew.jobs += 1
+			if crewOf[host] == crew then
+				showTeam(crew, crew.team + 1)
+			end
+		end
+		return if clean then Partners.hostBonus(jobPay, team, paidCount) else 0
 	end
 end
 
@@ -411,112 +559,151 @@ local function onJob(player: Player, status: string, contract: Types.Contract?, 
 	if status == "accepted" or status == "delivered" or status == "failed" or status == "busted" or status == "canceled" then
 		offered[player] = nil
 	end
-	local pair = pairOf[player]
-	if not pair or pair.host ~= player or not contract then
+	local crew = crewOf[player]
+	if not crew or crew.host ~= player or not contract then
 		return
 	end
 	if status == "accepted" or status == "pickedUp" then
-		pair.trip, pair.ridden = 0, 0
-		clearFinish(pair)
-		sendJob(pair, status, contract, {
+		crew.trip = 0
+		for _, member in crew.members do
+			member.ridden = 0
+		end
+		clearOwed(crew)
+		crew.finishing = false
+		sendJob(crew, status, contract, {
 			collector = details and details.collector,
 			passcode = if canStandIn(contract) then details and details.passcode else nil,
 		})
 	elseif status == "rerouted" then
 		local job = JobService.progressOf(player)
-		sendJob(pair, status, contract, {
+		sendJob(crew, status, contract, {
 			collector = details and details.collector,
 			passcode = if job and canStandIn(contract) then job.passcode else nil,
 			buyer = details and details.buyer,
 			betrayed = details and details.betrayed,
 		})
 	elseif status == "failed" or status == "busted" or status == "canceled" then
-		clearFinish(pair)
+		clearOwed(crew)
+		-- (a busted host whose crew's taking over isn't done yet: see arrested)
+		if status ~= "busted" or not (details and details.finishedBy) then
+			crew.finishing = false
+		end
 		-- (dropping a job before the pickup is no harm done)
 		if status ~= "canceled" or (details and (details.reputation or 0) ~= 0) then
-			showTeam(pair, 0)
+			showTeam(crew, 0)
 		end
-		sendJob(pair, status, contract, { robbedBy = details and details.robbedBy })
+		sendJob(crew, status, contract, { robbedBy = details and details.robbedBy })
 	end
-	-- ("delivered" goes out with the partner's pay: see arrive)
+	-- ("delivered" goes out with each member's pay: see arrive)
 end
 
 -- Whose job `who` can do the talking on: their host's, if the host is close by. Otherwise nil, and
 -- what the contact has to say about it.
 local function standIn(who: Player): (Player?, string?)
-	local pair = pairOf[who]
-	local job = pair and pair.partner == who and JobService.progressOf(pair.host)
-	if not pair or not job or not canStandIn(job.contract) or who:GetAttribute("Jailed") then
+	local crew = crewOf[who]
+	local job = crew and crew.host ~= who and JobService.progressOf(crew.host)
+	if not crew or not job or not canStandIn(job.contract) or who:GetAttribute("Jailed") then
 		return nil, nil
-	elseif apart(pair.host, who) > CFG.NearDistance then
-		return nil, `Not without {pair.host.DisplayName}. Get them over here.`
+	elseif apart(crew.host, who) > CFG.NearDistance then
+		return nil, `Not without {crew.host.DisplayName}. Get them over here.`
 	end
-	return pair.host, nil
+	return crew.host, nil
 end
 
 -- `player` has just been arrested. Returns who takes over their job, if that's how it goes.
 local function arrested(player: Player): Player?
-	local pair = pairOf[player]
-	if not CFG.FinishTogether or not pair then
+	local crew = crewOf[player]
+	if not CFG.FinishTogether or not crew then
 		return nil
 	end
-	local host, partner = pair.host, pair.partner
+	local host = crew.host
 	local job = JobService.progressOf(host)
-	if not job or not job.loadedAt or job.contract.starter or pair.finishBy then
+	if not job or not job.loadedAt or job.contract.starter or crew.finishing then
 		return nil
 	end
-	if player == partner then
-		-- (a partner who hadn't earned their cut by now isn't owed one)
-		if Partners.unpaid(apart(host, partner) <= CFG.NearDistance, pair.ridden, pair.trip, 0) then
+	local member = memberOf(crew, player)
+	if member then
+		-- (a member who hadn't earned their cut by now isn't owed one)
+		if Partners.unpaid(apart(host, player) <= CFG.NearDistance, member.ridden, crew.trip, 0) then
 			return nil
 		end
+		crew.finishing = true
 		local seconds = JobService.finishSeconds(host)
-		pair.finishBy = workspace:GetServerTimeNow() + seconds
-		host:SetAttribute("FinishBy", pair.finishBy)
-		note(host, `{partner.DisplayName} got arrested`, `Deliver within {RunRules.clock(seconds)} and they still get their cut.`)
-		note(partner, "It's not over yet", `{host.DisplayName} has {RunRules.clock(seconds)} to finish the job. If they make it, you're still paid.`)
+		member.owedUntil = workspace:GetServerTimeNow() + seconds
+		showOwed(crew)
+		note(host, `{player.DisplayName} got arrested`, `Deliver within {RunRules.clock(seconds)} and they still get their cut.`)
+		note(player, "It's not over yet", `{host.DisplayName} has {RunRules.clock(seconds)} to finish the job. If they make it, you're still paid.`)
 		Analytics.event(host, "FinishStarted", seconds, { JobKinds.of(job.contract.kind).Id, job.contract.tier or "", "host" })
 		return nil
 	end
-	if apart(host, partner) > CFG.NearDistance or partner:GetAttribute("Jailed") then
+	-- the host: the nearest member who's free takes over
+	local taker: Player? = nil
+	local nearest = math.huge
+	for _, other in crew.members do
+		local distance = apart(host, other.player)
+		if distance <= CFG.NearDistance and distance < nearest and not other.player:GetAttribute("Jailed") then
+			taker, nearest = other.player, distance
+		end
+	end
+	if not taker then
 		return nil
 	end
+	crew.finishing = true
+	local finisher = taker :: Player
 	-- (what's left depends on the job they've just taken over, so say so once they have)
 	task.defer(function()
-		if JobService.finishingFor(partner) == host then
-			local left = RunRules.clock(((partner:GetAttribute("FinishBy") :: number?) or 0) - workspace:GetServerTimeNow())
-			note(partner, `{host.DisplayName} got arrested`, `The cargo's with you now. Deliver it within {left} and you both get paid.`)
-			note(host, `{partner.DisplayName} has the cargo`, `If they deliver it within {left}, you both get paid.`)
+		if JobService.finishingFor(finisher) == host then
+			local left = RunRules.clock(((finisher:GetAttribute("FinishBy") :: number?) or 0) - workspace:GetServerTimeNow())
+			local all = if #crew.members > 1 then "you all" else "you both"
+			note(finisher, `{host.DisplayName} got arrested`, `The cargo's with you now. Deliver it within {left} and {all} get paid.`)
+			note(host, `{finisher.DisplayName} has the cargo`, `If they deliver it within {left}, {all} get paid.`)
+			for _, other in crew.members do
+				if other.player ~= finisher then
+					note(other.player, `{host.DisplayName} got arrested`, `{finisher.DisplayName} has the cargo. Help them get it there within {left}.`)
+				end
+			end
+		else
+			crew.finishing = false
 		end
 	end)
-	return partner
+	return finisher
 end
 
 ---------------------------------------------------------------------------------------------------
 -- Keeping watch
 ---------------------------------------------------------------------------------------------------
 
--- Someone in the passenger seat of a host who has no partner: ask the host about them, once a job.
+-- Someone in a passenger seat of the host's car who isn't in their crew: ask the host about them,
+-- once a job, one at a time.
 local function askAboutRider(host: Player)
 	local job = JobService.progressOf(host)
-	if not job or pairOf[host] then
+	local crew = crewOf[host]
+	if not job or (crew and crew.host ~= host) then
 		return
 	end
 	local car = VehicleService.getOccupiedCar(host)
-	local seat = car and car:GetAttribute("OwnerUserId") == host.UserId and car:FindFirstChild("PassengerSeat")
-	local humanoid = if seat and seat:IsA("Seat") then seat.Occupant else nil
-	local rider = humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
-	if not rider or whyNot(host, rider) or invites[rider] or askedLately(host, rider) then
+	if not car or car:GetAttribute("OwnerUserId") ~= host.UserId then
 		return
 	end
-	local record = offered[host]
-	if not record or record.contractId ~= job.contract.id then
-		record = { contractId = job.contract.id, riders = {} }
-		offered[host] = record
-	end
-	if not record.riders[rider.UserId] then
-		record.riders[rider.UserId] = true
-		tell(host, { kind = "rider", name = rider.DisplayName, userId = rider.UserId, seconds = CFG.InviteSeconds })
+	for _, seat in car:GetChildren() do
+		if not seat:IsA("Seat") or (seat.Name ~= "PassengerSeat" and seat.Name ~= "RearSeat") or not seat.Occupant then
+			continue
+		end
+		local rider = Players:GetPlayerFromCharacter((seat.Occupant :: Humanoid).Parent)
+		if not rider or crewOf[rider] or whyNot(host, rider) or invites[rider] or askedLately(host, rider) then
+			continue
+		end
+		local record = offered[host]
+		if not record or record.contractId ~= job.contract.id then
+			record = { contractId = job.contract.id, riders = {} }
+			offered[host] = record
+		end
+		local riders = (record :: { contractId: string, riders: { [number]: boolean } }).riders
+		if not riders[rider.UserId] then
+			riders[rider.UserId] = true
+			tell(host, { kind = "rider", name = rider.DisplayName, userId = rider.UserId, seconds = CFG.InviteSeconds })
+			return
+		end
 	end
 end
 
@@ -529,51 +716,71 @@ local function check(dt: number)
 			Analytics.event(invite.host, "PartnerDeclined", 1, { "ignored" })
 		end
 	end
-	for player, pair in table.clone(pairOf) do
-		if player ~= pair.host then
+	local seen: { [Crew]: boolean } = {}
+	for _, crew in table.clone(crewOf) do
+		if seen[crew] or crewOf[crew.host] ~= crew then
 			continue
 		end
-		local job = JobService.progressOf(pair.host)
-		local finishing = JobService.finishingFor(pair.partner) == pair.host
-		if pair.finishBy and workspace:GetServerTimeNow() > pair.finishBy then
-			clearFinish(pair)
-			note(pair.host, "Out of time", `There's nothing in it for {pair.partner.DisplayName} now, but the job's still yours.`)
-			note(pair.partner, "Out of time", `{pair.host.DisplayName} didn't make it in time for your cut.`)
+		seen[crew] = true
+		local host = crew.host
+		local job = JobService.progressOf(host)
+		local finishing = false
+		for _, member in crew.members do
+			finishing = finishing or JobService.finishingFor(member.player) == host
+		end
+		local serverNow = workspace:GetServerTimeNow()
+		local owing = false
+		for _, member in crew.members do
+			if member.owedUntil and serverNow > member.owedUntil then
+				member.owedUntil = nil
+				showOwed(crew)
+				note(host, "Out of time", `There's nothing in it for {member.player.DisplayName} now, but the job's still yours.`)
+				note(member.player, "Out of time", `{host.DisplayName} didn't make it in time for your cut.`)
+			end
+			owing = owing or member.owedUntil ~= nil
 		end
 		if finishing then
-			pair.busyAt = now
+			crew.busyAt = now
 		elseif job then
-			pair.busyAt = now
-			-- (the trip stopped counting for a partner who was arrested on it)
-			if job.loadedAt and not pair.finishBy then
-				pair.trip += dt
-				if apart(pair.host, pair.partner) <= CFG.NearDistance then
-					pair.ridden += dt
+			crew.busyAt = now
+			-- (the trip stops counting while someone's arrested on it)
+			if job.loadedAt and not owing then
+				crew.trip += dt
+				for _, member in crew.members do
+					if apart(host, member.player) <= CFG.NearDistance then
+						member.ridden += dt
+					end
 				end
 			end
 		end
-		-- the partner hears when someone's after the host, and what they can do about it
-		local hunter = pair.host:GetAttribute("HuntedBy") :: string?
-		if hunter ~= pair.huntedBy then
-			pair.huntedBy = hunter
+		-- the crew hears when someone's after the host, and what they can do about it
+		local hunter = host:GetAttribute("HuntedBy") :: string?
+		if hunter ~= crew.huntedBy then
+			crew.huntedBy = hunter
 			local syndicate = Syndicates.get(hunter or "")
 			if syndicate then
-				note(
-					pair.partner,
-					`{syndicate.name} are after you two`,
-					if SeatShooting.seatOf(pair.partner) then "Get your pistol out and shoot their car." else `Help {pair.host.DisplayName} lose them.`
-				)
+				for _, member in crew.members do
+					note(
+						member.player,
+						`{syndicate.name} are after you`,
+						if SeatShooting.seatOf(member.player) then "Get your pistol out and shoot their car." else `Help {host.DisplayName} lose them.`
+					)
+				end
 			end
 		end
-		if finishing or pair.finishBy then
-			-- one of them's been arrested and the other's finishing the job: that comes first
+		if finishing or owing then
+			-- someone's been arrested and the rest are finishing the job: that comes first
 			continue
-		elseif pair.partner:GetAttribute("Jailed") then
-			split(pair, "jailed", `{pair.partner.DisplayName} got locked up.`, "You're no use to them in here.")
-		elseif pair.host:GetAttribute("Jailed") then
-			split(pair, "jailed", "You can't run jobs from in here.", `{pair.host.DisplayName} got locked up.`)
-		elseif now - pair.busyAt > CFG.IdleSeconds then
-			split(pair, "idle", `No job for a while, so {pair.partner.DisplayName} moved on.`, `{pair.host.DisplayName} hasn't had a job for a while.`)
+		elseif host:GetAttribute("Jailed") then
+			disband(crew, "jailed", "You can't run jobs from in here.", `{host.DisplayName} got locked up.`)
+		elseif now - crew.busyAt > CFG.IdleSeconds then
+			disband(crew, "idle", "No job for a while, so your crew moved on.", `{host.DisplayName} hasn't had a job for a while.`)
+		else
+			for _, member in table.clone(crew.members) do
+				if member.player:GetAttribute("Jailed") then
+					removeMember(crew, member, "jailed", `{member.player.DisplayName} got locked up.`, "You're no use to them in here.")
+				end
+			end
 		end
 	end
 	if not paused then
@@ -585,34 +792,45 @@ end
 
 function PartnerService.init()
 	JobService.onStatus(onJob)
-	CombatService.setHeatMate(heatMate)
+	CombatService.setHeatMate(heatMates)
 	JobService.setPartners({
-		-- a partner can't start a job of their own in the middle of someone else's; between jobs,
-		-- taking one ends the pair
+		-- a member can't start a job of their own in the middle of someone else's; between jobs,
+		-- taking one takes them out of the crew
 		refuse = function(player: Player): string?
-			local pair = pairOf[player]
-			if pair and pair.partner == player then
-				if JobService.isOnJob(pair.host) then
-					return `You're on {pair.host.DisplayName}'s job. Leave it first`
-				end
-				split(pair, "own job", `{player.DisplayName} took a job of their own.`, `You're working for yourself again.`)
+			local crew = crewOf[player]
+			if not crew then
+				return nil
 			end
-			if pair and pair.host == player and JobService.finishingFor(pair.partner) == player then
-				return `{pair.partner.DisplayName} is finishing your last one`
+			local member = memberOf(crew, player)
+			if member then
+				if JobService.isOnJob(crew.host) then
+					return `You're on {crew.host.DisplayName}'s job. Leave it first`
+				end
+				removeMember(crew, member, "own job", `{player.DisplayName} took a job of their own.`, `You're working for yourself again.`)
+				return nil
+			end
+			for _, other in crew.members do
+				if JobService.finishingFor(other.player) == player then
+					return `{other.player.DisplayName} is finishing your last one`
+				end
 			end
 			return nil
 		end,
 		cancel = function(player: Player): boolean
-			local pair = pairOf[player]
-			return pair ~= nil and pair.partner == player and PartnerService.leave(player)
+			local crew = crewOf[player]
+			return crew ~= nil and crew.host ~= player and PartnerService.leave(player)
 		end,
 		arrive = arrive,
 		standIn = standIn,
 		arrested = arrested,
 		run = function(host: Player, run: Types.RunView?)
-			local pair = pairOf[host]
-			if pair and pair.host == host and pair.partner.Parent == Players then
-				runUpdated:FireClient(pair.partner, run)
+			local crew = crewOf[host]
+			if crew and crew.host == host then
+				for _, member in crew.members do
+					if member.player.Parent == Players then
+						runUpdated:FireClient(member.player, run)
+					end
+				end
 			end
 		end,
 	})
@@ -620,9 +838,13 @@ function PartnerService.init()
 	Remotes.func("AnswerInvite").OnServerInvoke = PartnerService.answer
 	Remotes.func("LeavePartner").OnServerInvoke = PartnerService.leave
 	PlayerDataService.onLeft(function(player)
-		local pair = pairOf[player]
-		if pair then
-			split(pair, "left", `{player.DisplayName} left the game.`, `{player.DisplayName} left the game.`)
+		local crew = crewOf[player]
+		if crew then
+			if crew.host == player then
+				disband(crew, "left", `{player.DisplayName} left the game.`, `{player.DisplayName} left the game.`)
+			else
+				removeMember(crew, memberOf(crew, player) :: Member, "left", `{player.DisplayName} left the game.`, `{player.DisplayName} left the game.`)
+			end
 		end
 		invites[player] = nil
 		asked[player] = nil
@@ -650,8 +872,51 @@ function PartnerService.debugPause(on: boolean)
 	paused = on
 end
 
-function PartnerService.debugPair(player: Player): Pair?
-	return pairOf[player]
+-- The player's crew, read the way the two-player tests do: `partner` and `ridden` are the first
+-- member's, `finishBy` whoever's owed (setting it moves their time), and anything else is the
+-- crew's own. The same view each time, while the crew lasts.
+local views: { [Crew]: any } = setmetatable({}, { __mode = "k" }) :: any
+function PartnerService.debugPair(player: Player): any
+	local crew = crewOf[player]
+	if not crew then
+		return nil
+	end
+	local c = crew :: Crew
+	views[c] = views[c]
+		or setmetatable({}, {
+			__index = function(_, key)
+				local first = c.members[1]
+				if key == "partner" then
+					return first and first.player
+				elseif key == "ridden" then
+					return if first then first.ridden else 0
+				elseif key == "finishBy" then
+					for _, member in c.members do
+						if member.owedUntil then
+							return member.owedUntil
+						end
+					end
+					return nil
+				end
+				return (c :: any)[key]
+			end,
+			__newindex = function(_, key, value)
+				if key == "finishBy" then
+					for _, member in c.members do
+						if member.owedUntil then
+							member.owedUntil = value
+						end
+					end
+				else
+					(c :: any)[key] = value
+				end
+			end,
+		})
+	return views[c]
+end
+
+function PartnerService.debugCrew(player: Player): Crew?
+	return crewOf[player]
 end
 
 function PartnerService.debugInvite(player: Player): { host: Player, expires: number }?

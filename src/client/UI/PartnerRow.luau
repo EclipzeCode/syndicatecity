@@ -1,7 +1,7 @@
 --!strict
 -- Under the phone's current-job card: asking someone close by along on the job, or who the player is
--- paired up with and a way to end it, for both of them and between jobs too (server:
--- PartnerService).
+-- riding with and a way to end it, for all of them and between jobs too. A host with a crew can ask
+-- more, up to what the job has room for (server: PartnerService).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +20,7 @@ local PartnerRow = {}
 local player = Players.LocalPlayer
 local row: Frame
 local main: TextButton
+local more: TextButton
 local hint: TextLabel
 local names: { TextButton } = {}
 local own = false
@@ -44,6 +45,8 @@ local function refresh()
 	clearNames()
 	say(nil)
 	main.Text = if partner then `With {partner} · tap to split up` else "Bring someone along"
+	-- (the host, on their own job: room for more is the server's call)
+	more.Visible = own and partner ~= nil
 end
 
 local function rootOf(who: Player): BasePart?
@@ -57,7 +60,8 @@ local function closeBy(): { Player }
 	local found: { { who: Player, distance: number } } = {}
 	for _, who in Players:GetPlayers() do
 		local root = rootOf(who)
-		if who ~= player and mine and root then
+		-- (not anyone already riding with them)
+		if who ~= player and mine and root and who:GetAttribute("PartnerId") ~= player.UserId then
 			local distance = (root.Position - mine.Position).Magnitude
 			if distance <= CFG.InviteDistance then
 				table.insert(found, { who = who, distance = distance })
@@ -113,6 +117,8 @@ function PartnerRow.build(parent: Instance, order: number)
 	})
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5), Parent = row })
 	main = button("Ask", "", 1)
+	more = button("More", "Bring someone else", 2)
+	more.Visible = false
 	hint = Theme.label({
 		Name = "Hint",
 		Visible = false,
@@ -122,16 +128,10 @@ function PartnerRow.build(parent: Instance, order: number)
 		TextTruncate = Enum.TextTruncate.None,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 14),
-		LayoutOrder = 2,
+		LayoutOrder = 3,
 		Parent = row,
 	})
-	main.Activated:Connect(function()
-		if player:GetAttribute("Partner") then
-			pcall(function()
-				Remotes.func("LeavePartner"):InvokeServer()
-			end)
-			return
-		end
+	local function list()
 		if listing then
 			clearNames()
 			say(nil)
@@ -145,13 +145,23 @@ function PartnerRow.build(parent: Instance, order: number)
 		say(nil)
 		listing = true
 		for i, who in found do
-			local pick = button("Pick", who.DisplayName, 2 + i)
+			local pick = button("Pick", who.DisplayName, 3 + i)
 			pick.Activated:Connect(function()
 				ask(who)
 			end)
 			table.insert(names, pick)
 		end
+	end
+	main.Activated:Connect(function()
+		if player:GetAttribute("Partner") then
+			pcall(function()
+				Remotes.func("LeavePartner"):InvokeServer()
+			end)
+			return
+		end
+		list()
 	end)
+	more.Activated:Connect(list)
 	player:GetAttributeChangedSignal("Partner"):Connect(refresh)
 	refresh()
 end

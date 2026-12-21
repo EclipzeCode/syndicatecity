@@ -3721,8 +3721,15 @@ return function(services, mode: string?)
 		services.TipService.debugPause(true)
 		services.SurpriseService.debugPause(true)
 		local both = Players:GetPlayers()
-		local ok, err = pcall(PartnerTests.pairTests, services, both[1], both[2])
-		check("partner tests ran", ok, err)
+		local ok, err
+		if #both >= 3 then
+			-- three players: the crew tests (see ServerTestsPartners)
+			ok, err = pcall(PartnerTests.crewTests, services, both[1], both[2], both[3])
+			check("crew tests ran", ok, err)
+		else
+			ok, err = pcall(PartnerTests.pairTests, services, both[1], both[2])
+			check("partner tests ran", ok, err)
+		end
 		table.insert(results, `{failures} failure(s)`)
 		return table.concat(results, "\n")
 	end

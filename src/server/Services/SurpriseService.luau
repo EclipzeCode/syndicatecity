@@ -113,9 +113,9 @@ local function chase(player: Player, contract: Types.Contract): boolean
 		elseif outcome == "escaped" or outcome == "disabled" or outcome == "safe" then
 			local extra = JobService.addExtra(player, CFG.ChasePay)
 			notice:FireClient(player, "rivalLost", `You kept the cargo. {contract.syndicate} adds ${extra} on delivery.`)
-			local mate = PartnerService.along(player)
-			if mate then
-				notice:FireClient(mate, "rivalLost", "You two kept the cargo.")
+			local crew = PartnerService.crewAlong(player)
+			for _, mate in crew do
+				notice:FireClient(mate, "rivalLost", if #crew > 1 then "Your crew kept the cargo." else "You two kept the cargo.")
 			end
 		elseif outcome == "police" then
 			notice:FireClient(player, "squadLost", `{rival.name} backed off when the police turned up.`)

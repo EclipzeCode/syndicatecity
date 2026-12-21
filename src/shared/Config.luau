@@ -199,6 +199,14 @@ local Config = {
 		-- for Grace seconds the police don't look at the cargo they've just taken over
 		FinishTogether = true,
 		Finish = { Slack = 1.5, Extra = 45, Min = 90, Max = 300, Grace = 20 },
+		-- Crews: a host can bring up to CrewSize - 1 others, as many as the job's vehicle has room
+		-- for (Seats, by kind of job; on foot, anyone). Each is paid PayShare times CrewScale for how
+		-- many came (so four people make less each than on four jobs of their own), and the host
+		-- makes HostBonus for the first and HostExtra for each one after.
+		CrewSize = 4,
+		Seats = { backpack = 3, car = 1, van = 3, boat = 1, plane = 1 },
+		CrewScale = { 1, 0.85, 0.7 },
+		HostExtra = 0.05,
 	},
 
 	Jobs = {
