@@ -45,6 +45,8 @@ export type Contract = {
 	-- the cargo's rule (a Config.Runs.Traits Id), and the time to beat from the pickup
 	trait: string?,
 	targetSeconds: number?,
+	-- the getaway from a heist (HeistService): the crew splits the pay evenly
+	heist: boolean?,
 }
 
 -- How the player's run is going (server -> client "RunUpdated"), from loading the cargo to the
@@ -157,6 +159,32 @@ export type ContractDetails = {
 --   "rider": `name` (`userId`) got in the host's car; ask them along?
 --   "clear": the invite's off the table
 --   "note": just something to say
+-- A heist, for the crew's screens (server: HeistService; client: HeistController).
+--   kind "call": the host is offered one (pay is about each one's share); "clear": the call's gone;
+--   "note": news; "state": how it's going (nil fields: not yet, or no longer); "over": it's done
+export type HeistMark = { position: Vector3, kind: "guard" | "camera" | "site" | "fuse", label: string }
+export type HeistUpdate = {
+	kind: "call" | "clear" | "note" | "state" | "over",
+	title: string?,
+	text: string?,
+	syndicate: string?,
+	pay: number?,
+	seconds: number?,
+	-- "scout" | "take" | "getaway"
+	stage: string?,
+	site: Vector3?,
+	scouted: boolean?,
+	marks: { HeistMark }?,
+	crates: number?,
+	loaded: number?,
+	-- server time the clock runs out, and what's keeping the guards busy ("talk" | "distract")
+	clockEndsAt: number?,
+	cover: string?,
+	alarm: boolean?,
+	-- the van, once it's left the docks with the goods
+	buyer: string?,
+}
+
 export type PartnerUpdate = {
 	kind: "invite" | "rider" | "clear" | "note",
 	name: string?,

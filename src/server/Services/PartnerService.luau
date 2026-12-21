@@ -332,6 +332,18 @@ function PartnerService.crewAlong(host: Player, inCar: boolean?): { Player }
 	return list
 end
 
+-- Everyone in the host's crew but the host (none if they're not hosting one).
+function PartnerService.membersOf(host: Player): { Player }
+	local crew = crewOf[host]
+	return if crew and crew.host == host then memberPlayers(crew) else {}
+end
+
+-- Whose crew the player is in (themselves, if they host it), if any.
+function PartnerService.hostOf(player: Player): Player?
+	local crew = crewOf[player]
+	return if crew then crew.host else nil
+end
+
 -- The first of the host's crew along for the ride, if any (see crewAlong).
 function PartnerService.along(host: Player, inCar: boolean?): Player?
 	return PartnerService.crewAlong(host, inCar)[1]
@@ -521,7 +533,8 @@ local function arrive(host: Player, contract: Types.Contract): ((jobPay: number,
 			end
 			local unpaid = entry.unpaid
 			local rank = ProgressionService.rank(partner).Id
-			local paid = if unpaid then 0 else Partners.pay(jobPay, contract.kind, rank, team, size)
+			-- (a heist is split evenly: each gets what the host does)
+			local paid = if unpaid then 0 elseif contract.heist then jobPay else Partners.pay(jobPay, contract.kind, rank, team, size)
 			local streetRep, promoted = 0, nil
 			if not unpaid then
 				paidCount += 1
@@ -551,7 +564,7 @@ local function arrive(host: Player, contract: Types.Contract): ((jobPay: number,
 				showTeam(crew, crew.team + 1)
 			end
 		end
-		return if clean then Partners.hostBonus(jobPay, team, paidCount) else 0
+		return if clean and not contract.heist then Partners.hostBonus(jobPay, team, paidCount) else 0
 	end
 end
 
@@ -739,7 +752,8 @@ local function check(dt: number)
 			end
 			owing = owing or member.owedUntil ~= nil
 		end
-		if finishing then
+		if finishing or host:GetAttribute("Heist") then
+			-- (a heist in the works keeps them together too)
 			crew.busyAt = now
 		elseif job then
 			crew.busyAt = now
@@ -800,6 +814,8 @@ function PartnerService.init()
 			local crew = crewOf[player]
 			if not crew then
 				return nil
+			elseif crew.host:GetAttribute("Heist") then
+				return "Not with the docks job on"
 			end
 			local member = memberOf(crew, player)
 			if member then

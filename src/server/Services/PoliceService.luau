@@ -295,6 +295,9 @@ local function isAfter(cop: Cop, player: Player): boolean
 	return car ~= nil and VehicleService.getOccupiedCar(target) == car
 end
 
+-- more cars after some players than others (HeistService)
+local pursuitBoost: ((Player) -> number)? = nil
+
 local function pursuersOf(player: Player): number
 	local count = 0
 	for _, cop in cops do
@@ -322,7 +325,7 @@ local function assignPursuers(player: Player)
 	if not root then
 		return
 	end
-	local needed = POLICE.PursuersPerPlayer - pursuersOf(player)
+	local needed = POLICE.PursuersPerPlayer + (if pursuitBoost then pursuitBoost(player) else 0) - pursuersOf(player)
 	if needed <= 0 then
 		return
 	end
@@ -1122,6 +1125,11 @@ function PoliceService.init()
 end
 
 -- Calls `listener` at every arrest, before the fine or the interview.
+-- How many more police cars than usual go after a wanted player.
+function PoliceService.setPursuitBoost(boost: (Player) -> number)
+	pursuitBoost = boost
+end
+
 function PoliceService.onBust(listener: (player: Player) -> ())
 	table.insert(bustListeners, listener)
 end

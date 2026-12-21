@@ -1191,6 +1191,38 @@ local function beginJob(player: Player, contract: Contract)
 	notify(player, "accepted", contract, { passcode = passcode })
 end
 
+-- A heist's getaway (HeistService): the goods are already in `car`, so the job starts loaded, on
+-- its way to the buyer at contract.dropoffName. The rest is an ordinary delivery. Returns whether
+-- it started.
+function JobService.startHeist(player: Player, contract: Contract, car: Model?): boolean
+	if activeJobs[player] or not pointNamed(dropoffs, contract.dropoffName) then
+		return false
+	end
+	local passcode = ContactLines.Codes[rng:NextInteger(1, #ContactLines.Codes)]
+	local job: ActiveJob = {
+		contract = contract,
+		secret = { base = contract.payout, scam = false, tells = {} },
+		hasCargo = true,
+		paidUpfront = 0,
+		passcode = passcode,
+		loadedAt = os.clock(),
+	}
+	activeJobs[player] = job
+	lastSyndicate[player] = contract.syndicateId
+	-- (no impostors: the buyer's expecting them)
+	Collectors.expect(player, contract.dropoffName, nil)
+	if car then
+		VehicleService.markUsed(car, contract.id)
+	end
+	EvidenceService.noteRun(player, car, contract.pickupName, contract.dropoffName, contract.id)
+	notify(player, "accepted", contract, { passcode = passcode })
+	setCargo(player, true)
+	player:SetAttribute("CargoInBoot", true)
+	startRun(player, job)
+	notify(player, "pickedUp", contract, { collector = Collectors.nameFor(contract.dropoffName), passcode = passcode })
+	return true
+end
+
 local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)
 	-- nothing works from a cell (JailService)
 	if player:GetAttribute("Jailed") then

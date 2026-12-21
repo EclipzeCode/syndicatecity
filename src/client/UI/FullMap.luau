@@ -44,6 +44,8 @@ local subtitle: TextLabel
 local clearButton: TextButton
 local noSignal: TextLabel
 local placePins: { Frame } = {}
+-- GpsApp's marks (a heist's guards and cameras), drawn small
+local markPins: { Frame } = {}
 local built = false
 local isOpen = false
 
@@ -233,6 +235,26 @@ local function update(dt: number)
 	end
 	for _, pinButton in placePins do
 		pinButton.Size = UDim2.fromOffset(24 / zoom, 24 / zoom)
+	end
+	local marks = GpsApp.marks()
+	for i, mark in marks do
+		local m = markPins[i]
+		if not m then
+			m = Theme.new("Frame", {
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				ZIndex = 3,
+				Parent = pinLayer,
+			}, { Theme.corner(100), Theme.new("UIStroke", { Color = Color3.fromRGB(20, 22, 30), Thickness = 2 }) })
+			markPins[i] = m
+		end
+		m.Visible = true
+		m.BackgroundColor3 = mark.color
+		m.Position = toMap(mark.position)
+		m.Size = UDim2.fromOffset(12 / zoom, 12 / zoom)
+	end
+	for i = #marks + 1, #markPins do
+		markPins[i].Visible = false
 	end
 	-- where the GPS is going, and the way there
 	local target, name, color = GpsApp.destination()

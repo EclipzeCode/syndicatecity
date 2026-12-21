@@ -303,3 +303,13 @@ for size in range(1, len(P["crew_scale"]) + 1):
     host = P["host"] + P["host_extra"] * (size - 1)
     total = 1 + host + each * size
     print(f"{size + 1:<6}{each:11.0%}{host:8.0%}{total:10.0%}{total / (size + 1):13.0%}")
+
+# the docks heist (Config.Heist): each one's even share against the top job their rank can run alone,
+# for a crew that gets every crate out and for one that gets half
+H = dict(crates=6, per_crate=2300, every=(20, 30))
+hauler_top = payout("High-value", "van")
+print(f"\n{'heist crew':12}{'all 6 each':>12}{'of a job':>10}{'3 crates each':>15}{'of a job':>10}")
+for size in (2, 3, 4):
+    full, half = H["crates"] * H["per_crate"] / size, H["crates"] / 2 * H["per_crate"] / size
+    print(f"{size:<12}{full:12.0f}{full / hauler_top:10.1f}{half:15.0f}{half / hauler_top:10.1f}")
+print(f"the whole load is {H['crates'] * H['per_crate'] / hauler_top:.1f} top Hauler jobs, once every {H['every'][0]}-{H['every'][1]} minutes at most")

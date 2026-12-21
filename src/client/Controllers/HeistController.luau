@@ -1,0 +1,197 @@
+--!strict
+-- Heists (server: HeistService): the call card for the host, news for the crew, the objective line
+-- with the clock while they're at the docks, the guards and cameras on the map once they've looked
+-- around (outlined in the world too), and the docks prompts shown only to the crew. Once the van's
+-- away the job takes over the objective (PhoneController), like any delivery.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
+local Types = require(ReplicatedStorage.Shared.Types)
+local AskCard = require(script.Parent.Parent.UI.AskCard)
+local GpsApp = require(script.Parent.Parent.UI.GpsApp)
+local Theme = require(script.Parent.Parent.UI.Theme)
+local HudController = require(script.Parent.HudController)
+
+local C = Theme.Colors
+local player = Players.LocalPlayer
+
+local MARK_COLORS: { [string]: Color3 } = {
+	guard = C.Danger,
+	camera = C.HeatLow,
+	fuse = C.Police,
+	site = C.Pickup,
+}
+
+local HeistController = {}
+
+local state: Types.HeistUpdate? = nil
+local lastText = ""
+local highlights: { Highlight } = {}
+
+local function clearHighlights()
+	for _, h in highlights do
+		h:Destroy()
+	end
+	table.clear(highlights)
+end
+
+-- Whether the set at the docks is this player's crew's.
+local function mine(site: Instance): boolean
+	local hostId = site:GetAttribute("HostId")
+	return hostId ~= nil and (hostId == player.UserId or hostId == player:GetAttribute("PartnerId"))
+end
+
+-- The docks prompts: only for the crew, and only once they've looked around. Guards and cameras
+-- outlined for them too.
+local function refreshSite()
+	local site = workspace:FindFirstChild("HeistSite")
+	clearHighlights()
+	if not site then
+		return
+	end
+	local ours = mine(site)
+	local scouted = site:GetAttribute("Scouted") == true
+	for _, prompt in site:GetDescendants() do
+		if prompt:IsA("ProximityPrompt") then
+			prompt.Enabled = ours and scouted and state ~= nil and state.stage == "take"
+		end
+	end
+	if not ours or not scouted then
+		return
+	end
+	local function outline(target: Instance, color: Color3)
+		local h = Instance.new("Highlight")
+		h.FillTransparency = 1
+		h.OutlineColor = color
+		h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		h.Adornee = target
+		h.Parent = target
+		table.insert(highlights, h)
+	end
+	for _, d in site:GetChildren() do
+		if d:IsA("Model") and d:GetAttribute("HeistMark") == "guard" then
+			outline(d, C.Danger)
+		end
+	end
+	local cameras = workspace:FindFirstChild("SecurityCameras")
+	for _, head in if cameras then cameras:GetChildren() else {} do
+		if head:GetAttribute("HeistMark") == "camera" and head:GetAttribute("Broken") ~= true then
+			outline(head, C.HeatLow)
+		end
+	end
+end
+
+-- The objective line, while it's not a delivery yet.
+local function objectiveFor(heist: Types.HeistUpdate): string
+	if heist.stage == "scout" then
+		return "Look around the docks"
+	end
+	local left = if heist.clockEndsAt then heist.clockEndsAt - workspace:GetServerTimeNow() else nil
+	local crates = `{heist.loaded or 0}/{heist.crates or 0} crates in the van`
+	if heist.alarm then
+		return `Alarm! Get out with what you've got · {crates}`
+	elseif left and left <= 0 then
+		return `Time's up: drive the van out · {crates}`
+	end
+	local clock = if left then ` · {RunRules.clock(left)}` else ""
+	local cover = if heist.cover == "talk" then " · guard distracted" elseif heist.cover == "distract" then " · lights out" else ""
+	return `Load the van{clock} · {crates}{cover}`
+end
+
+local function onUpdate(update: Types.HeistUpdate)
+	if update.kind == "call" then
+		local pay = if update.pay then ` About {Theme.money(update.pay)} each.` else ""
+		AskCard.show("heist", {
+			title = "A job at the docks",
+			color = C.Accent,
+			body = `{update.syndicate or "Someone"} wants a container off the Saltline Star.{pay} Bring a van and your crew.`,
+			accept = "We're in",
+			decline = "Not now",
+			expiresAt = workspace:GetServerTimeNow() + (update.seconds or 45),
+			seconds = update.seconds or 45,
+			onAnswer = function(accept)
+				AskCard.hide("heist")
+				local ok, done, err = pcall(function()
+					return Remotes.func("AnswerHeist"):InvokeServer(accept)
+				end)
+				if ok and not done and typeof(err) == "string" then
+					HudController.notify("info", "Not now", `{err}.`, 5)
+				end
+			end,
+		})
+	elseif update.kind == "clear" then
+		AskCard.hide("heist")
+	elseif update.kind == "note" then
+		HudController.notify("info", update.title or "", update.text, 6)
+	elseif update.kind == "state" then
+		local first = state == nil
+		state = update
+		local marks: { GpsApp.Mark } = {}
+		for _, mark in update.marks or {} do
+			table.insert(marks, { position = mark.position, color = MARK_COLORS[mark.kind] or C.Text, label = mark.label })
+		end
+		if update.stage == "getaway" then
+			GpsApp.setMarks({})
+			lastText = ""
+		else
+			GpsApp.setMarks(marks)
+			if first and update.site then
+				GpsApp.setDestination(update.site, "The docks", C.Pickup)
+			end
+		end
+		refreshSite()
+	elseif update.kind == "over" then
+		local was = state
+		state = nil
+		GpsApp.setMarks({})
+		clearHighlights()
+		refreshSite()
+		if was and was.stage ~= "getaway" then
+			HudController.setObjective("", nil)
+			GpsApp.setDestination(nil)
+		end
+		lastText = ""
+		HudController.notify("info", update.title or "", update.text, 7)
+	end
+end
+
+function HeistController.init()
+	Remotes.event("HeistUpdate").OnClientEvent:Connect(onUpdate)
+	-- the set comes and goes, and says when it's been looked around
+	workspace.ChildAdded:Connect(function(child)
+		if child.Name == "HeistSite" then
+			child:GetAttributeChangedSignal("Scouted"):Connect(refreshSite)
+			child:GetAttributeChangedSignal("HostId"):Connect(refreshSite)
+			-- (its parts may stream in after it)
+			child.DescendantAdded:Connect(function(d)
+				if d:IsA("ProximityPrompt") or d:IsA("Model") then
+					task.defer(refreshSite)
+				end
+			end)
+			task.defer(refreshSite)
+		end
+	end)
+	player:GetAttributeChangedSignal("PartnerId"):Connect(refreshSite)
+	local tick = 0
+	RunService.Heartbeat:Connect(function(dt)
+		tick += dt
+		if tick < 0.25 then
+			return
+		end
+		tick = 0
+		local heist = state
+		if heist and heist.stage ~= "getaway" then
+			local text = objectiveFor(heist)
+			if text ~= lastText then
+				lastText = text
+				HudController.setObjective(text, "pickup")
+			end
+		end
+	end)
+end
+
+return HeistController

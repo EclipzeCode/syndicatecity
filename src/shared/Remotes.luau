@@ -54,6 +54,7 @@ local FUNCTIONS = {
 	"FindPlayer", -- (query: string | number) -> PlayerLookup  an exact username, or a user id
 	"GetTopPlayers", -- () -> BoardView
 	"GetBests", -- () -> BestsCard (BestsService)
+	"AnswerHeist", -- (accept: boolean) -> (ok: boolean, err: string?)  the host's answer to a heist call (HeistService)
 	-- v0.4 M5 Fixer perk (server: JobService): hand a board contract to an NPC crew for a cut
 	"BrokerContract", -- (contractId: string) -> (ok: boolean, err: string?)
 }
@@ -62,6 +63,7 @@ local EVENTS = {
 	"ContractUpdated", -- server -> client: (status: JobStatus, contract: Contract?, details: ContractDetails?)
 	"BuyerOffer", -- server -> client: (offer: BuyerOffer?) a rival wants the load (nil: it's off the table)
 	"PartnerUpdate", -- server -> client: (update: PartnerUpdate) invites and news about a partner
+	"HeistUpdate", -- server -> client: (update: HeistUpdate) a heist call, and how the crew's heist is going
 	"RunUpdated", -- server -> client: (run: RunView?) the cargo's state and the bonuses still on (nil: no run)
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)

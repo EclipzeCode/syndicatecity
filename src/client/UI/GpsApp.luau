@@ -144,6 +144,10 @@ local placesTick = 0
 local placesButton: TextButton
 local patrolDots: { Frame } = {}
 local patrols: { { position: Vector3, state: string } } = {}
+-- a heist's guards, cameras and the like (HeistController), and their dots
+export type Mark = { position: Vector3, color: Color3, label: string }
+local marks: { Mark } = {}
+local markDots: { Frame } = {}
 local lastScan = -math.huge
 local scannerChip: TextLabel
 local pin: Frame
@@ -709,6 +713,33 @@ function GpsApp.setPatrols(list: { { position: Vector3, state: string } })
 	for i = #list + 1, #patrolDots do
 		patrolDots[i].Visible = false
 	end
+end
+
+-- Marks on the map (a heist's guards and cameras); an empty list clears them.
+function GpsApp.setMarks(list: { Mark })
+	marks = list
+	if not patrolLayer then
+		return
+	end
+	for i, mark in list do
+		local d = markDots[i]
+		if not d then
+			d = dot(patrolLayer, mark.position, 12, mark.color)
+			d.ZIndex = 4
+			Theme.new("UIStroke", { Color = Color3.fromRGB(20, 14, 36), Thickness = 2, Parent = d })
+			markDots[i] = d
+		end
+		d.Visible = true
+		d.Position = toMap(mark.position)
+		d.BackgroundColor3 = mark.color
+	end
+	for i = #list + 1, #markDots do
+		markDots[i].Visible = false
+	end
+end
+
+function GpsApp.marks(): { Mark }
+	return marks
 end
 
 function GpsApp.build(page: Frame, openFullMap: (() -> ())?)

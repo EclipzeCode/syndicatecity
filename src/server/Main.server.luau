@@ -38,6 +38,7 @@ local TipService = require(Services.TipService)
 local RunStatsService = require(Services.RunStatsService)
 local PublicStatsService = require(Services.PublicStatsService)
 local BestsService = require(Services.BestsService)
+local HeistService = require(Services.HeistService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -74,6 +75,7 @@ SurpriseService.init()
 PartnerService.init()
 PublicStatsService.init()
 BestsService.init()
+HeistService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
@@ -99,7 +101,7 @@ if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
-		if command == "test" or command == "contact" or command == "partners" then
+		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
@@ -136,7 +138,8 @@ if game:GetService("RunService"):IsStudio() then
 				PartnerService = PartnerService,
 				PublicStatsService = PublicStatsService,
 				BestsService = BestsService,
-			}, command)
+				HeistService = HeistService,
+			}, if command == "heist tests" then "heist" else command)
 		end
 		if command == "pair" then
 			-- Invoke("pair"): the first two players paired up in a car, on a loaded job (then
@@ -241,6 +244,16 @@ if game:GetService("RunService"):IsStudio() then
 				-- Invoke("arrest", userId): arrests that player (nil: everyone)
 				if value == nil or player.UserId == value then
 					PoliceService.bust(player)
+				end
+			elseif command == "heist" then
+				-- Invoke("heist"): a heist call now, even alone and below the rank (Invoke("heist", 0)
+				-- ends one that's on)
+				if value == 0 then
+					HeistService.debugEnd()
+				else
+					HeistService.debugMinCrew(1)
+					ProgressionService.debugSet(player, math.max(ProgressionService.streetRep(player), 900), "kingpin")
+					print("[Debug] heist call:", HeistService.debugCall(player) or "sent")
 				end
 			elseif command == "bests" then
 				-- Invoke("bests"): a few sample bests, and a friend faster on one route, for the Ranks app

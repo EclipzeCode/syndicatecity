@@ -573,6 +573,7 @@ return function(helpers)
 			end
 		end
 		local everyone = { host, a, b }
+		local retries = {}
 		for _, player in everyone do
 			services.GuideService.skip(player)
 			services.ProgressionService.debugSet(player, 900, "kingpin")
@@ -582,11 +583,27 @@ return function(helpers)
 		end
 		Partner.leave(host)
 		Partner.debugReset()
+		-- (with three clients on one computer, a late one can pull its character back after a
+		-- teleport: make sure they're all there before going on)
 		local function all(position)
-			for i, player in everyone do
-				teleport(player, position + Vector3.new(6 * (i - 1), 0, 0))
+			for _ = 1, 5 do
+				for i, player in everyone do
+					teleport(player, position + Vector3.new(6 * (i - 1), 0, 0))
+				end
+				task.wait(0.3)
+				local there = true
+				for i, player in everyone do
+					local at = player.Character and player.Character:GetPivot().Position
+					local off = if at then (at - position - Vector3.new(6 * (i - 1), 0, 0)).Magnitude else math.huge
+					if off > 12 then
+						there = false
+						table.insert(retries, `{player.Name} {math.round(off)}`)
+					end
+				end
+				if there then
+					return
+				end
 			end
-			task.wait(0.3)
 		end
 		local function take(kindId)
 			Jobs.debugFail(host)
@@ -601,6 +618,36 @@ return function(helpers)
 		local function dirty(player)
 			return Economy.balance(player, "dirty")
 		end
+		-- somewhere solid by the host for the van: a pickup can be at the water's edge, and cargo in a
+		-- van that goes under is gone
+		local function besideHost()
+			local at = host.Character:GetPivot().Position
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { host.Character, a.Character, b.Character }
+			for turn = 0, 330, 30 do
+				local spot = CFrame.new(at) * CFrame.Angles(0, math.rad(turn), 0) * CFrame.new(0, 0, 18)
+				local solid = true
+				for _, corner in { Vector3.zero, Vector3.new(5, 0, 9), Vector3.new(-5, 0, 9), Vector3.new(5, 0, -9), Vector3.new(-5, 0, -9) } do
+					local hit = workspace:Raycast(spot * corner + Vector3.new(0, 12, 0), Vector3.new(0, -30, 0), params)
+					solid = solid and hit ~= nil and hit.Material ~= Enum.Material.Water and math.abs(hit.Position.Y - (at.Y - 3)) < 2
+				end
+				if solid then
+					return spot * CFrame.new(0, 4, 0)
+				end
+			end
+			return CFrame.new(at) * CFrame.new(0, 4, 18)
+		end
+		local function handOverAt(position)
+			for _ = 1, 4 do
+				if Jobs.debugHandOver(host, 999) then
+					return true
+				end
+				table.insert(retries, `handover {math.round((host.Character:GetPivot().Position - position).Magnitude)}`)
+				all(position)
+			end
+			return false
+		end
 
 		-- a car job: room for one
 		take("car")
@@ -611,7 +658,8 @@ return function(helpers)
 
 		-- a van job: room for three
 		local contract = take("van")
-		check("the first says yes", Partner.invite(host, a.UserId) and Partner.answer(a, true))
+		ok, err = Partner.invite(host, a.UserId)
+		check("the first says yes", ok and Partner.answer(a, true), err)
 		ok, err = Partner.invite(a, b.UserId)
 		check("only the host brings people", not ok and string.find(err or "", "someone else's") ~= nil, err)
 		ok, err = Partner.invite(host, b.UserId)
@@ -624,7 +672,7 @@ return function(helpers)
 		check("none of them can take a job meanwhile", not Jobs.debugAccept(b))
 
 		-- four in the van
-		local car = services.VehicleService.debugGive(host, "Van", host.Character:GetPivot() * CFrame.new(0, 4, 18))
+		local car = services.VehicleService.debugGive(host, "Van", besideHost())
 		task.wait(0.5)
 		local rear = {}
 		for _, seat in car:GetChildren() do
@@ -658,15 +706,18 @@ return function(helpers)
 		end
 		task.wait(0.4)
 
-		-- paid
+		-- paid (counting from before the pickup: some jobs pay up front, and some in goods)
+		local had = { dirty(host), dirty(a), dirty(b) }
+		local refused = Jobs.debugRefusal(host)
 		Jobs.debugLoad(host)
+		check("the cargo's aboard", host:GetAttribute("HasCargo") == true, refused)
 		crew.trip = 100
 		for _, member in crew.members do
 			member.ridden = 100
 		end
 		all(points[contract.dropoffName])
-		local had = { dirty(host), dirty(a), dirty(b) }
-		Jobs.debugHandOver(host, 999)
+		local handed = handOverAt(points[contract.dropoffName])
+		check("the collector takes it", handed)
 		waitFor(3, function()
 			return dirty(host) ~= had[1]
 		end)
@@ -675,8 +726,65 @@ return function(helpers)
 		local cut, hostGot = dirty(a) - had[2], dirty(host) - had[1]
 		local jobPay = cut / (CFG.PayShare * Partners.crewScale(2))
 		check("each rider gets the crew's cut", cut > 0 and dirty(b) - had[3] == cut, `{cut} {dirty(b) - had[3]}`)
-		check("and the host a bigger bonus", math.abs(hostGot - jobPay * (1 + CFG.HostBonus + CFG.HostExtra)) <= 20, `{hostGot} for about {jobPay}`)
+		check("and the host a bigger bonus", math.abs(hostGot - jobPay * ((if contract.terms == "items" then 0 else 1) + CFG.HostBonus + CFG.HostExtra)) <= 20, `{hostGot} for about {jobPay}, {contract.terms}`)
 		check("still together after", Partner.debugCrew(b) == crew and crew.jobs == 1)
+
+		-- a heist, split evenly (HeistService)
+		local Heist, DOCKS = services.HeistService, Config.Heist.Docks
+		Jobs.debugFail(host)
+		for _, player in everyone do
+			Heat.clear(player)
+		end
+		check("a rider isn't called", Heist.debugCall(a) ~= nil)
+		local why = Heist.debugCall(host)
+		check("the crew's host is called", why == nil and Heist.debugCalled(host), why)
+		check("and they're in", Heist.answer(host, true) and Heist.debugActive() ~= nil and Heist.debugActive().crewSize == 3)
+		local heist = Heist.debugActive()
+		if heist then
+			Heist.debugScout()
+			heist.cover, heist.distractUntil = "distract", os.clock() + 60
+			local van = services.VehicleService.debugGive(host, "Van", CFrame.new(DOCKS.Container + Vector3.new(-22, 4, -24)) * CFrame.Angles(0, math.rad(90), 0))
+			task.wait(0.6)
+			for _, player in everyone do
+				check("each can take a crate", Heist.debugTake(player, true))
+				teleport(player, van.CargoCrate.Position - van:GetPivot().LookVector * 7 + Vector3.new(0, 1, 0))
+			end
+			check("all three go in", waitFor(4, function()
+				return heist.loaded == 3
+			end), heist.loaded)
+			van.DriverSeat:Sit(host.Character:FindFirstChildOfClass("Humanoid"))
+			waitFor(2, function()
+				return services.VehicleService.getDriver(van) == host
+			end)
+			van:PivotTo(CFrame.new(DOCKS.Container + Vector3.new(-120, 4, 160)))
+			check("and they're away", waitFor(3, function()
+				return heist.stage == "getaway" and Jobs.isOnJob(host)
+			end), heist.stage)
+			check("the crew's still together", Partner.debugCrew(a) == crew and Partner.debugCrew(b) == crew)
+			host.Character:FindFirstChildOfClass("Humanoid").Sit = false
+			task.wait(0.4)
+			crew.trip = 100
+			for _, member in crew.members do
+				member.ridden = 100
+			end
+			for _, player in everyone do
+				Heat.clear(player)
+			end
+			local buyerAt = Jobs.dropoffAt(host)
+			all(buyerAt)
+			had = { dirty(host), dirty(a), dirty(b) }
+			check("the buyer takes it", handOverAt(buyerAt))
+			waitFor(3, function()
+				return dirty(host) ~= had[1]
+			end)
+			task.wait(0.3)
+			local each = 3 * Config.Heist.PayPerCrate / 3
+			check("the pay's split evenly", dirty(host) - had[1] == each and dirty(a) - had[2] == each and dirty(b) - had[3] == each, `{dirty(host) - had[1]} {dirty(a) - had[2]} {dirty(b) - had[3]} for {each}`)
+			check("and it's over for all of them", waitFor(3, function()
+				return Heist.debugActive() == nil
+			end) and host:GetAttribute("HeistHot") == nil and a:GetAttribute("HeistHot") == nil and b:GetAttribute("HeistHot") == nil)
+		end
+		Heist.debugEnd()
 
 		-- one leaves, the rest carry on
 		take("van")
@@ -685,12 +793,11 @@ return function(helpers)
 		check("and there's room again", Partner.invite(host, a.UserId) and Partner.answer(a, true) and #crew.members == 2)
 
 		-- the host's arrested: the nearest takes over
-		services.VehicleService.debugGive(host, "Van", host.Character:GetPivot() * CFrame.new(0, 4, 18))
+		services.VehicleService.debugGive(host, "Van", besideHost())
 		task.wait(0.5)
+		refused = Jobs.debugRefusal(host)
 		Jobs.debugLoad(host)
-		waitFor(6, function()
-			return host:GetAttribute("HasCargo") == true
-		end)
+		check("the cargo's aboard for the arrest", host:GetAttribute("HasCargo") == true, `{refused} job {Jobs.isOnJob(host)} at {host.Character:GetPivot().Position}`)
 		crew.trip = 30
 		for _, member in crew.members do
 			member.ridden = 30
@@ -698,6 +805,7 @@ return function(helpers)
 		teleport(a, host.Character:GetPivot().Position + Vector3.new(20, 0, 0))
 		teleport(b, host.Character:GetPivot().Position + Vector3.new(5, 0, 0))
 		task.wait(0.3)
+		check("still aboard, and both close by", host:GetAttribute("HasCargo") == true, `{a:DistanceFromCharacter(host.Character:GetPivot().Position)} {b:DistanceFromCharacter(host.Character:GetPivot().Position)} busy {Jobs.isOnJob(a)} {Jobs.isOnJob(b)} jailed {a:GetAttribute("Jailed")} {b:GetAttribute("Jailed")} finishing {crew.finishing}`)
 		services.EvidenceService.debugClear(host)
 		Heat.raiseTo(host, Config.Heat.WantedThreshold + 5)
 		services.PoliceService.bust(host)
@@ -714,6 +822,7 @@ return function(helpers)
 				services.JailService.release(player, "served")
 			end
 		end
+		check(`everyone where they should be (tried again: {if #retries > 0 then table.concat(retries, ", ") .. " studs off" else "none"})`, true)
 		check("the crew's gone at the end", Partner.debugCrew(a) == nil and Partner.debugCrew(b) == nil and host:GetAttribute("Partner") == nil)
 	end
 

@@ -291,6 +291,44 @@ function CameraService.init()
 	end)
 end
 
+-- A camera that's there for good from now on, on a pole at `at` (on the ground) looking at `look`
+-- (HeistService). Returns its head; the Broken attribute says when it's been shot out.
+function CameraService.addFixed(id: string, at: Vector3, look: Vector3, place: string): Model
+	local pole = Instance.new("Part")
+	pole.Name = `CameraPole {id}`
+	pole.Size = Vector3.new(0.6, 12, 0.6)
+	pole.Color = Color3.fromRGB(96, 102, 110)
+	pole.Material = Enum.Material.Metal
+	pole.Anchored = true
+	pole.CanCollide = false
+	local flat = Vector3.new(look.X, at.Y + 12, look.Z)
+	pole.CFrame = CFrame.lookAt(at + Vector3.new(0, 6, 0), Vector3.new(flat.X, at.Y + 6, flat.Z))
+	pole:SetAttribute("Place", place)
+	pole:SetAttribute("Fixed", true)
+	pole.Parent = folder
+	table.insert(mounts, pole)
+	local camera = addCamera(id, pole, false)
+	-- (tilted down at what it watches)
+	local eye = pole.CFrame * CFrame.new(0, pole.Size.Y / 2 + 0.7, 0)
+	camera.head:PivotTo(CFrame.lookAt(eye.Position, look))
+	return camera.head
+end
+
+-- Takes a camera put up with addFixed down again.
+function CameraService.remove(head: Model)
+	for i, camera in cameras do
+		if camera.head == head then
+			table.remove(cameras, i)
+			if camera.mount then
+				table.remove(mounts, table.find(mounts, camera.mount) :: number)
+				camera.mount:Destroy()
+			end
+			head:Destroy()
+			return
+		end
+	end
+end
+
 -- Studio test hooks: every camera (id, head, place, working), moving one onto a spot looking at
 -- a point, scanning now, and forgetting who each camera has seen.
 function CameraService.debugCameras(): { { id: string, head: Model, place: string?, working: boolean, roaming: boolean } }

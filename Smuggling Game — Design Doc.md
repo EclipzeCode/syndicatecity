@@ -859,6 +859,18 @@ Build 2 of the plan for bests, heists and server events.
 - **On screen:** a rider sees "WITH HOST", the host sees "WITH NAME" or "WITH 2 OTHERS". Each rider gets their own delivery alert.
 - **Testing:** `ExecuteMultiplayerTestAsync(3, "crew")` runs the three-player tests; `(2, "partners")` still runs the two-player ones.
 
+## First heist — what's built
+
+Build 3 of the plan: a container at the docks (`Config.Heist`, `HeistService`, `Heists/DocksSite`, `Jobs/Heists`).
+
+- **The call:** a host with at least one other in their crew, at Hauler or above, gets a call after 20 to 30 minutes of play, at random. It waits 45 seconds. Saying no or ignoring it costs nothing. Nobody is called mid-job, wanted, in questioning or in jail, and only one heist runs on a server at a time.
+- **Looking around:** the container stands by the Saltline Star. A few seconds near it puts the guards, cameras and fuse box on the crew's map and outlines them. Nothing can be taken before that.
+- **The take:** six crates, carried one at a time to the host's van, with two minutes from the first move. Talking to the gate guard is cover for as long as someone stays with them. Cutting the floodlights is cover for 50 seconds and costs some heat. Cover blinds the guards, not the cameras, which can be shot out or avoided. A crate that's seen sets off the alarm: heat 85, and no more taking.
+- **The getaway:** once the van is out of the docks with at least one crate, it's a delivery to a buyer at least 1,500 studs away, with two more police cars than usual after the crew.
+- **Pay:** $2,300 a crate, $13,800 for all six, about four and a half top Hauler jobs. It's split evenly by the crew's size when they said yes, with no host bonus. A crew of three makes $4,600 each (`tools/balance_v04.py`).
+- **Caught:** 60 evidence on top of the usual. The nearest crew member can still finish the delivery, as on any job.
+- **Testing:** `Debug:Invoke("heist tests")` runs the heist tests alone. `ExecuteMultiplayerTestAsync(3, "crew")` includes a full heist with three players. `Debug:Invoke("heist")` calls a lone player, and `Debug:Invoke("heist", 0)` ends it.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

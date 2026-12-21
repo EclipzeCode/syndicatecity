@@ -209,6 +209,83 @@ local Config = {
 		HostExtra = 0.05,
 	},
 
+	-- Heists (server: Jobs/Heists, Heists/DocksSite, Services/HeistService). Now and then a crew whose
+	-- host holds Rank gets a call: a syndicate wants a container off the freighter at the docks. Never
+	-- on a schedule, and saying no (or nothing) costs nothing.
+	Heist = {
+		Enabled = true,
+		Rank = "hauler",
+		-- the host and at least one other, in a crew (Config.Partners)
+		MinCrew = 2,
+		-- minutes of play between calls to the same host (a random time in this range), and how
+		-- long the call waits for an answer
+		CallMinutes = { 20, 30 },
+		AnswerSeconds = 45,
+		-- once they've said yes: this long to get the goods off the docks, or the buyer moves on
+		TimeLimit = 15 * 60,
+		-- who calls (never the syndicate that owns the ship: Saltline)
+		Callers = { "marlow", "ridgeback" },
+		-- the crates in the container and what each pays the crew altogether, split evenly between
+		-- them on delivery (about 4.5 top Hauler jobs for all six)
+		Crates = 6,
+		PayPerCrate = 2300,
+		-- looking around first: a crew member within ScoutDistance of the container for ScoutSeconds
+		-- marks the guards and the cameras on everyone's map (nothing can be taken before)
+		ScoutDistance = 90,
+		ScoutSeconds = 4,
+		-- the take: holding TakeSeconds at the container lifts a crate; carried within LoadReach of the
+		-- host's van it goes in. Carrying slows you to CarrySpeed. The clock is ClockSeconds from the
+		-- first crate or the first cover, whichever comes first; after that nothing more can be taken
+		TakeSeconds = 2,
+		LoadReach = 11,
+		CarrySpeed = 11,
+		ClockSeconds = 120,
+		-- cover: talking to the gate guard keeps the guards looking the other way while the talker stays
+		-- within TalkReach of him; cutting the floodlights at the fuse box does it for DistractSeconds,
+		-- with DistractHeat for whoever cut them
+		TalkSeconds = 1.5,
+		TalkReach = 14,
+		DistractSeconds = 50,
+		DistractHeat = 15,
+		-- who notices a crate going by: a guard without cover, within GuardSight in front of him and
+		-- nothing in the way; a working camera (cover or not) within CameraRange in its field of view.
+		-- Shooting a camera out works as anywhere else (CameraService). Noticed: the alarm goes
+		GuardSight = 40,
+		GuardFieldOfView = 130,
+		GuardSpeed = 6,
+		CameraRange = 60,
+		CameraFieldOfView = 70,
+		-- the getaway: the host's van with at least one crate, ExitDistance from the container, becomes
+		-- a delivery to a buyer at least BuyerDistance away. The police want it: heat to Heat.Quiet (or
+		-- Heat.Loud after an alarm, or for everyone close when it goes off), ExtraPursuers more cars
+		-- after it than usual, and the cargo draws them like Risk
+		ExitDistance = 160,
+		BuyerDistance = 1500,
+		Heat = { Quiet = 40, Loud = 85 },
+		AlarmReach = 200,
+		ExtraPursuers = 2,
+		Risk = 3,
+		-- arrested with the goods: this much more evidence than an ordinary bust
+		CaughtEvidence = 60,
+		-- the docks: the container (its doors open to -X), the guard post on the road side, the fuse
+		-- box for the floodlights, the guards' beats and the cameras (on poles, looking at Look). The
+		-- cameras watch the lane toward the crane (south) and the quay east of the container, not its
+		-- doors: north of it is where a van can wait unseen, which is what looking around is for
+		Docks = {
+			Container = Vector3.new(3442, 1.2, -845),
+			GatePost = Vector3.new(3376, 1.2, -862),
+			FuseBox = Vector3.new(3398, 1.2, -795),
+			Beats = {
+				{ Vector3.new(3418, 1.2, -885), Vector3.new(3418, 1.2, -805) },
+				{ Vector3.new(3464, 1.2, -885), Vector3.new(3464, 1.2, -725) },
+			},
+			Cameras = {
+				{ At = Vector3.new(3386, 1.2, -826), Look = Vector3.new(3410, 2, -810) },
+				{ At = Vector3.new(3470, 1.2, -800), Look = Vector3.new(3466, 2, -850) },
+			},
+		},
+	},
+
 	Jobs = {
 		BoardSize = 10,
 		-- jobs anyone can take (MinReputation 0) the board always keeps, so newcomers have work
