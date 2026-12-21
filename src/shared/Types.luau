@@ -127,6 +127,8 @@ export type ContractDetails = {
 	streakAdded: number?,
 	-- with "delivered": extra pay for a surprise on the way (already in `paid`)
 	surprisePaid: number?,
+	-- a heist's Talker did the handover: the buyer's extra
+	talkPaid: number?,
 	-- with "failed": the rival syndicate that took the cargo
 	robbedBy: string?,
 	-- with "rerouted" (the contract has the new dropoff): what the new address pays on top, or who
@@ -163,7 +165,21 @@ export type ContractDetails = {
 --   kind "call": the host is offered one (pay is about each one's share); "clear": the call's gone;
 --   "note": news; "state": how it's going (nil fields: not yet, or no longer); "over": it's done
 export type HeistMark = { position: Vector3, kind: "guard" | "camera" | "site" | "fuse", label: string }
+-- the plan (Config.Heist.Plan): roles are who has each one ("driver", "muscle", "lookout",
+-- "talker"); `via` is the back roads' point, if there's a way round to this buyer
+export type HeistPlan = {
+	vehicle: "van" | "car",
+	route: "straight" | "back",
+	cop: boolean,
+	lookout: boolean,
+	locked: boolean,
+	carAllowed: boolean,
+	via: Vector3?,
+	roles: { [string]: string },
+	spikes: number,
+}
 export type HeistUpdate = {
+	plan: HeistPlan?,
 	kind: "call" | "clear" | "note" | "state" | "over",
 	title: string?,
 	text: string?,

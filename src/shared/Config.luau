@@ -265,6 +265,39 @@ local Config = {
 		AlarmReach = 200,
 		ExtraPursuers = 2,
 		Risk = 3,
+		-- The plan, open from the yes until the clock starts. The host picks the getaway: a van takes
+		-- every crate; a car (crews of up to CarCrew) only CarCrates, but it's quicker and brings no
+		-- extra police. And the way out: straight to the buyer, or by the back roads, past a point
+		-- that makes the drive DetourMin to DetourMax times as long; getting the goods within
+		-- BackReach of it calls off the extra police and takes BackHeat off everyone aboard.
+		-- Help is paid by the host (dirty cash) as the clock starts: a bent cop keeps new police cars
+		-- away for CopSeconds from the alarm or the getaway, whichever's first; a hired lookout puts
+		-- the police on everyone's map.
+		Plan = {
+			CarCrew = 2,
+			CarCrates = 4,
+			DetourMin = 1.1,
+			DetourMax = 1.5,
+			BackReach = 90,
+			BackHeat = 40,
+			CopPrice = 1200,
+			CopSeconds = 60,
+			LookoutPrice = 600,
+		},
+		-- What each rider does (the host drives). Muscle: lifts a crate in MuscleSeconds, carries it at
+		-- MuscleSpeed, and has Spikes to stop a police car within SpikeReach on the getaway. Lookout:
+		-- the police on their own map. Talker: keeps the gate guard busy from up to TalkerReach, and
+		-- talks the buyer into TalkerShare more if they do the handover.
+		Roles = {
+			MuscleSeconds = 0.8,
+			MuscleSpeed = 15,
+			Spikes = 2,
+			SpikeReach = 90,
+			TalkerReach = 30,
+			TalkerShare = 0.1,
+		},
+		-- off the docks with no alarm: this much more from the buyer
+		QuietShare = 0.1,
 		-- arrested with the goods: this much more evidence than an ordinary bust
 		CaughtEvidence = 60,
 		-- the docks: the container (its doors open to -X), the guard post on the road side, the fuse

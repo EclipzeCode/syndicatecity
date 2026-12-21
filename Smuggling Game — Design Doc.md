@@ -871,6 +871,17 @@ Build 3 of the plan: a container at the docks (`Config.Heist`, `HeistService`, `
 - **Caught:** 60 evidence on top of the usual. The nearest crew member can still finish the delivery, as on any job.
 - **Testing:** `Debug:Invoke("heist tests")` runs the heist tests alone. `ExecuteMultiplayerTestAsync(3, "crew")` includes a full heist with three players. `Debug:Invoke("heist")` calls a lone player, and `Debug:Invoke("heist", 0)` ends it.
 
+## Heist planning and roles — what's built
+
+Build 4 of the plan (`Config.Heist.Plan`, `Config.Heist.Roles`, `HeistService`, `UI/HeistPlan`).
+
+- **When:** a small panel opens for the whole crew once the host says yes, and folds away to a "Plan" button (H). The plan can change until the clock starts; then it's set and any help is paid for.
+- **Getaway:** a van takes all six crates. A car takes four, is quicker, and brings no extra police, but only a crew of two fits.
+- **Way out:** straight to the buyer, or by the back roads. Those run 1.1 to 1.5 times as long, past a point the GPS goes to first; getting the goods there calls off the extra police and takes 40 off the heat. The buyer is settled at the start so the route can be planned. If there's no fair way round to that buyer, the choice is off.
+- **Paid help, from the host's dirty cash:** a bent cop ($1,200) keeps new police cars away for 60 seconds from the alarm or the getaway, whichever comes first. A hired lookout ($600) puts the police on everyone's map.
+- **Roles:** the host drives. Each rider starts with a role and can swap. Muscle lifts and carries crates faster, and has two spikes that stop the nearest police car on the getaway (G). The Lookout sees the police on their own map. The Talker can keep the gate guard busy from further off, and gets 10% more if they do the handover.
+- **Pay:** no alarm at the docks is worth 10% more. The run's usual bonuses (fast, smooth, unseen) and the Talker's extra are split evenly on a heist, like the rest of it.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

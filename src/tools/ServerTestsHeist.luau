@@ -24,6 +24,20 @@ return function(helpers)
 		check("only for a Hauler and up", Heists.whyNot("runner", 2, false) == "rank" and Heists.whyNot("hauler", 2, false) == nil and Heists.whyNot("kingpin", 4, false) == nil, Heists.whyNot("runner", 2, false))
 		check("with a crew", Heists.whyNot("hauler", 1, false) == "crew")
 		check("and not in the middle of something", Heists.whyNot("hauler", 2, true) == "busy")
+		-- the plan and the roles
+		check("no alarm pays more", Heists.share(6, 1, true) == math.round(6 * CFG.PayPerCrate * (1 + CFG.QuietShare)) and Heists.share(6, 1, false) == Heists.share(6, 1), Heists.share(6, 1, true))
+		check("a car takes fewer crates", Heists.capacity("van") == CFG.Crates and Heists.capacity("car") == CFG.Plan.CarCrates and CFG.Plan.CarCrates < CFG.Crates)
+		check("help adds up", Heists.helpPrice(false, false) == 0 and Heists.helpPrice(true, true) == CFG.Plan.CopPrice + CFG.Plan.LookoutPrice)
+		check("and is worth less than two crates", Heists.helpPrice(true, true) < 2 * CFG.PayPerCrate)
+		local roles: { [string]: any } = { muscle = "a", lookout = "b" }
+		Heists.assign(roles, "a", "talker")
+		check("a free role's taken", roles.talker == "a" and roles.muscle == nil and roles.lookout == "b")
+		Heists.assign(roles, "a", "lookout")
+		check("a taken one's swapped", roles.lookout == "a" and roles.talker == "b")
+		Heists.assign(roles, "a", "lookout")
+		check("asking for your own changes nothing", roles.lookout == "a" and roles.talker == "b")
+		check("a way round is longer, not too long", Heists.detour(1000, 1300) ~= nil and Heists.detour(1000, 1020) == nil and Heists.detour(1000, 2000) == nil)
+		check("the best is in the middle", (Heists.detour(1000, 1300) :: number) < (Heists.detour(1000, 1450) :: number))
 		local eye = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, -1))
 		check("a guard sees what's in front of him", Heists.guardSees(eye, Vector3.new(0, 0, -20), false))
 		check("not behind him", not Heists.guardSees(eye, Vector3.new(0, 0, 20), false))
@@ -88,6 +102,29 @@ return function(helpers)
 		local ok, err = Heist.debugTake(player, true)
 		check("nothing's taken before looking around", not ok and err == "Look around first", err)
 
+		-- the plan, before anything's touched
+		local PLAN = CFG.Plan
+		check("it starts as a van, straight there, no help", heist.plan.vehicle == "van" and heist.plan.route == "straight" and not heist.plan.cop and not heist.plan.lookout and not heist.plan.locked)
+		check("the buyer's settled from the start", heist.buyer ~= nil)
+		check("the host drives", player:GetAttribute("HeistRole") == "driver" and select(2, Heist.plan(player, "role", "muscle")) == "You're driving")
+		check("a pair can take a car", Heist.plan(player, "vehicle", "car") and heist.plan.vehicle == "car")
+		heist.crewSize = 3
+		Heist.plan(player, "vehicle", "van")
+		check("three can't", select(2, Heist.plan(player, "vehicle", "car")) == "You won't all fit in a car" and heist.plan.vehicle == "van")
+		heist.crewSize = 1
+		check("nonsense is refused", not Heist.plan(player, "vehicle", "tank") and not Heist.plan(player, "help", 5) and not Heist.plan(player, nil, nil))
+		local cash = Economy.balance(player, "dirty")
+		Economy.spend(player, "dirty", cash, "test")
+		check("help needs the cash", select(2, Heist.plan(player, "help", "cop")) == "You haven't got the dirty cash" and not heist.plan.cop)
+		Economy.grant(player, "dirty", 10000, "test")
+		check("with it, both", Heist.plan(player, "help", "cop") and Heist.plan(player, "help", "lookout") and heist.plan.cop and heist.plan.lookout)
+		check("nothing's paid yet", Economy.balance(player, "dirty") == 10000)
+		local via = heist.via
+		heist.via = nil
+		check("no back roads if there aren't any", not Heist.plan(player, "route", "back"))
+		heist.via = via or Vector3.new(2000, 0, -400)
+		check("else they can be the way out", Heist.plan(player, "route", "back") and heist.plan.route == "back")
+
 		-- looking around
 		teleport(player, DOCKS.Container + Vector3.new(-30, 3, -30))
 		check("being there marks the guards and cameras", waitFor(CFG.ScoutSeconds + 3, function()
@@ -107,6 +144,9 @@ return function(helpers)
 		teleport(player, DOCKS.GatePost + Vector3.new(-6, 3, 0))
 		ok, err = Heist.debugTalk(player)
 		check("talking to the guard is cover", ok and heist.cover == "talk" and heist.clockEndsAt ~= nil, err)
+		check("the plan's set, and the help paid for", heist.plan.locked and Economy.balance(player, "dirty") == 10000 - PLAN.CopPrice - PLAN.LookoutPrice, Economy.balance(player, "dirty"))
+		check("the hired lookout shows them the police", player:GetAttribute("HeistSight") == true)
+		check("and it can't be changed now", not Heist.plan(player, "vehicle", "car") and not Heist.plan(player, "help", "cop"))
 		check("the guards don't see past it", Heist.debugSeen((guard.ground * CFrame.new(0, 3, -12)).Position) ~= "guard")
 		teleport(player, DOCKS.Container + Vector3.new(-14, 3, 0))
 		check("until the talker walks off", waitFor(2, function()
@@ -161,6 +201,14 @@ return function(helpers)
 			return heist.alarm and heist.closed
 		end))
 		check("the police are on their way", Heat.getHeat(player) >= CFG.Heat.Loud - 1 and player:GetAttribute("HeistHot") == true, Heat.getHeat(player))
+		check("but the bent cop's looking away", heist.copUntil ~= nil and heist.copUntil > os.clock() + 40)
+		services.PoliceService.debugReset(player)
+		task.wait(2.5)
+		local after = 0
+		for _, cop in services.PoliceService.debugSnapshot() do
+			after += if cop.target == player then 1 else 0
+		end
+		check("so no new police come", after == 0 and Heat.isWanted(player), after)
 		ok, err = Heist.debugTake(player, true)
 		check("and that's the end of taking", not ok and err == "It's too late for that", err)
 		byTheVan()
@@ -180,6 +228,39 @@ return function(helpers)
 		local contract = Jobs.progressOf(player) and Jobs.progressOf(player).contract
 		check("of what came off, to a buyer far away", contract ~= nil and contract.heist == true and contract.units == 3 and contract.payout == Heists.share(3, 1) and (Jobs.dropoffAt(player) - DOCKS.Container).Magnitude >= CFG.BuyerDistance * 0.9, contract and `{contract.units} {contract.payout} {contract.dropoffName}`)
 		check("with the police keen", contract ~= nil and contract.risk == CFG.Risk and player:GetAttribute("HasCargo") == true)
+		-- the back roads
+		Heat.raiseTo(player, 85)
+		van:PivotTo(CFrame.new(heist.via + Vector3.new(0, 6, 0)))
+		check("past the back roads' point, the extra police are gone", waitFor(3, function()
+			return heist.viaDone and player:GetAttribute("HeistHot") == nil
+		end))
+		check("and it's cooler", Heat.getHeat(player) <= 85 - CFG.Plan.BackHeat + 5, Heat.getHeat(player))
+		-- spikes
+		check("only the Muscle throws spikes", not Heist.plan(player, "spikes"))
+		heist.plan.roles.muscle = player
+		heist.copUntil = 0
+		Heat.clear(player)
+		services.PoliceService.debugReset(player)
+		ok, err = Heist.plan(player, "spikes")
+		check("not at nobody", not ok and err == "No one's close enough" and heist.spikes == CFG.Roles.Spikes, err)
+		Heat.raiseTo(player, 85)
+		local chaser: any = nil
+		waitFor(5, function()
+			for _, cop in services.PoliceService.debugSnapshot() do
+				if cop.target == player and not cop.disabled then
+					chaser = cop
+				end
+			end
+			return chaser ~= nil
+		end)
+		if chaser then
+			chaser.car:PivotTo(van:GetPivot() * CFrame.new(0, 1, 40))
+		end
+		ok, err = Heist.plan(player, "spikes")
+		check("a police car close behind is stopped", ok and heist.spikes == CFG.Roles.Spikes - 1 and chaser ~= nil and chaser.car:GetAttribute("BrokenDown") == true, err)
+		heist.plan.roles.muscle = nil
+		Heat.clear(player)
+		services.PoliceService.debugReset(player)
 		local had = Economy.balance(player, "dirty")
 		player.Character:FindFirstChildOfClass("Humanoid").Sit = false
 		task.wait(0.4)
@@ -215,7 +296,9 @@ return function(helpers)
 		Heist.answer(player, true)
 		heist = Heist.debugActive()
 		Heist.debugScout()
-		van = Vehicles.debugGive(player, "Van", CFrame.new(DOCKS.Container + Vector3.new(-22, 4, -24)) * CFrame.Angles(0, math.rad(90), 0))
+		-- (in a car, this time)
+		check("the car's the getaway", Heist.plan(player, "vehicle", "car"))
+		van = Vehicles.debugGive(player, "Sedan", CFrame.new(DOCKS.Container + Vector3.new(-22, 4, -24)) * CFrame.Angles(0, math.rad(90), 0))
 		task.wait(0.6)
 		check("a crate for the bust test", carryOne(), heist.loaded)
 		van.DriverSeat:Sit(player.Character:FindFirstChildOfClass("Humanoid"))
@@ -226,6 +309,8 @@ return function(helpers)
 		waitFor(3, function()
 			return heist.stage == "getaway"
 		end)
+		contract = Jobs.progressOf(player) and Jobs.progressOf(player).contract
+		check("away in a car, with the extra for no alarm", contract ~= nil and contract.kind == "car" and contract.payout == Heists.share(1, 1, true), contract and `{contract.kind} {contract.payout}`)
 		local evidence = services.EvidenceService.total(player)
 		Heat.raiseTo(player, Config.Heat.WantedThreshold + 5)
 		services.PoliceService.bust(player)

@@ -638,9 +638,9 @@ return function(helpers)
 			end
 			return CFrame.new(at) * CFrame.new(0, 4, 18)
 		end
-		local function handOverAt(position)
+		local function handOverAt(position, who)
 			for _ = 1, 4 do
-				if Jobs.debugHandOver(host, 999) then
+				if Jobs.debugHandOver(who or host, 999) then
 					return true
 				end
 				table.insert(retries, `handover {math.round((host.Character:GetPivot().Position - position).Magnitude)}`)
@@ -741,6 +741,10 @@ return function(helpers)
 		check("and they're in", Heist.answer(host, true) and Heist.debugActive() ~= nil and Heist.debugActive().crewSize == 3)
 		local heist = Heist.debugActive()
 		if heist then
+			check("everyone has something to do", host:GetAttribute("HeistRole") == "driver" and a:GetAttribute("HeistRole") == "muscle" and b:GetAttribute("HeistRole") == "lookout")
+			check("they can swap", Heist.plan(b, "role", "muscle") and b:GetAttribute("HeistRole") == "muscle" and a:GetAttribute("HeistRole") == "lookout")
+			check("one can be the talker", Heist.plan(b, "role", "talker") and b:GetAttribute("HeistRole") == "talker")
+			check("the rest is the host's to plan", select(2, Heist.plan(a, "route", "back")) == "That's up to the driver" and not Heist.plan(host, "vehicle", "car"))
 			Heist.debugScout()
 			heist.cover, heist.distractUntil = "distract", os.clock() + 60
 			local van = services.VehicleService.debugGive(host, "Van", CFrame.new(DOCKS.Container + Vector3.new(-22, 4, -24)) * CFrame.Angles(0, math.rad(90), 0))
@@ -773,16 +777,21 @@ return function(helpers)
 			local buyerAt = Jobs.dropoffAt(host)
 			all(buyerAt)
 			had = { dirty(host), dirty(a), dirty(b) }
-			check("the buyer takes it", handOverAt(buyerAt))
+			check("the lookout sees the police, the others don't", a:GetAttribute("HeistSight") == true and b:GetAttribute("HeistSight") == nil)
+			-- (the talker does it)
+			check("the buyer takes it", handOverAt(buyerAt, b))
 			waitFor(3, function()
 				return dirty(host) ~= had[1]
 			end)
 			task.wait(0.3)
-			local each = 3 * Config.Heist.PayPerCrate / 3
+			-- a crate each, and more for no alarm and the talker
+			local HEIST = Config.Heist
+			local quiet = HEIST.PayPerCrate * (1 + HEIST.QuietShare)
+			local each = math.round(quiet) + math.round(quiet * HEIST.Roles.TalkerShare / 10) * 10
 			check("the pay's split evenly", dirty(host) - had[1] == each and dirty(a) - had[2] == each and dirty(b) - had[3] == each, `{dirty(host) - had[1]} {dirty(a) - had[2]} {dirty(b) - had[3]} for {each}`)
 			check("and it's over for all of them", waitFor(3, function()
 				return Heist.debugActive() == nil
-			end) and host:GetAttribute("HeistHot") == nil and a:GetAttribute("HeistHot") == nil and b:GetAttribute("HeistHot") == nil)
+			end) and host:GetAttribute("HeistHot") == nil and a:GetAttribute("HeistHot") == nil and b:GetAttribute("HeistHot") == nil and a:GetAttribute("HeistRole") == nil and a:GetAttribute("HeistSight") == nil)
 		end
 		Heist.debugEnd()
 

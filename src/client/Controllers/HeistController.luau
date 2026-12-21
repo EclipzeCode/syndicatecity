@@ -8,11 +8,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Types = require(ReplicatedStorage.Shared.Types)
 local AskCard = require(script.Parent.Parent.UI.AskCard)
 local GpsApp = require(script.Parent.Parent.UI.GpsApp)
+local HeistPlan = require(script.Parent.Parent.UI.HeistPlan)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local HudController = require(script.Parent.HudController)
 
@@ -30,6 +32,8 @@ local HeistController = {}
 
 local state: Types.HeistUpdate? = nil
 local lastText = ""
+-- the back roads' point the GPS is taking them past, once they're away
+local viaShown: Vector3? = nil
 local highlights: { Highlight } = {}
 
 local function clearHighlights()
@@ -58,6 +62,9 @@ local function refreshSite()
 	for _, prompt in site:GetDescendants() do
 		if prompt:IsA("ProximityPrompt") then
 			prompt.Enabled = ours and scouted and state ~= nil and state.stage == "take"
+			if prompt.Name == "TakePrompt" then
+				prompt.HoldDuration = if player:GetAttribute("HeistRole") == "muscle" then Config.Heist.Roles.MuscleSeconds else Config.Heist.TakeSeconds
+			end
 		end
 	end
 	if not ours or not scouted then
@@ -91,15 +98,31 @@ local function objectiveFor(heist: Types.HeistUpdate): string
 		return "Look around the docks"
 	end
 	local left = if heist.clockEndsAt then heist.clockEndsAt - workspace:GetServerTimeNow() else nil
-	local crates = `{heist.loaded or 0}/{heist.crates or 0} crates in the van`
+	local ride = if heist.plan then heist.plan.vehicle else "van"
+	local crates = `{heist.loaded or 0}/{heist.crates or 0} crates in the {ride}`
 	if heist.alarm then
 		return `Alarm! Get out with what you've got · {crates}`
 	elseif left and left <= 0 then
-		return `Time's up: drive the van out · {crates}`
+		return `Time's up: drive the {ride} out · {crates}`
 	end
 	local clock = if left then ` · {RunRules.clock(left)}` else ""
 	local cover = if heist.cover == "talk" then " · guard distracted" elseif heist.cover == "distract" then " · lights out" else ""
-	return `Load the van{clock} · {crates}{cover}`
+	return `Load the {ride}{clock} · {crates}{cover}`
+end
+
+-- By the back roads: the GPS goes past the point first (the job's dropoff is next, as after any
+-- waypoint). Put away if the heist ends before they get there.
+local function showVia(point: Vector3?)
+	if point then
+		viaShown = point
+		GpsApp.chooseWaypoint(point)
+	elseif viaShown then
+		local at = GpsApp.destination()
+		if at and (at - viaShown).Magnitude < 1 then
+			GpsApp.chooseWaypoint(nil)
+		end
+		viaShown = nil
+	end
 end
 
 local function onUpdate(update: Types.HeistUpdate)
@@ -108,7 +131,7 @@ local function onUpdate(update: Types.HeistUpdate)
 		AskCard.show("heist", {
 			title = "A job at the docks",
 			color = C.Accent,
-			body = `{update.syndicate or "Someone"} wants a container off the Saltline Star.{pay} Bring a van and your crew.`,
+			body = `{update.syndicate or "Someone"} wants a container off the Saltline Star.{pay} Bring your crew.`,
 			accept = "We're in",
 			decline = "Not now",
 			expiresAt = workspace:GetServerTimeNow() + (update.seconds or 45),
@@ -137,16 +160,23 @@ local function onUpdate(update: Types.HeistUpdate)
 		if update.stage == "getaway" then
 			GpsApp.setMarks({})
 			lastText = ""
+			local plan = update.plan
+			if plan and plan.route == "back" and plan.via and not viaShown then
+				showVia(plan.via)
+			end
 		else
 			GpsApp.setMarks(marks)
 			if first and update.site then
 				GpsApp.setDestination(update.site, "The docks", C.Pickup)
 			end
 		end
+		HeistPlan.set(update)
 		refreshSite()
 	elseif update.kind == "over" then
 		local was = state
 		state = nil
+		HeistPlan.set(nil)
+		showVia(nil)
 		GpsApp.setMarks({})
 		clearHighlights()
 		refreshSite()
@@ -160,6 +190,7 @@ local function onUpdate(update: Types.HeistUpdate)
 end
 
 function HeistController.init()
+	HeistPlan.init()
 	Remotes.event("HeistUpdate").OnClientEvent:Connect(onUpdate)
 	-- the set comes and goes, and says when it's been looked around
 	workspace.ChildAdded:Connect(function(child)
@@ -176,6 +207,7 @@ function HeistController.init()
 		end
 	end)
 	player:GetAttributeChangedSignal("PartnerId"):Connect(refreshSite)
+	player:GetAttributeChangedSignal("HeistRole"):Connect(refreshSite)
 	local tick = 0
 	RunService.Heartbeat:Connect(function(dt)
 		tick += dt

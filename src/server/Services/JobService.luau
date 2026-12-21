@@ -1604,6 +1604,11 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		-- what a surprise on the way was worth (on the same terms as the bonuses)
 		local surprisePaid = if not noticed and not (secret.scam and terms ~= "items") then job.extra or 0 else 0
 		amount += surprisePaid
+		-- a heist's Talker did the handover: the buyer pays a little more (HeistService's roles)
+		local talkPaid = if contract.heist and not noticed and who:GetAttribute("HeistRole") == "talker"
+			then math.round(full * Config.Heist.Roles.TalkerShare / 10) * 10
+			else 0
+		amount += talkPaid
 		-- a partner's cut comes on top, worked out as if nothing was skimmed, and so does a little
 		-- extra for bringing them (on the same terms as the bonuses)
 		local partnerBonus = 0
@@ -1611,6 +1616,10 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 			local worth = if terms == "upfront" then job.paidUpfront elseif terms == "items" then contract.payout else full
 			if run and terms ~= "upfront" and terms ~= "items" then
 				worth -= RunRules.lost(full, RunRules.condition(run.trait, run.crashes, (run.arrivedAt or run.startedAt) - run.startedAt, run.target))
+			end
+			-- (a heist is split evenly, and that goes for the bonuses)
+			if contract.heist then
+				worth += bonusPaid + surprisePaid + talkPaid
 			end
 			partnerBonus = settlePartner(worth, not noticed and not (secret.scam and terms ~= "items"))
 			amount += partnerBonus
@@ -1726,6 +1735,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 			cargoLost = if cargoLost > 0 then cargoLost else nil,
 			streakAdded = if streakAdded > 0 then streakAdded else nil,
 			surprisePaid = if surprisePaid > 0 then surprisePaid else nil,
+			talkPaid = if talkPaid > 0 then talkPaid else nil,
 			partnerBonus = if partnerBonus > 0 then partnerBonus else nil,
 			finishedBy = if job.owner then holder.DisplayName else nil,
 		})

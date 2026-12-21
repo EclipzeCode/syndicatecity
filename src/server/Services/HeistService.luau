@@ -5,6 +5,8 @@
 --
 --   scout    the crew heads for the docks. Once one of them has looked around (ScoutDistance for
 --            ScoutSeconds) the guards, the cameras and the fuse box show on everyone's map.
+--            Meanwhile they plan (Config.Heist.Plan): the host picks the getaway, the way out and
+--            any paid help, and each rider a role. It's set, and the help paid for, as the clock starts.
 --   take     one of them talks to the gate guard (cover while they stay with him) or cuts the
 --            floodlights (cover for a while, and some heat), and the others carry crates from the
 --            container to the host's van against the clock. A guard without cover, or a camera,
@@ -18,7 +20,10 @@
 -- The Heist attribute on the host says one's in the works (PartnerService keeps the crew together
 -- meanwhile); HeistHot on the crew sends more police cars after them (PoliceService).
 --
--- Remotes: AnswerHeist (accept) -> (ok, err?); HeistUpdate -> client: a HeistUpdate (Types)
+-- HeistRole on each of them says what they do ("driver" | "muscle" | "lookout" | "talker");
+-- HeistSight puts the police on their map (MarketService's scanner feed).
+--
+-- Remotes: AnswerHeist (accept) -> (ok, err?); PlanHeist (action, value) -> (ok, err?); HeistUpdate -> client: a HeistUpdate (Types)
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -30,6 +35,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
+local EconomyService = require(script.Parent.EconomyService)
 local DocksSite = require(script.Parent.Parent.Heists.DocksSite)
 local Heists = require(script.Parent.Parent.Jobs.Heists)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
@@ -47,10 +53,22 @@ local VehicleService = require(script.Parent.VehicleService)
 
 local CFG = Config.Heist
 local DOCKS = CFG.Docks
+local PLAN = CFG.Plan
+local ROLES = CFG.Roles
 local TICK = 0.2
 local CALL_CHECK = 5
 -- the set stays up this long after the van's left (or it all went wrong), then goes
 local TEARDOWN_SECONDS = 30
+
+type Plan = {
+	vehicle: "van" | "car",
+	route: "straight" | "back",
+	cop: boolean,
+	lookout: boolean,
+	locked: boolean,
+	-- role -> who has it
+	roles: { [string]: Player },
+}
 
 type Heist = {
 	host: Player,
@@ -75,7 +93,15 @@ type Heist = {
 	alarm: boolean,
 	-- os.clock() it's called off by if the goods haven't left by then
 	deadline: number,
+	-- where the goods are going, settled from the start so the way there can be planned
 	buyer: string?,
+	plan: Plan,
+	-- the back roads' point, if this buyer has one, and whether the goods have been past it
+	via: Vector3?,
+	viaDone: boolean,
+	-- os.clock() the bent cop has to stop looking away, once they've started
+	copUntil: number?,
+	spikes: number,
 }
 
 local HeistService = {}
@@ -148,6 +174,25 @@ local function marksOf(heist: Heist): { Types.HeistMark }
 	return marks
 end
 
+local function planOf(heist: Heist): Types.HeistPlan
+	local plan = heist.plan
+	local names: { [string]: string } = { driver = heist.host.DisplayName }
+	for role, player in plan.roles do
+		names[role] = player.DisplayName
+	end
+	return {
+		vehicle = plan.vehicle,
+		route = plan.route,
+		cop = plan.cop,
+		lookout = plan.lookout,
+		locked = plan.locked,
+		carAllowed = heist.crewSize <= PLAN.CarCrew,
+		via = heist.via,
+		roles = names,
+		spikes = heist.spikes,
+	}
+end
+
 local function stateOf(heist: Heist): Types.HeistUpdate
 	local syndicate = Syndicates.get(heist.syndicateId)
 	return {
@@ -157,13 +202,14 @@ local function stateOf(heist: Heist): Types.HeistUpdate
 		site = DOCKS.Container,
 		scouted = heist.scouted,
 		marks = marksOf(heist),
-		crates = CFG.Crates,
+		plan = planOf(heist),
+		crates = Heists.capacity(heist.plan.vehicle),
 		loaded = heist.loaded,
 		clockEndsAt = if heist.closed then nil else heist.clockEndsAt,
 		cover = heist.cover,
 		alarm = heist.alarm or nil,
 		buyer = heist.buyer,
-		pay = Heists.share(CFG.Crates, heist.crewSize),
+		pay = Heists.share(Heists.capacity(heist.plan.vehicle), heist.crewSize),
 	}
 end
 
@@ -186,7 +232,7 @@ local function setCarrying(player: Player, crate: BasePart?)
 	end
 	player:SetAttribute("CarryingCrate", if crate then true else nil)
 	if humanoid then
-		humanoid.WalkSpeed = if crate then CFG.CarrySpeed else Config.Movement.WalkSpeed
+		humanoid.WalkSpeed = if crate then (if player:GetAttribute("HeistRole") == "muscle" then ROLES.MuscleSpeed else CFG.CarrySpeed) else Config.Movement.WalkSpeed
 	end
 	if not crate or not character then
 		return
@@ -218,10 +264,16 @@ local function drop(heist: Heist, player: Player)
 	end
 end
 
--- The host's van, if it's out.
-local function vanOf(host: Player): Model?
-	local car = VehicleService.getPlayerCar(host)
-	return if car and car:GetAttribute("VehicleType") == "Van" then car else nil
+-- The host's getaway, if it's out: the van, or their car if that's the plan.
+local function vanOf(heist: Heist): Model?
+	local car = VehicleService.getPlayerCar(heist.host)
+	local kind = car and car:GetAttribute("VehicleType")
+	return if car and (kind == "Van") == (heist.plan.vehicle == "van") then car else nil
+end
+
+-- "van" or "car", for the crew's news.
+local function rideName(heist: Heist): string
+	return heist.plan.vehicle
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -232,6 +284,8 @@ end
 local function clearHot(heist: Heist)
 	for _, player in Players:GetPlayers() do
 		player:SetAttribute("HeistHot", nil)
+		player:SetAttribute("HeistRole", nil)
+		player:SetAttribute("HeistSight", nil)
 	end
 	heist.host:SetAttribute("HeistHot", nil)
 end
@@ -274,8 +328,59 @@ local function finish(heist: Heist, outcome: string, title: string, text: string
 	Analytics.event(heist.host, "HeistOver", heist.loaded, { outcome, tostring(heist.crewSize), if heist.alarm then "alarm" else "quiet" })
 end
 
+-- Everywhere the goods could go.
+local function dropoffPoints(): { [string]: Vector3 }
+	local points: { [string]: Vector3 } = {}
+	for _, part in CollectionService:GetTagged(Config.Tags.Dropoff) do
+		if part:IsA("BasePart") and part:GetAttribute("Kind") == nil then
+			points[part.Name] = part.Position
+		end
+	end
+	return points
+end
+
+-- A point on the road that makes for a fair way round to `to`, from a few picked at random; nil if
+-- none of them do.
+local function backRoads(to: Vector3): Vector3?
+	if #RoadGraph.ids == 0 then
+		return nil
+	end
+	local from = DOCKS.Container
+	local direct = RoadGraph.routeLength(from, to)
+	local best: Vector3?, bestScore = nil, math.huge
+	for _ = 1, 20 do
+		local point = RoadGraph.nodes[RoadGraph.ids[rng:NextInteger(1, #RoadGraph.ids)]].position
+		if (point - from).Magnitude > 400 and (point - to).Magnitude > 400 then
+			local score = Heists.detour(direct, RoadGraph.routeLength(from, point) + RoadGraph.routeLength(point, to))
+			if score and score < bestScore then
+				best, bestScore = point, score
+			end
+		end
+	end
+	return best
+end
+
+-- Tells each of them what they do, for the client and the services that ask.
+local function showRoles(heist: Heist)
+	for _, player in crewOf(heist.host) do
+		player:SetAttribute("HeistRole", if player == heist.host then "driver" else nil)
+	end
+	for role, player in heist.plan.roles do
+		player:SetAttribute("HeistRole", role)
+	end
+end
+
 local function start(host: Player, syndicateId: string)
 	local site = DocksSite.build(workspace)
+	local points = dropoffPoints()
+	local buyer = Heists.buyer(points, DOCKS.Container, rng:NextNumber())
+	-- everyone starts with something to do; they can swap
+	local roles: { [string]: Player } = {}
+	for i, member in PartnerService.membersOf(host) do
+		if Heists.Roles[i] then
+			roles[Heists.Roles[i]] = member
+		end
+	end
 	local heist: Heist = {
 		host = host,
 		syndicateId = syndicateId,
@@ -295,12 +400,18 @@ local function start(host: Player, syndicateId: string)
 		van = nil,
 		alarm = false,
 		deadline = os.clock() + CFG.TimeLimit,
-		buyer = nil,
+		buyer = buyer,
+		plan = { vehicle = "van", route = "straight", cop = false, lookout = false, locked = false, roles = roles },
+		via = if buyer then backRoads(points[buyer]) else nil,
+		viaDone = false,
+		copUntil = nil,
+		spikes = ROLES.Spikes,
 	}
 	active = heist
 	host:SetAttribute("Heist", true)
+	showRoles(heist)
 	local syndicate = Syndicates.get(syndicateId)
-	note(heist, "The docks job is on", `{if syndicate then syndicate.name else "Someone"} wants the container off the Saltline Star. Bring a van, and look around before you touch anything.`)
+	note(heist, "The docks job is on", `{if syndicate then syndicate.name else "Someone"} wants the container off the Saltline Star. Make a plan, and look around before you touch anything.`)
 	broadcast(heist)
 	Analytics.event(host, "HeistStarted", heist.crewSize, { syndicateId })
 end
@@ -368,7 +479,110 @@ local function near(player: Player, position: Vector3, reach: number): boolean
 	return root ~= nil and (root.Position - position).Magnitude <= reach
 end
 
+-- The plan's set: whatever help is on it is paid for now.
+local function lockPlan(heist: Heist)
+	local plan = heist.plan
+	if plan.locked then
+		return
+	end
+	plan.locked = true
+	if plan.cop and not EconomyService.spend(heist.host, "dirty", PLAN.CopPrice, "heist") then
+		plan.cop = false
+		note(heist, "No bent cop", "There wasn't the cash to pay them.")
+	end
+	if plan.lookout and not EconomyService.spend(heist.host, "dirty", PLAN.LookoutPrice, "heist") then
+		plan.lookout = false
+		note(heist, "No hired lookout", "There wasn't the cash to pay them.")
+	end
+	for _, player in crewOf(heist.host) do
+		player:SetAttribute("HeistSight", if plan.lookout or plan.roles.lookout == player then true else nil)
+	end
+	Analytics.event(heist.host, "HeistPlanned", Heists.helpPrice(plan.cop, plan.lookout), { plan.vehicle, plan.route, `{if plan.cop then "cop" else ""}{if plan.lookout then "lookout" else ""}` })
+end
+
+-- The bent cop starts looking the other way, the first time it's needed.
+local function lookAway(heist: Heist)
+	if heist.plan.cop and not heist.copUntil then
+		heist.copUntil = os.clock() + PLAN.CopSeconds
+		note(heist, "Your cop's looking away", `No new police cars for {PLAN.CopSeconds} seconds.`)
+	end
+end
+
+-- The heist's plan, from the crew's phones: what the host decides, and each rider's own role.
+local function planned(player: Player, action: unknown, value: unknown): (boolean, string?)
+	local heist = active
+	if not heist or not inCrew(heist, player) then
+		return false, "This isn't your job"
+	elseif heist.plan.locked or heist.stage == "getaway" then
+		return false, "It's too late to change the plan"
+	end
+	local plan = heist.plan
+	if action == "role" then
+		if player == heist.host then
+			return false, "You're driving"
+		elseif typeof(value) ~= "string" or not table.find(Heists.Roles, value) then
+			return false, "Not right now"
+		end
+		Heists.assign(plan.roles, player, value)
+		showRoles(heist)
+	elseif player ~= heist.host then
+		return false, "That's up to the driver"
+	elseif action == "vehicle" and (value == "van" or value == "car") then
+		if value == "car" and heist.crewSize > PLAN.CarCrew then
+			return false, "You won't all fit in a car"
+		end
+		plan.vehicle = value :: any
+	elseif action == "route" and (value == "straight" or value == "back") then
+		if value == "back" and not heist.via then
+			return false, "There's no way round to this buyer"
+		end
+		plan.route = value :: any
+	elseif action == "help" and (value == "cop" or value == "lookout") then
+		local cop = if value == "cop" then not plan.cop else plan.cop
+		local lookout = if value == "lookout" then not plan.lookout else plan.lookout
+		local price = Heists.helpPrice(cop, lookout)
+		if price > Heists.helpPrice(plan.cop, plan.lookout) and EconomyService.balance(player, "dirty") < price then
+			return false, "You haven't got the dirty cash"
+		end
+		plan.cop, plan.lookout = cop, lookout
+	else
+		return false, "Not right now"
+	end
+	broadcast(heist)
+	return true, nil
+end
+
+-- The Muscle throws spikes from the getaway: the nearest police car behind it stops.
+local function throwSpikes(player: Player): (boolean, string?)
+	local heist = active
+	if not heist or heist.plan.roles.muscle ~= player or heist.stage ~= "getaway" then
+		return false, "Not right now"
+	elseif heist.spikes <= 0 then
+		return false, "You're out of spikes"
+	end
+	local car = VehicleService.getOccupiedCar(player)
+	if not car or car ~= vanOf(heist) then
+		return false, "Get in first"
+	end
+	local stopped = PoliceService.spike(crewOf(heist.host), car:GetPivot().Position, ROLES.SpikeReach)
+	if not stopped then
+		return false, "No one's close enough"
+	end
+	heist.spikes -= 1
+	note(heist, `{player.DisplayName} threw spikes`, "That's one police car out of it.")
+	broadcast(heist)
+	return true, nil
+end
+
+function HeistService.plan(player: Player, action: unknown, value: unknown): (boolean, string?)
+	if action == "spikes" then
+		return throwSpikes(player)
+	end
+	return planned(player, action, value)
+end
+
 local function startClock(heist: Heist)
+	lockPlan(heist)
 	if not heist.clockEndsAt then
 		heist.clockEndsAt = workspace:GetServerTimeNow() + CFG.ClockSeconds
 	end
@@ -398,8 +612,8 @@ local function take(player: Player, anywhere: boolean?): (boolean, string?)
 	local h = heist :: Heist
 	if h.carriers[player] then
 		return false, "Your hands are full"
-	elseif h.taken >= CFG.Crates then
-		return false, "The container's empty"
+	elseif h.taken >= Heists.capacity(h.plan.vehicle) then
+		return false, if h.plan.vehicle == "car" then "That's all the car takes" else "The container's empty"
 	elseif not anywhere and not near(player, h.site.doorway.Position, 12) then
 		return false, "Get closer"
 	end
@@ -417,6 +631,11 @@ local function take(player: Player, anywhere: boolean?): (boolean, string?)
 	startClock(h)
 	broadcast(h)
 	return true, nil
+end
+
+-- How far the talker can be from the gate guard.
+local function talkReach(player: Player): number
+	return if player:GetAttribute("HeistRole") == "talker" then ROLES.TalkerReach else CFG.TalkReach
 end
 
 local function talk(player: Player, anywhere: boolean?): (boolean, string?)
@@ -474,6 +693,7 @@ local function alarm(heist: Heist, by: string)
 			player:SetAttribute("HeistHot", true)
 		end
 	end
+	lookAway(heist)
 	note(heist, "The alarm's gone up", `A {by} saw you. The police are coming: get what you've got out of here.`)
 	broadcast(heist)
 	Analytics.event(heist.host, "HeistAlarm", heist.loaded, { by })
@@ -508,17 +728,13 @@ end
 
 -- The van's away with the goods: from here it's a delivery.
 local function getaway(heist: Heist, van: Model)
-	local dropoffs: { [string]: Vector3 } = {}
-	for _, part in CollectionService:GetTagged(Config.Tags.Dropoff) do
-		if part:IsA("BasePart") and part:GetAttribute("Kind") == nil then
-			dropoffs[part.Name] = part.Position
-		end
-	end
-	local buyer = Heists.buyer(dropoffs, DOCKS.Container, rng:NextNumber())
+	local dropoffs = dropoffPoints()
+	local buyer = heist.buyer
 	local syndicate = Syndicates.get(heist.syndicateId)
-	if not buyer or not syndicate then
+	if not buyer or not dropoffs[buyer] or not syndicate then
 		return
 	end
+	local kind = rideName(heist)
 	local seconds = math.floor(RoadGraph.routeTime(van:GetPivot().Position, dropoffs[buyer], Config.Jobs.RouteSpeeds) + 0.5)
 	local contract: Types.Contract = {
 		id = HttpService:GenerateGUID(false),
@@ -527,23 +743,22 @@ local function getaway(heist: Heist, van: Model)
 		syndicateColor = syndicate.color,
 		pickupName = "the docks",
 		dropoffName = buyer,
-		payout = Heists.share(heist.loaded, heist.crewSize),
+		payout = Heists.share(heist.loaded, heist.crewSize, not heist.alarm),
 		terms = "disclosed",
 		tier = "High-value",
 		cargo = "Container goods",
 		risk = CFG.Risk,
 		routeSeconds = seconds,
 		units = heist.loaded,
-		kind = "van",
+		kind = kind,
 		rank = CFG.Rank,
-		targetSeconds = RunRules.targetSeconds("van", seconds),
+		targetSeconds = RunRules.targetSeconds(kind, seconds),
 		heist = true,
 	}
 	if not JobService.startHeist(heist.host, contract, van) then
 		return
 	end
 	heist.stage = "getaway"
-	heist.buyer = buyer
 	heist.closed = true
 	for player in table.clone(heist.carriers) do
 		drop(heist, player)
@@ -554,9 +769,10 @@ local function getaway(heist: Heist, van: Model)
 			HeatService.raiseTo(player, math.max(HeatService.getHeat(player), Heists.heat(heist.alarm)))
 		end
 	end
-	note(heist, "You're out with the goods", `{heist.loaded} crate{if heist.loaded == 1 then "" else "s"} for the buyer at {buyer}. The police are looking for that van.`)
+	lookAway(heist)
+	note(heist, "You're out with the goods", `{heist.loaded} crate{if heist.loaded == 1 then "" else "s"} for the buyer at {buyer}{if heist.alarm then "" else ", who's paying extra for no alarm"}. The police are looking for that {kind}.`)
 	broadcast(heist)
-	Analytics.event(heist.host, "HeistGetaway", heist.loaded, { if heist.alarm then "alarm" else "quiet", JobKinds.of("van").Id })
+	Analytics.event(heist.host, "HeistGetaway", heist.loaded, { if heist.alarm then "alarm" else "quiet", JobKinds.of(kind).Id })
 	-- the set comes down once they're gone (the job ends the heist: onJob)
 	local site = heist.site
 	task.delay(TEARDOWN_SECONDS, function()
@@ -568,12 +784,48 @@ end
 -- Keeping watch
 ---------------------------------------------------------------------------------------------------
 
+-- The back roads: once the goods are past the point, the police have lost the trail.
+local function checkBackRoads(heist: Heist)
+	local van = vanOf(heist)
+	if heist.plan.route ~= "back" or heist.viaDone or not heist.via or not van then
+		return
+	end
+	local offset = van:GetPivot().Position - heist.via
+	if Vector2.new(offset.X, offset.Z).Magnitude > PLAN.BackReach then
+		return
+	end
+	heist.viaDone = true
+	for _, player in crewOf(heist.host) do
+		if near(player, van:GetPivot().Position, 40) then
+			player:SetAttribute("HeistHot", nil)
+			HeatService.add(player, -PLAN.BackHeat)
+		end
+	end
+	note(heist, "They've lost the trail", "The extra police are looking the wrong way. On to the buyer.")
+	broadcast(heist)
+end
+
 local function update(heist: Heist, dt: number)
 	local host = heist.host
+	-- a rider who's gone leaves their role
+	for role, player in table.clone(heist.plan.roles) do
+		if player.Parent ~= Players or not inCrew(heist, player) then
+			heist.plan.roles[role] = nil
+			player:SetAttribute("HeistRole", nil)
+			player:SetAttribute("HeistSight", nil)
+			player:SetAttribute("HeistHot", nil)
+		end
+	end
+	if heist.copUntil and os.clock() > heist.copUntil and heist.plan.cop then
+		heist.plan.cop = false
+		note(heist, "Your cop's back on the air", "The police can call for more cars again.")
+	end
 	if heist.stage == "getaway" then
 		-- (onJob ends it as the host's job does; this is for the host leaving, or a crewmate finishing)
 		if not stillMoving(heist) then
 			finish(heist, "ended", "The docks job's over", "Lie low for a bit.")
+		else
+			checkBackRoads(heist)
 		end
 		return
 	end
@@ -608,7 +860,7 @@ local function update(heist: Heist, dt: number)
 	end
 
 	-- cover
-	if heist.cover == "talk" and (not heist.talker or not near(heist.talker, DOCKS.GatePost, CFG.TalkReach)) then
+	if heist.cover == "talk" and (not heist.talker or not near(heist.talker, DOCKS.GatePost, talkReach(heist.talker))) then
 		heist.cover, heist.talker = nil, nil
 		note(heist, "The guard's done talking", "The guards can see again.")
 		broadcast(heist)
@@ -639,7 +891,7 @@ local function update(heist: Heist, dt: number)
 	end
 
 	-- crates on the move: seen, dropped or loaded
-	local van = vanOf(host)
+	local van = vanOf(heist)
 	heist.van = van
 	for player, _ in table.clone(heist.carriers) do
 		local root = rootOf(player)
@@ -718,8 +970,13 @@ end
 function HeistService.init()
 	JobService.onStatus(onJob)
 	PoliceService.setPursuitBoost(function(player)
-		return if player:GetAttribute("HeistHot") then CFG.ExtraPursuers else 0
+		local heist = active
+		if heist and heist.copUntil and os.clock() < heist.copUntil and inCrew(heist, player) then
+			return -math.huge
+		end
+		return if player:GetAttribute("HeistHot") and heist and heist.plan.vehicle ~= "car" then CFG.ExtraPursuers else 0
 	end)
+	Remotes.func("PlanHeist").OnServerInvoke = HeistService.plan
 	Remotes.func("AnswerHeist").OnServerInvoke = HeistService.answer
 	PlayerDataService.onLeft(function(player)
 		calls[player] = nil

@@ -10,7 +10,7 @@
 --
 -- What the items do:
 --   scanner      owners get every patrol car's position and PoliceState on the GPS
---                ("ScannerUpdate", only ever sent to players who own one)
+--                ("ScannerUpdate", only ever sent to players who own one, or are a heist's lookout)
 --   plates       HeatService.clear, refused while a patrol watches, tails or chases the player;
 --                the player's car gets FakePlates, which halves later evidence about it
 --   compartment  JobService.getCargoRisk is 0 while the player drives their own car
@@ -1037,11 +1037,20 @@ function MarketService.init()
 
 	-- the scanner feed, and the compartment marked on the cars it's fitted to
 	task.spawn(function()
+		-- (a heist's lookout sees them too, while it's on: HeistService)
+		local lookouts: { [Player]: boolean } = {}
 		while true do
 			task.wait(MARKET.ScannerInterval)
 			local blips: { PatrolBlip }? = nil
 			for _, player in Players:GetPlayers() do
-				if owned(player, "scanner") > 0 then
+				if player:GetAttribute("HeistSight") then
+					lookouts[player] = true
+					blips = blips or patrolBlips()
+					scannerUpdate:FireClient(player, blips)
+				elseif lookouts[player] and owned(player, "scanner") <= 0 then
+					lookouts[player] = nil
+					scannerUpdate:FireClient(player, {})
+				elseif owned(player, "scanner") > 0 then
 					-- switched off in Settings: an empty feed clears the GPS
 					if SettingsService.enabled(player, "scanner") then
 						blips = blips or patrolBlips()

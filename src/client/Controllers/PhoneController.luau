@@ -1163,6 +1163,10 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			if surprisePaid then
 				skimText ..= ` · +{Theme.money(surprisePaid)} for the trouble`
 			end
+			local talkPaid = details and details.talkPaid
+			if talkPaid then
+				skimText ..= ` · +{Theme.money(talkPaid)} talked out of the buyer`
+			end
 			local partnerBonus = details and details.partnerBonus
 			if partnerBonus then
 				skimText ..= ` · +{Theme.money(partnerBonus)} for bringing {player:GetAttribute("Partner") or "a partner"}`

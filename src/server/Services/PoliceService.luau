@@ -798,6 +798,23 @@ local function updateDisabled(cop: Cop, now: number): boolean
 	return false
 end
 
+-- Knocks a patrol car out for a while, and calls another after whoever it was chasing.
+local function disable(cop: Cop)
+	cop.health = 0
+	cop.disabledUntil = os.clock() + POLICE.DisabledSeconds
+	-- clients cut the engine and play it dying, then a hiss (CarSoundController)
+	cop.car:SetAttribute("BrokenDown", true)
+	local smoke = cop.chassis:FindFirstChild("DisabledSmoke") :: Smoke?
+	if smoke then
+		smoke.Enabled = true
+	end
+	local target = cop.target
+	returnToPatrol(cop)
+	if target then
+		assignPursuers(target)
+	end
+end
+
 local function onCopHit(car: Model, _shooter: Player)
 	for _, cop in cops do
 		if cop.car == car and cop.disabledUntil <= os.clock() then
@@ -805,18 +822,7 @@ local function onCopHit(car: Model, _shooter: Player)
 			-- how shot up it is, 0 to 1: clients show it (ShotEffects)
 			cop.car:SetAttribute("ShotDamage", 1 - math.max(0, cop.health) / POLICE.CarHealth)
 			if cop.health <= 0 then
-				cop.disabledUntil = os.clock() + POLICE.DisabledSeconds
-				-- clients cut the engine and play it dying, then a hiss (CarSoundController)
-				cop.car:SetAttribute("BrokenDown", true)
-				local smoke = cop.chassis:FindFirstChild("DisabledSmoke") :: Smoke?
-				if smoke then
-					smoke.Enabled = true
-				end
-				local target = cop.target
-				returnToPatrol(cop)
-				if target then
-					assignPursuers(target)
-				end
+				disable(cop)
 			end
 			return
 		end
@@ -1124,12 +1130,30 @@ function PoliceService.init()
 	RunService.Heartbeat:Connect(update)
 end
 
--- Calls `listener` at every arrest, before the fine or the interview.
--- How many more police cars than usual go after a wanted player.
+-- How many more police cars than usual go after a wanted player (fewer, below zero).
 function PoliceService.setPursuitBoost(boost: (Player) -> number)
 	pursuitBoost = boost
 end
 
+-- Stops the nearest police car after any of `players` within `reach` of `position` (a heist's
+-- spikes). Returns it, or nil if there's none.
+function PoliceService.spike(players: { Player }, position: Vector3, reach: number): Model?
+	local nearest: Cop? = nil
+	local best = reach
+	for _, cop in cops do
+		local distance = (cop.chassis.Position - position).Magnitude
+		if cop.state == "Pursuing" and cop.target and table.find(players, cop.target) and cop.disabledUntil <= os.clock() and distance <= best then
+			nearest, best = cop, distance
+		end
+	end
+	if not nearest then
+		return nil
+	end
+	disable(nearest)
+	return nearest.car
+end
+
+-- Calls `listener` at every arrest, before the fine or the interview.
 function PoliceService.onBust(listener: (player: Player) -> ())
 	table.insert(bustListeners, listener)
 end

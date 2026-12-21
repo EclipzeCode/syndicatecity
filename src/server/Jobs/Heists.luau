@@ -18,9 +18,52 @@ function Heists.total(crates: number): number
 	return math.max(0, math.floor(crates)) * CFG.PayPerCrate
 end
 
--- Each one's share of `crates`, split evenly between `crewSize` people (the host included).
-function Heists.share(crates: number, crewSize: number): number
-	return Payments.round(Heists.total(crates) / math.max(1, crewSize))
+-- Each one's share of `crates`, split evenly between `crewSize` people (the host included), with
+-- the buyer's extra if they came off the docks `quiet`ly.
+function Heists.share(crates: number, crewSize: number, quiet: boolean?): number
+	local total = Heists.total(crates) * (if quiet then 1 + CFG.QuietShare else 1)
+	return Payments.round(total / math.max(1, crewSize))
+end
+
+-- What a rider can be, in the order they're handed out to a new crew.
+Heists.Roles = { "muscle", "lookout", "talker" }
+
+-- How many crates the getaway takes.
+function Heists.capacity(vehicle: string): number
+	return if vehicle == "car" then math.min(CFG.Plan.CarCrates, CFG.Crates) else CFG.Crates
+end
+
+-- What the help on a plan costs.
+function Heists.helpPrice(cop: boolean, lookout: boolean): number
+	return (if cop then CFG.Plan.CopPrice else 0) + (if lookout then CFG.Plan.LookoutPrice else 0)
+end
+
+-- `player` takes `role` (role -> who has it), swapping with whoever had it.
+function Heists.assign(roles: { [string]: any }, player: any, role: string)
+	local had = nil
+	for name, who in roles do
+		if who == player then
+			had = name
+		end
+	end
+	local other = roles[role]
+	if had then
+		roles[had] = nil
+	end
+	roles[role] = player
+	if had and other ~= nil and other ~= player then
+		roles[had] = other
+	end
+end
+
+-- How good a way round is: how far its length is from the middle of what's allowed, or nil if it's
+-- too short a detour to matter or too long to be worth it.
+function Heists.detour(direct: number, around: number): number?
+	local ratio = around / math.max(1, direct)
+	if ratio < CFG.Plan.DetourMin or ratio > CFG.Plan.DetourMax then
+		return nil
+	end
+	return math.abs(ratio - (CFG.Plan.DetourMin + CFG.Plan.DetourMax) / 2)
 end
 
 -- Seconds of play until the next call (`roll` in [0, 1)).

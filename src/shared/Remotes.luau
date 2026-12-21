@@ -55,6 +55,7 @@ local FUNCTIONS = {
 	"GetTopPlayers", -- () -> BoardView
 	"GetBests", -- () -> BestsCard (BestsService)
 	"AnswerHeist", -- (accept: boolean) -> (ok: boolean, err: string?)  the host's answer to a heist call (HeistService)
+	"PlanHeist", -- (action: "vehicle" | "route" | "help" | "role" | "spikes", value: string?) -> (ok: boolean, err: string?)  the heist's plan and roles (HeistService)
 	-- v0.4 M5 Fixer perk (server: JobService): hand a board contract to an NPC crew for a cut
 	"BrokerContract", -- (contractId: string) -> (ok: boolean, err: string?)
 }

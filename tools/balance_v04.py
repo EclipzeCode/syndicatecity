@@ -313,3 +313,17 @@ for size in (2, 3, 4):
     full, half = H["crates"] * H["per_crate"] / size, H["crates"] / 2 * H["per_crate"] / size
     print(f"{size:<12}{full:12.0f}{full / hauler_top:10.1f}{half:15.0f}{half / hauler_top:10.1f}")
 print(f"the whole load is {H['crates'] * H['per_crate'] / hauler_top:.1f} top Hauler jobs, once every {H['every'][0]}-{H['every'][1]} minutes at most")
+
+# the plan (Config.Heist.Plan, Roles, QuietShare): what each choice leaves the crew, all told
+PL = dict(car=4, cop=1200, lookout=600, quiet=0.1, talker=0.1)
+print(f"\n{'heist plan':34}{'crew total':>11}{'of a job':>10}")
+for name, crates, extra, cost in (
+    ("van, alarm, no help", 6, 0, 0),
+    ("van, alarm, cop and lookout", 6, 0, PL["cop"] + PL["lookout"]),
+    ("van, no alarm, talker", 6, 1, 0),
+    ("van, no alarm, talker, all help", 6, 1, PL["cop"] + PL["lookout"]),
+    ("car, alarm", PL["car"], 0, 0),
+    ("car, no alarm, talker", PL["car"], 1, 0),
+):
+    pay = crates * H["per_crate"] * ((1 + PL["quiet"]) * (1 + PL["talker"]) if extra else 1) - cost
+    print(f"{name:34}{pay:11.0f}{pay / hauler_top:10.1f}")
