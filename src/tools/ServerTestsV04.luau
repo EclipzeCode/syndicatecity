@@ -1011,6 +1011,33 @@ return function(helpers)
 		check("and places restock", case.RobPrompt.Enabled and case:GetAttribute("Empty") == false)
 		check("a vault is worth more than anything else", ROB.Kinds.vault.Cash[1] > ROB.Kinds.safe.Cash[2])
 
+		-- v0.10 quiet: cut the alarm first
+		local venue = drawer:GetAttribute("Venue")
+		local boxes = 0
+		for _, d in workspace.Map:GetDescendants() do
+			boxes += if d.Name == "SecurityBox" and d:GetAttribute("Venue") == venue and d:FindFirstChild("CutPrompt") then 1 else 0
+		end
+		check("each venue has a security box", boxes == 1, boxes)
+		Heat.clear(player)
+		check("cutting it makes the venue quiet", Robbery.debugCut(player, venue) and Robbery.debugQuiet(venue))
+		check("and its spots slower to rob", math.abs((Robbery.debugHold(drawer) :: number) - ROB.Kinds.cash.Hold * ROB.Quiet.HoldFactor) < 0.01)
+		Robbery.debugReaction("calm")
+		player:SetAttribute("LastRobbery", nil)
+		before = data.dirtyCash
+		check("a quiet robbery pays more", Robbery.debugRob(player, drawer)
+			and data.dirtyCash - before >= math.floor(ROB.Kinds.cash.Cash[1] * ROB.Quiet.CashFactor / 10) * 10, data.dirtyCash - before)
+		check("with no alarm and nothing on camera", not Robbery.debugAlarm(venue) and player:GetAttribute("LastRobbery") == nil)
+		check("and less heat", Heat.getHeat(player) <= math.ceil(ROB.Kinds.cash.Heat * ROB.Quiet.HeatFactor) + 1, Heat.getHeat(player))
+		Robbery.debugReset(player)
+		Heat.clear(player)
+		Robbery.debugCut(player, venue)
+		Robbery.debugReaction("panic")
+		check("a panic button sets the alarm off anyway", Robbery.debugRob(player, drawer) and Robbery.debugAlarm(venue) and not Robbery.debugQuiet(venue))
+		check("and a going alarm can't be cut", not Robbery.debugCut(player, venue))
+		Robbery.debugSeize(player)
+		Robbery.debugReset(player)
+		check("the holds go back to normal", Robbery.debugHold(drawer) == ROB.Kinds.cash.Hold)
+
 		data.goods = saved.goods
 		data.dirtyCash = saved.dirty
 		player:SetAttribute("DirtyCash", saved.dirty)

@@ -9,6 +9,10 @@
 -- AlarmSeconds, witnesses (the staff, drivers outside) and the cameras (CameraService looks for
 -- LastRobbery). Get arrested within SeizeSeconds and the police take back what's left of the haul.
 --
+-- v0.10 Or quiet (Config.Robbery.Quiet): cut a venue's alarm at its security box first, and the
+-- robbery takes longer but pays more, brings less heat and isn't on camera, unless the staff hit
+-- the panic button. How they react is rolled the first time a venue's robbed in a while.
+--
 -- The client only holds a prompt down; the time it was held, the distance and everything the
 -- player gets are decided here.
 
@@ -29,6 +33,7 @@ local PoliceService = require(script.Parent.PoliceService)
 local WitnessService = require(script.Parent.WitnessService)
 
 local ROBBERY = Config.Robbery
+local QUIET = ROBBERY.Quiet
 local DOOR_OPEN = math.rad(105)
 local ALARM_DIM = Color3.fromRGB(110, 30, 30)
 local ALARM_LIT = Color3.fromRGB(255, 50, 50)
@@ -67,6 +72,11 @@ local spots: { Spot } = {}
 local hauls: { [Player]: { Haul } } = {}
 -- venue -> os.clock() when its alarm stops
 local alarms: { [string]: number } = {}
+-- venue -> os.clock() when its cut alarm comes back; and when its staff last reacted
+local quietUntil: { [string]: number } = {}
+local reactedAt: { [string]: number } = {}
+-- (Studio tests: the reaction the next robbery gets)
+local forcedReaction: string? = nil
 local rng = Random.new()
 local notice = Remotes.event("Notice")
 
@@ -193,7 +203,11 @@ local function rob(player: Player, spot: Spot): (boolean, string?)
 	if (root.Position - spot.part.Position).Magnitude > ROBBERY.Reach + spot.part.Size.Magnitude / 2 then
 		return false, "too far"
 	end
+	local quiet = (quietUntil[spot.venue] or 0) > now
 	local cash, goodId, count = roll(spot.def)
+	if quiet then
+		cash = math.floor(cash * QUIET.CashFactor / 10 + 0.5) * 10
+	end
 	local haul: Haul = { at = now, cash = 0, goods = {} }
 	local text
 	if goodId then
@@ -216,14 +230,58 @@ local function rob(player: Player, spot: Spot): (boolean, string?)
 	hauls[player] = hauls[player] or {}
 	table.insert(hauls[player], haul)
 
-	player:SetAttribute("LastRobbery", workspace:GetServerTimeNow())
 	notice:FireClient(player, "robbed", text)
-	if not alarms[spot.venue] then
-		notice:FireClient(player, "alarm", `The alarm's going at {spot.venue}. Get out of there.`)
+	-- the staff, the first time in a while
+	local reaction = nil
+	if forcedReaction then
+		reaction = forcedReaction
+		forcedReaction = nil
+	elseif now - (reactedAt[spot.venue] or -math.huge) > QUIET.ReactionSeconds then
+		for _, pad in CollectionService:GetTagged(Config.Tags.Staff) do
+			if pad:IsA("BasePart") and (pad.Position - spot.part.Position).Magnitude < QUIET.StaffReach then
+				reaction = "calm"
+				local r = rng:NextNumber()
+				for name, odds in QUIET.Reactions do
+					r -= odds
+					if r <= 0 then
+						reaction = name
+						break
+					end
+				end
+				break
+			end
+		end
+		if reaction then
+			reactedAt[spot.venue] = now
+		end
 	end
-	soundAlarm(spot.venue)
-	Sounds.play("CrashBuilding", spot.part, 0.5, 1.7)
-	HeatService.add(player, spot.def.Heat)
+	if reaction == "panic" and quiet then
+		quiet = false
+		quietUntil[spot.venue] = nil
+		for _, other in spots do
+			if other.venue == spot.venue then
+				other.prompt.HoldDuration = other.def.Hold
+			end
+		end
+		notice:FireClient(player, "alarm", "The staff hit a panic button. The alarm's going.")
+	elseif reaction == "flee" then
+		notice:FireClient(player, "alarm", "Someone ran out the back to call it in.")
+		HeatService.add(player, QUIET.FleeHeat)
+	elseif reaction == "calm" then
+		notice:FireClient(player, "robbed", "The staff keep their hands where you can see them.")
+	end
+	if quiet then
+		Sounds.play("CrashBuilding", spot.part, 0.2, 1.7)
+		HeatService.add(player, math.ceil(spot.def.Heat * QUIET.HeatFactor))
+	else
+		player:SetAttribute("LastRobbery", workspace:GetServerTimeNow())
+		if not alarms[spot.venue] and reaction ~= "panic" then
+			notice:FireClient(player, "alarm", `The alarm's going at {spot.venue}. Get out of there.`)
+		end
+		soundAlarm(spot.venue)
+		Sounds.play("CrashBuilding", spot.part, 0.5, 1.7)
+		HeatService.add(player, spot.def.Heat)
+	end
 	WitnessService.saw(player, "robbery", root.Position)
 	Analytics.event(player, "Robbery", if goodId then (Goods.get(goodId) :: Goods.Good).value * count else cash, { spot.kind, spot.venue })
 	return true, nil
@@ -310,10 +368,109 @@ local function addSpot(part: BasePart)
 		local began = spot.holding[player]
 		spot.holding[player] = nil
 		-- a prompt that fires sooner than it can be held out isn't a person holding it
-		if began and os.clock() - began >= def.Hold * 0.85 then
+		if began and os.clock() - began >= prompt.HoldDuration * 0.85 then
 			rob(player, spot)
 		end
 	end)
+end
+
+-- Sets every spot in the venue to its quiet or its normal hold.
+local function setQuietHolds(venue: string, quiet: boolean)
+	for _, spot in spots do
+		if spot.venue == venue then
+			spot.prompt.HoldDuration = spot.def.Hold * (if quiet then QUIET.HoldFactor else 1)
+		end
+	end
+end
+
+-- Cuts the venue's alarm, if it isn't going already. Returns whether it worked, and why not.
+local function cut(player: Player, venue: string, box: BasePart?): (boolean, string?)
+	local now = os.clock()
+	if (alarms[venue] or 0) > now then
+		return false, "The alarm's already going."
+	end
+	local root = rootOf(player)
+	if not root or player:GetAttribute("Jailed") == true then
+		return false, "not now"
+	end
+	if box and (root.Position - box.Position).Magnitude > ROBBERY.Reach + 4 then
+		return false, "too far"
+	end
+	quietUntil[venue] = now + QUIET.Seconds
+	setQuietHolds(venue, true)
+	notice:FireClient(player, "robbed", `Alarm and cameras cut at {venue}. {QUIET.Seconds} seconds before someone notices.`)
+	task.delay(QUIET.Seconds, function()
+		if (quietUntil[venue] or 0) <= os.clock() then
+			quietUntil[venue] = nil
+			setQuietHolds(venue, false)
+		end
+	end)
+	return true, nil
+end
+
+-- (the casino's glass front stands this much further out than anything a ray hits)
+local BOX_OUT: { [string]: number } = { ["Golden Volt Casino"] = 4.6 }
+
+-- A security box by each venue's alarm (the first lamp of each).
+local function addSecurityBoxes()
+	local done = {}
+	for _, lamp in CollectionService:GetTagged(Config.Tags.RobAlarm) do
+		local venue = lamp:GetAttribute("Venue")
+		if not lamp:IsA("BasePart") or typeof(venue) ~= "string" or done[venue] or not lamp:IsDescendantOf(workspace) then
+			continue
+		end
+		done[venue] = true
+		-- a utility cabinet standing outside, its back to the front of the building. (The modeled
+		-- facades stand proud of the walls the lamps are on, so look for the real front.)
+		local out = lamp.CFrame.LookVector
+		local reach = 12
+		local ground = workspace:Raycast(lamp.Position + out * reach, Vector3.new(0, -40, 0))
+		local floorY = if ground then ground.Position.Y else lamp.Position.Y - 10
+		local from = Vector3.new(lamp.Position.X, floorY + 2, lamp.Position.Z) + out * reach
+		local facade = workspace:Raycast(from, -out * reach)
+		local back = if facade then facade.Position else from - out * (reach - 1)
+		local box = Instance.new("Part")
+		box.Name = "SecurityBox"
+		box.Anchored = true
+		box.Size = Vector3.new(2.6, 4.2, 1.4)
+		box.CFrame = CFrame.lookAlong(Vector3.new(back.X, floorY + 2.1, back.Z) + out * (0.9 + (BOX_OUT[venue] or 0)), out)
+		box.Color = Color3.fromRGB(150, 154, 160)
+		box.Material = Enum.Material.SmoothPlastic
+		local panel = Instance.new("Part")
+		panel.Name = "SecurityPanel"
+		panel.Anchored = true
+		panel.CanCollide = false
+		panel.CastShadow = false
+		panel.Size = Vector3.new(2, 1, 0.1)
+		panel.CFrame = box.CFrame * CFrame.new(0, 1.2, -0.75)
+		panel.Color = Color3.fromRGB(240, 190, 50)
+		panel.Material = Enum.Material.SmoothPlastic
+		panel.Parent = box
+		box:SetAttribute("Venue", venue)
+		box.Parent = lamp.Parent
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "CutPrompt"
+		prompt.ActionText = "Cut the alarm"
+		prompt.ObjectText = "Security box"
+		prompt.HoldDuration = QUIET.CutHold
+		prompt.MaxActivationDistance = ROBBERY.Reach
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = box
+		local holding: { [Player]: number } = {}
+		prompt.PromptButtonHoldBegan:Connect(function(player)
+			holding[player] = os.clock()
+		end)
+		prompt.Triggered:Connect(function(player)
+			local began = holding[player]
+			holding[player] = nil
+			if began and os.clock() - began >= QUIET.CutHold * 0.85 then
+				local ok, why = cut(player, venue, box)
+				if not ok and why and why ~= "not now" and why ~= "too far" then
+					notice:FireClient(player, "alarm", why)
+				end
+			end
+		end)
+	end
 end
 
 function RobberyService.init()
@@ -322,6 +479,7 @@ function RobberyService.init()
 			addSpot(part)
 		end
 	end
+	addSecurityBoxes()
 	PoliceService.onBust(seize)
 	PlayerDataService.onLeft(function(player)
 		hauls[player] = nil
@@ -373,12 +531,37 @@ function RobberyService.debugAlarm(venue: string): boolean
 	return (alarms[venue] or 0) > os.clock()
 end
 
+-- v0.10 hooks: cutting a venue's alarm without the hold, whether it's quiet, the reaction the next
+-- robbery gets, and a spot's current hold
+function RobberyService.debugCut(player: Player, venue: string): (boolean, string?)
+	return cut(player, venue, nil)
+end
+
+function RobberyService.debugQuiet(venue: string): boolean
+	return (quietUntil[venue] or 0) > os.clock()
+end
+
+function RobberyService.debugReaction(reaction: string?)
+	forcedReaction = reaction
+end
+
+function RobberyService.debugHold(part: BasePart): number?
+	local spot = spotOf(part)
+	return spot and spot.prompt.HoldDuration
+end
+
 function RobberyService.debugReset(player: Player)
 	hauls[player] = nil
 	for venue in alarms do
 		alarms[venue] = 0
 	end
 	player:SetAttribute("LastRobbery", nil)
+	for venue in quietUntil do
+		quietUntil[venue] = nil
+		setQuietHolds(venue, false)
+	end
+	table.clear(reactedAt)
+	forcedReaction = nil
 	for _, spot in spots do
 		if spot.emptyUntil > 0 then
 			spot.emptyUntil = 0

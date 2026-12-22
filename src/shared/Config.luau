@@ -871,6 +871,24 @@ local Config = {
 			safe = { Action = "Crack", Object = "Safe", Hold = 12, Heat = 25, Restock = 600, Cash = { 800, 1500 } },
 			vault = { Action = "Load up", Object = "Vault cash", Hold = 20, Heat = 50, Restock = 1200, Cash = { 4000, 6500 } },
 		},
+		-- v0.10 quiet or loud. Every venue has a security box by its alarm: holding its prompt for
+		-- CutHold cuts the alarm and the cameras for Seconds (not while the alarm's already going).
+		-- Robbed quiet, a spot takes HoldFactor times as long, pays CashFactor times the cash and
+		-- brings HeatFactor times the heat, and nothing's on camera. The staff (Staff pads within
+		-- StaffReach) react the first time a venue's robbed in a while (ReactionSeconds), by these
+		-- odds: calm (nothing), panic (a panic button: the alarm goes, cut or not) or flee (out
+		-- the back to call it in: FleeHeat more).
+		Quiet = {
+			CutHold = 8,
+			Seconds = 120,
+			HoldFactor = 1.5,
+			CashFactor = 1.3,
+			HeatFactor = 0.35,
+			StaffReach = 70,
+			ReactionSeconds = 300,
+			Reactions = { calm = 0.5, panic = 0.3, flee = 0.2 },
+			FleeHeat = 12,
+		},
 	},
 
 	-- Civilian cars that cruise the roads around players.
