@@ -50,6 +50,10 @@ export type Contract = {
 	crackdown: number?,
 	-- the getaway from a heist (HeistService): the crew splits the pay evenly
 	heist: boolean?,
+	-- a load for a player syndicate (OutfitService): theirs ("member") or for hire ("outside"), and
+	-- what its outside drivers say about it
+	outfit: string?,
+	rating: string?,
 }
 
 -- How the player's run is going (server -> client "RunUpdated"), from loading the cargo to the

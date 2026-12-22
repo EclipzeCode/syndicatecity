@@ -41,6 +41,7 @@ local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local CrewApp = require(script.Parent.Parent.UI.CrewApp)
 local HideoutApp = require(script.Parent.Parent.UI.HideoutApp)
+local OutfitApp = require(script.Parent.Parent.UI.OutfitApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
@@ -361,6 +362,20 @@ local function contractCard(contract: Types.Contract, index: number)
 			Parent = card,
 		})
 	end
+	if contract.outfit then
+		Theme.label({
+			Text = if contract.outfit == "member" then `<b>YOUR SYNDICATE'S LOAD</b>` elseif contract.rating then `Driver wanted · {contract.rating}` else "Driver wanted · nobody's said how they pay",
+			RichText = true,
+			TextSize = 12,
+			TextColor3 = if contract.outfit == "member" then contract.syndicateColor or C.Text else C.TextDim,
+			TextTruncate = Enum.TextTruncate.None,
+			TextWrapped = true,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, 0, 0, 14),
+			LayoutOrder = 2,
+			Parent = card,
+		})
+	end
 	if contract.crackdown then
 		Theme.label({
 			Text = `<font color="#{C.Police:ToHex()}"><b>CRACKDOWN</b></font>  <font color="#{C.Cash:ToHex()}">+{math.round(contract.crackdown * 100)}% pay</font>`,
@@ -445,7 +460,7 @@ local function contractCard(contract: Types.Contract, index: number)
 	end
 	-- v0.4 M5 Fixer: hand the job to a crew for a cut instead of running it
 	local perks = string.split((player:GetAttribute("Perks") :: string?) or "", ",")
-	if table.find(perks, "fixer") and not contract.blocked then
+	if table.find(perks, "fixer") and not contract.blocked and not contract.outfit then
 		local cut = math.floor(BROKER_CUT * 100 + 0.5)
 		local brokerButton = Theme.button({
 			LayoutOrder = 8,
@@ -748,6 +763,8 @@ function PhoneController.showApp(name: string)
 		CrewApp.shown()
 	elseif name == "hideouts" and isOpen then
 		HideoutApp.shown()
+	elseif name == "outfit" and isOpen then
+		OutfitApp.shown()
 	elseif name == "ranks" and isOpen then
 		RanksApp.shown()
 	end
@@ -778,6 +795,8 @@ function PhoneController.open(app: string?)
 		CrewApp.shown()
 	elseif currentApp == "hideouts" then
 		HideoutApp.shown()
+	elseif currentApp == "outfit" then
+		OutfitApp.shown()
 	elseif currentApp == "ranks" then
 		RanksApp.shown()
 	end
@@ -1605,6 +1624,7 @@ local HOME_APPS: { App } = {
 	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 190, 96) },
 	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60) },
 	{ id = "hideouts", name = "Hideouts", color = Color3.fromRGB(120, 100, 84) },
+	{ id = "outfit", name = "Syndicate", color = Color3.fromRGB(190, 52, 62) },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
 	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
@@ -1908,6 +1928,7 @@ function PhoneController.init()
 	pages.insider = page("Insider")
 	pages.crew = page("Crew")
 	pages.hideouts = page("Hideouts")
+	pages.outfit = page("Outfit")
 	pages.ranks = page("Ranks")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
@@ -1925,6 +1946,7 @@ function PhoneController.init()
 	InsiderApp.build(pages.insider)
 	CrewApp.build(pages.crew)
 	HideoutApp.build(pages.hideouts)
+	OutfitApp.build(pages.outfit)
 	RanksApp.build(pages.ranks, PhoneController.showApp, function()
 		return if activeContract then activeStage or "accepted" else nil
 	end)
@@ -2096,6 +2118,8 @@ function PhoneController.init()
 			CrewApp.update(0.5)
 		elseif currentApp == "hideouts" then
 			HideoutApp.update(0.5)
+		elseif currentApp == "outfit" then
+			OutfitApp.update(0.5)
 		elseif currentApp == "ranks" then
 			RanksApp.update(0.5)
 		end

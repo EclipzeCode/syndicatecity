@@ -1011,6 +1011,130 @@ local Config = {
 		InsiderDelay = { 15, 30 },
 	},
 
+	-- Player syndicates (server: Jobs/Outfits for the rules, OutfitService). In code one is an
+	-- "outfit", since "syndicate" already means the game's own.
+	Outfits = {
+		StoreName = "Outfits_v1",
+		-- founding one costs this, clean
+		Fee = 100000,
+		NameLength = { 3, 24 },
+		-- how often a player may send in a name (it goes through text filtering)
+		NameSeconds = 60,
+		MaxMembers = 20,
+		-- a new member who came in on a plain invite is on probation for this many loads
+		ProbationLoads = 5,
+		-- custom roles: how many, what they can allow, and the daily withdrawals to choose from
+		MaxRoles = 4,
+		Perms = {
+			{ Id = "post", Name = "Run jobs" },
+			{ Id = "hire", Name = "Hire people" },
+			{ Id = "invite", Name = "Invite" },
+			{ Id = "vault", Name = "Use the vault" },
+		},
+		Limits = { 0, 5000, 10000, 25000 },
+		Colors = {
+			Color3.fromRGB(214, 72, 72),
+			Color3.fromRGB(236, 150, 52),
+			Color3.fromRGB(72, 176, 110),
+			Color3.fromRGB(66, 142, 224),
+			Color3.fromRGB(150, 98, 220),
+			Color3.fromRGB(222, 92, 160),
+		},
+		-- the treasury: cash. More than TwoKeyAt taken out by one person in a day needs a second
+		-- leader. With no second leader, the rest of the syndicate gets SoloWait to see it coming
+		TwoKeyAt = 25000,
+		SoloWait = 24 * 3600,
+		PendingLife = 3 * 24 * 3600,
+		WithdrawCooldown = 300,
+		Puts = { 1000, 10000, 50000 },
+		Takes = { 1000, 5000, 25000 },
+		-- a boss gone this long is replaced: heirs, then the longest-serving active underboss, then
+		-- a vote
+		InactiveDays = 14,
+		LogSize = 40,
+
+		-- the big jobs: loads for one of the city's organizations. Value is what each load brings
+		-- in, times what the same run pays on the board; Members is how many the syndicate needs
+		Orgs = { "The Consortium", "Harrow Holdings", "The Quiet Table", "Northgate Freight" },
+		Ops = {
+			{ Id = "small", Name = "Small shipment", Loads = 3, Members = 1, Value = 1.9 },
+			{ Id = "medium", Name = "Big shipment", Loads = 6, Members = 3, Value = 2.3 },
+			{ Id = "large", Name = "Major operation", Loads = 10, Members = 6, Value = 2.8 },
+		},
+		-- every load delivered and none lost: this much of the lot on top
+		SweepBonus = 0.15,
+		-- the share of a load's value its driver is paid
+		PayShares = { 0.4, 0.55, 0.7 },
+		-- a load someone took and never finished goes back up after this
+		LoadSeconds = 45 * 60,
+		-- what a stiffed outside driver ends up costing, as a share of what they were promised
+		StiffShare = 0.35,
+
+		-- running costs: a share of what a load brings in, never of savings. They grow faster than
+		-- the syndicate does: Base + PerMember x (members - 1)^Power + the tier's own
+		Upkeep = { Base = 0.05, PerMember = 0.012, Power = 1.3, Max = 0.65 },
+
+		-- people for hire: they run a load on their own in RunSeconds. Skill 1 to 5 shows; loyalty,
+		-- greed and nerve don't, until a background check
+		Hires = {
+			Max = 4,
+			Candidates = 3,
+			-- a fresh set of faces this often
+			Refresh = 3600,
+			RunSeconds = 15 * 60,
+			WageBase = 250,
+			WagePerSkill = 220,
+			CheckPrice = 1500,
+			SuccessBase = 0.5,
+			SuccessPerSkill = 0.09,
+			SkimPerGreed = 0.07,
+			SkimShare = 0.3,
+			TalkBase = 0.75,
+			LoyaltyPerJob = 0.25,
+			Names = { "Sketch", "Dutch", "Pockets", "Whisper", "Tank", "Lefty", "Professor", "Ditto", "Mumbles", "Ace", "Biscuit", "Halfway", "Domino", "Moth", "Radio", "Two-Tone" },
+		},
+
+		-- how much the police know about the syndicate as a whole
+		Notoriety = {
+			FadePerHour = 2,
+			Max = 160,
+			MemberLoad = 1.5,
+			OutsideLoad = 1,
+			HiredLoad = 0.5,
+			Stiffed = 1.5,
+			Arrest = 5,
+			Confession = 10,
+			HireTalks = 6,
+			-- Heat: added when a member picks up a load. Cars and Chance: police sent to that
+			-- pickup. Raids: how often a finished load brings a raid on the headquarters. Reward:
+			-- what the police pay an arrested member who talks
+			Tiers = {
+				{ Name = "Ghost", Min = 0, Upkeep = 0, Heat = 0, Cars = 0, Chance = 0, Raids = 0, Reward = 0, Text = "The police don't know you exist." },
+				{ Name = "Rumored", Min = 12, Upkeep = 0.03, Heat = 8, Cars = 0, Chance = 0, Raids = 0, Reward = 0, Text = "There's talk. Members draw a little heat when they pick up a load." },
+				{ Name = "Known", Min = 35, Upkeep = 0.08, Heat = 14, Cars = 1, Chance = 0.15, Raids = 0.05, Reward = 2000, Text = "They have a name. Your headquarters can be raided, and arrested members are paid to talk." },
+				{ Name = "Wanted", Min = 70, Upkeep = 0.15, Heat = 20, Cars = 1, Chance = 0.35, Raids = 0.08, Reward = 4000, Text = "A full investigation. Patrols turn up at pickups." },
+				{ Name = "Untouchable", Min = 110, Upkeep = 0.28, Heat = 0, Cars = 2, Chance = 0.45, Raids = 0.1, Reward = 6000, Text = "Too big for the local police. The federal task force is another matter." },
+			},
+		},
+		-- links between members: made by riding a load together, by signing off each other's money.
+		-- When someone talks, everyone they're linked to gets this much evidence per point of link
+		Links = { Ride = 3, Money = 1, Max = 12, Evidence = 1.5 },
+		-- looking into who's been talking
+		Investigate = { Price = 10000, Chance = 0.6, Days = 7, Keep = 10 },
+
+		-- a headquarters: one of the city's hideout doors, paid for out of the treasury. Members can
+		-- spawn there, and its vault holds goods for the fence. Raids come with this much warning
+		-- and take this share of the vault
+		HQ = {
+			cabin = { Price = 60000, Slots = 40 },
+			warehouse = { Price = 180000, Slots = 200 },
+			office = { Price = 300000, Slots = 80 },
+			SellShare = 0.5,
+			RaidWarning = 15 * 60,
+			RaidShare = 0.6,
+		},
+	},
+
 	-- Stolen goods and the fence (server: Market/Goods, MarketService). Jobs on "items" terms pay
 	-- in goods the fence buys for dirty cash.
 	Fence = {

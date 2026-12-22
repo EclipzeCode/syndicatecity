@@ -33,6 +33,7 @@ local BankService = require(Services.BankService)
 local DealershipService = require(Services.DealershipService)
 local CrewService = require(Services.CrewService)
 local HideoutService = require(Services.HideoutService)
+local OutfitService = require(Services.OutfitService)
 local RobberyService = require(Services.RobberyService)
 local GuideService = require(Services.GuideService)
 local TipService = require(Services.TipService)
@@ -76,6 +77,7 @@ TipService.init()
 RunStatsService.init()
 SurpriseService.init()
 PartnerService.init()
+OutfitService.init()
 PublicStatsService.init()
 BestsService.init()
 HeistService.init()
@@ -105,7 +107,7 @@ if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
-		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" or command == "sting tests" then
+		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" or command == "sting tests" or command == "outfit tests" then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
@@ -134,6 +136,7 @@ if game:GetService("RunService"):IsStudio() then
 				DealershipService = DealershipService,
 				CrewService = CrewService,
 				HideoutService = HideoutService,
+				OutfitService = OutfitService,
 				RobberyService = RobberyService,
 				GuideService = GuideService,
 				TipService = TipService,
@@ -145,7 +148,7 @@ if game:GetService("RunService"):IsStudio() then
 				BestsService = BestsService,
 				HeistService = HeistService,
 				EventService = EventService,
-			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" else command)
+			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" elseif command == "outfit tests" then "outfits" else command)
 		end
 		if command == "pair" then
 			-- Invoke("pair"): the first two players paired up in a car, on a loaded job (then

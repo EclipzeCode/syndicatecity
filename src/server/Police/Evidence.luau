@@ -189,6 +189,8 @@ function Evidence.describe(piece: Piece): string
 		return "They've noticed you keep using the same car."
 	elseif kind == "samePlace" then
 		return `They've noticed you keep turning up at {piece.place or "the same places"}.`
+	elseif kind == "link" then
+		return "Somebody told them who you work with."
 	elseif kind == "sting" then
 		return `You handed cargo to an officer at {piece.place or "a drop"}. It's on tape.`
 	elseif kind == "bribery" then

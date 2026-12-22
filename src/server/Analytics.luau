@@ -35,6 +35,10 @@
 --   HideoutRaid       value = cash lost; fields = the kind, "found" or "empty"
 --   Sting             value = the thanks paid; fields = "sprung", "walked" or "dodged", its signs
 --   StashFound        value = cash lost; fields = the kind of stash, "police" or "thief"
+--   OutfitFounded     value = the fee (OutfitJoined and OutfitLeft: 1; field = how)
+--   OutfitOp          value = loads signed up for; field = the size of the job
+--   OutfitLoad        value = what its driver was promised; fields = "member" or "outside", "done" or "late"
+--   OutfitConfession  value = what the police paid for it
 --   FrontFilled       value = cash put in the till; field = its pace
 -- Every event also goes on a short list kept here, so tests can see what was logged.
 

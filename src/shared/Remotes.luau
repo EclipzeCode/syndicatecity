@@ -53,6 +53,9 @@ local FUNCTIONS = {
 	"CrewAction", -- ("rent", placeId, "clean" | "dirty") | ("accept" | "decline", syndicateId) | ("quit") -> (ok: boolean, err: string?)
 	-- hideouts, stashes and the front business (server: HideoutService)
 	"GetHideouts", -- () -> HideoutsView
+	-- player syndicates (server: OutfitService)
+	"GetOutfit", -- () -> OutfitView
+	"OutfitAction", -- (action: string, a: any, b: any) -> (ok: boolean, err: string?)
 	"HideoutAction", -- (action: string, arg: any, extra: any) -> (ok: boolean, err: string?)
 	-- public stats (server: PublicStatsService): looking up anyone who's played, and the top 100
 	"FindPlayer", -- (query: string | number) -> PlayerLookup  an exact username, or a user id

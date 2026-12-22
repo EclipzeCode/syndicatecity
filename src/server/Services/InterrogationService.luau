@@ -212,6 +212,8 @@ local function viewOf(session: Session): View
 	}
 end
 
+local settledListeners: { (Player, string) -> () } = {}
+
 -- Settles the interview: saves the sentence (or lets them walk), applies what the syndicate
 -- thinks of it (a confession is snitching: `bounty` from them, v0.4), and shows the player the
 -- result.
@@ -249,6 +251,9 @@ local function settle(player: Player, session: Session, choice: string, seconds:
 		line = line,
 	}
 	session.deadline = os.clock() + 30
+	for _, listener in settledListeners do
+		task.spawn(listener, player, choice)
+	end
 	Analytics.event(player, "Interrogation", seconds, { choice, if seconds <= 0 then "walked" else "sentenced" })
 end
 
@@ -393,6 +398,12 @@ end
 
 function InterrogationService.isInterrogating(player: Player): boolean
 	return sessions[player] ~= nil
+end
+
+-- Calls `listener` when an interview is over, with what the player chose ("confess", "dumb" or
+-- "silent").
+function InterrogationService.onSettled(listener: (Player, string) -> ())
+	table.insert(settledListeners, listener)
 end
 
 -- Sets what serving a sentence means (the jail). Gets the player as they leave the room.

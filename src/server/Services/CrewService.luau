@@ -332,10 +332,10 @@ local function setupDoor(part: BasePart)
 end
 
 -- Where a hideout owner lives instead of a crash pad (HideoutService), if they've picked one.
-local homeOf: ((Player) -> CFrame?)? = nil
+local homes: { (Player) -> CFrame? } = {}
 
 function CrewService.setHome(home: (Player) -> CFrame?)
-	homeOf = home
+	table.insert(homes, home)
 end
 
 local function onCharacter(player: Player)
@@ -345,7 +345,10 @@ local function onCharacter(player: Player)
 	if not data or player:GetAttribute("Jailed") or JailService.isJailed(player) then
 		return
 	end
-	local at = homeOf and homeOf(player)
+	local at: CFrame? = nil
+	for _, home in homes do
+		at = at or home(player)
+	end
 	if not at and Crew.rented(data.crashPad, os.time()) then
 		at = CrewService.spawnCFrame(data.crashPad.place)
 	end

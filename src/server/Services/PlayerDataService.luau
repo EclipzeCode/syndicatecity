@@ -146,6 +146,9 @@ export type Data = {
 	crashPad: CrashPad,
 	-- the hideouts, front business and small stashes (HideoutService)
 	hideouts: Hideouts,
+	-- the player syndicate they're in (OutfitService; "" for none), and whether they spawn at its
+	-- headquarters. The syndicate itself is saved on its own (OutfitStore) and has the last word
+	outfit: { id: string, spawn: boolean },
 	-- perk id -> true for the perks the player has earned (v0.4 M5), and the syndicate they've
 	-- sworn to as a lieutenant ("" for none)
 	perks: { [string]: boolean },
@@ -194,6 +197,7 @@ local TEMPLATE: Data = {
 	grudges = {},
 	crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } },
 	hideouts = { owned = {}, home = "", caches = {}, at = 0, alibiAt = 0 },
+	outfit = { id = "", spawn = true },
 	perks = {},
 	lieutenant = "",
 	vendorTrust = {},

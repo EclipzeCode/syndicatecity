@@ -144,6 +144,15 @@ type PartnerHooks = {
 	standIn: (Player) -> (Player?, string?),
 	arrested: (Player) -> Player?,
 }
+-- Player syndicates' loads (OutfitService), which sit on the board among everyone else's jobs: the
+-- ones a player could take; taking one (the contract to work and whether it pays short, or why not);
+-- and giving it back if they couldn't start after all. Their contract ids start with `prefix`.
+type LoadHooks = {
+	list: (Player) -> { Contract },
+	claim: (Player, string) -> (Contract?, string?, boolean?),
+	unclaim: (Player) -> (),
+	prefix: string,
+}
 type Tier = typeof(Config.Jobs.Tiers[1])
 -- a pickup/dropoff pairing and its estimated drive
 type Route = { pickup: BasePart, dropoff: BasePart, seconds: number }
@@ -173,6 +182,8 @@ local impostorOverride: { [Player]: boolean } = {}
 local impostorsPaused = false
 local runsPaused = false
 local stingsPaused = false
+-- see setLoads
+local loads: LoadHooks? = nil
 local stingHook: ((who: Player, holder: Player, place: BasePart, job: string) -> ())? = nil
 -- v0.4 M5 Fixer: the job each player is brokering (finish() pays the cut early, for tests), and
 -- when they last brokered one (os.clock())
@@ -1120,6 +1131,7 @@ function JobService.sellTo(player: Player, buyerId: string, price: number, dropo
 	contract.syndicate, contract.syndicateId, contract.syndicateColor = buyer.name, buyer.id, buyer.color
 	contract.terms, contract.payout, contract.note = "disclosed", price, nil
 	contract.goodsName, contract.goodsCount = nil, nil
+	contract.outfit, contract.rating = nil, nil
 	job.contract = contract
 	job.secret = { base = price, scam = false, tells = {} }
 	job.paidUpfront = 0
@@ -1165,6 +1177,25 @@ export type BestRun = { kind: string, pickup: string, dropoff: string, seconds: 
 local bestsHook: ((Player, BestRun) -> Types.BestView?)? = nil
 function JobService.setBestsHook(hook: (Player, BestRun) -> Types.BestView?)
 	bestsHook = hook
+end
+
+function JobService.setLoads(hooks: LoadHooks)
+	loads = hooks
+end
+
+-- A run for a player syndicate's load: an ordinary car job, less what can't be saved or belongs to
+-- the syndicate that would have offered it, and what it's worth. Nil if there's none to be had.
+function JobService.makeLoad(): (Contract?, number)
+	local contract = generateContract("car")
+	if not contract then
+		return nil, 0
+	end
+	local secret = secrets[contract.id]
+	secrets[contract.id] = nil
+	contract.syndicate, contract.syndicateId, contract.syndicateColor = "", nil, nil
+	contract.terms, contract.note, contract.goodsName, contract.goodsCount = "disclosed", nil, nil, nil
+	contract.minReputation = 0
+	return contract, if secret then secret.base else contract.payout
 end
 
 -- What happens when `who` hands `owner`'s cargo to a police sting at `place` (PoliceService).
@@ -1318,6 +1349,23 @@ local function onAccept(player: Player, contractId: unknown, bypassReputation: b
 	if starter and starter.id == contractId then
 		starters[player] = nil
 		beginJob(player, starter)
+		return true, nil
+	end
+	if loads and string.sub(contractId, 1, #loads.prefix) == loads.prefix then
+		if not bypassReputation and not JobKinds.allows(ProgressionService.rank(player).Id, "car") then
+			return false, "Loads like that are for Runners and up"
+		end
+		local contract, why, short = loads.claim(player, contractId)
+		if not contract then
+			return false, why
+		end
+		-- (taking it took a moment)
+		if activeJobs[player] or player:GetAttribute("Jailed") or player.Parent ~= Players then
+			loads.unclaim(player)
+			return false, "You already have a job"
+		end
+		secrets[contract.id] = { base = contract.payout, scam = short == true, tells = {} }
+		beginJob(player, contract)
 		return true, nil
 	end
 	for index, contract in board do
@@ -2316,7 +2364,12 @@ function JobService.init()
 		if first then
 			return { first }
 		end
-		local view = table.create(#board)
+		-- (player syndicates' loads come first)
+		local view = if loads then loads.list(player) else {}
+		for _, contract in view do
+			contract.needsRank = not JobKinds.allows(ProgressionService.rank(player).Id, contract.kind) or nil
+			contract.locked = contract.needsRank == true
+		end
 		for _, contract in board do
 			local copy = table.clone(contract)
 			copy.locked = not canTake(player, contract)

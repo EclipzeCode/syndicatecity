@@ -85,6 +85,14 @@ local DRAW: { [string]: Draw } = {
 		shape(h, ink, 6, 6, 9, 9, 5)
 		shape(h, ink, 3, 16, 15, 10, 6)
 	end,
+	-- three people who know each other: a boss over two others
+	outfit = function(h, ink, _hole)
+		shape(h, ink, 8, 11, 2.5, 9, 1, 35)
+		shape(h, ink, 17.5, 11, 2.5, 9, 1, -35)
+		shape(h, ink, 9.5, 3, 9, 9, 5)
+		shape(h, ink, 3, 17, 8, 8, 4)
+		shape(h, ink, 17, 17, 8, 8, 4)
+	end,
 	-- a cabin with its door
 	hideouts = function(h, ink, hole)
 		shape(h, ink, 6.5, 4.5, 15, 15, 2, 45)

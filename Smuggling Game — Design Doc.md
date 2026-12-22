@@ -946,11 +946,30 @@ Now and then a job on the board was written by the police. The rules are in `Job
 - **Warnings:** a bent cop on the payroll usually says so on the way. A Fixer who brokers one gets no cut.
 - **Testing:** `Debug:Invoke("sting tests")` runs these tests alone.
 
+## Player syndicates — what's built
+
+Players can found a syndicate, run big jobs with it, and be brought down by it. In code one is an **outfit**, since "syndicate" already means the game's own. Rules: `Jobs/Outfits` (pure). Play: `OutfitService`. Storage: `OutfitStore`. Client: the phone's **Syndicate** app, with Work, Money, People and Heat tabs. Numbers: `Config.Outfits`.
+
+- **Storage:** each syndicate is one data store entry, changed only through `UpdateAsync`, so members on different servers can't overwrite each other. Other servers get a message when it changes, and check every minute besides. Members are stored as user ids. Names typed by players go through text filtering when they're typed, and again when their author next joins.
+- **Founding:** $100,000 from the bank, a name and a color. Up to 20 members.
+- **Roles:** a boss, underbosses and up to four custom roles, with switches for running jobs, hiring, inviting and the vault, and a daily limit on withdrawals. A plain invite means five loads on probation. A leader's formal offer skips it.
+- **Treasury:** cash, with a five-minute wait between withdrawals and a log everyone can read. More than $25,000 by one person in a day, selling the headquarters or throwing a member out needs a second leader. If there's only one leader, the request goes through after a day, so the others see it coming.
+- **Succession:** a boss away for 14 days is replaced by the first active heir, then the longest-serving active underboss, then a vote.
+- **Big jobs:** an organization hands over 3, 6 or 10 loads (the bigger ones need 3 and 6 members). They go on the contract board as ordinary car jobs, for members or for anyone. Leaders set the driver's share, and may cheat outsiders, which shows on the card like any scam and in the syndicate's rating. Delivering every load adds 15%.
+- **Running costs:** a share of each load's value, never of savings, so being away costs nothing. It grows faster than the syndicate does, and with how well known it is.
+- **People for hire:** up to four, each running a load alone in 15 minutes. Skill and wage show. Loyalty, greed and nerve don't, until a background check. If they're caught the load is lost, and they may talk.
+- **What the police know:** Ghost, Rumored, Known, Wanted, Untouchable. It rises with loads, arrests and people talking, and fades by 2 an hour. Higher tiers bring heat at pickups, waiting patrols, headquarters raids (with 15 minutes' warning) and a federal task force.
+- **Links:** riding a load together or signing for each other's money ties two members together. When one confesses, everyone they're tied to gets evidence on file. The police pay for it once the syndicate is Known.
+- **Betrayal:** talking, skimming a load or selling it to a rival is remembered, but the log never says who did it, unless the collector caught them. Leaders can pay to ask around, and may get a name.
+- **Headquarters:** one of the city's hideout doors, bought from the treasury. Members can spawn there, and its vault holds goods.
+- **Changed from the plan:** hiring runs from the Work tab, with no negotiating. Rivals' bribes are the existing offer to buy a load. Thieves are thrown out, not fined.
+- **Testing:** `Debug:Invoke("outfit tests")` runs these tests alone. The two-player test covers inviting, outside drivers and someone talking. Studio keeps syndicates in memory, so the live data store and the messages between servers can only be tried in a published game.
+
 ## Not yet built from this doc
 
-- Player syndicates' formal recruitment offers (NPC syndicates' lieutenant positions are built)
 - Contracts posted by police players (there's no police role yet; the game posts its own stings)
-- Everything under Player syndicates
+- Alliances and mergers between player syndicates (each one already has a `networkId` for it)
+- Bounties and fines on members who betray their syndicate, and bribes to steal from its vault
 
 ## Roadmap
 
@@ -961,8 +980,8 @@ v0.1 to v0.4 are built and playable — see the "what's built" sections above. v
 ## Open questions
 
 - [x] Hideout lot counts per type for the first district — 6 warehouses, 6 offices, 8 cabins; owners share a door once they run out
-- [ ] Inactivity window that triggers succession (14 days proposed)
-- [ ] Cash threshold for two-key approval
+- [x] Inactivity window that triggers succession — 14 days
+- [x] Cash threshold for two-key approval — $25,000 by one person in a day
 - [x] Bank deposit suspicion threshold and decay rate — $5,000 or 4 deposits per rolling 30 minutes, and any single deposit of $3,000 or more (v0.2; to tune from analytics)
 - [x] Jail sentence lengths in real time — 2 to 6 minutes of online time by case strength, doubled (up to 12) for a recaptured escapee (v0.3; to tune from analytics)
-- [ ] Do NPC syndicates compete with player syndicates for the same contracts in v1?
+- [x] Do NPC syndicates compete with player syndicates for the same contracts in v1? — no; player syndicates' loads are their own, and sit on the same board

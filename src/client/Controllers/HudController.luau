@@ -64,6 +64,9 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 -- Quieter server notices.
 local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	hideout = { kind = "danger", title = "Your stash" },
+	outfit = { kind = "info", title = "Syndicate" },
+	outfitMoney = { kind = "cash", title = "An envelope" },
+	taskForce = { kind = "police", title = "They were waiting" },
 	tailed = { kind = "police", title = "You're being followed" },
 	clear = { kind = "info", title = "Tail's gone" },
 	carSank = { kind = "danger", title = "Your car sank" },
