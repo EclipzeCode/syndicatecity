@@ -56,10 +56,13 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	-- v0.4 M5: a perk earned, and a crash pad raided (CrewService)
 	perk = { title = "NEW PERK", kind = "cash" },
 	raid = { title = "RAIDED", kind = "police" },
+	-- the police on their way to a hideout (HideoutService)
+	raidSoon = { title = "RAID COMING", kind = "danger" },
 }
 
 -- Quieter server notices.
 local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
+	hideout = { kind = "danger", title = "Your stash" },
 	tailed = { kind = "police", title = "You're being followed" },
 	clear = { kind = "info", title = "Tail's gone" },
 	carSank = { kind = "danger", title = "Your car sank" },

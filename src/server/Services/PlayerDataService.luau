@@ -63,6 +63,29 @@ export type VendorRecord = {
 	at: number,
 }
 
+export type Stash = { dirty: number, items: { [string]: number }, goods: { [string]: number } }
+-- a hideout the player owns (HideoutService): suspicion (0 to 100), os.time() of the raid on its
+-- way (0: none), and an office's till and pace
+export type Hideout = {
+	upgrades: { [string]: boolean },
+	stash: Stash,
+	suspicion: number,
+	raidAt: number,
+	till: number,
+	pace: string,
+}
+export type Hideouts = {
+	-- Config.Hideouts.Kinds key -> the place
+	owned: { [string]: Hideout },
+	-- which one they spawn at ("" for the crash pad, or the motel lot)
+	home: string,
+	-- StashSpot name -> the small stash kept there
+	caches: { [string]: { kind: string, stash: Stash } },
+	-- os.time() these were last brought up to date, and of the last alibi
+	at: number,
+	alibiAt: number,
+}
+
 export type Data = {
 	schema: number,
 	-- carried on the player: contract payouts, fence sales; bust fines take a share of it
@@ -121,6 +144,8 @@ export type Data = {
 	grudges: { [string]: Grudge },
 	-- the rented motel room or apartment the player spawns at, with its stash (v0.4 M5)
 	crashPad: CrashPad,
+	-- the hideouts, front business and small stashes (HideoutService)
+	hideouts: Hideouts,
 	-- perk id -> true for the perks the player has earned (v0.4 M5), and the syndicate they've
 	-- sworn to as a lieutenant ("" for none)
 	perks: { [string]: boolean },
@@ -168,6 +193,7 @@ local TEMPLATE: Data = {
 	contractsDone = 0,
 	grudges = {},
 	crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } },
+	hideouts = { owned = {}, home = "", caches = {}, at = 0, alibiAt = 0 },
 	perks = {},
 	lieutenant = "",
 	vendorTrust = {},

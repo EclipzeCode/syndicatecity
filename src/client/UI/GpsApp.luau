@@ -90,6 +90,8 @@ local PLACE_STYLE: { [string]: { glyph: string, color: Color3, label: string } }
 	airstrip = { glyph = "✈", color = Color3.fromRGB(255, 92, 92), label = "Airstrip" },
 	-- v0.4 M5: the places a player can rent as a crash pad
 	pad = { glyph = "⌂", color = Color3.fromRGB(230, 120, 60), label = "Crash pad" },
+	-- the player's own hideouts and stashes (only from the Hideouts app's directions)
+	hideout = { glyph = "⌂", color = Color3.fromRGB(176, 146, 120), label = "Hideout" },
 	-- v0.7: places to rob
 	rob = { glyph = "♦", color = Color3.fromRGB(240, 204, 92), label = "Valuables" },
 }

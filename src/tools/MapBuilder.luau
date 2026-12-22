@@ -32,6 +32,7 @@ local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 local WaterGrid = require(script.Parent.WaterGrid)
 local RoadFit = require(script.Parent.RoadFit)
 local RoadJoins = require(script.Parent.RoadJoins)
+local HideoutLots = require(script.Parent.HideoutLots)
 local MapRooms = require(script.Parent.MapRooms)
 -- v0.7 the rest of the city, the rich town behind the motel and what fills up the docks
 local CityBlocks = require(script.Parent.CityBlocks)
@@ -3648,6 +3649,11 @@ function MapBuilder.buildCrashPads(): string
 	return MapRooms.buildCrashPads(part)
 end
 
+-- The hideouts' doors, the cabins in the woods and the small stashes: Tools.HideoutLots.
+function MapBuilder.buildHideouts(): string
+	return HideoutLots.build()
+end
+
 ---------------------------------------------------------------------------------------------------
 -- Pinehaven, the second city
 ---------------------------------------------------------------------------------------------------
@@ -4952,6 +4958,7 @@ function MapBuilder.build()
 	MapBuilder.buildWaterways()
 	MapBuilder.buildWaterGrid()
 	MapBuilder.buildCrashPads()
+	MapBuilder.buildHideouts()
 	MapBuilder.applyLighting()
 	Meshes.stopCamera(map)
 	MapBuilder.applyStreaming()

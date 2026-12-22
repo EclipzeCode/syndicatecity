@@ -916,9 +916,27 @@ The second server event (`Events/Crackdown`). It takes turns with the hot drop, 
 - **Players with events off** get no news and no extra pay, and the extra cars and checkpoints leave them alone.
 - **Testing:** `Debug:Invoke("event", "crackdown")` starts one; `Debug:Invoke("event tests")` covers both events.
 
+## Hideouts, fronts and small stashes — what's built
+
+Clean money finally has somewhere to go, and dirty cash somewhere to wait. Server: `HideoutService`, with its rules in `Jobs/Hideouts`. Client: the phone's **Hideouts** app. Numbers: `Config.Hideouts`. Map: `Tools.HideoutLots` builds `Map.Hideouts`.
+
+| Place | Price | Holds | Known for |
+| --- | --- | --- | --- |
+| Woods cabin | $25,000 | $75,000, 20 things | Hardly noticed, but a hiker may help themselves to a quarter |
+| Warehouse | $90,000 | $500,000, 120 things | Holds the most and gets noticed the most |
+| Office | $220,000 | $200,000, 40 things | The front business and alibis |
+
+- **Owning one:** it's bought once with clean money and kept. Each server gives the owner one of the map's doors of that kind (six warehouses at the Docks, six offices Downtown, eight cabins in the woods). With more owners than doors, they share a door and each still has their own stash. It can be the place they spawn, instead of the crash pad. Selling an empty one gives half back.
+- **Upgrades:** a vault (half as much room again, and a raid only gets half) and a lookout (less suspicion, and five minutes' warning instead of three).
+- **Suspicion:** it goes up when the stash is used with heat on the player, while they're wanted or with a police car close by, and with every arrest. It fades by 20 an hour. A full warehouse never drops below half.
+- **Raids:** only at 100% suspicion, and always with a warning. The player has a few minutes to clear the place out. What's left goes, and it goes on their file. An empty place gives the police nothing, and they lose interest. Leaving the game doesn't stop a raid that's already on its way.
+- **The front business:** dirty cash goes in the office's till, at its door, and comes out as clean money in the bank. Quiet is $300 a minute with a 10% cut and no attention. Busy is $900 with a 20% cut and draws suspicion. It runs on slowly while the owner is away. Nothing passes through the bank's own limits.
+- **Alibis:** for $3,000, every 45 minutes, the office staff swear the player was there. The strongest sighting on file is dropped.
+- **Small stashes:** lockers, buried caches and old cars' trunks at sixteen spots, up to three at a time. Any of them can be found: a locker by the police, the others by a thief. The odds are 1.5% to 5% an hour, and time away counts for a tenth of that, three hours at most.
+- **Testing:** `Debug:Invoke("hideout tests")` runs these tests alone.
+
 ## Not yet built from this doc
 
-- Laundering through front businesses, and stashes and hideouts beyond the crash pad
 - Player syndicates' formal recruitment offers (NPC syndicates' lieutenant positions are built)
 - Stings and police-player contracts
 - Everything under Player syndicates
@@ -931,7 +949,7 @@ v0.1 to v0.4 are built and playable — see the "what's built" sections above. v
 
 ## Open questions
 
-- [ ] Hideout lot counts per type for the first district
+- [x] Hideout lot counts per type for the first district — 6 warehouses, 6 offices, 8 cabins; owners share a door once they run out
 - [ ] Inactivity window that triggers succession (14 days proposed)
 - [ ] Cash threshold for two-key approval
 - [x] Bank deposit suspicion threshold and decay rate — $5,000 or 4 deposits per rolling 30 minutes, and any single deposit of $3,000 or more (v0.2; to tune from analytics)

@@ -1469,6 +1469,95 @@ local Config = {
 		},
 	},
 
+	-- Hideouts and stashes (server: Jobs/Hideouts, Services/HideoutService; the phone's Hideouts
+	-- app). Bought once with clean money and kept; every server gives the owner one of the map's
+	-- lots of that kind (Tags.HideoutDoor).
+	Hideouts = {
+		-- StashCash and StashSlots: what it holds. Suspicion: how much of what the owner does there
+		-- is noticed. Floor: the suspicion a full stash settles at instead of fading to nothing.
+		-- StumblePerHour: the chance an hour that somebody walking by helps themselves to
+		-- StumbleShare of it.
+		Kinds = {
+			cabin = {
+				Name = "Woods cabin", Price = 25_000, StashCash = 75_000, StashSlots = 20,
+				Suspicion = 0.4, Floor = 0, StumblePerHour = 0.03, StumbleShare = 0.25,
+				Upgrades = { vault = 10_000, lookout = 8_000 },
+			},
+			warehouse = {
+				Name = "Warehouse", Price = 90_000, StashCash = 500_000, StashSlots = 120,
+				Suspicion = 1.25, Floor = 50, StumblePerHour = 0, StumbleShare = 0,
+				Upgrades = { vault = 35_000, lookout = 25_000 },
+			},
+			office = {
+				Name = "Office", Price = 220_000, StashCash = 200_000, StashSlots = 40,
+				Suspicion = 0.7, Floor = 20, StumblePerHour = 0, StumbleShare = 0,
+				Upgrades = { vault = 60_000, lookout = 30_000 }, Front = true,
+			},
+		},
+		Order = { "cabin", "warehouse", "office" },
+		-- the vault: VaultRoom times the space, and a raid only gets VaultLoss of what's inside.
+		-- The lookout: only LookoutFactor of the suspicion, and LookoutWarning seconds' notice
+		Upgrades = {
+			vault = { Name = "Vault", Text = "Half as much room again, and a raid only gets half." },
+			lookout = { Name = "Lookout", Text = "Less suspicion, and more warning before a raid." },
+		},
+		UpgradeOrder = { "vault", "lookout" },
+		VaultRoom = 1.5,
+		VaultLoss = 0.5,
+		LookoutFactor = 0.6,
+		SellShare = 0.5,
+		-- how close to the door its stash works
+		Reach = 16,
+		-- suspicion runs from 0 to 100 and fades by FadePerHour. Using the stash adds HeatFactor x
+		-- the player's heat, WantedAdd if they're wanted, and PoliceAdd with a police car within
+		-- PoliceReach. An arrest adds JailAdd everywhere they own.
+		FadePerHour = 20,
+		HeatFactor = 0.2,
+		WantedAdd = 40,
+		PoliceAdd = 15,
+		PoliceReach = 160,
+		JailAdd = 15,
+		-- at 100 the police are on their way: Warning seconds to clear the place out. Whatever is
+		-- still there goes, with RaidEvidence on the file. RaidCars turn up for the last SwarmLead
+		Warning = 180,
+		LookoutWarning = 300,
+		SwarmLead = 45,
+		RaidCars = 2,
+		RaidEvidence = 15,
+		AfterRaid = 20,
+		-- the front business: dirty cash goes in the till (at the door) and comes out as clean money
+		-- in the bank, less Cut. Suspicion: added per $1,000 (before the office's factor). While
+		-- the owner is away it runs at OfflineShare of the quiet pace
+		Front = {
+			Till = 60_000,
+			MinDrop = 100,
+			Amounts = { 1000, 10_000 },
+			Paces = {
+				quiet = { Name = "Quiet", PerMinute = 300, Cut = 0.1, Suspicion = 0 },
+				busy = { Name = "Busy", PerMinute = 900, Cut = 0.2, Suspicion = 1.5 },
+			},
+			OfflineShare = 0.25,
+			-- the staff swear you were there all along: the strongest sighting on file is dropped
+			AlibiPrice = 3000,
+			AlibiCooldown = 45 * 60,
+			AlibiKinds = { "witness", "camera", "informant" },
+		},
+		-- Small stashes: rented for good at a spot on the map (Tags.StashSpot), up to MaxCaches at a
+		-- time. FindPerHour: the chance an hour that somebody finds it, who then has it all: the
+		-- police ("police", with Evidence on the file) or a thief ("thief").
+		Caches = {
+			locker = { Name = "Locker", Price = 1000, Cash = 10_000, Slots = 4, FindPerHour = 0.03, Finder = "police", Evidence = 6 },
+			buried = { Name = "Buried cache", Price = 300, Cash = 5_000, Slots = 3, FindPerHour = 0.05, Finder = "thief", Evidence = 0 },
+			trunk = { Name = "Car trunk", Price = 2500, Cash = 25_000, Slots = 10, FindPerHour = 0.015, Finder = "thief", Evidence = 0 },
+		},
+		MaxCaches = 3,
+		-- time away counts for OfflineRisk of the same time in the game, up to OfflineMaxHours of it
+		OfflineRisk = 0.1,
+		OfflineMaxHours = 3,
+		TickSeconds = 5,
+		LaunderSeconds = 60,
+	},
+
 	-- v0.4 retaliation for caught skims (server: Jobs/Retaliation, Services/RetaliationService).
 	-- Each syndicate keeps a grudge score per player (Data.grudges). Reaching each of Levels
 	-- climbs the ladder: 1 a warning call, 2 a fine (owed like any debt, taken from later
@@ -1613,6 +1702,9 @@ local Config = {
 	Tags = {
 		-- the crash pads' doors (v0.4 M5; part Name = Config.Crew.CrashPads key)
 		CrashPad = "CrashPad",
+		-- hideouts' doors (attributes Kind, DisplayName) and small stashes (Tools.HideoutLots)
+		HideoutDoor = "HideoutDoor",
+		StashSpot = "StashSpot",
 		Pickup = "PickupPoint",
 		Dropoff = "DropoffPoint",
 		Patrol = "PolicePatrol",

@@ -40,6 +40,7 @@ local MarketApp = require(script.Parent.Parent.UI.MarketApp)
 local BankApp = require(script.Parent.Parent.UI.BankApp)
 local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local CrewApp = require(script.Parent.Parent.UI.CrewApp)
+local HideoutApp = require(script.Parent.Parent.UI.HideoutApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
@@ -745,6 +746,8 @@ function PhoneController.showApp(name: string)
 		InsiderApp.shown()
 	elseif name == "crew" and isOpen then
 		CrewApp.shown()
+	elseif name == "hideouts" and isOpen then
+		HideoutApp.shown()
 	elseif name == "ranks" and isOpen then
 		RanksApp.shown()
 	end
@@ -773,6 +776,8 @@ function PhoneController.open(app: string?)
 		InsiderApp.shown()
 	elseif currentApp == "crew" then
 		CrewApp.shown()
+	elseif currentApp == "hideouts" then
+		HideoutApp.shown()
 	elseif currentApp == "ranks" then
 		RanksApp.shown()
 	end
@@ -1591,12 +1596,14 @@ local HOME_APPS: { App } = {
 	{ id = "market", name = "Market", color = Color3.fromRGB(150, 96, 230) },
 	{ id = "bank", name = "Bank", color = Color3.fromRGB(48, 190, 96) },
 	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60) },
+	{ id = "hideouts", name = "Hideouts", color = Color3.fromRGB(120, 100, 84) },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
 	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
 }
 
-local ICON_SIZE = 58
+-- (four across, so a dozen apps fit without scrolling)
+local ICON_SIZE = 46
 local PRESS = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 -- An app icon in `parent` (a grid cell): a glossy squircle tile in the app's color with an ink
@@ -1636,13 +1643,13 @@ local function appIcon(parent: Instance, app: App, order: number)
 		Position = UDim2.fromOffset(4, 3),
 		Parent = tile,
 	}, { Theme.corner(11) })
-	PhoneIcons.draw(app.id, tile, Color3.new(1, 1, 1), app.color, 34)
+	PhoneIcons.draw(app.id, tile, Color3.new(1, 1, 1), app.color, 27)
 	table.insert(homeLabels, Theme.label({
 		Text = app.name,
-		TextSize = 13,
+		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 16),
-		Position = UDim2.fromOffset(0, ICON_SIZE + 4),
+		Size = UDim2.new(1, 8, 0, 14),
+		Position = UDim2.fromOffset(-4, ICON_SIZE + 4),
 		Parent = cell,
 	}))
 	cell.MouseButton1Down:Connect(function()
@@ -1721,8 +1728,8 @@ local function buildHome(page: Frame)
 		Parent = page,
 	})
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.new(1 / 3, -6, 0, ICON_SIZE + 24),
-		CellPadding = UDim2.fromOffset(9, 14),
+		CellSize = UDim2.new(1 / 4, -4, 0, ICON_SIZE + 22),
+		CellPadding = UDim2.fromOffset(5, 14),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = grid,
 	})
@@ -1892,6 +1899,7 @@ function PhoneController.init()
 	pages.bank = page("Bank")
 	pages.insider = page("Insider")
 	pages.crew = page("Crew")
+	pages.hideouts = page("Hideouts")
 	pages.ranks = page("Ranks")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
@@ -1908,6 +1916,7 @@ function PhoneController.init()
 	BankApp.build(pages.bank)
 	InsiderApp.build(pages.insider)
 	CrewApp.build(pages.crew)
+	HideoutApp.build(pages.hideouts)
 	RanksApp.build(pages.ranks, PhoneController.showApp, function()
 		return if activeContract then activeStage or "accepted" else nil
 	end)
@@ -2077,6 +2086,8 @@ function PhoneController.init()
 			InsiderApp.update(0.5)
 		elseif currentApp == "crew" then
 			CrewApp.update(0.5)
+		elseif currentApp == "hideouts" then
+			HideoutApp.update(0.5)
 		elseif currentApp == "ranks" then
 			RanksApp.update(0.5)
 		end

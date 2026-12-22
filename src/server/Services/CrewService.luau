@@ -27,7 +27,7 @@ local Analytics = require(script.Parent.Parent.Analytics)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local EconomyService = require(script.Parent.EconomyService)
 local EvidenceService = require(script.Parent.EvidenceService)
-local GoodsService = require(script.Parent.GoodsService)
+local StashMoves = require(script.Parent.StashMoves)
 local ReputationService = require(script.Parent.ReputationService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local JailService = require(script.Parent.JailService)
@@ -169,48 +169,16 @@ function CrewService.stash(player: Player, action: unknown): (boolean, string)
 		return false, "Get to your door first"
 	end
 	local stash = pad.stash
+	local text: string
+	local cash: number
 	if action == "put" then
-		local cashRoom, slots = Crew.room(stash, pad.place)
-		local cash = math.min(cashRoom, EconomyService.balance(player, "dirty"))
-		if cash > 0 then
-			EconomyService.take(player, "dirty", cash, "stash")
-			stash.dirty += cash
-		end
-		local units = 0
-		for key, count in table.clone(data.goods) do
-			local n = GoodsService.take(player, key, math.min(count, slots - units))
-			if n > 0 then
-				stash.goods[key] = (stash.goods[key] or 0) + n
-				units += n
-			end
-		end
-		for key, count in table.clone(data.inventory) do
-			local n = math.min(count, slots - units)
-			if n > 0 then
-				data.inventory[key] = if count - n > 0 then count - n else nil
-				stash.items[key] = (stash.items[key] or 0) + n
-				units += n
-			end
-		end
-		Analytics.event(player, "stash", cash, { "put" })
-		return true, `Stashed {if cash > 0 then "$" .. cash else "no cash"} and {units} {if units == 1 then "thing" else "things"}.`
+		local place = Crew.place(pad.place) :: any
+		cash, text = StashMoves.put(player, stash, place.StashCash, place.StashSlots)
+	else
+		cash, text = StashMoves.take(player, stash)
 	end
-	local cash = stash.dirty
-	if cash > 0 then
-		EconomyService.grant(player, "dirty", cash, "stash")
-	end
-	local units = 0
-	for key, count in stash.goods do
-		GoodsService.add(player, key, count)
-		units += count
-	end
-	for key, count in stash.items do
-		data.inventory[key] = (data.inventory[key] or 0) + count
-		units += count
-	end
-	pad.stash = { dirty = 0, items = {}, goods = {} }
-	Analytics.event(player, "stash", cash, { "take" })
-	return true, `Took {if cash > 0 then "$" .. cash else "no cash"} and {units} {if units == 1 then "thing" else "things"}.`
+	Analytics.event(player, "stash", cash, { action :: string })
+	return true, text
 end
 
 -- An arrest: if the landlord talks (the dirty rent they remember), the police raid the pad and
@@ -363,14 +331,24 @@ local function setupDoor(part: BasePart)
 	end
 end
 
+-- Where a hideout owner lives instead of a crash pad (HideoutService), if they've picked one.
+local homeOf: ((Player) -> CFrame?)? = nil
+
+function CrewService.setHome(home: (Player) -> CFrame?)
+	homeOf = home
+end
+
 local function onCharacter(player: Player)
 	-- the character starts at the spawn; then out to the pad, unless they're going to jail
 	task.wait(0.15)
 	local data = PlayerDataService.get(player)
-	if not data or player:GetAttribute("Jailed") or JailService.isJailed(player) or not Crew.rented(data.crashPad, os.time()) then
+	if not data or player:GetAttribute("Jailed") or JailService.isJailed(player) then
 		return
 	end
-	local at = CrewService.spawnCFrame(data.crashPad.place)
+	local at = homeOf and homeOf(player)
+	if not at and Crew.rented(data.crashPad, os.time()) then
+		at = CrewService.spawnCFrame(data.crashPad.place)
+	end
 	local character = player.Character
 	if at and character then
 		character:PivotTo(at)
