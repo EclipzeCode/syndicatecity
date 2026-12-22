@@ -334,6 +334,11 @@ local function fitParts(player: Player, car: Model, vehicleType: string)
 			else nil
 	)
 	car:SetAttribute("Brakes", if DealershipService.hasMod(player, vehicleType, "brakes") then true else nil)
+	-- v0.10 a supercar's engine tune and aero kit (whose wing shows)
+	car:SetAttribute("Tune", if DealershipService.hasMod(player, vehicleType, "tune") then true else nil)
+	local aero = DealershipService.hasMod(player, vehicleType, "aero")
+	car:SetAttribute("Aero", if aero then true else nil)
+	CarFactory.setAero(car, aero)
 end
 
 local function sit(player: Player, seat: Seat | VehicleSeat)

@@ -201,14 +201,17 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 end
 
 -- The tuning a car drives with once its garage parts are counted (v0.6): the car's Tires
--- attribute ("offroad" or "sports") and Brakes (true). The same table when it has none.
+-- attribute ("offroad" or "sports") and Brakes (true); v0.10 Tune and Aero (true, supercars). The same table when it has none.
 function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
 	if tuning.Kind then
 		return tuning
 	end
 	local tires = car:GetAttribute("Tires")
 	local brakes = car:GetAttribute("Brakes") == true
-	if tires ~= "offroad" and tires ~= "sports" and not brakes then
+	-- v0.10 a supercar's engine tune and aero kit
+	local tune = car:GetAttribute("Tune") == true
+	local aero = car:GetAttribute("Aero") == true
+	if tires ~= "offroad" and tires ~= "sports" and not brakes and not tune and not aero then
 		return tuning
 	end
 	local fitted = table.clone(tuning)
@@ -223,6 +226,14 @@ function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
 	end
 	if brakes then
 		fitted.Brake *= PARTS.brakes.Brake
+	end
+	if tune then
+		fitted.MaxSpeed *= PARTS.tune.MaxSpeed
+		fitted.Acceleration *= PARTS.tune.Acceleration
+	end
+	if aero then
+		fitted.Grip *= PARTS.aero.Grip
+		fitted.TurnRate *= PARTS.aero.TurnRate
 	end
 	return fitted
 end

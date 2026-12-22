@@ -23,7 +23,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local MeshImporter = {}
 
-MeshImporter.Vehicles = { "Sedan", "Police", "Van", "Boat", "Plane" }
+MeshImporter.Vehicles = { "Sedan", "Police", "Van", "Boat", "Plane", "Kestrel", "Seraph", "Voltaic" }
 MeshImporter.Buildings = {
 	"Shop",
 	"ShopTall",
@@ -470,6 +470,33 @@ function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } 
 	-- a mesh that's only just loaded drops the collision shape it's given, so they're all set again
 	task.wait(1)
 	MeshImporter.solidify()
+	return warnings
+end
+
+-- v0.10 Adopts the supercars' bundle (art/blender/supercar.py): `list` is its manifest (Tools.MeshData
+-- .Supercars, decoded) and `imported` the one model File > Import 3D made of Supercars.fbx, whose
+-- parts are called <Car>_<Part>. Each becomes its Assets.Vehicles template. Returns warnings.
+function MeshImporter.adoptVehicles(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
+	local meshes = {}
+	for _, mp in imported:GetDescendants() do
+		if mp:IsA("MeshPart") then
+			meshes[(string.gsub(mp.Name, "%.%d+$", ""))] = mp
+		end
+	end
+	local warnings = {}
+	for _, data in list do
+		local holder = Instance.new("Folder")
+		for _, part in data.parts do
+			local mp = meshes[`{data.name}_{part.name}`]
+			if mp then
+				mp.Parent = holder
+			end
+		end
+		for _, w in MeshImporter.adoptData(data, holder) do
+			table.insert(warnings, w)
+		end
+	end
+	imported:Destroy()
 	return warnings
 end
 

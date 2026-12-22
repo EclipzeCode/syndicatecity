@@ -1486,7 +1486,12 @@ local function pinehavenTests(services)
 	check("Pinehaven's streets are on the road graph", count >= 20, count)
 	local route = any and RoadGraph.routeTime(Vector3.new(0, 0, -160), any, Config.Jobs.RouteSpeeds)
 	check("you can drive there from downtown", route ~= nil and route < math.huge and route > 30, route)
-	check("it has a dealership counter", #CollectionService:GetTagged(Config.Tags.Dealer) == 1)
+	-- (v0.10 Joule Exotics has the other one, with its Shop attribute)
+	local pinehavenCounters = 0
+	for _, part in CollectionService:GetTagged(Config.Tags.Dealer) do
+		pinehavenCounters += if part:GetAttribute("Shop") == nil then 1 else 0
+	end
+	check("it has a dealership counter", pinehavenCounters == 1, pinehavenCounters)
 	check("and a back-lot garage", #CollectionService:GetTagged(Config.Tags.ChopShop) == 1)
 	local vendor = false
 	for _, spot in CollectionService:GetTagged(Config.Tags.Vendor) do
@@ -3230,7 +3235,7 @@ local function polishTests(services, player)
 		kinds[value:GetAttribute("Kind")] = (kinds[value:GetAttribute("Kind")] or 0) + 1
 	end
 	check("the GPS knows the places worth driving to", places ~= nil and kinds.gas == 3 and kinds.bank == 1 and kinds.police == 1 and kinds.jail == 1
-		and (kinds.market or 0) >= 4 and kinds.dealer == 1 and kinds.garage == 1 and kinds.motel == 1, kinds.gas)
+		and (kinds.market or 0) >= 4 and kinds.dealer == 2 and kinds.garage == 1 and kinds.motel == 1, kinds.gas)
 
 	local I = services.ImpactService
 	check("a slow car doesn't hurt", I.damageFor(Config.Impact.KnockSpeed - 1) == 0)

@@ -3954,6 +3954,10 @@ local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleTy
 				p.CanCollide = true
 				p.CanQuery = true
 				p.CanTouch = false
+				-- (v0.10 a supercar's aero kit is a garage upgrade: shown stock)
+				if string.sub(p.Name, 1, 8) == "AeroWing" then
+					p:Destroy()
+				end
 			end
 		end
 		local body = car:FindFirstChild("Body") :: BasePart?
@@ -4878,6 +4882,7 @@ local function builderKit()
 		placeTemplate = placeTemplate,
 		nightWindows = nightWindows,
 		displayCar = displayCar,
+		counter = counter,
 		cameraMount = cameraMount,
 		container = container,
 		crateStack = crateStack,

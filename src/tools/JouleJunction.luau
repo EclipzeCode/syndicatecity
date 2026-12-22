@@ -506,11 +506,13 @@ function JouleJunction.build(map: Instance, kit)
 		else
 			nameplate(hall("JouleExotics", at, Vector3.new(80, 18, 40), NAVY, MARBLE, GOLD), at, Vector3.new(0, 13, -20.4), Vector2.new(40, 3.2), "JOULE EXOTICS", NAVY, text)
 		end
-		-- cars out front on round plinths
+		-- the supercars out front on round plinths (v0.10: sold at the counter by the door)
 		for i, dx in { -30, 0, 30 } do
 			Meshes.place(town, "CarPlinth", frame * CFrame.new(dx, 0, -26), { light = { 20, 0.6, rgb(255, 226, 180) } })
-			kit.displayCar(town, frame * CFrame.new(dx, 0.7, -26) * CFrame.Angles(0, math.rad(25 + i * 8), 0), ({ rgb(24, 26, 32), GOLD, rgb(196, 30, 44) })[i])
+			kit.displayCar(town, frame * CFrame.new(dx, 0.7, -26) * CFrame.Angles(0, math.rad(25 + i * 8), 0), ({ rgb(24, 26, 32), GOLD, rgb(196, 30, 44) })[i], ({ "Kestrel", "Seraph", "Voltaic" })[i])
 		end
+		local desk = kit.counter(town, "Joule Exotics", Config.Tags.Dealer, (frame * CFrame.new(0, 0, -8)).Position, "Showroom", GOLD)
+		desk:SetAttribute("Shop", "Joule Exotics")
 	end
 
 	local function square(xi: number, zi: number)

@@ -461,6 +461,15 @@ local function buildPlane(color: Color3, cframe: CFrame): Model
 	return model
 end
 
+-- v0.10 Shows or hides a supercar's rear wing (parts named AeroWing...), for the aero kit.
+function CarFactory.setAero(model: Model, fitted: boolean)
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and string.sub(p.Name, 1, 8) == "AeroWing" then
+			p.Transparency = if fitted then 0 else 1
+		end
+	end
+end
+
 function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): Model
 	local tuning = Config.Vehicles.Types[vehicleType]
 	assert(tuning, `unknown vehicle type {vehicleType}`)
@@ -491,8 +500,9 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 	model.PrimaryPart = chassis
 
 	local half = size / 2
-	local cabinLength = if isVan then size.Z * 0.78 else size.Z * 0.5
-	local cabinOffsetZ = if isVan then size.Z * 0.1 else size.Z * 0.04
+	-- (v0.10 a supercar says where its low cabin goes)
+	local cabinLength = size.Z * (tuning.CabinLength or if isVan then 0.78 else 0.5)
+	local cabinOffsetZ = size.Z * (tuning.CabinOffset or if isVan then 0.1 else 0.04)
 	local cabinHeight: number = tuning.CabinHeight
 	local cabin = weldedPart(model, chassis, {
 		Name = "Cabin",
@@ -610,7 +620,7 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 
 	-- Seats sit low in the chassis so a seated R15 character's head (about 3.5 studs above the seat
 	-- top) clears the mesh roof, and close enough to the middle that the arms stay inside the glass.
-	local seatX, seatY = 1.1, half.Y - 1.3
+	local seatX, seatY = 1.1, half.Y - 1.3 - (tuning.SeatDrop or 0)
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "DriverSeat"
 	seat.Size = Vector3.new(2, 0.4, 2)
@@ -666,6 +676,8 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 	if template then
 		applyMeshes(model, chassis, template, color)
 	end
+	-- v0.10 a supercar's rear wing only shows once the garage has fitted the aero kit
+	CarFactory.setAero(model, false)
 	-- lights start off: players switch theirs with L, and WorldService turns AI cars' on at night
 	CarFactory.setHeadlights(model, false)
 

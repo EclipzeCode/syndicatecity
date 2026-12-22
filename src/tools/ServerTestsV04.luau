@@ -55,7 +55,7 @@ return function(helpers)
 		check("boats and planes need a rank", T.Boat.Rank == "captain" and T.Plane.Rank == "kingpin" and T.Sedan.Rank == nil)
 		local craft = Config.Dealership.Craft
 		check("and are sold, planes for the most", craft.Boat and craft.Plane and craft.Plane.Price > craft.Boat.Price
-			and craft.Boat.Price > Config.Dealership.Cars[#Config.Dealership.Cars].Price and craft.Plane.Repair < craft.Plane.Price)
+			and craft.Boat.Price > Config.Dealership.Cars[2].Price and craft.Plane.Repair < craft.Plane.Price)
 
 		-- v0.6 boat routes keep to the water (MapBuilder's water grid)
 		local WaterRoute = require(ReplicatedStorage.Shared.WaterRoute)
@@ -844,6 +844,50 @@ return function(helpers)
 		check("tires fitted while it's out go straight on", (Dealer.buyMod(player, "Sedan", "offroad")) and car:GetAttribute("Tires") == "offroad")
 		Dealer.debugReset(player)
 		check("no parts for boats, nor parts the garage doesn't sell", not Dealer.buyMod(player, "Boat", "offroad") and not Dealer.buyMod(player, "Sedan", "nitro"))
+
+		-- v0.10 supercars: sold at Joule Exotics, and tuned at the garage
+		local K, Cop = Config.Vehicles.Types.Kestrel, Config.Vehicles.Types.Police
+		check("supercars are sold at Joule Exotics, the rest at Pinehaven Motors", Dealer.shopOf("Kestrel") == "Joule Exotics"
+			and Dealer.shopOf("Voltaic") == "Joule Exotics" and Dealer.shopOf("Van") == "Pinehaven Motors")
+		local desk
+		for _, part in CollectionService:GetTagged(Config.Tags.Dealer) do
+			if part:GetAttribute("Shop") == "Joule Exotics" then
+				desk = part
+			end
+		end
+		check("Joule Exotics has a counter", desk ~= nil)
+		if desk then
+			teleport(player, desk.Position)
+			task.wait(0.2)
+			local _, shop = Dealer.counterAt(player)
+			check("standing at it, that's the shop", shop == "Joule Exotics", shop)
+			teleport(player, garage.Position)
+			task.wait(0.2)
+		end
+		local savedKestrel = data.cars.Kestrel
+		data.cars.Kestrel = nil
+		Dealer.debugReset(player)
+		check("you can't tune a supercar you don't own", not Dealer.buyMod(player, "Kestrel", "tune"))
+		data.cars.Kestrel = true
+		data.dirtyCash = PARTS.tune.Price + PARTS.aero.Price
+		Dealer.debugReset(player)
+		check("a sedan can't take the engine tune", not Dealer.buyMod(player, "Sedan", "tune"))
+		Dealer.debugReset(player)
+		check("a supercar gets the engine tune", (Dealer.buyMod(player, "Kestrel", "tune")) and Dealer.hasMod(player, "Kestrel", "tune"))
+		Dealer.debugReset(player)
+		check("and the aero kit", (Dealer.buyMod(player, "Kestrel", "aero")) and data.dirtyCash == 0)
+		local super = Vehicles.debugGive(player, "Kestrel", CFrame.new(spot), 1)
+		local wingShown = true
+		for _, p in super:GetChildren() do
+			if p:IsA("BasePart") and string.sub(p.Name, 1, 8) == "AeroWing" then
+				wingShown = wingShown and p.Transparency == 0
+			end
+		end
+		check("it comes out tuned, its wing showing", super:GetAttribute("Tune") == true and super:GetAttribute("Aero") == true and wingShown)
+		local fitted = VehiclePhysics.withParts(super, K)
+		check("faster, quicker and grippier for it", fitted.MaxSpeed > K.MaxSpeed and fitted.Acceleration > K.Acceleration and fitted.Grip > K.Grip)
+		check("even stock, a supercar outruns a patrol car", K.MaxSpeed > Cop.MaxSpeed and K.Acceleration > Cop.Acceleration)
+		data.cars.Kestrel = savedKestrel
 		data.dirtyCash, data.mods = saved.dirty, saved.mods
 		player:SetAttribute("DirtyCash", saved.dirty)
 		Dealer.debugReset(player)

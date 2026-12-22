@@ -591,7 +591,7 @@ local Config = {
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
-			TankStuds = { Sedan = 40500, Van = 33750, Boat = 45000, Plane = 90000 },
+			TankStuds = { Sedan = 40500, Van = 33750, Boat = 45000, Plane = 90000, Kestrel = 36000, Seraph = 38000, Voltaic = 34000 },
 			MinStart = 20,
 			PricePerPercent = 1,
 			PumpReach = 26,
@@ -681,6 +681,61 @@ local Config = {
 				-- however it comes in, so touching down anywhere flat is safe
 				FlareHeight = 32,
 				TouchdownSink = 7,
+			},
+			-- v0.10 supercars, sold at Joule Exotics (Dealership.Cars Shop). Lower and wider than a
+			-- sedan; Cabin and Seat fields move CarFactory's cabin and seats to fit the body
+			-- (CabinLength and CabinOffset are fractions of the length, SeatDrop studs lower).
+			-- Faster than a patrol car (Police MaxSpeed), which is what the price buys.
+			Kestrel = {
+				Class = "supercar",
+				Size = Vector3.new(7.8, 2, 15.4),
+				CabinHeight = 1.9,
+				CabinLength = 0.36,
+				CabinOffset = -0.02,
+				SeatDrop = 0.8,
+				RideHeight = 1.2,
+				SpringTravel = 0.9,
+				WheelRadius = 1.45,
+				MaxSpeed = 124,
+				ReverseSpeed = 38,
+				Acceleration = 60,
+				Brake = 130,
+				TurnRate = 2.35,
+				Grip = 12,
+			},
+			Seraph = {
+				Class = "supercar",
+				Size = Vector3.new(7.8, 2.1, 16.4),
+				CabinHeight = 2,
+				CabinLength = 0.34,
+				CabinOffset = 0.1,
+				SeatDrop = 0.8,
+				RideHeight = 1.25,
+				SpringTravel = 1,
+				WheelRadius = 1.5,
+				MaxSpeed = 132,
+				ReverseSpeed = 38,
+				Acceleration = 64,
+				Brake = 135,
+				TurnRate = 2.2,
+				Grip = 12.5,
+			},
+			Voltaic = {
+				Class = "supercar",
+				Size = Vector3.new(8, 1.9, 16),
+				CabinHeight = 1.85,
+				CabinLength = 0.34,
+				CabinOffset = -0.03,
+				SeatDrop = 0.75,
+				RideHeight = 1.15,
+				SpringTravel = 0.8,
+				WheelRadius = 1.45,
+				MaxSpeed = 140,
+				ReverseSpeed = 40,
+				Acceleration = 72,
+				Brake = 145,
+				TurnRate = 2.4,
+				Grip = 13.5,
 			},
 			Police = {
 				Size = Vector3.new(7.4, 2.4, 15.5),
@@ -973,7 +1028,13 @@ local Config = {
 		Cars = {
 			{ Type = "Sedan", Price = 0 },
 			{ Type = "Van", Price = 8000 },
+			-- v0.10 supercars: sold only at Joule Exotics (its counter's Shop attribute)
+			{ Type = "Kestrel", Price = 45000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
+			{ Type = "Seraph", Price = 75000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
+			{ Type = "Voltaic", Price = 120000, Shop = "Joule Exotics", Blurb = "The fastest thing on four wheels." },
 		},
+		-- where a car without a Shop is sold
+		DefaultShop = "Pinehaven Motors",
 		-- v0.6 boats and planes: sold for clean money at their own offices (parts tagged
 		-- Tags.CraftDealer, with VehicleType and Lot attributes: the marinas and the airstrip),
 		-- only to a player of the type's Rank. Taken out from the same office, onto its Lot's pad.
@@ -1010,6 +1071,10 @@ local Config = {
 			offroad = { Name = "Off-road tires", Price = 3000, OffroadSpeed = 0.75, OffroadAccel = 0.9, RoadSpeed = 0.95 },
 			sports = { Name = "Sports tires", Price = 3500, TurnRate = 1.35, Grip = 1.6, OffroadSpeed = 0.25 },
 			brakes = { Name = "Improved brakes", Price = 2000, Brake = 1.6 },
+			-- v0.10 for supercars only (Vehicles.Types Class "supercar"): an engine tune (top
+			-- speed and acceleration multiplied) and an aero kit (a rear wing: grip and turning)
+			tune = { Name = "Engine tune", Price = 7500, MaxSpeed = 1.08, Acceleration = 1.18, Class = "supercar" },
+			aero = { Name = "Aero kit", Price = 6000, Grip = 1.25, TurnRate = 1.1, Class = "supercar" },
 		},
 	},
 

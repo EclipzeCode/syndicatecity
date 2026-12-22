@@ -14,6 +14,11 @@
 -- v0.6 the garage also fits parts (Config.Dealership.Parts): off-road or sports tires (one set at
 -- a time) and improved brakes, per car type for dirty cash like the boost. VehicleService puts
 -- them on the car (Tires and Brakes attributes), the one out now included.
+--
+-- v0.10 supercars are sold at Joule Exotics, a second counter (tagged Dealer like Pinehaven
+-- Motors', with a Shop attribute): each car is sold only at its Shop (Config.Dealership.Cars;
+-- DefaultShop when it has none). The garage fits supercars two more parts of their own: the
+-- engine tune and the aero kit (Parts with a Class).
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,7 +35,17 @@ local DEALER = Config.Dealership
 
 -- mods: what the garage has fitted to the player's cars of this type (boost, offroad, sports,
 -- brakes)
-export type CarView = { type: string, price: number, owned: boolean, boost: boolean, mods: { [string]: boolean } }
+-- (v0.10 shop: where it's sold; class: "supercar" or nil)
+export type CarView = {
+	type: string,
+	price: number,
+	owned: boolean,
+	boost: boolean,
+	mods: { [string]: boolean },
+	shop: string,
+	blurb: string?,
+	class: string?,
+}
 -- v0.6 a boat or plane at its office: the price, the rank it needs (and whether the player has
 -- it), whether they own one, and whether it's wrecked (and what the repair costs)
 export type CraftView = {
@@ -42,7 +57,9 @@ export type CraftView = {
 	wrecked: boolean,
 	repairPrice: number,
 }
+-- (v0.10 shop: the counter the player is standing at, if any)
 export type DealerView = {
+	shop: string?,
 	cars: { CarView },
 	craft: { CraftView },
 	paint: number,
@@ -64,6 +81,31 @@ local function priceOf(carType: string): number?
 	end
 	local craft = DEALER.Craft[carType]
 	return if craft then craft.Price else nil
+end
+
+-- v0.10 Where a car is sold (Pinehaven Motors unless it says otherwise).
+function DealershipService.shopOf(carType: string): string
+	for _, car in DEALER.Cars do
+		if car.Type == carType then
+			return car.Shop or DEALER.DefaultShop
+		end
+	end
+	return DEALER.DefaultShop
+end
+
+-- v0.10 The dealership counter the player is standing at, and which shop it is, if any.
+function DealershipService.counterAt(player: Player): (BasePart?, string?)
+	local character = player.Character
+	if not character then
+		return nil, nil
+	end
+	local position = character:GetPivot().Position
+	for _, part in CollectionService:GetTagged(Config.Tags.Dealer) do
+		if part:IsA("BasePart") and (part.Position - position).Magnitude <= DEALER.Reach then
+			return part, (part:GetAttribute("Shop") :: string?) or DEALER.DefaultShop
+		end
+	end
+	return nil, nil
 end
 
 -- Whether `vehicleType` is a boat or plane (sold at the offices) rather than a car.
@@ -163,12 +205,16 @@ function DealershipService.view(player: Player): DealerView
 	local data = PlayerDataService.get(player)
 	local cars = {}
 	for _, car in DEALER.Cars do
+		local tuning = Config.Vehicles.Types[car.Type]
 		table.insert(cars, {
 			type = car.Type,
 			price = car.Price,
 			owned = DealershipService.owns(player, car.Type),
 			boost = DealershipService.hasMod(player, car.Type, "boost"),
 			mods = table.clone(data and data.mods[car.Type] or {}),
+			shop = car.Shop or DEALER.DefaultShop,
+			blurb = car.Blurb,
+			class = tuning and tuning.Class,
 		})
 	end
 	local craft = {}
@@ -188,7 +234,9 @@ function DealershipService.view(player: Player): DealerView
 		end
 	end
 	local data = PlayerDataService.get(player)
+	local _, shop = DealershipService.counterAt(player)
 	return {
+		shop = shop,
 		cars = cars,
 		craft = craft,
 		paint = if data then data.paint else 0,
@@ -338,6 +386,12 @@ function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown
 	if DealershipService.hasMod(player, carType, mod) then
 		return false, "It's already fitted"
 	end
+	-- (v0.10 the tune and the aero kit are made for supercars)
+	local part = (DEALER.Parts :: any)[mod]
+	local tuning = Config.Vehicles.Types[carType]
+	if part and part.Class and (not tuning or tuning.Class ~= part.Class) then
+		return false, `That's only fitted to {part.Class}s`
+	end
 	local err = ready(player)
 	if err then
 		return false, err
@@ -375,8 +429,12 @@ function DealershipService.init()
 			end
 			return DealershipService.buyCar(player, carType)
 		end
-		if not DealershipService.isAt(player, Config.Tags.Dealer) then
-			return false, "Buy cars at Pinehaven Motors"
+		local counter, shop = DealershipService.counterAt(player)
+		if not counter then
+			return false, "Buy cars at a dealership"
+		end
+		if typeof(carType) == "string" and DealershipService.shopOf(carType) ~= shop then
+			return false, `The {carType} is sold at {DealershipService.shopOf(carType)}`
 		end
 		return DealershipService.buyCar(player, carType)
 	end
@@ -389,7 +447,7 @@ function DealershipService.init()
 	end
 	Remotes.func("BuyPaint").OnServerInvoke = function(player: Player, index: unknown)
 		if not DealershipService.isAt(player, Config.Tags.Dealer) then
-			return false, "Paint jobs are done at Pinehaven Motors"
+			return false, "Paint jobs are done at a dealership"
 		end
 		return DealershipService.buyPaint(player, index)
 	end

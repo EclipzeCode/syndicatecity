@@ -38,9 +38,18 @@ local kioskTakeOut = Remotes.func("KioskTakeOut")
 
 local DealerController = {}
 
-type CarView = { type: string, price: number, owned: boolean, boost: boolean, mods: { [string]: boolean }? }
+type CarView = {
+	type: string,
+	price: number,
+	owned: boolean,
+	boost: boolean,
+	mods: { [string]: boolean }?,
+	shop: string?,
+	blurb: string?,
+	class: string?,
+}
 type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number }
-type DealerView = { cars: { CarView }, craft: { CraftView }, paint: number, paintPrice: number, boostPrice: number, clean: number, dirty: number }
+type DealerView = { shop: string?, cars: { CarView }, craft: { CraftView }, paint: number, paintPrice: number, boostPrice: number, clean: number, dirty: number }
 
 local panel: Frame
 local title: TextLabel
@@ -112,8 +121,15 @@ local function attempt(call: () -> (boolean, string?), success: () -> ())
 end
 
 local function paintShowroom(view: DealerView)
-	for i, car in view.cars do
-		local r = row(i, 52)
+	-- (v0.10 only the cars this showroom sells: Pinehaven Motors, or Joule Exotics' supercars)
+	local here = view.shop or Config.Dealership.DefaultShop
+	local i = 0
+	for _, car in view.cars do
+		if (car.shop or Config.Dealership.DefaultShop) ~= here then
+			continue
+		end
+		i += 1
+		local r = row(i, if car.blurb then 66 else 52)
 		Theme.label({ Text = car.type, Font = F.Bold, TextSize = 15, Size = UDim2.new(1, -120, 0, 18), Parent = r })
 		Theme.label({
 			Text = if car.price <= 0 then "Free" else `{Theme.money(car.price)} clean`,
@@ -123,6 +139,17 @@ local function paintShowroom(view: DealerView)
 			Position = UDim2.fromOffset(0, 19),
 			Parent = r,
 		})
+		if car.blurb then
+			Theme.label({
+				Text = car.blurb,
+				TextSize = 11,
+				TextColor3 = C.TextDim,
+				TextWrapped = true,
+				Size = UDim2.new(1, -120, 0, 14),
+				Position = UDim2.fromOffset(0, 35),
+				Parent = r,
+			})
+		end
 		local canBuy = not car.owned and view.clean >= car.price
 		local b = button(r, if car.owned then "Owned" elseif view.clean < car.price then "Can't afford" else "Buy", canBuy, UDim2.new(1, 0, 0, 4))
 		b.Activated:Connect(function()
@@ -130,12 +157,12 @@ local function paintShowroom(view: DealerView)
 				attempt(function()
 					return buyCar:InvokeServer(car.type)
 				end, function()
-					HudController.notify("cash", `Bought a {car.type}`, `-{Theme.money(car.price)} clean. Take it from the pads outside or the motel.`, 6)
+					HudController.notify("cash", `Bought a {car.type}`, `-{Theme.money(car.price)} clean. Bring it out at any parking lot's car kiosk.`, 6)
 				end)
 			end
 		end)
 	end
-	local paintRow = row(#view.cars + 1, 74)
+	local paintRow = row(i + 1, 74)
 	Theme.caption(`Paint job · {Theme.money(view.paintPrice)} clean`, { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Parent = paintRow })
 	for i, color in Palette.CarColors do
 		local chosen = view.paint == i
@@ -185,6 +212,9 @@ local GARAGE_MODS: { { id: string, name: string, blurb: string } } = {
 	{ id = "offroad", name = Config.Dealership.Parts.offroad.Name, blurb = "Much faster on grass and sand, a little slower on the road" },
 	{ id = "sports", name = Config.Dealership.Parts.sports.Name, blurb = "Sharper turns and more grip, but bogs down off-road" },
 	{ id = "brakes", name = Config.Dealership.Parts.brakes.Name, blurb = "Stops in much less distance" },
+	-- v0.10 supercars only (the part's Class)
+	{ id = "tune", name = Config.Dealership.Parts.tune.Name, blurb = "More top speed and much harder acceleration" },
+	{ id = "aero", name = Config.Dealership.Parts.aero.Name, blurb = "A rear wing: more grip and sharper turns at speed" },
 }
 local function modPrice(id: string): number
 	return if id == "boost" then Config.Dealership.Boost.Price else (Config.Dealership.Parts :: any)[id].Price
@@ -207,6 +237,10 @@ local function paintGarage(view: DealerView)
 			Parent = body,
 		})
 		for _, mod in GARAGE_MODS do
+			local only = (Config.Dealership.Parts :: any)[mod.id]
+			if only and only.Class and only.Class ~= car.class then
+				continue
+			end
 			order += 1
 			local price = modPrice(mod.id)
 			local has = fitted[mod.id] == true
@@ -419,7 +453,8 @@ function DealerController.open(which: string, at: BasePart?)
 		then "Back-lot garage"
 		elseif which == "craft" and at then `{(at:GetAttribute("Lot") :: string?) or at.Name} office`
 		elseif which == "kiosk" and at then (at:GetAttribute("Lot") :: string?) or "Parking"
-		else "Pinehaven Motors"
+		elseif at then (at:GetAttribute("Shop") :: string?) or Config.Dealership.DefaultShop
+		else Config.Dealership.DefaultShop
 	setStatus("")
 	-- (a kiosk lists only the few cars you own)
 	panel.Size = UDim2.fromOffset(340, if which == "kiosk" then 250 else 400)
@@ -472,8 +507,8 @@ function DealerController.init()
 
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		local parent = prompt.Parent
-		if parent and CollectionService:HasTag(parent, Config.Tags.Dealer) then
-			DealerController.open("dealer")
+		if parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.Dealer) then
+			DealerController.open("dealer", parent)
 		elseif parent and CollectionService:HasTag(parent, Config.Tags.ChopShop) then
 			DealerController.open("garage")
 		elseif parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.CraftDealer) then

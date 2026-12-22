@@ -262,8 +262,8 @@ if game:GetService("RunService"):IsStudio() then
 				-- Invoke("boat", 600): a boat on the river at that z
 				VehicleService.debugGive(player, "Boat", CFrame.new(1180, -6, value or 600))
 			elseif command == "car" and player.Character then
-				-- Invoke("car"): a sedan on the ground just in front of them, facing the same way
-				VehicleService.debugGive(player, "Sedan", player.Character:GetPivot() * CFrame.new(0, 1.5, -14))
+				-- Invoke("car"[, "Kestrel"]): a sedan (or that car) on the ground just in front of them, facing the same way
+				VehicleService.debugGive(player, if type(value) == "string" then value else "Sedan", player.Character:GetPivot() * CFrame.new(0, 1.5, -14))
 			elseif command == "plane" and player.Character then
 				-- Invoke("plane"): a plane on the ground just in front of them, facing the same way
 				VehicleService.debugGive(player, "Plane", player.Character:GetPivot() * CFrame.new(0, 4, -24))
