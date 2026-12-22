@@ -11,6 +11,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -34,6 +35,18 @@ local carSeat: BasePart? = nil
 local handbrakeHeld = false
 -- plane pitch keys held: climb and dive
 local climbHeld, diveHeld = false, false
+
+-- Prompts put out of reach (on this client only) while the player is in a car, with the distance
+-- each goes back to. A prompt on screen takes its key before CarExit can, so one on F, like the
+-- car's own "Ride along" or the next car's "Drive", would leave the player stuck in their seat.
+local quieted: { [ProximityPrompt]: number } = {}
+
+local function quiet(prompt: Instance)
+	if prompt:IsA("ProximityPrompt") and prompt.KeyboardKeyCode == Enum.KeyCode.F and not quieted[prompt] then
+		quieted[prompt] = prompt.MaxActivationDistance
+		prompt.MaxActivationDistance = 0
+	end
+end
 
 -- above the default jump binding, so Space brakes instead of bailing out of the car
 local PRIORITY = Enum.ContextActionPriority.High.Value
@@ -131,6 +144,10 @@ local function unbindCarControls()
 	end
 	handbrakeHeld = false
 	climbHeld, diveHeld = false, false
+	for prompt, distance in quieted do
+		prompt.MaxActivationDistance = distance
+	end
+	table.clear(quieted)
 end
 
 -- The car's chassis if the local player is in its driver seat.
@@ -219,6 +236,9 @@ local function onCharacter(character: Model)
 			if seatPart:IsA("VehicleSeat") then
 				currentSeat = seatPart
 			end
+			for _, thing in car:GetDescendants() do
+				quiet(thing)
+			end
 			bindCarControls(currentSeat ~= nil, car:GetAttribute("VehicleType") :: string?)
 		end
 	end)
@@ -230,6 +250,13 @@ function VehicleController.init()
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
 	end
+
+	-- (the ones the car passes on its way)
+	ProximityPromptService.PromptShown:Connect(function(prompt)
+		if carSeat then
+			quiet(prompt)
+		end
+	end)
 
 	RunService.PreSimulation:Connect(function(dt)
 		local car, chassis = VehicleController.getDrivenCar()
