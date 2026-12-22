@@ -39,13 +39,21 @@ local function addHeadlightBeam(part: BasePart)
 	light.Parent = part
 end
 
+-- The flashing light a siren throws on the street round the car. It hangs a little above the
+-- light bar and casts shadows, so the car's own roof keeps it off the body: only the siren itself
+-- glows, not the whole car.
 local function addSirenLight(part: BasePart)
+	local above = Instance.new("Attachment")
+	above.Name = "SirenGlow"
+	above.Position = Vector3.new(0, 1.6, 0)
+	above.Parent = part
 	local light = Instance.new("PointLight")
 	light.Color = part.Color
-	light.Range = 18
-	light.Brightness = 3
+	light.Range = 14
+	light.Brightness = 0.6
+	light.Shadows = true
 	light.Enabled = false
-	light.Parent = part
+	light.Parent = above
 end
 
 local HEADLIGHT_ON = Color3.fromRGB(255, 244, 214)

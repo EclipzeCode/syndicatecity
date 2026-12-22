@@ -44,7 +44,7 @@ local function updateSirens()
 			if siren then
 				local lit = on and ((name == "SirenRed") == phase)
 				siren.Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
-				local light = siren:FindFirstChildWhichIsA("Light")
+				local light = siren:FindFirstChildWhichIsA("Light", true)
 				if light then
 					light.Enabled = lit
 				end

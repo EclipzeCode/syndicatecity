@@ -31,6 +31,7 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 local WaterGrid = require(script.Parent.WaterGrid)
 local RoadFit = require(script.Parent.RoadFit)
+local RoadJoins = require(script.Parent.RoadJoins)
 local MapRooms = require(script.Parent.MapRooms)
 -- v0.7 the rest of the city, the rich town behind the motel and what fills up the docks
 local CityBlocks = require(script.Parent.CityBlocks)
@@ -480,7 +481,7 @@ local TILE_TOP = 1
 -- tiles sit this hair above the (invisible) road Parts cars drive on, so they never z-fight the
 -- plain asphalt left showing round the junctions
 local TILE_LIFT = 0.02
--- the patch filling a junction (jointPatch) sits this far under the road surface, and so under
+-- the patch filling a junction (RoadJoins) sits this far under the road surface, and so under
 -- the tiles, so the two don't flicker into each other at a distance
 local JOINT_DROP = 0.08
 local PAINT_LIFT = 0.06
@@ -535,11 +536,12 @@ local TILE_WIDTH: { [string]: number } = { street = 36, wide = 36, highway = 56,
 
 -- How a node's joint is drawn with tiles: a crossroads tile where four streets meet square on, a
 -- curve tile where a street turns a right angle, a flat patch fitted round the tile ends
--- everywhere else ("patch", see jointPatch), or nothing at a dead end ("end") or where a road runs
+-- everywhere else ("patch", see RoadJoins), or nothing at a dead end ("end") or where a road runs
 -- straight on ("straight").
 -- `trim` is how far from the node the edges' straight tiles stop; a patch joint has its own for
 -- each edge (`trims`), just far enough back that no tile runs into another road.
-type Joint = { style: string, trim: number, dirs: { Vector3 }, trims: { [Edge]: number }? }
+-- A patch joint is rounded, curbed and painted by RoadJoins where it can be (`plan`).
+type Joint = { style: string, trim: number, dirs: { Vector3 }, trims: { [Edge]: number }?, mouths: { RoadJoins.Mouth }?, plan: RoadJoins.Plan? }
 
 -- How far back from a node a road of width `w` must stop so its square end stays clear of a road
 -- of width `wOther` leaving the node `angle` radians away: where their inner edges cross.
@@ -597,7 +599,12 @@ local function jointOf(n: Node): Joint
 		-- a sliver of patch at least, and never more than a few widths on a very sharp fork
 		trims[edge] = math.clamp(trim, 2, w * 3)
 	end
-	return { style = "patch", trim = width / 2, dirs = dirs, trims = trims }
+	local mouths = {}
+	for i, edge in touching do
+		table.insert(mouths, { key = edge, dir = dirs[i], width = edgeWidth(edge.kind), kind = edge.kind, trim = trims[edge] })
+	end
+	local plan = RoadJoins.plan(n.position, mouths)
+	return { style = "patch", trim = width / 2, dirs = dirs, trims = if plan then plan.trims else trims, mouths = mouths, plan = plan }
 end
 
 local function trimAt(joint: Joint, edge: Edge): number
@@ -632,103 +639,6 @@ local function tileEdge(parent: Instance, edge: Edge, joints: { [string]: Joint 
 	end
 end
 
--- A flat, 1-stud-thick triangle a, b, c (all at the height of its top face), out of two wedges
--- split along the triangle's height onto its longest side.
-local function flatTriangle(parent: Instance, a: Vector3, b: Vector3, c: Vector3, props: Props)
-	-- make bc the longest side
-	local ab, ac, bc = (b - a).Magnitude, (c - a).Magnitude, (c - b).Magnitude
-	if ab >= ac and ab >= bc then
-		a, c = c, a
-	elseif ac >= ab and ac >= bc then
-		a, b = b, a
-	end
-	local along = (c - b).Unit
-	local foot = b + along * (a - b):Dot(along)
-	local height = (a - foot).Magnitude
-	if height < 0.05 then
-		return
-	end
-	local up = (a - foot).Unit
-	for _, corner in { b, c } do
-		local length = (corner - foot).Magnitude
-		if length > 0.05 then
-			-- a wedge's sloped face runs from its top-back edge (+Y, +Z) down to its bottom-front
-			-- edge (-Y, -Z): here "up" is toward a and "back" is toward the foot
-			local back = (foot - corner).Unit
-			local right = up:Cross(back)
-			local mid = (foot + corner) / 2 + up * height / 2 + Vector3.new(0, -0.5, 0)
-			local w = Instance.new("WedgePart")
-			w.Size = Vector3.new(1, height, length)
-			w.CFrame = CFrame.fromMatrix(mid, right, up, back)
-			w.Anchored = true
-			w.TopSurface = Enum.SurfaceType.Smooth
-			w.BottomSurface = Enum.SurfaceType.Smooth
-			for key, value in props :: any do
-				(w :: any)[key] = value
-			end
-			w.Parent = parent
-		end
-	end
-end
-
--- The flat asphalt (or dirt) patch filling a "patch" joint: the outline round all its tiles'
--- square ends, so it meets each road exactly and never pokes out past their edges.
-local function jointPatch(parent: Instance, n: Node, joint: Joint, top: number, color: Color3)
-	local points: { Vector2 } = {}
-	for edge, trim in joint.trims :: { [Edge]: number } do
-		local other = nodes[if edge.a == n.id then edge.b else edge.a].position
-		local d = Vector3.new(other.X - n.position.X, 0, other.Z - n.position.Z).Unit
-		local side = Vector3.new(-d.Z, 0, d.X) * edgeWidth(edge.kind) / 2
-		for _, corner in { n.position + d * trim + side, n.position + d * trim - side } do
-			table.insert(points, Vector2.new(corner.X, corner.Z))
-		end
-	end
-	-- convex hull (monotone chain), counter-clockwise
-	table.sort(points, function(p, q)
-		return p.X < q.X or (p.X == q.X and p.Y < q.Y)
-	end)
-	local function turn(o: Vector2, p: Vector2, q: Vector2): number
-		return (p.X - o.X) * (q.Y - o.Y) - (p.Y - o.Y) * (q.X - o.X)
-	end
-	local hull: { Vector2 } = {}
-	for pass = 1, 2 do
-		local start = #hull
-		local from, to, step = 1, #points, 1
-		if pass == 2 then
-			from, to, step = #points, 1, -1
-		end
-		for i = from, to, step do
-			local p = points[i]
-			while #hull >= start + 2 and turn(hull[#hull - 1], hull[#hull], p) <= 0 do
-				table.remove(hull)
-			end
-			table.insert(hull, p)
-		end
-		table.remove(hull)
-	end
-	if #hull < 3 then
-		return
-	end
-	local props = {
-		Name = "JunctionTop",
-		Color = color,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-		Material = Enum.Material.SmoothPlastic,
-	}
-	local center = Vector3.zero
-	for _, p in hull do
-		center += Vector3.new(p.X, top, p.Y)
-	end
-	center /= #hull
-	for i = 1, #hull do
-		local p, q = hull[i], hull[i % #hull + 1]
-		flatTriangle(parent, center, Vector3.new(p.X, top, p.Y), Vector3.new(q.X, top, q.Y), props :: any)
-	end
-end
-
 -- The crossroads or curve tile drawn over a node in place of its round Junction part.
 local function tileJoint(parent: Instance, n: Node, joint: Joint)
 	local y = ROAD_TOP + KIND_LIFT.street - TILE_TOP + TILE_LIFT
@@ -756,6 +666,28 @@ local function buildRoads(map: Instance)
 	if tiled then
 		for id, n in nodes do
 			joints[id] = jointOf(n)
+		end
+		-- a rounded joint pushes its tiles further back: where an edge is too short for both ends,
+		-- the joint pushing furthest rounds its corners tighter, and at last goes back to a plain
+		-- patch
+		local caps: { [Joint]: number } = {}
+		local changed = true
+		while changed do
+			changed = false
+			for _, edge in edges do
+				local ja, jb = joints[edge.a], joints[edge.b]
+				local total = (nodes[edge.b].position - nodes[edge.a].position).Magnitude
+				if trimAt(ja, edge) + trimAt(jb, edge) > total - 4 and (ja.plan or jb.plan) then
+					local j = if ja.plan and (not jb.plan or trimAt(ja, edge) >= trimAt(jb, edge)) then ja else jb
+					caps[j] = (caps[j] or 40) / 2
+					j.plan = if caps[j] >= 2 then RoadJoins.plan(nodes[if j == ja then edge.a else edge.b].position, j.mouths :: any, caps[j]) else nil
+					j.trims = {}
+					for _, m in j.mouths :: { RoadJoins.Mouth } do
+						(j.trims :: any)[m.key] = if j.plan then j.plan.trims[m.key] else m.trim
+					end
+					changed = true
+				end
+			end
 		end
 	end
 
@@ -864,7 +796,12 @@ local function buildRoads(map: Instance)
 			junction.Transparency = 1
 			if joint.style == "patch" then
 				-- a little under the tiles, so the two are never coplanar and don't flicker
-				jointPatch(roads, n, joint, ROAD_TOP + KIND_LIFT[kind] - JOINT_DROP, junction.Color)
+				local top = ROAD_TOP + KIND_LIFT[kind] - JOINT_DROP
+				if joint.plan then
+					joint.plan.draw(roads, top, junction.Color)
+				else
+					RoadJoins.patch(roads, n.position, joint.mouths :: { RoadJoins.Mouth }, joint.trims :: any, top, junction.Color)
+				end
 			elseif joint.style ~= "end" then
 				tileJoint(roads, n, joint)
 			end
@@ -1099,6 +1036,21 @@ local function canopyGlow(parent: Instance, cf: CFrame, size: Vector2, panels: b
 				CastShadow = false,
 			})
 			CollectionService:AddTag(panel, "StreetLight")
+		end
+	end
+end
+
+-- A gas station's shop stays unlit at night: only the canopy's lights glow. (Run after its
+-- nightWindows, which still makes its random draws, so nothing after it changes.)
+local function darkShop(model: Instance)
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and CollectionService:HasTag(p, "NightWindow") then
+			CollectionService:RemoveTag(p, "NightWindow")
+			local day = p:GetAttribute("DayColor")
+			p.Color = if typeof(day) == "Color3" then day else p.Color
+			p.Material, p.Transparency = Enum.Material.SmoothPlastic, 0
+		elseif p:IsA("BasePart") and p.Name == "Lamp" and p.Material == Enum.Material.Neon then
+			p.Material = Enum.Material.SmoothPlastic
 		end
 	end
 end
@@ -2913,7 +2865,7 @@ local function buildSouthStrip(map: Instance)
 		})
 	end
 	if gasTemplate then
-		-- open all night: the canopy's light panels and the shop glass come on at dusk
+		-- open all night: the canopy's light panels come on at dusk
 		local lights = gas:FindFirstChild("Lights")
 		if lights then
 			(lights :: BasePart).Color = Color3.fromRGB(212, 208, 195)
@@ -2925,6 +2877,7 @@ local function buildSouthStrip(map: Instance)
 			(pumps :: BasePart).Color = Color3.fromRGB(160, 163, 170)
 		end
 		nightWindows(gas, true)
+		darkShop(gas)
 		canopyGlow(gas, gas:GetPivot() * CFrame.new(0, 16.4, 0), Vector2.new(56, 32))
 		doorLight(gas, gas:GetPivot():PointToWorldSpace(Vector3.new(0, 8.6, 35)))
 	else
@@ -2954,6 +2907,7 @@ local function buildSouthStrip(map: Instance)
 	restLot:SetAttribute("NeedsDriveway", true)
 	local restStop = building(south, Vector3.new(-1950, ROAD_TOP, 630), Vector3.new(40, 14, 20), Palette.Buildings[5], Vector3.new(0, 0, -1))
 	nightWindows(restStop, true)
+	darkShop(restStop)
 	doorLight(south, Vector3.new(-1950, ROAD_TOP + 8.6, 617))
 	-- a canopy over the two pumps (Services), like the gas station's
 	restStopCanopy(south)
@@ -4403,6 +4357,7 @@ local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number
 	canopyGlow(parent, CFrame.new(cx, SIDEWALK_TOP + 15.2, cz - 10), Vector2.new(56, 26), true)
 	local shop = building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 19), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 34))
 	nightWindows(shop, true)
+	darkShop(shop)
 	doorLight(parent, Vector3.new(cx, SIDEWALK_TOP + 8.6, cz + sz / 2 - 33))
 end
 
