@@ -264,6 +264,9 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "car" and player.Character then
 				-- Invoke("car"): a sedan on the ground just in front of them, facing the same way
 				VehicleService.debugGive(player, "Sedan", player.Character:GetPivot() * CFrame.new(0, 1.5, -14))
+			elseif command == "plane" and player.Character then
+				-- Invoke("plane"): a plane on the ground just in front of them, facing the same way
+				VehicleService.debugGive(player, "Plane", player.Character:GetPivot() * CFrame.new(0, 4, -24))
 			end
 		end
 		return true

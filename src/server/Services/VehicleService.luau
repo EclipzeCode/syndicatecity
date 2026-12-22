@@ -374,9 +374,55 @@ local function setupPlayerCar(player: Player, car: Model)
 		end
 	end)
 
+	-- once someone's at the wheel the Drive prompt goes, so riding along gets its own, on the
+	-- first passenger seat, for as long as there's a seat free
+	local passengerSeats: { Seat } = {}
+	for _, name in { "PassengerSeat", "RearSeat" } do
+		for _, seat in car:GetChildren() do
+			if seat.Name == name and seat:IsA("Seat") then
+				table.insert(passengerSeats, seat)
+			end
+		end
+	end
+	local ride: ProximityPrompt? = nil
+	local function updateRide()
+		if not ride then
+			return
+		end
+		local free = false
+		for _, seat in passengerSeats do
+			free = free or seat.Occupant == nil
+		end
+		ride.Enabled = VehicleService.getDriver(car) ~= nil and free
+	end
+	if #passengerSeats > 0 then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "RidePrompt"
+		prompt.ActionText = "Ride along"
+		prompt.ObjectText = `{player.DisplayName}'s {car.Name}`
+		prompt.KeyboardKeyCode = Enum.KeyCode.F
+		prompt.MaxActivationDistance = drive.MaxActivationDistance
+		prompt.RequiresLineOfSight = false
+		prompt.Enabled = false
+		prompt.Parent = passengerSeats[1]
+		prompt.Triggered:Connect(function(who)
+			for _, seat in passengerSeats do
+				if not seat.Occupant then
+					sit(who, seat)
+					return
+				end
+			end
+		end)
+		ride = prompt
+		for _, seat in passengerSeats do
+			seat:GetPropertyChangedSignal("Occupant"):Connect(updateRide)
+		end
+	end
+
 	driverSeat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local driver = VehicleService.getDriver(car)
 		drive.Enabled = driver == nil
+		updateRide()
 		-- a flooded car is anchored, and stays the server's
 		if chassis:IsDescendantOf(workspace) and not chassis.Anchored then
 			-- the driver simulates their own car so steering feels instant

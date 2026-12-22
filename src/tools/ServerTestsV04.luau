@@ -341,8 +341,22 @@ return function(helpers)
 		check("and climbs off it", waitFor(5, function()
 			return pc.Position.Y > groundY + 40
 		end), pc.Position.Y - groundY)
+		-- turning: it rolls into a bank over a moment, not all at once, and levels out the same way
+		local function bankDeg(): number
+			local _, _, roll = pc.CFrame:ToEulerAnglesYXZ()
+			return math.abs(math.deg(roll))
+		end
+		Vehicles.setAIInput(plane, { throttle = 1, steer = 1, pitch = 0 })
+		task.wait(0.1)
+		local early = bankDeg()
+		task.wait(1.1)
+		local full = bankDeg()
+		check("a turn banks in gradually", early < 12 and full > 25, `{early} then {full}`)
 		Vehicles.setAIInput(plane, { throttle = 1, steer = 0, pitch = 0 })
-		task.wait(0.6)
+		task.wait(0.1)
+		local easing = bankDeg()
+		task.wait(1.2)
+		check("and levels out gradually", easing > 15 and bankDeg() < 4, `{easing} then {bankDeg()}`)
 		pc.AssemblyLinearVelocity = Vector3.zero
 		check("a plane that stops dead is wrecked", waitFor(2, function()
 			return plane:GetAttribute("Sinking") == true

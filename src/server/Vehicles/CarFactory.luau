@@ -343,17 +343,41 @@ local function buildBoat(color: Color3, cframe: CFrame): Model
 	return model
 end
 
+-- The plane's two cockpit seats, one behind the other down the middle (the fuselage is too
+-- narrow for two abreast): the pilot in front, a passenger behind.
+local PLANE_SEATS_Z = { -6, -2.5 }
+
+-- A seat you can see through the canopy (cushion and backrest) under each of the plane's seats.
+local function planeSeats(model: Model, chassis: BasePart, seatY: number)
+	for _, z in PLANE_SEATS_Z do
+		weldedPart(model, chassis, {
+			Name = "SeatCushion",
+			Size = Vector3.new(1.8, 0.45, 1.8),
+			CFrame = CFrame.new(0, seatY - 0.42, z + 0.1),
+			Color = Color3.fromRGB(58, 52, 48),
+		})
+		weldedPart(model, chassis, {
+			Name = "SeatBack",
+			Size = Vector3.new(1.8, 2.2, 0.35),
+			CFrame = CFrame.new(0, seatY + 0.7, z + 1.15) * CFrame.Angles(math.rad(-12), 0, 0),
+			Color = Color3.fromRGB(58, 52, 48),
+		})
+	end
+end
+
 -- v0.4 Kingpin's plane: a fuselage in the owner's color with a canopy, wings, a tail and a
--- propeller, on fixed gear (visual: the plane rides on raycasts like a car). The crate rides in
--- the cabin behind the seats.
+-- propeller, on fixed gear (visual: the plane rides on raycasts like a car). Two seats in the
+-- cockpit, one behind the other; the crate rides in the cabin behind them.
 local function buildPlane(color: Color3, cframe: CFrame): Model
 	local tuning = Config.Vehicles.Types.Plane
 	local size: Vector3 = tuning.Size
 	local half = size / 2
+	local seatY = half.Y - 2.2
 	local model, chassis = frame("Plane", cframe, color, {
-		CFrame.new(0, half.Y - 2.2, -6),
-		CFrame.new(0, half.Y - 2.2, -2.5),
+		CFrame.new(0, seatY, PLANE_SEATS_Z[1]),
+		CFrame.new(0, seatY, PLANE_SEATS_Z[2]),
 	}, CFrame.new(0, -half.Y + 1.6, 4))
+	planeSeats(model, chassis, seatY)
 	local template = meshTemplate("Plane")
 	if template then
 		-- the bush-plane mesh (fuselage, wing, tail, spinning propeller and gear wheels); the

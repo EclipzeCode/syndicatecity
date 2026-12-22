@@ -268,10 +268,18 @@ return function(helpers)
 		task.wait(0.5)
 		local remote = ReplicatedStorage.Remotes.PartnerUpdate
 		check("the client is told through a remote", remote:IsA("RemoteEvent"))
+		local ride = car.PassengerSeat:FindFirstChild("RidePrompt") :: ProximityPrompt
+		check("riding along isn't offered with nobody at the wheel", ride ~= nil and not ride.Enabled)
 		car:FindFirstChild("DriverSeat"):Sit(host.Character:FindFirstChildOfClass("Humanoid"))
+		check("once someone is, it is", waitFor(3, function()
+			return ride.Enabled
+		end))
 		car:FindFirstChild("PassengerSeat"):Sit(partner.Character:FindFirstChildOfClass("Humanoid"))
 		check("two fit in the car", waitFor(3, function()
 			return car.DriverSeat.Occupant ~= nil and car.PassengerSeat.Occupant ~= nil
+		end))
+		check("and with the seat taken it isn't", waitFor(2, function()
+			return not ride.Enabled
 		end))
 		check("someone getting in is asked about", waitFor(3, function()
 			return Partner.debugAskedAbout(host, partner)

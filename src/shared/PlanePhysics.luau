@@ -13,6 +13,10 @@
 -- the runway first, and however steeply or slowly it comes in it sinks no faster than
 -- TouchdownSink as the wheels reach the ground. A stall close to the ground mushes down gently.
 --
+-- Banking eases in and out: A/D set the bank the plane rolls toward (it takes about half a second
+-- to get there, and as long to roll level again), and it turns as hard as it's banked, so a turn
+-- builds up and unwinds instead of snapping. Climbing and diving ease in the same way.
+--
 -- Everything is set directly on the chassis each step: the speed is read back from its
 -- velocity, so hitting something takes the speed off (VehicleService calls a big enough loss
 -- a crash).
@@ -36,15 +40,23 @@ local THROTTLE_RATE = 0.7
 -- how fast the plane bleeds speed off the throttle in the air, studs/s²
 local AIR_DRAG = 10
 local BANK = math.rad(32)
+-- A/D are eased in first (STEER_RESPONSE, 1/s), and the bank follows that (ROLL_RESPONSE), so a
+-- roll starts gently, builds, and settles: about half a second to bank fully. MAX_ROLL_RATE caps
+-- how fast it rolls, so a full left-to-right reversal takes a moment
+local STEER_RESPONSE = 7
+local ROLL_RESPONSE = 4.5
+local MAX_ROLL_RATE = math.rad(75)
+-- how quickly climbing and diving follow E/Q (1/s)
+local PITCH_RESPONSE = 3
 
-type State = { throttle: number }
+type State = { throttle: number, bank: number, pitchIn: number, steerIn: number }
 local states: { [Model]: State } = setmetatable({}, { __mode = "k" }) :: any
 local paramsByPlane: { [Model]: RaycastParams } = setmetatable({}, { __mode = "k" }) :: any
 
 local function stateOf(plane: Model): State
 	local state = states[plane]
 	if not state then
-		state = { throttle = 0 }
+		state = { throttle = 0, bank = 0, pitchIn = 0, steerIn = 0 }
 		states[plane] = state
 	end
 	return state
@@ -62,6 +74,11 @@ local function raycastParams(plane: Model): RaycastParams
 		paramsByPlane[plane] = params
 	end
 	return params
+end
+
+-- The plane's bank on this machine (radians, positive rolling left), for tests.
+function PlanePhysics.bank(plane: Model): number
+	return stateOf(plane).bank
 end
 
 -- The throttle setting (0-1) on this machine, for the HUD.
@@ -100,8 +117,10 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 	local takeoff = tuning.TakeoffSpeed or 80
 	local stall = tuning.StallSpeed or 55
 	local climb = tuning.ClimbRate or 40
-	local pitchInput = math.clamp(input.pitch or 0, -1, 1)
 	local steer = math.clamp(input.steer, -1, 1)
+	-- E/Q ease in
+	state.pitchIn += (math.clamp(input.pitch or 0, -1, 1) - state.pitchIn) * (1 - math.exp(-PITCH_RESPONSE * dt))
+	local pitchInput = state.pitchIn
 
 	if input.parked then
 		state.throttle = 0
@@ -128,9 +147,16 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 	local lift = math.clamp((speed - stall) / math.max(1, takeoff - stall), 0, 1)
 	local position = chassis.Position
 	local vy, yawRate, roll, pitch = 0, 0, 0, 0
+	-- the bank rolls toward where A/D want it (level on the ground), never faster than
+	-- MAX_ROLL_RATE
+	state.steerIn += (steer - state.steerIn) * (1 - math.exp(-STEER_RESPONSE * dt))
+	local wantBank = if onGround then 0 else -state.steerIn * BANK
+	local change = (wantBank - state.bank) * (1 - math.exp(-ROLL_RESPONSE * dt))
+	state.bank += math.clamp(change, -MAX_ROLL_RATE * dt, MAX_ROLL_RATE * dt)
 	if onGround then
 		yawRate = -steer * (tuning.TaxiTurnRate or 1) * math.clamp(speed / 12, 0, 1)
-		if speed >= takeoff and pitchInput > 0 then
+		-- (once E is most of the way in: the eased input never quite settles back to zero)
+		if speed >= takeoff and pitchInput > 0.2 then
 			-- rotate and lift off
 			vy = pitchInput * climb * 0.6
 			pitch = math.rad(8)
@@ -144,8 +170,9 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 		if position.Y >= (tuning.MaxAltitude or 600) and vy > 0 then
 			vy = 0
 		end
-		yawRate = -steer * tuning.TurnRate
-		roll = -steer * BANK
+		-- it turns as hard as it's banked
+		yawRate = tuning.TurnRate * state.bank / BANK
+		roll = state.bank
 		pitch = math.atan2(vy, math.max(speed, 20))
 		-- the landing help: close to the ground, level out and sink gently
 		local flare = tuning.FlareHeight or 0
