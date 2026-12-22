@@ -84,6 +84,19 @@ return {
 		},
 	},
 
+	-- the contact at a police sting, trying to sound the part
+	Sting = {
+		passcode = {
+			"Good evening, citizen. I mean, buddy. The code word, please?",
+			"Hello. Are you here for the illegal cargo? Kindly state the code.",
+			"Speak up a little, into my jacket. What's the code word?",
+		},
+		syndicate = {
+			"For the record, which criminal organization sent you?",
+			"Please state clearly who you are working for today.",
+		},
+	},
+
 	-- each syndicate's contacts open with their own way of asking for the code (mixed in with the
 	-- question's usual lines)
 	SyndicateOpeners = {
@@ -119,6 +132,13 @@ return {
 			"Don't count it in front of anyone.",
 			"Bonus if you don't ask questions.",
 			"Come alone. Leave the phone in the car.",
+		},
+		-- a police sting's (Jobs/Stings)
+		sting = {
+			"Please transport the illegal items to the stated address.",
+			"This is a normal crime job. No police are involved.",
+			"Kindly bring photo ID and the contraband.",
+			"Greetings, fellow criminal. Drive safely and signal at turns.",
 		},
 	},
 
@@ -226,6 +246,25 @@ return {
 		impostorFlees = {
 			"Tch. Forget it.",
 			"Whatever, man. I was never here.",
+		},
+		-- a police sting's collector: the last chance to walk away. They don't know the word either
+		stingOpen = {
+			"Hello. Please confirm that this crate is illegal, then hand it over.",
+			"You are the smuggler, correct? Say yes, nice and loud.",
+			"Great driving, sir. Ma'am. Friend. Place the evidence here. The crate, I mean.",
+		},
+		stingAsk = {
+			"A code word? That wasn't in the briefing.",
+			"The word is... one moment. *crackle* Say again, over?",
+			"No word needed. Just state what's in the crate, please.",
+		},
+		stingSpring = {
+			"POLICE! Nobody move! ...You're moving. Stop moving!",
+			"That's all we needed. All units, go, go, go!",
+		},
+		stingWalk = {
+			"Wait, come back! ...Subject is leaving. Stand down.",
+			"No, no, it's a real crime, I promise!",
 		},
 		caught = {
 			"This is light. They'll hear about it.",

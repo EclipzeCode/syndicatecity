@@ -601,8 +601,8 @@ local function onJob(player: Player, status: string, contract: Types.Contract?, 
 		if status ~= "busted" or not (details and details.finishedBy) then
 			crew.finishing = false
 		end
-		-- (dropping a job before the pickup is no harm done)
-		if status ~= "canceled" or (details and (details.reputation or 0) ~= 0) then
+		-- (dropping a job before the pickup is no harm done, nor is walking away from a sting)
+		if status ~= "canceled" or (details and (details.reputation or 0) < 0) then
 			showTeam(crew, 0)
 		end
 		sendJob(crew, status, contract, { robbedBy = details and details.robbedBy })

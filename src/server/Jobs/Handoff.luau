@@ -318,9 +318,9 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- Called when `player` accepts `contract`: chooses the question and passcode, and sends a
--- contact to the pickup. A `simple` pickup always asks for the passcode. A `nervous` contact (a scam's warning sign) opens jumpy. Returns the
+-- contact to the pickup. A `simple` pickup always asks for the passcode. A `nervous` contact (a scam's warning sign) opens jumpy, and at a police `sting` they're far too polite. Returns the
 -- passcode for the player's phone.
-function Handoff.prepare(player: Player, contract: Types.Contract, nervous: boolean?, simple: boolean?): string
+function Handoff.prepare(player: Player, contract: Types.Contract, nervous: boolean?, simple: boolean?, sting: boolean?): string
 	Handoff.release(player, 0)
 	local passcode = pickLine(ContactLines.Codes)
 	local question = pickQuestion()
@@ -357,7 +357,9 @@ function Handoff.prepare(player: Player, contract: Types.Contract, nervous: bool
 		contractId = contract.id,
 		pickupName = contract.pickupName,
 		syndicateId = contract.syndicateId,
-		line = pickLine(if nervous
+		line = pickLine(if sting
+			then ContactLines.Sting[question.answer] or question.lines
+			elseif nervous
 			then ContactLines.Nervous[question.answer] or question.lines
 			elseif question.answer == "passcode" and ContactLines.SyndicateOpeners[contract.syndicateId or ""] and rng:NextNumber() < 0.5
 			then ContactLines.SyndicateOpeners[contract.syndicateId or ""]

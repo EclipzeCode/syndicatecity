@@ -1154,7 +1154,13 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			local change = details and details.reputation
 			local debt = details and details.debt
 			local owes = if debt then ` You owe {contract.syndicate} {Theme.money(debt)}.` else ""
-			HudController.notify("info", "Contract canceled", `You dropped the job for {contract.syndicate}.{owes}{repText(change, contract.syndicate)}`, 6)
+			if details and details.sting == "walked" then
+				HudController.notify("cash", "You smelled a rat", `That was a police sting. {contract.syndicate} sent {Theme.money(details.paid or 0)} for not falling for it.{repText(change, contract.syndicate)}`, 8, true)
+			elseif details and details.sting == "dodged" then
+				HudController.notify("info", "Contract canceled", `Good call. Word is the police wrote that one, not {contract.syndicate}.`, 7)
+			else
+				HudController.notify("info", "Contract canceled", `You dropped the job for {contract.syndicate}.{owes}{repText(change, contract.syndicate)}`, 6)
+			end
 		elseif status == "delivered" then
 			local change = details and details.reputation
 			local paid = (details and details.paid) or 0
@@ -1239,6 +1245,8 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 				HudController.notify("danger", "Missed the drop", `The crate came down nowhere near {contract.dropoffName}. It's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
 			elseif status == "failed" and details and details.impostor then
 				HudController.notify("danger", "Wrong collector", `That wasn't {contract.syndicate}'s collector. The cargo's gone.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
+			elseif status == "failed" and details and details.sting then
+				HudController.notify("danger", "IT WAS A STING", "That was a cop. The cargo's gone and more are coming. Run!", 8, true)
 			elseif status == "failed" and details and details.robbedBy then
 				HudController.notify("danger", "Robbed", `{details.robbedBy} took the cargo off you.{owes}{repText(details.reputation, contract.syndicate)}`, 8, true)
 			elseif status == "failed" then

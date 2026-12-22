@@ -33,6 +33,7 @@
 --                     "own job", "jailed", "idle" or "left"
 --   HideoutBought, HideoutSold, HideoutUpgrade   value = the money; fields = the kind, the upgrade
 --   HideoutRaid       value = cash lost; fields = the kind, "found" or "empty"
+--   Sting             value = the thanks paid; fields = "sprung", "walked" or "dodged", its signs
 --   StashFound        value = cash lost; fields = the kind of stash, "police" or "thief"
 --   FrontFilled       value = cash put in the till; field = its pace
 -- Every event also goes on a short list kept here, so tests can see what was logged.

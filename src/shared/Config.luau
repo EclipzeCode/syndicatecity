@@ -987,6 +987,30 @@ local Config = {
 		HonestNoteChance = 0.4,
 	},
 
+	-- Police stings (server: Jobs/Stings, JobService): now and then a job on the board was written by
+	-- the police. There's always a sign on the card, and the collector gives it away every time.
+	Stings = {
+		-- the sizes of job it can be (nothing a new Courier can take), and how often one of those
+		-- that promises cash is one
+		Kinds = { "car", "van" },
+		Chance = 0.14,
+		-- how often the contact at the pickup gives it away too
+		SecondSignChance = 0.6,
+		-- a "pay" sign promises this much more than the job's worth
+		PayScale = { 1.8, 2.3 },
+		-- walking away with the cargo loaded: the syndicate's thanks, as a share of what the job
+		-- was worth, and some reputation
+		ThanksShare = 0.35,
+		ThanksRep = 2,
+		-- handing it over: the heat goes to at least this, and this many cars come for this long
+		Heat = 60,
+		Cars = 2,
+		CarSeconds = 60,
+		-- a bent cop on the payroll (Config.Insider) warns you this often, this long into the job
+		InsiderChance = 0.75,
+		InsiderDelay = { 15, 30 },
+	},
+
 	-- Stolen goods and the fence (server: Market/Goods, MarketService). Jobs on "items" terms pay
 	-- in goods the fence buys for dirty cash.
 	Fence = {
@@ -1340,6 +1364,8 @@ local Config = {
 			Escape = 16,
 			-- offering a cop a bribe that they turned down (v0.4)
 			Bribe = 18,
+			-- handing cargo to a police sting
+			Sting = 16,
 			-- paying a crash pad's rent in dirty cash (v0.4 M5)
 			DirtyRent = 10,
 			-- a flagged bank deposit: Deposit, plus DepositPerThousand per $1,000 deposited, up to

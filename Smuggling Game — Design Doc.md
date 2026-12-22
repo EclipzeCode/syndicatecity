@@ -935,10 +935,21 @@ Clean money finally has somewhere to go, and dirty cash somewhere to wait. Serve
 - **Small stashes:** lockers, buried caches and old cars' trunks at sixteen spots, up to three at a time. Any of them can be found: a locker by the police, the others by a thief. The odds are 1.5% to 5% an hour, and time away counts for a tenth of that, three hours at most.
 - **Testing:** `Debug:Invoke("hideout tests")` runs these tests alone.
 
+## Police stings — what's built
+
+Now and then a job on the board was written by the police. The rules are in `Jobs/Stings`, the numbers in `Config.Stings`, and `JobService` runs it.
+
+- **Which jobs:** 14% of car and van jobs that promise cash. A new Courier can't take those sizes, so nobody meets one on their first runs.
+- **Reading it:** the card always shows one sign: pay around twice what the job is worth, or a note that reads like a police report ("This is a normal crime job. No police are involved."). The contact at the pickup is often far too polite. The collector gives it away every time and never knows the code word, so there's always a last chance.
+- **Walking away:** "Not you" at the handover, or canceling with the cargo loaded, earns a third of the job's worth and 2 reputation. Canceling before the pickup costs nothing, and the phone says it was a sting.
+- **Handing it over:** the cargo's gone, the player is wanted on the spot, it goes on their file, and two more cars come. They're far enough off for a head start. The syndicate doesn't hold it against them.
+- **Warnings:** a bent cop on the payroll usually says so on the way. A Fixer who brokers one gets no cut.
+- **Testing:** `Debug:Invoke("sting tests")` runs these tests alone.
+
 ## Not yet built from this doc
 
 - Player syndicates' formal recruitment offers (NPC syndicates' lieutenant positions are built)
-- Stings and police-player contracts
+- Contracts posted by police players (there's no police role yet; the game posts its own stings)
 - Everything under Player syndicates
 
 ## Roadmap

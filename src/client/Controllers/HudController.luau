@@ -57,6 +57,7 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 	perk = { title = "NEW PERK", kind = "cash" },
 	raid = { title = "RAIDED", kind = "police" },
 	-- the police on their way to a hideout (HideoutService)
+	stingTip = { title = "YOUR INSIDER", kind = "police" },
 	raidSoon = { title = "RAID COMING", kind = "danger" },
 }
 

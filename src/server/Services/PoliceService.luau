@@ -1113,6 +1113,17 @@ function PoliceService.init()
 		return
 	end
 
+	-- cargo handed to a sting: whoever did it is wanted on the spot, it's on the file of whoever's
+	-- job it was, and the cars are on their way
+	JobService.onSting(function(who, owner, place, job)
+		local S = Config.Stings
+		local sighting = EvidenceService.sight(owner, nil, who == owner)
+		sighting.place, sighting.job = place.Name, job
+		EvidenceService.record(owner, "sting", Config.Evidence.Strength.Sting, sighting)
+		HeatService.raiseTo(who, S.Heat)
+		PoliceService.swarm(place.Position, S.Cars, S.CarSeconds)
+	end)
+
 	-- the middle of each district, so a patrol that wandered off its beat can head back
 	local sums: { [string]: Vector3 } = {}
 	local counts: { [string]: number } = {}

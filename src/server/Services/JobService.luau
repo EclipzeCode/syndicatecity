@@ -68,6 +68,7 @@ local Syndicates = require(script.Parent.Parent.Jobs.Syndicates)
 local Reputation = require(script.Parent.Parent.Jobs.Reputation)
 local Payments = require(script.Parent.Parent.Jobs.Payments)
 local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
+local Stings = require(script.Parent.Parent.Jobs.Stings)
 local Goods = require(script.Parent.Parent.Market.Goods)
 local GoodsService = require(script.Parent.GoodsService)
 local RetaliationService = require(script.Parent.RetaliationService)
@@ -87,6 +88,8 @@ type Secret = {
 	base: number,
 	scam: boolean,
 	tells: { Payments.Tell },
+	-- the police wrote this one (Jobs/Stings), and the signs of it it shows
+	sting: { Stings.Sign }?,
 }
 type ActiveJob = {
 	contract: Contract,
@@ -169,6 +172,8 @@ local asks: { [Player]: { [string]: { number } } } = {}
 local impostorOverride: { [Player]: boolean } = {}
 local impostorsPaused = false
 local runsPaused = false
+local stingsPaused = false
+local stingHook: ((who: Player, holder: Player, place: BasePart, job: string) -> ())? = nil
 -- v0.4 M5 Fixer: the job each player is brokering (finish() pays the cut early, for tests), and
 -- when they last brokered one (os.clock())
 local brokering: { [Player]: { contract: Contract, finish: () -> () } } = {}
@@ -435,8 +440,10 @@ local function generateContract(forceKind: string?): Contract?
 		)
 	)
 
-	local scam = rng:NextNumber() < Payments.scamChance(syndicate.honesty, 0, terms)
-	local tells = Payments.pickTells(rng, scam)
+	-- now and then the police wrote it: then it's no scam, and it has signs of its own
+	local sting = if not stingsPaused and Stings.roll(rng, kind.Id, terms) then Stings.signs(rng) else nil
+	local scam = not sting and rng:NextNumber() < Payments.scamChance(syndicate.honesty, 0, terms)
+	local tells = if sting then {} else Payments.pickTells(rng, scam)
 	-- a "remote" sign moves the dropoff somewhere out of the way, if this syndicate has such a run
 	-- in the tier; otherwise it becomes a shady note instead
 	local remoteAt = table.find(tells, "remote")
@@ -454,13 +461,16 @@ local function generateContract(forceKind: string?): Contract?
 		end
 	end
 	remember(kind.Id, route.dropoff.Name)
-	local note = if table.find(tells, "note")
+	local note = if sting and table.find(sting, "note")
+		then ContactLines.Notes.sting[rng:NextInteger(1, #ContactLines.Notes.sting)]
+		elseif table.find(tells, "note")
 		then ContactLines.Notes.shady[rng:NextInteger(1, #ContactLines.Notes.shady)]
 		elseif rng:NextNumber() < Config.Payments.HonestNoteChance then ContactLines.Notes.honest[rng:NextInteger(1, #ContactLines.Notes.honest)]
 		else nil
 	-- upfront jobs never scam, so their promise is never "generous" either
 	local promised = if terms == "undisclosed"
 		then 0
+		elseif sting and table.find(sting, "pay") then Stings.promise(rng, base)
 		else Payments.promised(base, terms, terms ~= "upfront" and table.find(tells, "generous") ~= nil, rng)
 	-- goods: the card promises so many units of one kind, at their street value
 	local good, goodsCount
@@ -469,7 +479,7 @@ local function generateContract(forceKind: string?): Contract?
 		promised = good.value * goodsCount
 	end
 	local id = HttpService:GenerateGUID(false)
-	secrets[id] = { base = base, scam = scam, tells = tells }
+	secrets[id] = { base = base, scam = scam, tells = tells, sting = sting }
 	return {
 		id = id,
 		syndicate = syndicate.name,
@@ -774,7 +784,7 @@ local function endFinish(player: Player, job: ActiveJob, delaySeconds: number?)
 	end
 end
 
-local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?, robbedBy: string?)
+local function failJob(player: Player, status: Types.JobStatus, impostor: boolean?, missed: boolean?, robbedBy: string?, sting: ("sprung" | "walked" | "dodged")?)
 	local job = activeJobs[player]
 	if not job then
 		return
@@ -786,12 +796,24 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	-- finishing it for someone who was arrested, it ends as their arrest would have: it's their name
 	-- and their debt, and costs whoever tried nothing
 	local owner = job.owner or player
-	if job.owner then
+	if job.owner and sting ~= "walked" then
 		status = "failed"
 	end
-	local change = repLoss(owner, job, if job.owner or status == "busted" or robbedBy then "busted" elseif status == "canceled" then "abandoned" else "failed")
-	local debt = owe(owner, job)
-	if holdsCargo(job) and not job.contract.starter and not job.owner then
+	-- a police sting was never the syndicate's cargo: nothing's owed for it, and they're grateful to
+	-- whoever walked away from it
+	local change, debt, thanks = 0, 0, 0
+	if sting == "walked" then
+		thanks = Stings.thanks(job.secret.base)
+		change = ReputationService.add(owner, job.contract.syndicateId or "", Config.Stings.ThanksRep)
+		EconomyService.grant(owner, "dirty", thanks, "payout")
+	elseif not sting then
+		change = repLoss(owner, job, if job.owner or status == "busted" or robbedBy then "busted" elseif status == "canceled" then "abandoned" else "failed")
+		debt = owe(owner, job)
+	end
+	if sting then
+		Analytics.event(owner, "Sting", thanks, { sting, table.concat(job.secret.sting or {}, "+") })
+	end
+	if sting ~= "walked" and holdsCargo(job) and not job.contract.starter and not job.owner then
 		StreakService.lose(player, if status == "busted" then "busted" else "cargo")
 	end
 	if job.dropped then
@@ -806,6 +828,8 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 		impostor = impostor,
 		missed = missed,
 		robbedBy = robbedBy,
+		sting = sting,
+		paid = if thanks > 0 then thanks else nil,
 		finishedBy = if job.owner then player.DisplayName else nil,
 	})
 end
@@ -824,7 +848,8 @@ local function onCancel(player: Player): (boolean, string?)
 	if job.dropping then
 		return false, "The crate's already on its way down"
 	end
-	failJob(player, "canceled")
+	local sting: ("walked" | "dodged")? = if not job.secret.sting then nil elseif holdsCargo(job) then "walked" else "dodged"
+	failJob(player, "canceled", nil, nil, nil, sting)
 	return true, nil
 end
 
@@ -939,7 +964,7 @@ end
 -- cargo aboard (not dropped, not at the dropoff yet). Nil otherwise.
 local function onTheRoad(player: Player): (ActiveJob?, number)
 	local job = activeJobs[player]
-	if not job or not job.hasCargo or job.dropping or job.contract.starter or (job.run and job.run.arrivedAt) then
+	if not job or not job.hasCargo or job.dropping or job.contract.starter or job.secret.sting or (job.run and job.run.arrivedAt) then
 		return nil, 0
 	end
 	local dropoff = partNamed(dropoffs, job.contract.dropoffName)
@@ -1142,6 +1167,11 @@ function JobService.setBestsHook(hook: (Player, BestRun) -> Types.BestView?)
 	bestsHook = hook
 end
 
+-- What happens when `who` hands `owner`'s cargo to a police sting at `place` (PoliceService).
+function JobService.onSting(hook: (who: Player, owner: Player, place: BasePart, job: string) -> ())
+	stingHook = hook
+end
+
 function JobService.onStatus(callback: (Player, string, Contract?, Types.ContractDetails?) -> ())
 	table.insert(statusCallbacks, callback)
 end
@@ -1215,10 +1245,23 @@ local function beginJob(player: Player, contract: Contract)
 	if secret.scam and data and data.perks.trusted then
 		secret.scam = rng:NextNumber() < (Crew.perk("trusted") :: any).ScamFactor
 	end
-	local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil, contract.starter)
+	if stingsPaused then
+		secret.sting = nil
+	end
+	local signs = secret.sting
+	local passcode = Handoff.prepare(player, contract, table.find(secret.tells, "nervous") ~= nil, contract.starter, signs ~= nil and table.find(signs, "contact") ~= nil)
 	activeJobs[player] = { contract = contract, secret = secret, hasCargo = false, paidUpfront = 0, passcode = passcode }
 	lastSyndicate[player] = contract.syndicateId
 	notify(player, "accepted", contract, { passcode = passcode })
+	-- a bent cop on the payroll usually hears about a sting
+	if signs and data and data.insiderUntil > os.time() and rng:NextNumber() < Config.Stings.InsiderChance then
+		local job = activeJobs[player]
+		task.delay(rng:NextNumber(Config.Stings.InsiderDelay[1], Config.Stings.InsiderDelay[2]), function()
+			if activeJobs[player] == job and player.Parent == Players then
+				notice:FireClient(player, "stingTip", `That {contract.syndicate} job is one of ours. Don't hand anything over.`)
+			end
+		end)
+	end
 end
 
 -- A heist's getaway (HeistService): the goods are already in `car`, so the job starts loaded, on
@@ -1365,7 +1408,7 @@ local function loadCargo(player: Player, contractId: string, who: Player?): bool
 	local override = impostorOverride[player]
 	impostorOverride[player] = nil
 	-- (nobody can check a code word from the air: plane drops never have one)
-	local impostor = if override ~= nil then override else not impostorsPaused and not job.contract.starter and kind.Id ~= "plane" and rng:NextNumber() < Config.CodeWords.ImpostorChance
+	local impostor = if override ~= nil then override else not impostorsPaused and not job.secret.sting and not job.contract.starter and kind.Id ~= "plane" and rng:NextNumber() < Config.CodeWords.ImpostorChance
 	job.impostor = if impostor then Collectors.impostorName(job.contract.dropoffName) else nil
 	Collectors.expect(player, job.contract.dropoffName, job.impostor)
 	-- the car the cargo goes into is now part of the job, and so is this run
@@ -1417,7 +1460,7 @@ local function goodsFor(contract: Contract): Goods.Good?
 	return nil
 end
 
-type HandoverResult = { kept: number, noticed: boolean, chance: number, beats: { Skim.Beat }, impostor: boolean? }
+type HandoverResult = { kept: number, noticed: boolean, chance: number, beats: { Skim.Beat }, impostor: boolean?, sting: boolean? }
 
 local function pick(lines: { string }): string
 	return lines[rng:NextInteger(1, #lines)]
@@ -1472,6 +1515,8 @@ local function onDropoff(who: Player, part: BasePart, viaImpostor: boolean?)
 		hot = hot,
 		line = pick(if impostor
 			then ContactLines.Collector.impostorOpen
+			elseif job.secret.sting
+			then ContactLines.Collector.stingOpen
 			elseif wary
 			then ContactLines.Collector.wary
 			elseif ContactLines.Collector.syndicate[contract.syndicateId or ""] and rng:NextNumber() < 0.5
@@ -1548,6 +1593,26 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		end
 		failJob(holder, "failed", true)
 		return { kept = kept, noticed = false, chance = 0, beats = {}, impostor = true }
+	end
+	if secret.sting then
+		-- handed to a cop: the cargo's gone (all of it: they take what was kept back too), and the
+		-- cars are on their way
+		holder:SetAttribute("HasCargo", false)
+		if who.Parent == Players then
+			collectorDialogue:FireClient(who, "beat", { kind = "caught", line = pick(ContactLines.Collector.stingSpring) })
+		end
+		Collectors.react(part.Name, "!", Color3.fromRGB(92, 150, 255), who.Character and who.Character:GetPivot().Position)
+		task.delay(2.5, function()
+			Collectors.react(part.Name, "")
+			if who.Parent == Players then
+				collectorDialogue:FireClient(who, "close")
+			end
+		end)
+		failJob(holder, "failed", nil, nil, nil, "sprung")
+		if stingHook then
+			stingHook(who, player, part, contract.id)
+		end
+		return { kept = 0, noticed = false, chance = 0, beats = {}, sting = true }
 	end
 	stopClock(holder, job)
 	-- (a partner has to be here now, not when the money comes)
@@ -1884,6 +1949,13 @@ local function onHandoverAction(who: Player, action: unknown): { line: string, k
 		end)
 		return { line = pick(L.impostorFlees), kind = "fled", close = true }
 	end
+	if job.secret.sting then
+		if action == "ask" then
+			return { line = pick(L.stingAsk), kind = "suspicious", close = false }
+		end
+		failJob(holder, "canceled", nil, nil, nil, "walked")
+		return { line = pick(L.stingWalk), kind = "fled", close = true }
+	end
 	if action == "refuse" then
 		job.talkingTo = nil
 		if blame("refuse") then
@@ -2041,6 +2113,8 @@ local function broker(player: Player, contractId: unknown): (boolean, string?)
 			table.remove(board, index)
 			local secret = secrets[contract.id]
 			secrets[contract.id] = nil
+			-- (the crew walks into a police sting: they get away, but there's no cut)
+			local sting = secret ~= nil and secret.sting ~= nil and not stingsPaused
 			local cut = Crew.brokerCut(if secret then secret.base else contract.payout)
 			lastBroker[player] = now
 			local entry
@@ -2050,6 +2124,10 @@ local function broker(player: Player, contractId: unknown): (boolean, string?)
 				end
 				brokering[player] = nil
 				if player.Parent ~= Players then
+					return
+				end
+				if sting then
+					notice:FireClient(player, "broker", `The {contract.syndicate} job was a police sting. Your crew got away, but there's no cut.`)
 					return
 				end
 				EconomyService.grant(player, "dirty", cut, "broker")
@@ -2415,9 +2493,23 @@ function JobService.debugBoardWithTerms(terms: string, syndicateId: string?): Co
 		end
 		if secret then
 			secret.scam = false
+			secret.sting = nil
 		end
 	end
 	return pick
+end
+
+-- Makes the player's current job a police sting (or not). Tests only.
+function JobService.debugSetSting(player: Player, on: boolean)
+	local job = activeJobs[player]
+	if job then
+		job.secret.sting = if on then { "pay" } else nil
+	end
+end
+
+-- Stops (or restarts) stings: none come up, and one already on the board is an honest job.
+function JobService.debugPauseStings(paused: boolean)
+	stingsPaused = paused
 end
 
 function JobService.debugCanTake(player: Player, contract: Contract): boolean

@@ -112,6 +112,10 @@ export type ContractDetails = {
 	-- "failed", set when it was handed to an impostor
 	collector: string?,
 	impostor: boolean?,
+	-- a police sting: "sprung" with "failed" (the cargo was handed to a cop); with "canceled",
+	-- "walked" (turned down with the cargo loaded: `paid` is the syndicate's thanks) or "dodged"
+	-- (dropped before the pickup)
+	sting: ("sprung" | "walked" | "dodged")?,
 	-- on "items" terms, with "delivered": how many units of goodsName were handed over, and how
 	-- many of them are hot
 	goods: number?,

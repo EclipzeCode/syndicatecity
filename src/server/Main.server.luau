@@ -105,7 +105,7 @@ if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
-		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" then
+		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" or command == "sting tests" then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
@@ -145,7 +145,7 @@ if game:GetService("RunService"):IsStudio() then
 				BestsService = BestsService,
 				HeistService = HeistService,
 				EventService = EventService,
-			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" else command)
+			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" else command)
 		end
 		if command == "pair" then
 			-- Invoke("pair"): the first two players paired up in a car, on a loaded job (then
