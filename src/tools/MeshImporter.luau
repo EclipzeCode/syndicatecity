@@ -74,7 +74,7 @@ MeshImporter.Buildings = {
 }
 -- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py, timber.py and farm.py write
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges" }
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
