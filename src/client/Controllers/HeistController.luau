@@ -1,7 +1,7 @@
 --!strict
 -- Heists (server: HeistService): the call card for the host, news for the crew, the objective line
--- with the clock while they're at the docks, the guards and cameras on the map once they've looked
--- around (outlined in the world too), and the docks prompts shown only to the crew. Once the van's
+-- with the clock while they're there, the guards and cameras on the map once they've looked
+-- around (outlined in the world too), and the site's prompts shown only to the crew. Once the van's
 -- away the job takes over the objective (PhoneController), like any delivery.
 
 local Players = game:GetService("Players")
@@ -24,11 +24,17 @@ local player = Players.LocalPlayer
 local MARK_COLORS: { [string]: Color3 } = {
 	guard = C.Danger,
 	camera = C.HeatLow,
-	fuse = C.Police,
+	switch = C.Police,
+	plane = C.Pickup,
 	site = C.Pickup,
 }
 
 local HeistController = {}
+
+-- What a site's things are called (Config.Heist.Docks or .Airfield).
+local function wordsFor(where: string?): typeof(Config.Heist.Docks)
+	return (Config.Heist :: any)[where or "Docks"] or Config.Heist.Docks
+end
 
 local state: Types.HeistUpdate? = nil
 local lastText = ""
@@ -43,13 +49,13 @@ local function clearHighlights()
 	table.clear(highlights)
 end
 
--- Whether the set at the docks is this player's crew's.
+-- Whether the set that's up is this player's crew's.
 local function mine(site: Instance): boolean
 	local hostId = site:GetAttribute("HostId")
 	return hostId ~= nil and (hostId == player.UserId or hostId == player:GetAttribute("PartnerId"))
 end
 
--- The docks prompts: only for the crew, and only once they've looked around. Guards and cameras
+-- Its prompts: only for the crew, and only once they've looked around. Guards and cameras
 -- outlined for them too.
 local function refreshSite()
 	local site = workspace:FindFirstChild("HeistSite")
@@ -95,7 +101,7 @@ end
 -- The objective line, while it's not a delivery yet.
 local function objectiveFor(heist: Types.HeistUpdate): string
 	if heist.stage == "scout" then
-		return "Look around the docks"
+		return `Look around {wordsFor(heist.where).Place}`
 	end
 	local left = if heist.clockEndsAt then heist.clockEndsAt - workspace:GetServerTimeNow() else nil
 	local ride = if heist.plan then heist.plan.vehicle else "van"
@@ -106,7 +112,7 @@ local function objectiveFor(heist: Types.HeistUpdate): string
 		return `Time's up: drive the {ride} out · {crates}`
 	end
 	local clock = if left then ` · {RunRules.clock(left)}` else ""
-	local cover = if heist.cover == "talk" then " · guard distracted" elseif heist.cover == "distract" then " · lights out" else ""
+	local cover = if heist.cover == "talk" then " · guard distracted" elseif heist.cover == "distract" then ` · {wordsFor(heist.where).CutCover}` else ""
 	return `Load the {ride}{clock} · {crates}{cover}`
 end
 
@@ -128,10 +134,11 @@ end
 local function onUpdate(update: Types.HeistUpdate)
 	if update.kind == "call" then
 		local pay = if update.pay then ` About {Theme.money(update.pay)} each.` else ""
+		local words = wordsFor(update.where)
 		AskCard.show("heist", {
-			title = "A job at the docks",
+			title = words.Offer,
 			color = C.Accent,
-			body = `{update.syndicate or "Someone"} wants a container off the Saltline Star.{pay} Bring your crew.`,
+			body = `{update.syndicate or "Someone"} wants {words.Wants}.{pay} Bring your crew.`,
 			accept = "We're in",
 			decline = "Not now",
 			expiresAt = workspace:GetServerTimeNow() + (update.seconds or 45),
@@ -167,7 +174,8 @@ local function onUpdate(update: Types.HeistUpdate)
 		else
 			GpsApp.setMarks(marks)
 			if first and update.site then
-				GpsApp.setDestination(update.site, "The docks", C.Pickup)
+				local place = wordsFor(update.where).Place
+				GpsApp.setDestination(update.site, string.upper(string.sub(place, 1, 1)) .. string.sub(place, 2), C.Pickup)
 			end
 		end
 		HeistPlan.set(update)

@@ -164,16 +164,17 @@ export type ContractDetails = {
 -- A heist, for the crew's screens (server: HeistService; client: HeistController).
 --   kind "call": the host is offered one (pay is about each one's share); "clear": the call's gone;
 --   "note": news; "state": how it's going (nil fields: not yet, or no longer); "over": it's done
-export type HeistMark = { position: Vector3, kind: "guard" | "camera" | "site" | "fuse", label: string }
+export type HeistMark = { position: Vector3, kind: "guard" | "camera" | "site" | "switch" | "plane", label: string }
 -- the plan (Config.Heist.Plan): roles are who has each one ("driver", "muscle", "lookout",
 -- "talker"); `via` is the back roads' point, if there's a way round to this buyer
 export type HeistPlan = {
-	vehicle: "van" | "car",
+	vehicle: "van" | "car" | "plane",
 	route: "straight" | "back",
 	cop: boolean,
 	lookout: boolean,
 	locked: boolean,
-	carAllowed: boolean,
+	-- the crew's few enough for the car or plane
+	smallAllowed: boolean,
 	via: Vector3?,
 	roles: { [string]: string },
 	spikes: number,
@@ -188,6 +189,8 @@ export type HeistUpdate = {
 	seconds: number?,
 	-- "scout" | "take" | "getaway"
 	stage: string?,
+	-- which one (Config.Heist's "Docks" or "Airfield"), and where it is
+	where: string?,
 	site: Vector3?,
 	scouted: boolean?,
 	marks: { HeistMark }?,

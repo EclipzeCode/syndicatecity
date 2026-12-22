@@ -736,7 +736,7 @@ return function(helpers)
 			Heat.clear(player)
 		end
 		check("a rider isn't called", Heist.debugCall(a) ~= nil)
-		local why = Heist.debugCall(host)
+		local why = Heist.debugCall(host, "Docks")
 		check("the crew's host is called", why == nil and Heist.debugCalled(host), why)
 		check("and they're in", Heist.answer(host, true) and Heist.debugActive() ~= nil and Heist.debugActive().crewSize == 3)
 		local heist = Heist.debugActive()
@@ -747,7 +747,7 @@ return function(helpers)
 			check("the rest is the host's to plan", select(2, Heist.plan(a, "route", "back")) == "That's up to the driver" and not Heist.plan(host, "vehicle", "car"))
 			Heist.debugScout()
 			heist.cover, heist.distractUntil = "distract", os.clock() + 60
-			local van = services.VehicleService.debugGive(host, "Van", CFrame.new(DOCKS.Container + Vector3.new(-22, 4, -24)) * CFrame.Angles(0, math.rad(90), 0))
+			local van = services.VehicleService.debugGive(host, "Van", CFrame.new(DOCKS.Goods + Vector3.new(-22, 4, -24)) * CFrame.Angles(0, math.rad(90), 0))
 			task.wait(0.6)
 			for _, player in everyone do
 				check("each can take a crate", Heist.debugTake(player, true))
@@ -760,7 +760,7 @@ return function(helpers)
 			waitFor(2, function()
 				return services.VehicleService.getDriver(van) == host
 			end)
-			van:PivotTo(CFrame.new(DOCKS.Container + Vector3.new(-120, 4, 160)))
+			van:PivotTo(CFrame.new(DOCKS.Goods + Vector3.new(-120, 4, 160)))
 			check("and they're away", waitFor(3, function()
 				return heist.stage == "getaway" and Jobs.isOnJob(host)
 			end), heist.stage)
@@ -792,6 +792,65 @@ return function(helpers)
 			check("and it's over for all of them", waitFor(3, function()
 				return Heist.debugActive() == nil
 			end) and host:GetAttribute("HeistHot") == nil and a:GetAttribute("HeistHot") == nil and b:GetAttribute("HeistHot") == nil and a:GetAttribute("HeistRole") == nil and a:GetAttribute("HeistSight") == nil)
+		end
+		Heist.debugEnd()
+
+		-- the airfield, flown out by two of them (as if they were all the crew there is)
+		local FIELD = Config.Heist.Airfield
+		for _, player in everyone do
+			Heat.clear(player)
+		end
+		why = Heist.debugCall(host, "Airfield")
+		check("the airfield's next", why == nil and Heist.answer(host, true) and Heist.debugActive() ~= nil and Heist.debugActive().where == "Airfield", why)
+		heist = Heist.debugActive()
+		if heist then
+			check("a crew of three can't fly", select(2, Heist.plan(host, "vehicle", "plane")) == "You won't all fit in a plane")
+			heist.crewSize = 2
+			all(FIELD.Goods + Vector3.new(0, 3, 56))
+			Heist.debugScout()
+			check("two can", Heist.plan(host, "vehicle", "plane") and heist.loaner ~= nil)
+			local plane = heist.loaner
+			heist.cover, heist.distractUntil = "distract", os.clock() + 60
+			for _, player in { host, b } do
+				check("each brings a crate", Heist.debugTake(player, true))
+				teleport(player, plane.CargoCrate.Position + Vector3.new(0, 0, 7))
+			end
+			check("both go in the plane", waitFor(4, function()
+				return heist.loaded == 2
+			end), heist.loaded)
+			plane.DriverSeat:Sit(host.Character:FindFirstChildOfClass("Humanoid"))
+			plane.PassengerSeat:Sit(b.Character:FindFirstChildOfClass("Humanoid"))
+			waitFor(3, function()
+				return services.VehicleService.getDriver(plane) == host and plane.PassengerSeat.Occupant ~= nil
+			end)
+			plane:PivotTo(CFrame.new(FIELD.Goods + Vector3.new(230, 80, -80)) * CFrame.Angles(0, math.rad(-90), 0))
+			check("and they're in the air", waitFor(3, function()
+				return heist.stage == "getaway" and Jobs.isOnJob(host)
+			end), heist.stage)
+			crew.trip = 100
+			for _, member in crew.members do
+				member.ridden = 100
+			end
+			local zone = Jobs.dropoffAt(host)
+			had = { dirty(host), dirty(a), dirty(b) }
+			check("the drop's on target", Jobs.debugAirDrop(host, zone + Vector3.new(10, 150, 0)) == true)
+			waitFor(8, function()
+				return dirty(host) ~= had[1]
+			end)
+			task.wait(0.3)
+			local got, theirs = dirty(host) - had[1], dirty(b) - had[3]
+			check("the passenger's paid the same as the pilot", got >= math.round(Config.Heist.PayPerCrate * (1 + Config.Heist.QuietShare)) and theirs == got, `{got} {theirs}`)
+			check("and it's over", waitFor(3, function()
+				return Heist.debugActive() == nil
+			end))
+			for _, player in everyone do
+				player.Character:FindFirstChildOfClass("Humanoid").Sit = false
+			end
+			task.wait(0.4)
+			services.VehicleService.takeBack(plane)
+			for _, player in everyone do
+				Heat.clear(player)
+			end
 		end
 		Heist.debugEnd()
 

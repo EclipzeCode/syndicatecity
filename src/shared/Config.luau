@@ -234,12 +234,11 @@ local Config = {
 		ScoutDistance = 90,
 		ScoutSeconds = 4,
 		-- the take: holding TakeSeconds at the container lifts a crate; carried within LoadReach of the
-		-- host's van it goes in. Carrying slows you to CarrySpeed. The clock is ClockSeconds from the
+		-- host's van it goes in. Carrying slows you to CarrySpeed. The clock (each site's Clock) is from the
 		-- first crate or the first cover, whichever comes first; after that nothing more can be taken
 		TakeSeconds = 2,
 		LoadReach = 11,
 		CarrySpeed = 11,
-		ClockSeconds = 120,
 		-- cover: talking to the gate guard keeps the guards looking the other way while the talker stays
 		-- within TalkReach of him; cutting the floodlights at the fuse box does it for DistractSeconds,
 		-- with DistractHeat for whoever cut them
@@ -267,7 +266,9 @@ local Config = {
 		Risk = 3,
 		-- The plan, open from the yes until the clock starts. The host picks the getaway: a van takes
 		-- every crate; a car (crews of up to CarCrew) only CarCrates, but it's quicker and brings no
-		-- extra police. And the way out: straight to the buyer, or by the back roads, past a point
+		-- extra police; from the airfield it's a plane instead (left there for them, unless the
+		-- host's own is out close by), with PlaneCrates dropped over a field: no road, no police cars,
+		-- and no back roads. And the way out: straight to the buyer, or by the back roads, past a point
 		-- that makes the drive DetourMin to DetourMax times as long; getting the goods within
 		-- BackReach of it calls off the extra police and takes BackHeat off everyone aboard.
 		-- Help is paid by the host (dirty cash) as the clock starts: a bent cop keeps new police cars
@@ -276,6 +277,7 @@ local Config = {
 		Plan = {
 			CarCrew = 2,
 			CarCrates = 4,
+			PlaneCrates = 4,
 			DetourMin = 1.1,
 			DetourMax = 1.5,
 			BackReach = 90,
@@ -300,14 +302,37 @@ local Config = {
 		QuietShare = 0.1,
 		-- arrested with the goods: this much more evidence than an ordinary bust
 		CaughtEvidence = 60,
-		-- the docks: the container (its doors open to -X), the guard post on the road side, the fuse
-		-- box for the floodlights, the guards' beats and the cameras (on poles, looking at Look). The
+		-- The two heists, which take turns when the same host is called again (take one out to turn it
+		-- off). Each says where its things are: the goods, the guard post on the road side (looking
+		-- to -X, turned by GateTurn), the switch that's the other cover, the guards' beats and the
+		-- cameras (on poles, looking at Look). Clock is how long the take lasts; cutting the switch
+		-- the first time adds SwitchSeconds to it. Small is the getaway only a pair can take, with
+		-- fewer crates: "car" or "plane". The rest is what the crew's told.
+		Sites = { "Docks", "Airfield" },
+		-- the docks: a container (its doors open to -X) and a fuse box for the floodlights. The
 		-- cameras watch the lane toward the crane (south) and the quay east of the container, not its
 		-- doors: north of it is where a van can wait unseen, which is what looking around is for
 		Docks = {
-			Container = Vector3.new(3442, 1.2, -845),
+			Small = "car",
+			Clock = 120,
+			SwitchSeconds = 0,
+			Place = "the docks",
+			Title = "The docks job",
+			Offer = "A job at the docks",
+			Wants = "a container off the Saltline Star",
+			GoodsName = "The container",
+			SwitchName = "Fuse box",
+			SwitchHint = "a fuse box for the lights",
+			CutTitle = "The floodlights are out",
+			CutText = "The guards are off to see why.",
+			CutCover = "lights out",
+			BackTitle = "The lights are back",
+			EmptyText = "The container's empty",
+			LateText = "The shift's changing.",
+			Goods = Vector3.new(3442, 1.2, -845),
 			GatePost = Vector3.new(3376, 1.2, -862),
-			FuseBox = Vector3.new(3398, 1.2, -795),
+			GateTurn = 0,
+			Switch = Vector3.new(3398, 1.2, -795),
 			Beats = {
 				{ Vector3.new(3418, 1.2, -885), Vector3.new(3418, 1.2, -805) },
 				{ Vector3.new(3464, 1.2, -885), Vector3.new(3464, 1.2, -725) },
@@ -316,6 +341,42 @@ local Config = {
 				{ At = Vector3.new(3386, 1.2, -826), Look = Vector3.new(3410, 2, -810) },
 				{ At = Vector3.new(3470, 1.2, -800), Look = Vector3.new(3466, 2, -850) },
 			},
+		},
+		-- Westwind Airfield: a cargo plane refueling on the lot, nose to the runway, its ramp down
+		-- behind it. Stopping the pump keeps it there longer. One camera watches the lane by the
+		-- hangar, the other the plane's west side out to the edge of the lot; the ramp, and close
+		-- along the plane's side, are out of their sight. Plane is where the crew's own is left for
+		-- them (on the runway, nose to the east), if they're flying the goods out
+		Airfield = {
+			Small = "plane",
+			Clock = 100,
+			SwitchSeconds = 30,
+			Place = "the airfield",
+			Title = "The airfield job",
+			Offer = "A job at the airfield",
+			Wants = "the cargo off a plane refueling at Westwind",
+			GoodsName = "The cargo plane",
+			SwitchName = "Fuel pump",
+			SwitchHint = "the fuel pump",
+			CutTitle = "The pump's off",
+			CutText = "The plane's stuck here longer, and the guards are off to see why.",
+			CutCover = "pump off",
+			BackTitle = "The pump's running again",
+			EmptyText = "The plane's empty",
+			LateText = "The plane's fueled and closing up.",
+			Goods = Vector3.new(-3097, 0.5, 850),
+			GatePost = Vector3.new(-3072, 0.5, 940),
+			GateTurn = 90,
+			Switch = Vector3.new(-3114, 0.5, 922),
+			Beats = {
+				{ Vector3.new(-3060, 0.5, 852), Vector3.new(-3060, 0.5, 925) },
+				{ Vector3.new(-3137, 0.5, 822), Vector3.new(-3137, 0.5, 890) },
+			},
+			Cameras = {
+				{ At = Vector3.new(-3053, 0.5, 846), Look = Vector3.new(-3057, 2, 885) },
+				{ At = Vector3.new(-3140, 0.5, 896), Look = Vector3.new(-3140, 2, 850) },
+			},
+			Plane = Vector3.new(-3170, 0.5, 768),
 		},
 	},
 

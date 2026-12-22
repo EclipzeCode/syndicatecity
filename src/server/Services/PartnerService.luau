@@ -815,7 +815,7 @@ function PartnerService.init()
 			if not crew then
 				return nil
 			elseif crew.host:GetAttribute("Heist") then
-				return "Not with the docks job on"
+				return "Not with a heist on"
 			end
 			local member = memberOf(crew, player)
 			if member then

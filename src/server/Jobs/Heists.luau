@@ -19,7 +19,7 @@ function Heists.total(crates: number): number
 end
 
 -- Each one's share of `crates`, split evenly between `crewSize` people (the host included), with
--- the buyer's extra if they came off the docks `quiet`ly.
+-- the buyer's extra if they came away `quiet`ly.
 function Heists.share(crates: number, crewSize: number, quiet: boolean?): number
 	local total = Heists.total(crates) * (if quiet then 1 + CFG.QuietShare else 1)
 	return Payments.round(total / math.max(1, crewSize))
@@ -30,7 +30,19 @@ Heists.Roles = { "muscle", "lookout", "talker" }
 
 -- How many crates the getaway takes.
 function Heists.capacity(vehicle: string): number
-	return if vehicle == "car" then math.min(CFG.Plan.CarCrates, CFG.Crates) else CFG.Crates
+	local small = { car = CFG.Plan.CarCrates, plane = CFG.Plan.PlaneCrates } :: { [string]: number }
+	return math.min(small[vehicle] or CFG.Crates, CFG.Crates)
+end
+
+-- The heist after `last` (a name in Config.Heist.Sites): the next in turn, or with none before it,
+-- whichever `roll` in [0, 1) picks.
+function Heists.nextSite(last: string?, roll: number): string
+	local sites = CFG.Sites
+	local at = if last then table.find(sites, last) else nil
+	if at then
+		return sites[at % #sites + 1]
+	end
+	return sites[math.clamp(math.floor(roll * #sites) + 1, 1, #sites)]
 end
 
 -- What the help on a plan costs.

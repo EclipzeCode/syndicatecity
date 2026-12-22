@@ -247,13 +247,13 @@ if game:GetService("RunService"):IsStudio() then
 				end
 			elseif command == "heist" then
 				-- Invoke("heist"): a heist call now, even alone and below the rank (Invoke("heist", 0)
-				-- ends one that's on)
+				-- ends one that's on; "Docks" or "Airfield" asks for that one)
 				if value == 0 then
 					HeistService.debugEnd()
 				else
 					HeistService.debugMinCrew(1)
 					ProgressionService.debugSet(player, math.max(ProgressionService.streetRep(player), 900), "kingpin")
-					print("[Debug] heist call:", HeistService.debugCall(player) or "sent")
+					print("[Debug] heist call:", HeistService.debugCall(player, if value == "Docks" or value == "Airfield" then value else nil) or "sent")
 				end
 			elseif command == "bests" then
 				-- Invoke("bests"): a few sample bests, and a friend faster on one route, for the Ranks app

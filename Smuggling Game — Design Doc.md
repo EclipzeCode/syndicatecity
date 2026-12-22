@@ -882,6 +882,18 @@ Build 4 of the plan (`Config.Heist.Plan`, `Config.Heist.Roles`, `HeistService`, 
 - **Roles:** the host drives. Each rider starts with a role and can swap. Muscle lifts and carries crates faster, and has two spikes that stop the nearest police car on the getaway (G). The Lookout sees the police on their own map. The Talker can keep the gate guard busy from further off, and gets 10% more if they do the handover.
 - **Pay:** no alarm at the docks is worth 10% more. The run's usual bonuses (fast, smooth, unseen) and the Talker's extra are split evenly on a heist, like the rest of it.
 
+## Second heist: the airfield — what's built
+
+Build 5 of the plan (`Config.Heist.Airfield`, `Heists/AirfieldSite`; what both sets share is in `Heists/SiteKit`).
+
+- **Turn about:** the same host's calls alternate between the docks and the airfield, starting with either. Taking a name out of `Config.Heist.Sites` turns that heist off.
+- **The job:** a cargo plane is refueling at Westwind Airfield, its ramp down. The crew looks around, then carries six crates out of the hold. The guards, cameras, gate, cover, alarm and pay work as they do at the docks.
+- **What's different:** the clock is 100 seconds, not 120. The other cover is the fuel pump: stopping it draws the guards for 50 seconds, costs some heat, and the first time adds 30 seconds to the clock. The plane hides people from guards and cameras, and there's a safe line close along its west side.
+- **Trucking it out:** a van takes all six, by road, with the same choices of route and help as at the docks.
+- **Flying it out:** a crew of two can fly instead. A plane is left for them on the runway once they've looked around, whatever the host's rank, unless the host's own is out nearby. It takes four crates and has to be loaded further from the ramp. There are no extra police cars after it and no back roads. The load is dropped over a field at least 1,500 studs off (G); a miss loses it.
+- **The loaned plane:** the host keeps it until it's put away for sitting idle. Wrecking it costs nothing beyond the load, and it isn't evidence.
+- **Testing:** `Debug:Invoke("heist", "Airfield")` or `"Docks"` calls a lone player about that one.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

@@ -41,6 +41,8 @@ local choices: { [string]: TextButton } = {}
 local captions: { [string]: TextLabel } = {}
 local plan: Types.HeistPlan? = nil
 local stage: string? = nil
+-- the getaway that isn't the van ("car" or "plane"), by which heist it is
+local small = "car"
 local open = false
 local busy = false
 
@@ -81,7 +83,7 @@ local function refresh()
 	local role = player:GetAttribute("HeistRole")
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local throwing = now ~= nil and stage == "getaway" and role == "muscle" and now.spikes > 0 and humanoid ~= nil and humanoid.SeatPart ~= nil
+	local throwing = now ~= nil and stage == "getaway" and role == "muscle" and now.vehicle ~= "plane" and now.spikes > 0 and humanoid ~= nil and humanoid.SeatPart ~= nil
 	spikesButton.Visible = throwing
 	spikesContext.Enabled = throwing
 	openButton.Text = `Plan{key("H")}`
@@ -101,9 +103,12 @@ local function refresh()
 	captions.roles.Text = `{now.roles.driver or "The host"} drives`
 	hint.Text = WHAT[if typeof(role) == "string" then role else ""] or "Pick what you'll do."
 	paint("van", `Van\n{Config.Heist.Crates} crates`, now.vehicle == "van", driving)
-	paint("car", if now.carAllowed then `Car\n{PLAN.CarCrates} crates, fewer police` else "Car\nCrew's too big", now.vehicle == "car", driving and now.carAllowed)
+	local flying = small == "plane"
+	local what = if flying then `Plane\n{PLAN.PlaneCrates} crates, no roads` else `Car\n{PLAN.CarCrates} crates, fewer police`
+	paint("small", if now.smallAllowed then what else `{if flying then "Plane" else "Car"}\nCrew's too big`, now.vehicle == small, driving and now.smallAllowed)
+	local byAir = now.vehicle == "plane"
 	paint("straight", "Straight there\nQuickest", now.route == "straight", driving)
-	paint("back", if now.via then "Back roads\nLonger, loses them" else "Back roads\nNone this time", now.route == "back", driving and now.via ~= nil)
+	paint("back", if byAir then "Back roads\nNot by plane" elseif now.via then "Back roads\nLonger, loses them" else "Back roads\nNone this time", now.route == "back", driving and now.via ~= nil and not byAir)
 	paint("cop", `Bent cop\n{Theme.money(PLAN.CopPrice)}`, now.cop, driving)
 	paint("hired", `Hired lookout\n{Theme.money(PLAN.LookoutPrice)}`, now.lookout, driving)
 end
@@ -113,6 +118,7 @@ function HeistPlan.set(update: Types.HeistUpdate?)
 	local first = plan == nil
 	plan = update and update.plan
 	stage = update and update.stage
+	small = if update and update.where then (Config.Heist :: any)[update.where].Small else "car"
 	if not plan then
 		open = false
 	elseif first and not plan.locked then
@@ -178,7 +184,7 @@ function HeistPlan.init()
 	close.Activated:Connect(toggle)
 
 	local order = 1
-	local function row(name: string, caption: string, buttons: { { id: string, action: string, value: string } })
+	local function row(name: string, caption: string, buttons: { { id: string, action: string, value: string? } })
 		order += 1
 		captions[name] = Theme.caption(caption, { Name = `{name}Caption`, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = order, Parent = panel })
 		order += 1
@@ -197,7 +203,7 @@ function HeistPlan.init()
 			choices[spec.id] = button
 			button.Activated:Connect(function()
 				if button.Active then
-					send(spec.action, spec.value)
+					send(spec.action, spec.value or small)
 				end
 			end)
 		end
@@ -219,7 +225,7 @@ function HeistPlan.init()
 		LayoutOrder = order,
 		Parent = panel,
 	})
-	row("getaway", "Getaway", { { id = "van", action = "vehicle", value = "van" }, { id = "car", action = "vehicle", value = "car" } })
+	row("getaway", "Getaway", { { id = "van", action = "vehicle", value = "van" }, { id = "small", action = "vehicle" } })
 	row("route", "Way out", { { id = "straight", action = "route", value = "straight" }, { id = "back", action = "route", value = "back" } })
 	row("help", "Paid help", { { id = "cop", action = "help", value = "cop" }, { id = "hired", action = "help", value = "lookout" } })
 

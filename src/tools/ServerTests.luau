@@ -3465,7 +3465,7 @@ local function vendorTrustTests(services, player)
 	check("with the player's own history", mine and string.find(mine.history, "short") ~= nil and string.find(mine.history, "dud") ~= nil, mine and mine.history)
 	local honest = M.debugRumor(name)
 	M.debugRumor(name, true)
-	local trueSay = Vendors.rumor(Vendors.reliability(name), true)
+	local trueSay = Vendors.rumor(Vendors.reliability(name), true, Vendors.scamChance(name) > 0)
 	check("and what the street says", mine and (mine.rumor == trueSay or not honest))
 	M.debugRumor(name, honest)
 

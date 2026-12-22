@@ -227,7 +227,7 @@ end
 
 -- The owner has left their car behind: if it's suspect, the police find it (once per car).
 local function abandon(player: Player, car: Model)
-	if car:GetAttribute("Abandoned") == true or car:GetAttribute("Sinking") == true or not VehicleService.isSuspect(car) then
+	if car:GetAttribute("Loaner") or car:GetAttribute("Abandoned") == true or car:GetAttribute("Sinking") == true or not VehicleService.isSuspect(car) then
 		return
 	end
 	car:SetAttribute("Abandoned", true)
@@ -277,7 +277,8 @@ local function setFuel(car: Model, fuel: number)
 	if car:GetAttribute("Fuel") ~= shown then
 		car:SetAttribute("Fuel", shown)
 	end
-	if owner then
+	-- (a plane that isn't theirs says nothing about their own)
+	if owner and not car:GetAttribute("Loaner") then
 		local data = PlayerDataService.get(owner)
 		local vehicleType = car:GetAttribute("VehicleType")
 		if data and typeof(vehicleType) == "string" then
@@ -739,7 +740,9 @@ local function startSinking(car: Model, chassis: BasePart, wrecked: boolean?)
 	for _, slot in { playerCars, playerCraft } do
 		for player, owned in slot do
 			if owned == car then
-				if craft then
+				if car:GetAttribute("Loaner") then
+					notice:FireClient(player, "info", "The plane's wrecked. It wasn't yours, so there's nothing to repair.")
+				elseif craft then
 					-- v0.6 a boat or plane is the player's own: it has to be repaired, not replaced
 					DealershipService.markWrecked(player, vehicleType :: string)
 					local repair = Config.Dealership.Craft[vehicleType :: string].Repair
@@ -757,7 +760,7 @@ local function startSinking(car: Model, chassis: BasePart, wrecked: boolean?)
 	for player, lent in borrowed do
 		if lent == car then
 			local owner = Players:GetPlayerByUserId((car:GetAttribute("OwnerUserId") :: number?) or 0)
-			if craft and owner then
+			if craft and owner and not car:GetAttribute("Loaner") then
 				DealershipService.markWrecked(owner, vehicleType :: string)
 			end
 			for _, listener in sankListeners do
@@ -837,7 +840,7 @@ local function checkIdle(car: Model, owner: Player, now: number)
 		idleWarned[car] = nil
 		if playerCraft[owner] == car then
 			despawnSlot(playerCraft, owner, true)
-			notice:FireClient(owner, "info", `Your {string.lower(car.Name)} was left too long and has been put away. Take it out again at its office.`)
+			notice:FireClient(owner, "info", `Your {string.lower(car.Name)} was left too long and has been put away.{if car:GetAttribute("Loaner") then "" else " Take it out again at its office."}`)
 		end
 	elseif idle >= CRAFT.IdleSeconds - CRAFT.WarnSeconds and not idleWarned[car] then
 		idleWarned[car] = true
@@ -1142,6 +1145,32 @@ function VehicleService.lend(owner: Player, to: Player, reach: number): Model?
 		end)
 	end
 	return car
+end
+
+-- Leaves a `vehicleType` at `cframe` for the player to use as their own until it's put away
+-- (HeistService): it needn't be one they own, and wrecking it costs them nothing. Replaces the
+-- vehicle in its slot, unless they're in it (then nil).
+function VehicleService.loan(player: Player, vehicleType: string, cframe: CFrame): Model?
+	local slot = slotFor(vehicleType)
+	local old = slot[player]
+	if old and occupied(old) then
+		return nil
+	end
+	despawnSlot(slot, player, true)
+	local car = VehicleService.spawn(vehicleType, Palette.CarColors[1], cframe)
+	car:SetAttribute("Loaner", true)
+	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, 1))
+	slot[player] = car
+	setFuel(car, 100)
+	setupPlayerCar(player, car)
+	return car
+end
+
+-- Takes a loaned vehicle back, unless someone's in it.
+function VehicleService.takeBack(car: Model)
+	if car.Parent and car:GetAttribute("Loaner") and not occupied(car) then
+		removeCar(car)
+	end
 end
 
 -- Takes a lent vehicle away (impounded like any other). Safe to call more than once.
