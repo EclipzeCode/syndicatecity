@@ -204,6 +204,24 @@ export type HeistUpdate = {
 	buyer: string?,
 }
 
+-- What a server event is up to (EventService), for everyone who has events on.
+export type EventView = {
+	event: string,
+	-- a hot drop: "falling" | "down" | "carried"; any event: "over"
+	stage: string,
+	title: string?,
+	text: string?,
+	place: string?,
+	position: Vector3?,
+	carrier: string?,
+	carrierId: number?,
+	buyers: { { name: string, position: Vector3 } }?,
+	pay: number?,
+	-- server time it lands, and it's over
+	landsAt: number?,
+	endsAt: number?,
+}
+
 export type PartnerUpdate = {
 	kind: "invite" | "rider" | "clear" | "note",
 	name: string?,

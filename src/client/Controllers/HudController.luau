@@ -94,6 +94,10 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	-- v0.7: something robbed, and the alarm it set off (RobberyService)
 	robbed = { kind = "cash", title = "Got it" },
 	alarm = { kind = "danger", title = "Alarm" },
+	-- a hot drop's crate sold, lost, or not wanted with the police about (Events/HotDrop)
+	hotSold = { kind = "cash", title = "Sold" },
+	hotLost = { kind = "danger", title = "Crate lost" },
+	hotWanted = { kind = "police", title = "Not with them around" },
 }
 
 -- An optional radio chirp when a patrol starts tailing you (Config.Police.Detection.RadioSoundId).
@@ -139,12 +143,15 @@ end
 -- `kind` colors the dot: "pickup", "dropoff", or nothing for neutral.
 -- the job's current step; "" between jobs
 local jobText = ""
+local jobKind: string? = nil
+-- a server event's line, while the player's in on one: it goes over the job's
+local eventText: string? = nil
 
 -- Between jobs the pill shows what the player is working toward: the next rank and the Street Rep
 -- still to earn (the Rank and StreetRep attributes). Nothing at the top rank, while the guided
 -- first job has its own card (Guide), where the jail's chip sits, or in a plane (its compass).
 local function showGoal()
-	if jobText ~= "" then
+	if jobText ~= "" or eventText then
 		return
 	end
 	local ranks = Config.Progression.Ranks
@@ -175,7 +182,10 @@ local function showGoal()
 end
 
 function HudController.setObjective(text: string, kind: string?)
-	jobText = text
+	jobText, jobKind = text, kind
+	if eventText then
+		return
+	end
 	if text == "" then
 		objective.Visible = false
 		showGoal()
@@ -184,6 +194,21 @@ function HudController.setObjective(text: string, kind: string?)
 	objectiveLabel.Text = text
 	objective.Visible = true
 	objectiveDot.BackgroundColor3 = if kind == "pickup" then C.Pickup elseif kind == "dropoff" then C.Dropoff else C.TextDim
+end
+
+-- A server event's line in the same pill, until it's nil.
+function HudController.setEventLine(text: string?)
+	if text == eventText then
+		return
+	end
+	eventText = text
+	if text then
+		objectiveLabel.Text = text
+		objective.Visible = true
+		objectiveDot.BackgroundColor3 = C.Accent
+	else
+		HudController.setObjective(jobText, jobKind)
+	end
 end
 
 local function onNotice(kind: string, text: string)

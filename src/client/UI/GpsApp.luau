@@ -114,6 +114,7 @@ local routeColor = C.Dropoff
 -- the job's destination (PhoneController), and a place the player picked, which wins while set
 type Target = { position: Vector3, name: string, color: Color3 }
 local jobTarget: Target? = nil
+local eventTarget: Target? = nil
 local chosenTarget: Target? = nil
 type Place = { name: string, kind: string, position: Vector3 }
 local places: { Place } = {}
@@ -145,8 +146,10 @@ local placesButton: TextButton
 local patrolDots: { Frame } = {}
 local patrols: { { position: Vector3, state: string } } = {}
 -- a heist's guards, cameras and the like (HeistController), and their dots
-export type Mark = { position: Vector3, color: Color3, label: string }
+export type Mark = { position: Vector3, color: Color3, label: string, size: number? }
 local marks: { Mark } = {}
+-- the same by whose they are (a heist's, a server event's)
+local markGroups: { [string]: { Mark } } = {}
 local markDots: { Frame } = {}
 local lastScan = -math.huge
 local scannerChip: TextLabel
@@ -529,7 +532,7 @@ end
 
 -- Routes to whichever target counts now: a place the player picked, else the job's.
 local function applyTarget()
-	local target = chosenTarget or jobTarget
+	local target = chosenTarget or eventTarget or jobTarget
 	local position = if target then target.position else nil
 	destination = position
 	destinationName = if target then target.name else ""
@@ -558,6 +561,22 @@ end
 -- cyan. A place the player picked still comes first until they get there or clear it.
 function GpsApp.setDestination(position: Vector3?, name: string?, color: Color3?)
 	jobTarget = if position then { position = position, name = name or "", color = color or C.Dropoff } else nil
+	applyTarget()
+end
+
+-- Where a server event is taking the player, ahead of the job (nil: nowhere). A place they picked
+-- still comes first.
+function GpsApp.setEventTarget(position: Vector3?, name: string?, color: Color3?)
+	local before = eventTarget
+	if not before and not position then
+		return
+	end
+	eventTarget = if position then { position = position, name = name or "", color = color or C.Dropoff } else nil
+	-- (a crate on the move is sent every second; the route only needs redoing once it's gone some way)
+	if before and position and not chosenTarget and before.name == name and (before.position - position).Magnitude < 40 then
+		eventTarget = before
+		return
+	end
 	applyTarget()
 end
 
@@ -715,8 +734,14 @@ function GpsApp.setPatrols(list: { { position: Vector3, state: string } })
 	end
 end
 
--- Marks on the map (a heist's guards and cameras); an empty list clears them.
-function GpsApp.setMarks(list: { Mark })
+-- Marks on the map (a heist's guards and cameras, or with `group` something else's); an empty list
+-- clears that group's.
+function GpsApp.setMarks(own: { Mark }, group: string?)
+	markGroups[group or "heist"] = own
+	local list: { Mark } = {}
+	for _, members in markGroups do
+		table.move(members, 1, #members, #list + 1, list)
+	end
 	marks = list
 	if not patrolLayer then
 		return
@@ -731,6 +756,7 @@ function GpsApp.setMarks(list: { Mark })
 		end
 		d.Visible = true
 		d.Position = toMap(mark.position)
+		d.Size = UDim2.fromOffset(mark.size or 12, mark.size or 12)
 		d.BackgroundColor3 = mark.color
 	end
 	for i = #list + 1, #markDots do

@@ -251,7 +251,7 @@ local function update(dt: number)
 		m.Visible = true
 		m.BackgroundColor3 = mark.color
 		m.Position = toMap(mark.position)
-		m.Size = UDim2.fromOffset(12 / zoom, 12 / zoom)
+		m.Size = UDim2.fromOffset((mark.size or 12) / zoom, (mark.size or 12) / zoom)
 	end
 	for i = #marks + 1, #markPins do
 		markPins[i].Visible = false

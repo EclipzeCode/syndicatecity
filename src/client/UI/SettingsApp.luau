@@ -187,6 +187,11 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 	switchRow(privacy, "In search and Top 100", "listed", 16)
 	-- whether others can ask you along on their jobs (server: PartnerService)
 	switchRow(privacy, "Job invites from players", "partners", 52)
+
+	-- hot drops and the like (server: EventService)
+	local events = section(list, "Server events", 7)
+	events.Size = UDim2.new(1, 0, 0, 60)
+	switchRow(events, "Hot drops and crackdowns", "events", 16)
 	paint()
 end
 

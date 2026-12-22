@@ -894,6 +894,17 @@ Build 5 of the plan (`Config.Heist.Airfield`, `Heists/AirfieldSite`; what both s
 - **The loaned plane:** the host keeps it until it's put away for sitting idle. Wrecking it costs nothing beyond the load, and it isn't evidence.
 - **Testing:** `Debug:Invoke("heist", "Airfield")` or `"Docks"` calls a lone player about that one.
 
+## Server events: the hot drop — what's built
+
+Now and then the whole server gets a call. Server: `EventService` decides when and tells everyone, `Events/HotDrop` is the first event. Client: `EventController`. Numbers: `Config.Events`.
+
+- **When:** every 15 to 25 minutes, with at least three players who have events on. **Server events** in the phone's Settings turns them off: no news, no marks and no part in them.
+- **The crate:** it takes 45 seconds to come down by parachute at a roadside spot. Everyone's phone rings, with a card to go or not. The first one there straps it on and takes it to any of three buyers, for $4,000. Each crew member close by at the sale gets 40% of that on top.
+- **Taking it:** a car stopped right beside the carrier for four seconds takes the crate, like a rival's car. Nobody can for eight seconds after it changes hands, and a crew doesn't rob its own. Everyone sees where it is.
+- **Losing it:** it stays on the ground where the carrier goes down, is arrested or leaves. It doesn't go by boat or plane.
+- **The police:** three cars come for the first minute. Taking the crate with one nearby makes you wanted, and no buyer deals with a wanted player.
+- **Testing:** `Debug:Invoke("event", "hotdrop")` starts one, `Debug:Invoke("event", "land")` brings it down and `Debug:Invoke("event tests")` runs the tests for one player. The crew tests cover taking it off each other.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

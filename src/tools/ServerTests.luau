@@ -3740,12 +3740,24 @@ local BestsTests = require(script.Parent.ServerTestsBests)({ check = check, tele
 local Surprises = require(script.Parent.ServerTestsSurprises)({ check = check, teleport = teleport, waitFor = waitFor })
 local PartnerTests = require(script.Parent.ServerTestsPartners)({ check = check, teleport = teleport, waitFor = waitFor })
 local HeistTests = require(script.Parent.ServerTestsHeist)({ check = check, teleport = teleport, waitFor = waitFor })
+local EventTests = require(script.Parent.ServerTestsEvents)({ check = check, teleport = teleport, waitFor = waitFor })
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
 	end
 	table.clear(results)
 	failures = 0
+	services.EventService.debugPause(true)
+	if mode == "events" then
+		-- just the server event tests, one player (Debug:Invoke("event tests"))
+		services.JobService.debugPauseRuns(true)
+		services.RetaliationService.debugPauseDispatch(true)
+		services.TipService.debugPause(true)
+		local ok, err = pcall(EventTests.liveTests, services, Players:GetPlayers()[1])
+		check("server event tests ran", ok, err)
+		table.insert(results, `{failures} failure(s)`)
+		return table.concat(results, "\n")
+	end
 	if mode == "heist" then
 		-- just the heist tests, one player (Debug:Invoke("heist tests"))
 		services.JobService.debugPauseImpostors(true)
@@ -3775,6 +3787,8 @@ return function(services, mode: string?)
 			-- three players: the crew tests (see ServerTestsPartners)
 			ok, err = pcall(PartnerTests.crewTests, services, both[1], both[2], both[3])
 			check("crew tests ran", ok, err)
+			ok, err = pcall(EventTests.crewTests, services, both[1], both[2], both[3])
+			check("server event tests for three ran", ok, err)
 		else
 			ok, err = pcall(PartnerTests.pairTests, services, both[1], both[2])
 			check("partner tests ran", ok, err)
@@ -3896,6 +3910,8 @@ return function(services, mode: string?)
 		check("heist tests ran", ok, err)
 		services.HeistService.debugMinCrew(nil)
 		services.JobService.debugPauseRuns(true)
+		ok, err = pcall(EventTests.liveTests, services, player)
+		check("server event tests ran", ok, err)
 		ok, err = pcall(garageTests, services, player)
 		check("garage tests ran", ok, err)
 		ok, err = pcall(jouleTests, services, player)

@@ -103,6 +103,8 @@ type Cop = {
 	bent: boolean,
 	bribePrompt: ProximityPrompt,
 	bribed: { [Player]: boolean },
+	-- somewhere it's been called to (PoliceService.swarm), and until when (os.clock)
+	rally: { at: Vector3, untilTime: number, there: boolean }?,
 }
 
 local PoliceService = {}
@@ -707,6 +709,27 @@ local function nextPatrolNode(cop: Cop): string
 end
 
 local function patrol(cop: Cop, speed: number, dt: number, now: number)
+	local rally = cop.rally
+	if rally and now >= rally.untilTime then
+		cop.rally = nil
+		cop.car:SetAttribute("Rally", nil)
+		setSiren(cop, false)
+		returnToRoute(cop)
+	elseif rally then
+		if cop.car:GetAttribute("Siren") ~= true then
+			setSiren(cop, true)
+		end
+		local away = (cop.chassis.Position - rally.at).Magnitude
+		-- there: it circles the nearest streets, and comes back if they take it too far
+		if away > (if rally.there then POLICE.Swarm.Leash else POLICE.Swarm.Reach) then
+			rally.there = false
+			Driver.followRoads(cop.driver, rally.at, POLICE.Swarm.Speed, dt, now)
+			return
+		elseif not rally.there then
+			rally.there = true
+			returnToRoute(cop)
+		end
+	end
 	local arrived = Driver.advance(cop.driver, function()
 		return nextPatrolNode(cop)
 	end)
@@ -971,7 +994,7 @@ local function maintainFleet()
 	end
 	-- retire backup cars once they're idle and nobody is around to see it
 	for _, cop in table.clone(cops) do
-		if cop.beat == nil and cop.target == nil then
+		if cop.beat == nil and cop.target == nil and not cop.rally then
 			local nearPlayer = false
 			for _, player in Players:GetPlayers() do
 				local root = rootOf(player)
@@ -1151,6 +1174,44 @@ function PoliceService.spike(players: { Player }, position: Vector3, reach: numb
 	end
 	disable(nearest)
 	return nearest.car
+end
+
+-- Sends `count` extra police cars to `position` with their sirens on, for `seconds`; they keep an
+-- eye out there like any patrol, then drive off. Returns how many came.
+function PoliceService.swarm(position: Vector3, count: number, seconds: number): number
+	local came = 0
+	for _ = 1, count do
+		local spot = nil
+		for _, far in POLICE.Swarm.From do
+			spot = spot or Driver.findSpawn(rng, { around = position, near = NumberRange.new(260, far), nearOnly = true })
+		end
+		local cop = spawnCop(spot)
+		if cop then
+			cop.rally = { at = position, untilTime = os.clock() + seconds, there = false }
+			cop.car:SetAttribute("Rally", true)
+			came += 1
+		end
+	end
+	return came
+end
+
+-- Calls off every car a swarm brought.
+function PoliceService.endSwarm()
+	for _, cop in cops do
+		if cop.rally then
+			cop.rally.untilTime = 0
+		end
+	end
+end
+
+-- Whether a police car that's still running is within `reach` of `position`.
+function PoliceService.near(position: Vector3, reach: number): boolean
+	for _, cop in cops do
+		if cop.disabledUntil <= os.clock() and (cop.chassis.Position - position).Magnitude <= reach then
+			return true
+		end
+	end
+	return false
 end
 
 -- Calls `listener` at every arrest, before the fine or the interview.

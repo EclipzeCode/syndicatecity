@@ -66,6 +66,7 @@ local EVENTS = {
 	"BuyerOffer", -- server -> client: (offer: BuyerOffer?) a rival wants the load (nil: it's off the table)
 	"PartnerUpdate", -- server -> client: (update: PartnerUpdate) invites and news about a partner
 	"HeistUpdate", -- server -> client: (update: HeistUpdate) a heist call, and how the crew's heist is going
+	"EventUpdate", -- server -> client: (view: EventView) what the server event is up to (EventService)
 	"RunUpdated", -- server -> client: (run: RunView?) the cargo's state and the bonuses still on (nil: no run)
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)

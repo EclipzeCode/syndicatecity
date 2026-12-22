@@ -780,6 +780,9 @@ local Config = {
 		-- a car that keeps getting stuck, or ends up in the water, is replaced somewhere out of sight
 		StuckReversesBeforeRespawn = 4,
 		StuckWindowSeconds = 20,
+		-- cars called to one spot (PoliceService.swarm): they come from up to From studs off, at
+		-- Speed, circle once they're within Reach, and turn back past Leash
+		Swarm = { From = { 700, 1500 }, Speed = 85, Reach = 70, Leash = 220 },
 
 		-- How patrols notice players. Each patrol car runs its own encounter:
 		--   Patrolling -> Observing (it can see something suspicious; suspicion builds)
@@ -1707,6 +1710,49 @@ local Config = {
 		GapSeconds = 20,
 		ArrestSeconds = 60,
 		VeteranContracts = 10,
+	},
+
+	-- Things that happen to the whole server (server: EventService, Events/). Anyone can switch
+	-- them off in the phone's Settings: no news, no marks, and no part in them.
+	Events = {
+		Enabled = true,
+		-- one comes every so many seconds, once this many players want them
+		Every = { 15 * 60, 25 * 60 },
+		MinPlayers = 3,
+		-- with too few players when one's due, it waits this long after there are enough
+		ShortSeconds = 120,
+		-- A valuable crate comes down somewhere. The first one there takes it to any of three
+		-- buyers; anyone can take it off them on the way.
+		HotDrop = {
+			Pay = 4000,
+			-- each of the carrier's crew who's within MateDistance at the sale, on top
+			MateShare = 0.4,
+			MateDistance = 80,
+			-- it falls for FallSeconds from FallHeight, and is written off after UnclaimedSeconds on
+			-- the ground, or RunSeconds after the first one took it
+			FallSeconds = 45,
+			FallHeight = 260,
+			UnclaimedSeconds = 300,
+			RunSeconds = 420,
+			GrabSeconds = 1.5,
+			-- the police come for the first SwarmSeconds after it lands. Taking it with one within
+			-- SwarmReach makes you wanted; otherwise it's GrabHeat
+			SwarmSeconds = 60,
+			SwarmCars = 3,
+			SwarmReach = 160,
+			GrabHeat = 15,
+			-- a car stopped beside the carrier (Retaliation.CatchDistance and CatchMaxSpeed, like a
+			-- rival's) for TakeSeconds takes it; nobody can for SafeSeconds after it changes hands
+			TakeSeconds = 4,
+			SafeSeconds = 8,
+			-- buyers wait by the road, this many seconds' drive from where it lands and this far
+			-- apart. Pulling up within SellDistance sells it, unless you're wanted
+			Buyers = 3,
+			BuyerSeconds = { 35, 110 },
+			BuyerSpacing = 450,
+			SellDistance = 24,
+			SellMaxSpeed = 16,
+		},
 	},
 
 	Debug = {
