@@ -246,6 +246,56 @@ return function(helpers)
 		Dealer.debugReset(player)
 		check("the repair puts it back", (Dealer.repair(player, "Plane")) and (Vehicles.canTakeOut(player, "Plane")))
 
+		-- v0.10 the car kiosks in the parking lots: any car you own, onto a free bay
+		local kiosks = CS:GetTagged(Config.Tags.CarKiosk)
+		check("the parking lots have car kiosks", #kiosks >= 15, #kiosks)
+		local screen, bays = nil, {}
+		for _, k in kiosks do
+			local found = {}
+			for _, c in k:GetChildren() do
+				if c.Name == "Bay" then
+					table.insert(found, c)
+				end
+			end
+			if #found == 2 then
+				screen, bays = k, found
+				break
+			end
+		end
+		check("one with two bays", screen ~= nil)
+		if screen then
+			Vehicles.debugClearCooldown(player)
+			check("away from a kiosk, nothing comes", not (Vehicles.takeOutAtKiosk(player, "Sedan")))
+			teleport(player, screen.Position - screen.CFrame.LookVector * 3)
+			task.wait(0.2)
+			local savedVan = data.cars.Van
+			data.cars.Van = nil
+			check("a car you don't own doesn't come", not (Vehicles.takeOutAtKiosk(player, "Van")))
+			data.cars.Van = savedVan
+			check("nor a boat", not (Vehicles.takeOutAtKiosk(player, "Boat")))
+			local function onBay(car: Model?): BasePart?
+				for _, b in bays do
+					local flat = (car and car:GetPivot().Position or Vector3.zero) - b.Position
+					if car and Vector3.new(flat.X, 0, flat.Z).Magnitude < 3 then
+						return b
+					end
+				end
+				return nil
+			end
+			Vehicles.debugClearCooldown(player)
+			local took, why = Vehicles.takeOutAtKiosk(player, "Sedan")
+			local kioskCar = Vehicles.getPlayerCar(player)
+			local firstBay = onBay(kioskCar)
+			check("a car you own comes out onto a bay", took and firstBay ~= nil, why)
+			-- your own car on the bay doesn't block it: it's put away
+			Vehicles.debugClearCooldown(player)
+			local tookAgain, whyAgain = Vehicles.takeOutAtKiosk(player, "Sedan")
+			task.wait(0.3)
+			local again = Vehicles.getPlayerCar(player)
+			check("(again)", tookAgain, whyAgain)
+			check("taking another puts the first away", kioskCar ~= nil and kioskCar.Parent == nil and again ~= nil and onBay(again) ~= nil)
+		end
+
 		-- v0.6 slots: a car and a craft at once; a craft replaces a craft, never the car
 		local slotAt = rootOf(player).Position + Vector3.new(0, 4, 40)
 		local slotCar = Vehicles.debugGive(player, "Sedan", CFrame.new(slotAt))

@@ -36,6 +36,7 @@ local FUNCTIONS = {
 	"BuyMod", -- (carType: string, mod: string) -> (ok: boolean, err: string?)  at the back-lot garage
 	"RepairCraft", -- (vehicleType: string) -> (ok: boolean, err: string?)  at a boat or plane office (v0.6)
 	"TakeOutCraft", -- (vehicleType: string) -> (ok: boolean, err: string?)  from the office you stand at (v0.6)
+	"KioskTakeOut", -- (carType: string) -> (ok: boolean, err: string?)  a car you own, at the parking lot's kiosk (v0.10)
 	-- a bent cop on the inside (server: InsiderService)
 	"GetInsider", -- () -> InsiderView
 	"HireInsider", -- () -> (ok: boolean, err: string?)

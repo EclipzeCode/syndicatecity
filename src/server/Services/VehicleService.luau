@@ -540,6 +540,63 @@ function VehicleService.takeOutCraft(player: Player, vehicleType: unknown): (boo
 	return false, "Nowhere to put it right now"
 end
 
+-- v0.10 The kiosk (Tools.CarKiosks) the player is standing at, if any.
+local KIOSK_REACH = 14
+function VehicleService.kioskAt(player: Player): BasePart?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local at = character:GetPivot().Position
+	for _, screen in CollectionService:GetTagged(Config.Tags.CarKiosk) do
+		if screen:IsA("BasePart") and (screen.Position - at).Magnitude <= KIOSK_REACH then
+			return screen
+		end
+	end
+	return nil
+end
+
+-- v0.10 Takes a car the player owns out at the parking lot's kiosk they're standing at, onto
+-- one of its bays nobody else's vehicle is on (their own car there doesn't count: it's put away).
+function VehicleService.takeOutAtKiosk(player: Player, vehicleType: unknown): (boolean, string?)
+	if typeof(vehicleType) ~= "string" or isCraftType(vehicleType) or not Config.Vehicles.Types[vehicleType] then
+		return false, "Bad request"
+	end
+	local screen = VehicleService.kioskAt(player)
+	if not screen then
+		return false, "Walk up to the parking lot's car kiosk"
+	end
+	local mine = slotFor(vehicleType)[player]
+	for _, pad in screen:GetChildren() do
+		if pad.Name ~= "Bay" or not pad:IsA("BasePart") then
+			continue
+		end
+		local taken = false
+		for _, other in CollectionService:GetTagged(VEHICLE_TAG) do
+			local chassis = (other :: Model).PrimaryPart
+			if other ~= mine and chassis and (chassis.Position - pad.Position).Magnitude < 10 then
+				taken = true
+				break
+			end
+		end
+		if not taken then
+			return takeOut(player, vehicleType, pad)
+		end
+	end
+	return false, "Both bays are taken. Wait for one to clear."
+end
+
+local function onKiosk(screen: BasePart)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Get a car"
+	prompt.ObjectText = (screen:GetAttribute("Lot") :: string?) or "Parking"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.3
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = screen
+end
+
 local function onSpawnPad(pad: BasePart)
 	local vehicleType = (pad:GetAttribute("VehicleType") :: string?) or "Sedan"
 	-- boats and planes are taken out at their office (VehicleService.takeOutCraft)
@@ -1011,6 +1068,14 @@ function VehicleService.init()
 	Remotes.func("TakeOutCraft").OnServerInvoke = function(player: Player, vehicleType: unknown)
 		return VehicleService.takeOutCraft(player, vehicleType)
 	end
+	Remotes.func("KioskTakeOut").OnServerInvoke = function(player: Player, vehicleType: unknown)
+		return VehicleService.takeOutAtKiosk(player, vehicleType)
+	end
+	for _, screen in CollectionService:GetTagged(Config.Tags.CarKiosk) do
+		if screen:IsA("BasePart") then
+			onKiosk(screen)
+		end
+	end
 
 	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
 		if pad:IsA("BasePart") then
@@ -1070,6 +1135,11 @@ end
 
 -- Studio test hook: runs the idle check on the player's craft as if nobody had sat in it for
 -- `seconds`.
+-- Lets the player take a car out again straight away (the spawn cooldown forgotten).
+function VehicleService.debugClearCooldown(player: Player)
+	lastSpawn[player] = nil
+end
+
 function VehicleService.debugIdle(player: Player, seconds: number)
 	local car = playerCraft[player]
 	if car then

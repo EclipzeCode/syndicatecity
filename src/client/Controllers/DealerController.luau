@@ -7,6 +7,9 @@
 -- v0.6 the same panel opens at the boat and plane offices (parts tagged CraftDealer: the marinas
 -- and the airstrip's hangar): buy the boat or plane (rank permitting), repair a wrecked one, and
 -- take it out onto the office's own spot.
+--
+-- v0.10 and at the car kiosk in every parking lot (parts tagged CarKiosk): pick any car you own
+-- and it's brought out onto one of the kiosk's bays.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -31,6 +34,7 @@ local buyPaint = Remotes.func("BuyPaint")
 local buyMod = Remotes.func("BuyMod")
 local repairCraft = Remotes.func("RepairCraft")
 local takeOutCraft = Remotes.func("TakeOutCraft")
+local kioskTakeOut = Remotes.func("KioskTakeOut")
 
 local DealerController = {}
 
@@ -43,8 +47,8 @@ local title: TextLabel
 local subtitle: TextLabel
 local body: Frame
 local statusLabel: TextLabel
--- "dealer" (the showroom), "garage" (the mods) or "craft" (a boat or plane office), or nil
--- while closed
+-- "dealer" (the showroom), "garage" (the mods), "craft" (a boat or plane office) or "kiosk" (a
+-- parking lot's car kiosk), or nil while closed
 local mode: string? = nil
 -- at a boat or plane office: the office part (its VehicleType and Lot)
 local office: BasePart? = nil
@@ -338,6 +342,44 @@ local function paintCraft(view: DealerView)
 	end
 end
 
+-- v0.10 a parking lot's kiosk: the cars you own, each a tap away
+local function paintKiosk(view: DealerView)
+	local order = 0
+	for _, car in view.cars do
+		if not car.owned then
+			continue
+		end
+		order += 1
+		local r = row(order, 52)
+		Theme.label({ Text = car.type, Font = F.Bold, TextSize = 15, Size = UDim2.new(1, -120, 0, 18), Parent = r })
+		local fitted = {}
+		for _, mod in { "boost", "offroad", "sports", "brakes" } do
+			if (car.mods and car.mods[mod]) or (mod == "boost" and car.boost) then
+				table.insert(fitted, mod)
+			end
+		end
+		Theme.label({
+			Text = if #fitted > 0 then `Fitted: {table.concat(fitted, ", ")}` else "Stock",
+			TextSize = 12,
+			TextColor3 = C.TextDim,
+			Size = UDim2.new(1, -120, 0, 14),
+			Position = UDim2.fromOffset(0, 19),
+			Parent = r,
+		})
+		local b = button(r, "Bring it out", true, UDim2.new(1, 0, 0, 4))
+		b.Activated:Connect(function()
+			attempt(function()
+				return kioskTakeOut:InvokeServer(car.type)
+			end, function()
+				DealerController.close()
+			end)
+		end)
+	end
+	if order == 0 then
+		Theme.label({ LayoutOrder = 1, Text = "You don't own a car yet. Buy one at Pinehaven Motors.", TextWrapped = true, TextSize = 13, Size = UDim2.new(1, 0, 0, 40), Parent = body })
+	end
+end
+
 refresh = function()
 	local current = mode
 	if not current then
@@ -357,8 +399,11 @@ refresh = function()
 	local v = view :: any
 	subtitle.Text = if current == "garage"
 		then `Dirty cash {Theme.money(v.dirty)} · no questions asked`
+		elseif current == "kiosk" then "Pick a car. It's brought to a bay here."
 		else `Clean money {Theme.money(v.clean)}`
-	if current == "garage" then
+	if current == "kiosk" then
+		paintKiosk(v)
+	elseif current == "garage" then
 		paintGarage(v)
 	elseif current == "craft" then
 		paintCraft(v)
@@ -373,8 +418,11 @@ function DealerController.open(which: string, at: BasePart?)
 	title.Text = if which == "garage"
 		then "Back-lot garage"
 		elseif which == "craft" and at then `{(at:GetAttribute("Lot") :: string?) or at.Name} office`
+		elseif which == "kiosk" and at then (at:GetAttribute("Lot") :: string?) or "Parking"
 		else "Pinehaven Motors"
 	setStatus("")
+	-- (a kiosk lists only the few cars you own)
+	panel.Size = UDim2.fromOffset(340, if which == "kiosk" then 250 else 400)
 	panel.Visible = true
 	task.spawn(refresh)
 end
@@ -430,6 +478,8 @@ function DealerController.init()
 			DealerController.open("garage")
 		elseif parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.CraftDealer) then
 			DealerController.open("craft", parent)
+		elseif parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.CarKiosk) then
+			DealerController.open("kiosk", parent)
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -443,7 +493,11 @@ function DealerController.init()
 			task.wait(0.5)
 			if mode then
 				local character = player.Character
-				local tag = if mode == "garage" then Config.Tags.ChopShop elseif mode == "craft" then Config.Tags.CraftDealer else Config.Tags.Dealer
+				local tag = if mode == "garage"
+					then Config.Tags.ChopShop
+					elseif mode == "craft" then Config.Tags.CraftDealer
+					elseif mode == "kiosk" then Config.Tags.CarKiosk
+					else Config.Tags.Dealer
 				local near = false
 				for _, part in CollectionService:GetTagged(tag) do
 					if character and part:IsA("BasePart") and (part.Position - character:GetPivot().Position).Magnitude <= Config.Dealership.Reach + 6 then

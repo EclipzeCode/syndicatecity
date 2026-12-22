@@ -1531,6 +1531,9 @@ local Config = {
 		Dropoff = "DropoffPoint",
 		Patrol = "PolicePatrol",
 		CarSpawn = "CarSpawn",
+		-- v0.10 the call points in every parking lot (Tools.CarKiosks; their bays are children
+		-- named Bay): any car you own, taken out onto a free bay (VehicleService)
+		CarKiosk = "CarKiosk",
 		PoliceRelease = "PoliceRelease",
 		Bank = "BankPoint",
 		-- security cameras (fixed), the mounts roaming cameras move between, and where shop and
