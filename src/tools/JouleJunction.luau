@@ -28,6 +28,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Fountains = require(script.Parent.Fountains)
 local Meshes = require(script.Parent.Meshes)
+local Interiors = require(script.Parent.Interiors)
 
 local JouleJunction = {}
 
@@ -530,6 +531,15 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 		for i, dx in { -30, 0, 30 } do
 			Meshes.place(town, "CarPlinth", frame * CFrame.new(dx, 0, -26), { light = { 20, 0.6, rgb(255, 226, 180) } })
 			kit.displayCar(town, frame * CFrame.new(dx, 0.7, -26) * CFrame.Angles(0, math.rad(25 + i * 8), 0), ({ rgb(24, 26, 32), GOLD, rgb(196, 30, 44) })[i], ({ "Kestrel", "Seraph", "Voltaic" })[i])
+		end
+		if template then
+			-- (v0.10) inside: the fit-out, and a car on each turntable
+			Interiors.showroom(town, at, { name = "JOULE EXOTICS", color = rgb(34, 36, 48), accent = GOLD, letter = function(board, words, color)
+				kit.letterSign(board, Enum.NormalId.Front, Vector2.new(480, 52), words, Enum.Font.GothamBlack, color, 0.3)
+			end })
+			for i, side in { -1, 1 } do
+				kit.displayCar(town, at * CFrame.new(side * 18.5, 0.75, 1) * CFrame.Angles(0, math.rad(side * -30), 0), ({ rgb(236, 238, 242), rgb(38, 92, 190) })[i], ({ "Voltaic", "Seraph" })[i])
+			end
 		end
 		local desk = kit.counter(town, "Joule Exotics", Config.Tags.Dealer, (frame * CFrame.new(0, 0, -8)).Position, "Showroom", GOLD)
 		desk:SetAttribute("Shop", "Joule Exotics")
@@ -1168,8 +1178,8 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 			for i = 0, 2 do
 				table.insert(things, { "Bookshelf", side * (19 + i * 8.2), 26.6 })
 			end
-			for _, dz in { -13, 3 } do
-				table.insert(things, { "DiningTable", side * 20, dz, 45, 0.95, { Cushion = rgb(44, 92, 78) } })
+			for _, dz in { -14, 0 } do
+				Interiors.readingTable(model, at * CFrame.new(side * 20, 0.3, dz), rgb(44, 92, 78))
 			end
 			table.insert(things, { "Armchair", side * 30, 15, side * 35, 1, { Cushion = rgb(120, 60, 50) } })
 		end
@@ -1453,6 +1463,7 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 		end
 	end
 	if not heightsOnly then
+		Interiors.finishAll(town)
 		kit.flush(town, map)
 	end
 
@@ -1461,6 +1472,7 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 	town.Name = "JouleHeights"
 	kit.withRng(7301, heights)
 	kit.cameraMount(town, { place = "Joule Heights", base = Vector3.new(VX[4] + 22, TOP, VZ[2] + 26), target = Vector3.new(VX[4], 1, VZ[2]), fixed = false })
+	Interiors.finishAll(town)
 	kit.flush(town, map)
 end
 

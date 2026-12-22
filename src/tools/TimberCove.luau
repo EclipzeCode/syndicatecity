@@ -201,7 +201,7 @@ function TimberCove.build(map: Instance, kit)
 		model.Name = name
 		local w, h, d = size.X, size.Y, size.Z
 		local wall, doorHeight = rgb(206, 160, 112), 10
-		box(model, frame, "Floor", Vector3.zero, Vector3.new(w, 0.3, d), rgb(164, 112, 74), { CastShadow = false })
+		box(model, frame, "Floor", Vector3.zero, Vector3.new(w - 0.2, 0.3, d - 0.2), rgb(164, 112, 74), { CastShadow = false })
 		for x = -w / 2 + 4, w / 2 - 2, 4 do
 			box(model, frame, "FloorSeam", Vector3.new(x, 0.3, 0), Vector3.new(0.12, 0.02, d - 2), BEAM, { CastShadow = false, CanCollide = false })
 		end

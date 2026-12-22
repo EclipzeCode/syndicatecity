@@ -187,7 +187,12 @@ end
 local function strip(parent: Instance, name: string, points: { Vector3 }, inward: { Vector3 }, inset: { number }, width: number, height: number, y: number, color: Color3)
 	local line: { Vector3 } = {}
 	for i, p in points do
-		table.insert(line, p + inward[i] * inset[i])
+		local q = p + inward[i] * inset[i]
+		-- (points can land on each other once they're moved in: no direction between them, and a
+		-- bend worked out from one would be NaN)
+		if #line == 0 or (q - line[#line]).Magnitude > 0.05 then
+			table.insert(line, q)
+		end
 	end
 	for i = 1, #line - 1 do
 		local a, b = line[i], line[i + 1]

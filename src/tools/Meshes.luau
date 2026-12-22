@@ -83,6 +83,7 @@ end
 function Meshes.unseen(part: BasePart)
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.Scale = Vector3.zero -- (an empty one is drawn as a small cube)
 	mesh.Parent = part
 	part.Transparency = 0
 	part.CastShadow = false

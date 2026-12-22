@@ -1521,6 +1521,19 @@ local function pinehavenTests(services)
 		signs += if d.Name == "ShopSign" then 1 else 0
 		has[d.Name] = true
 	end
+	-- the finished rooms, and nothing in the map overlapping, lost or drawn where it shouldn't be
+	local finished, lost, cubes = 0, 0, 0
+	for _, d in map:GetDescendants() do
+		finished += if d.Name == "Finish" and d.Parent and d.Parent:FindFirstChild("Ceiling") then 1 else 0
+		lost += if d:IsA("BasePart") and d.Position.Y < -500 then 1 else 0
+		cubes += if d:IsA("SpecialMesh") and d.MeshType == Enum.MeshType.FileMesh and d.MeshId == "" and d.Scale ~= Vector3.zero then 1 else 0
+	end
+	check("every hall in Joule Junction and the Heights is finished inside", finished == 24, finished)
+	check("no part is lost under the world", lost == 0, lost)
+	check("the camera's panes don't show", cubes == 0, cubes)
+	local overlaps = require(script.Parent.FaceScan).scan(map)
+	local first = overlaps[1]
+	check("no two faces overlap anywhere in the map", #overlaps == 0, if first then `{#overlaps}: {first.a:GetFullName()} / {first.b.Name} at {first.at}` else 0)
 	check("Pinehaven's shops have signs of their own", signs >= 15, signs)
 	check("and it has its chapel, Pine Diner, benches, hydrants and power lines", has.Tower and has.Diner and has.Bench and has.Hydrant and has.PowerPole and has.Wire)
 	local releases = CollectionService:GetTagged(Config.Tags.PoliceRelease)

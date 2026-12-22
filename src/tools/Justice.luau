@@ -360,7 +360,7 @@ function Justice.build(map: Instance, kit)
 	paved(station, STATION, "Forecourt", Vector3.new(-75, 0.3, -116), Vector2.new(150, 32), Palette.Sidewalk)
 	paved(station, STATION, "Apron", Vector3.new(-75, 0.3, -38), Vector2.new(150, 136), Palette.Sidewalk)
 	paved(station, STATION, "BackLane", Vector3.new(0, 0.29, 44), Vector2.new(300, 26), Palette.Asphalt)
-	paved(station, STATION, "Path", Vector3.new(80, 0.3, 37), Vector2.new(10, 50), Palette.Sidewalk)
+	paved(station, STATION, "Path", Vector3.new(80, 0.34, 37), Vector2.new(10, 50), Palette.Sidewalk)
 	for _, hedge in { { Vector3.new(-128, 0.3, -131), Vector3.new(44, 3, 2.4) }, { Vector3.new(-22, 0.3, -131), Vector3.new(44, 3, 2.4) } } do
 		box(station, STATION, "Hedge", hedge[1], hedge[2], Palette.GrassDark)
 	end

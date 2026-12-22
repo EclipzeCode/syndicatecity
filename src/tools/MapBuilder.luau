@@ -41,6 +41,7 @@ local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
 local Justice = require(script.Parent.Justice)
 local PinehavenDetail = require(script.Parent.PinehavenDetail)
+local Interiors = require(script.Parent.Interiors)
 local Farmstead = require(script.Parent.Farmstead)
 local Optimize = require(script.Parent.Optimize)
 local DocksDetail = require(script.Parent.DocksDetail)
@@ -3897,6 +3898,14 @@ local function dealership(parent: Instance, x0: number, z0: number, x1: number, 
 			Position = Vector3.new(cx, SIDEWALK_TOP + 0.2, front + 28),
 			Transparency = 1,
 		})
+		Interiors.showroom(showroom, CFrame.new(cx, SIDEWALK_TOP, front + 28), {
+			name = "PINEHAVEN MOTORS",
+			color = Color3.fromRGB(176, 40, 46),
+			accent = Color3.fromRGB(240, 236, 228),
+			letter = function(board: BasePart, words: string, color: Color3)
+				letterSign(board, Enum.NormalId.Front, Vector2.new(480, 52), words, Enum.Font.GothamBlack, color, 0.3)
+			end,
+		})
 		-- the turntables' tops are 0.75 up
 		for i, x in { -half / 2, half / 2 } do
 			local at = Vector3.new(cx + x, SIDEWALK_TOP + 0.75, front + 29)
@@ -4624,7 +4633,7 @@ function MapBuilder.buildWaterways(): string
 		part(holder, {
 			Name = "Jetty",
 			Size = Vector3.new(length, 1, 8),
-			CFrame = CFrame.lookAt(Vector3.new(middle.X, SIDEWALK_TOP - 0.5, middle.Z), Vector3.new(def.jettyTo.X, SIDEWALK_TOP - 0.5, def.jettyTo.Z)) * CFrame.Angles(0, math.rad(90), 0),
+			CFrame = CFrame.lookAt(Vector3.new(middle.X, SIDEWALK_TOP - 0.46, middle.Z), Vector3.new(def.jettyTo.X, SIDEWALK_TOP - 0.46, def.jettyTo.Z)) * CFrame.Angles(0, math.rad(90), 0),
 			Color = Palette.Wood,
 		})
 		local pad = part(holder, {
@@ -4793,6 +4802,10 @@ end
 
 -- v0.10 Rebuilds just Joule Heights (Tools.JouleJunction) in the finished map; its roads come with
 -- rebuildRoads.
+function MapBuilder.kit()
+	return builderKit()
+end
+
 function MapBuilder.rebuildHeights()
 	local map = workspace:FindFirstChild("Map")
 	assert(map, "build the map first")
