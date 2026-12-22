@@ -133,10 +133,10 @@ function WorldService.publishPlaces(): number
 		add(p.Name, "bank", p.Position)
 	end
 	for _, p in tagged(T.PoliceRelease) do
-		add("Police station", "police", p.Position)
+		add("Central Precinct", "police", p.Position)
 	end
 	for _, p in tagged(T.JailRelease) do
-		add("Pinehaven jail", "jail", p.Position)
+		add("Ironhold Penitentiary", "jail", p.Position)
 	end
 	for _, p in tagged(T.Vendor) do
 		add(p.Name, "market", p.Position)

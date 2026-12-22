@@ -1,5 +1,5 @@
 --!strict
--- The jail behind Pinehaven's police station (rules: Police/Jail; numbers and the full story:
+-- Ironhold Penitentiary, between the city and Pinehaven (rules: Police/Jail; numbers and the full story:
 -- Config.Jail). A sentence handed out in the interview room (InterrogationService) is served
 -- here: the player is put in the yard and the clock counts down while they're online. What they
 -- owe is in their save (Data.sentence), so leaving doesn't get them out; they're back in the
@@ -196,7 +196,7 @@ function JailService.jail(player: Player, knockedOut: boolean?, line: string?)
 	placeInYard(player)
 	setAttributes(player)
 	push(player)
-	local text = line or `Pinehaven Jail: {Jail.clock(data.sentence)} to serve.`
+	local text = line or `Ironhold: {Jail.clock(data.sentence)} to serve.`
 	if taken > 0 then
 		text ..= ` ${taken} in cash confiscated.`
 	end
@@ -249,7 +249,7 @@ function JailService.escape(player: Player, roll: number?): (boolean, string)
 	offers[player] = nil
 	data.escaped = CFG.EscapeClearSeconds
 	moveTo(player, TAGS.JailOutside)
-	EvidenceService.record(player, "jailbreak", CFG.EscapeEvidence, { face = true, place = "Pinehaven Jail" })
+	EvidenceService.record(player, "jailbreak", CFG.EscapeEvidence, { face = true, place = "Ironhold Penitentiary" })
 	HeatService.raiseTo(player, CFG.EscapeHeat)
 	setAttributes(player)
 	push(player)
@@ -381,7 +381,7 @@ function JailService.init()
 				end
 				task.wait(0.5)
 				if player.Parent == Players then
-					JailService.jail(player, false, `Back to Pinehaven Jail: {Jail.clock(data.sentence)} still to serve.`)
+					JailService.jail(player, false, `Back to Ironhold: {Jail.clock(data.sentence)} still to serve.`)
 				end
 			end)
 		else

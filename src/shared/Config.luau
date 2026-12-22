@@ -1230,7 +1230,7 @@ local Config = {
 		Rooms = 4,
 	},
 
-	-- The jail behind Pinehaven's station (server: JailService, rules in Police/Jail). A sentence
+	-- Ironhold Penitentiary, halfway between the city and Pinehaven (Tools/Justice; server: JailService, rules in Police/Jail). A sentence
 	-- is served in the yard, counting down online time only; it's saved, and a player who leaves
 	-- comes back to it. Going in costs all the dirty cash they carry (the cargo and the car are
 	-- already gone with the arrest), and nothing works from a cell: no contracts, bank, market,

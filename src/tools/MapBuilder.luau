@@ -39,6 +39,7 @@ local JouleJunction = require(script.Parent.JouleJunction)
 local CarKiosks = require(script.Parent.CarKiosks)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
+local Justice = require(script.Parent.Justice)
 local Farmstead = require(script.Parent.Farmstead)
 local Optimize = require(script.Parent.Optimize)
 local DocksDetail = require(script.Parent.DocksDetail)
@@ -375,6 +376,7 @@ local function defineRoads()
 	JouleJunction.roads(plan)
 	Airfield.roads(plan)
 	TimberCove.roads(plan)
+	Justice.roads(plan)
 end
 
 -- Where roads of different kinds meet, their ends overlap (each piece runs a little past its
@@ -1572,17 +1574,7 @@ local function policeStationBlock(parent: Instance, x0: number, z0: number, x1: 
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.Parent = gui
 	model.Parent = parent
-
-	-- busted players are released out front
-	local release = part(parent, {
-		Name = "PoliceRelease",
-		Size = Vector3.new(6, 1, 6),
-		Position = Vector3.new(cx, SIDEWALK_TOP + 0.5, cz + sz / 2 - 10),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-	})
-	CollectionService:AddTag(release, Config.Tags.PoliceRelease)
+	-- (v0.10 busted players are let out at the Central Precinct now: Tools/Justice)
 end
 
 -- The bank: a stone building with columns facing the police station across the street (-X), and
@@ -3781,148 +3773,15 @@ local function pinehavenPolice(parent: Instance, x0: number, z0: number, x1: num
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
-		label.Text = "PINEHAVEN POLICE"
+		label.Text = "PINEHAVEN SHERIFF"
 		label.Font = Enum.Font.GothamBlack
 		label.TextScaled = true
 		label.TextColor3 = Color3.new(1, 1, 1)
 		label.Parent = gui
 	end
 
-	-- the jail: well back from the station, in grounds of its own. The walls are the size of its
-	-- mesh, however big the block
-	local jail = Instance.new("Model")
-	jail.Name = "PinehavenJail"
+	-- (v0.10 the jail that stood behind is Ironhold's now: Tools/Justice) its grounds stay
 	local jz0, jz1 = front + 122, front + 270
-	local jx0, jx1 = cx - 41, cx + 41
-	local jcx, jcz = (jx0 + jx1) / 2, (jz0 + jz1) / 2
-	-- the jail mesh (art/blender/buildings.py) draws the walls, wire, cell block and tower over
-	-- the Parts below, which then only collide
-	local jailTemplate = buildingTemplate("PinehavenJail")
-	if jailTemplate then
-		local look = placeTemplate(jail, jailTemplate, Vector3.new(jcx, SIDEWALK_TOP, jcz), Vector3.new(0, 0, -1), nil, "JailBuilding")
-		lookOnly(look)
-		local face = look:FindFirstChild("Face") :: BasePart?
-		if face then
-			letterSign(face, Enum.NormalId.Front, Vector2.new(480, 70), "PINEHAVEN COUNTY JAIL", Enum.Font.GothamBlack, Color3.new(1, 1, 1))
-		end
-	end
-	local function solidOnly(p: BasePart)
-		if jailTemplate then
-			p.Transparency = 1
-		end
-	end
-	local yard = part(jail, {
-		Name = "JailYard",
-		Size = Vector3.new(jx1 - jx0, 0.2, jz1 - jz0),
-		Position = Vector3.new(jcx, SIDEWALK_TOP + 0.1, jcz),
-		Color = Palette.Curb,
-		CastShadow = false,
-	})
-	yard:SetAttribute("Surface", "paved")
-	local wallHeight, wallColor = 16, Color3.fromRGB(150, 146, 140)
-	for _, w in {
-		{ Vector3.new(jcx, 0, jz0), Vector3.new(jx1 - jx0 + 2, 0, 2) },
-		{ Vector3.new(jcx, 0, jz1), Vector3.new(jx1 - jx0 + 2, 0, 2) },
-		{ Vector3.new(jx0, 0, jcz), Vector3.new(2, 0, jz1 - jz0 + 2) },
-		{ Vector3.new(jx1, 0, jcz), Vector3.new(2, 0, jz1 - jz0 + 2) },
-	} do
-		solidOnly(part(jail, {
-			Name = "JailWall",
-			Size = Vector3.new(w[2].X, wallHeight, w[2].Z),
-			Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight / 2, 0),
-			Color = wallColor,
-			Material = Enum.Material.Concrete,
-		}))
-		if not jailTemplate then
-			-- the wire sits right on the wall's top, the same footprint
-			part(jail, {
-				Name = "JailWire",
-				Size = Vector3.new(w[2].X, 1, w[2].Z),
-				Position = w[1] + Vector3.new(0, SIDEWALK_TOP + wallHeight + 0.5, 0),
-				Color = Color3.fromRGB(60, 60, 66),
-				Material = Enum.Material.DiamondPlate,
-				CanCollide = false,
-			})
-		end
-	end
-	solidOnly(part(jail, {
-		Name = "CellBlock",
-		Size = Vector3.new(jx1 - jx0 - 20, 14, 26),
-		Position = Vector3.new(jcx, SIDEWALK_TOP + 7, jz0 + 22),
-		Color = Color3.fromRGB(178, 170, 156),
-		Material = Enum.Material.Concrete,
-	}))
-	if not jailTemplate then
-		for i = -2, 2 do
-			part(jail, {
-				Name = "CellWindow",
-				Size = Vector3.new(4, 2, 0.3),
-				Position = Vector3.new(jcx + i * 12, SIDEWALK_TOP + 10, jz0 + 35.1),
-				Color = Color3.fromRGB(40, 40, 46),
-			})
-		end
-	end
-	solidOnly(part(jail, {
-		Name = "Watchtower",
-		Size = Vector3.new(8, 26, 8),
-		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 13, jz1 - 4),
-		Color = wallColor,
-	}))
-	solidOnly(part(jail, {
-		Name = "WatchtowerCab",
-		Size = Vector3.new(11, 6, 11),
-		Position = Vector3.new(jx1 - 4, SIDEWALK_TOP + 29, jz1 - 4),
-		Color = Palette.PoliceNavy,
-	}))
-
-	-- what JailService works with (no random numbers): the yard inside the walls, as a box the
-	-- inmates are kept in (they stand in the open part, OpenFrom studs back from the front wall,
-	-- clear of the cell block); the loose drain grate in the back corner, away from the tower;
-	-- the pavement an escape comes out on, behind the back wall; and the release point in front
-	-- of the station
-	local cell = part(jail, {
-		Name = "JailCell",
-		Size = Vector3.new(jx1 - jx0 - 2, 30, jz1 - jz0 - 2),
-		Position = Vector3.new(jcx, SIDEWALK_TOP + 15, jcz),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	cell:SetAttribute("OpenFrom", 44)
-	CollectionService:AddTag(cell, Config.Tags.JailCell)
-	local drain = part(jail, {
-		Name = "JailDrain",
-		Size = Vector3.new(5, 0.3, 4),
-		Position = Vector3.new(jx0 + 10, SIDEWALK_TOP + 0.3, jz1 - 3.5),
-		Color = Color3.fromRGB(52, 52, 56),
-		Material = Enum.Material.DiamondPlate,
-	})
-	CollectionService:AddTag(drain, Config.Tags.JailEscape)
-	local outsideAt = Vector3.new(jx0 + 10, SIDEWALK_TOP + 0.1, jz1 + 4)
-	local outside = part(jail, {
-		Name = "JailOutside",
-		Size = Vector3.new(2, 0.2, 2),
-		CFrame = CFrame.lookAt(outsideAt, outsideAt + Vector3.new(0, 0, 1)),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CastShadow = false,
-	})
-	CollectionService:AddTag(outside, Config.Tags.JailOutside)
-	local releaseAt = Vector3.new(cx + 24, SIDEWALK_TOP + 0.1, front + 1.5)
-	local release = part(jail, {
-		Name = "JailRelease",
-		Size = Vector3.new(2, 0.2, 2),
-		CFrame = CFrame.lookAt(releaseAt, releaseAt + Vector3.new(0, 0, -1)),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CastShadow = false,
-	})
-	CollectionService:AddTag(release, Config.Tags.JailRelease)
-	jail.Parent = parent
 	-- the grounds: trees down both sides, a lawn behind, and an open forecourt between the two
 	for _, side in { -1, 1 } do
 		treeStrip(parent, Vector3.new(cx + side * (sx / 2 - 11), SIDEWALK_TOP, (jz0 + jz1) / 2), 14, jz1 - jz0, 40)
@@ -4385,7 +4244,7 @@ local function buildPinehaven(map: Instance)
 			return true
 		end
 		-- (v0.7) the same goes for the city's new blocks and Joule Junction
-		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND, Farmstead.GROUND } do
+		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND, Farmstead.GROUND, Justice.GROUND } do
 			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
 				return true
 			end
@@ -4931,6 +4790,18 @@ local function builderKit()
 	}
 end
 
+-- v0.10 Builds (or rebuilds) just Ironhold (Tools.Justice) in the finished map; its road comes
+-- with rebuildRoads.
+function MapBuilder.rebuildIronhold(): Instance
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("Ironhold")
+	if old then
+		old:Destroy()
+	end
+	return Justice.build(map, builderKit())
+end
+
 -- Rebuilds just Meadow Farm (Tools.Farmstead) in the finished map, and paints its ground again.
 function MapBuilder.rebuildFarm(): string
 	local map = workspace:FindFirstChild("Map")
@@ -5010,6 +4881,7 @@ function MapBuilder.build()
 	CityBlocks.build(map, kit)
 	JouleJunction.build(map, kit)
 	TimberCove.build(map, kit)
+	Justice.build(map, kit)
 	Farmstead.build(map, kit)
 	DocksDetail.build(map, kit)
 	Landscape.materials()

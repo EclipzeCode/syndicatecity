@@ -1505,14 +1505,21 @@ local function pinehavenTests(services)
 	end
 	check("and fuel pumps", pumps >= 2, pumps)
 	local map = workspace:FindFirstChild("Map")
-	check("and a police station with a jail", map and map:FindFirstChild("PinehavenJail", true) ~= nil and map:FindFirstChild("PinehavenPolice", true) ~= nil)
+	-- (v0.10 its jail moved to Ironhold, halfway to the city; Pinehaven keeps a sheriff's office)
+	check("and a sheriff's office, its jail gone", map and map:FindFirstChild("PinehavenJail", true) == nil and map:FindFirstChild("PinehavenPolice", true) ~= nil)
 	local jailParts = 0
 	for _, tag in { Config.Tags.JailCell, Config.Tags.JailEscape, Config.Tags.JailOutside, Config.Tags.JailRelease } do
-		local found = CollectionService:GetTagged(tag)[1]
-		local offset = found and found.Position - Vector3.new(-2740, 0, -40)
-		jailParts += if offset and Vector3.new(offset.X, 0, offset.Z).Magnitude < 400 then 1 else 0
+		local all = CollectionService:GetTagged(tag)
+		local offset = #all == 1 and all[1].Position - Vector3.new(-1675, 0, 50)
+		jailParts += if offset and Vector3.new(offset.X, 0, offset.Z).Magnitude < 450 then 1 else 0
 	end
-	check("the jail has its yard, drain, way out and release point", jailParts == 4, jailParts)
+	check("Ironhold has the yard, drain, way out and release point, and only it", jailParts == 4, jailParts)
+	local releases = CollectionService:GetTagged(Config.Tags.PoliceRelease)
+	check("busted players are let out at the Central Precinct", #releases == 1 and (releases[1].Position - Vector3.new(-1675, 0, 50)).Magnitude < 250, #releases)
+	local Graph = require(ServerScriptService.Server.Navigation.RoadGraph)
+	local fromCity = Graph.routeTime(Vector3.new(0, 0, -160), releases[1] and releases[1].Position or Vector3.zero, Config.Jobs.RouteSpeeds)
+	local fromPinehaven = Graph.routeTime(Vector3.new(-2740, 0, -40), releases[1] and releases[1].Position or Vector3.zero, Config.Jobs.RouteSpeeds)
+	check("Ironhold Road takes you there from the city and from Pinehaven", fromCity < 90 and fromPinehaven < 90, `{fromCity} {fromPinehaven}`)
 	local labels = 0
 	for _, value in (map and map:FindFirstChild("GpsAreas") or Instance.new("Folder")):GetChildren() do
 		labels += if value:GetAttribute("Kind") == "label" then 1 else 0
@@ -1840,7 +1847,7 @@ local function v03BalanceTests()
 	check("and the strongest lead for less than a high-value job pays", killPrice(S.DroppedCargo) < average(3), killPrice(S.DroppedCargo))
 end
 
--- The jail, live: a sentence from the interview room is served in Pinehaven's yard; nothing
+-- The jail, live: a sentence from the interview room is served in Ironhold's yard; nothing
 -- works from a cell; the drain and a syndicate's call get the player out early; an escapee
 -- caught again is back in with double the time.
 local function jailTests(services, player)
@@ -1888,7 +1895,7 @@ local function jailTests(services, player)
 	Interrogator.act(player, "done", "")
 	task.wait(0.2)
 	check("a sentence is served in the jail", Jail.isJailed(player) and player:GetAttribute("Jailed") == true)
-	check("in the yard in Pinehaven", inYard(), root.Position)
+	check("in the yard at Ironhold", inYard(), root.Position)
 	check("with the time to serve on screen", player:GetAttribute("JailSeconds") == data.sentence and data.sentence > 0)
 	check("and the cash they carried confiscated", data.dirtyCash == 0, data.dirtyCash)
 

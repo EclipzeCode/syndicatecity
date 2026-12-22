@@ -40,7 +40,7 @@ local function refreshChip()
 	local jailed = player:GetAttribute("JailSeconds")
 	local escaped = player:GetAttribute("Escaped")
 	if typeof(jailed) == "number" then
-		chipLabel.Text = `PINEHAVEN JAIL · {clock(jailed)} left`
+		chipLabel.Text = `IRONHOLD · {clock(jailed)} left`
 		chip.BackgroundColor3 = C.Panel
 		chip.Visible = true
 	elseif typeof(escaped) == "number" then
