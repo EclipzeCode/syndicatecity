@@ -1514,6 +1514,15 @@ local function pinehavenTests(services)
 		jailParts += if offset and Vector3.new(offset.X, 0, offset.Z).Magnitude < 450 then 1 else 0
 	end
 	check("Ironhold has the yard, drain, way out and release point, and only it", jailParts == 4, jailParts)
+	-- v0.10 its own character: shop signs, the chapel, the diner, the street furniture
+	local detail = map and map:FindFirstChild("PinehavenDetail")
+	local signs, has = 0, {}
+	for _, d in (if detail then detail:GetChildren() else {}) do
+		signs += if d.Name == "ShopSign" then 1 else 0
+		has[d.Name] = true
+	end
+	check("Pinehaven's shops have signs of their own", signs >= 15, signs)
+	check("and it has its chapel, Pine Diner, benches, hydrants and power lines", has.Tower and has.Diner and has.Bench and has.Hydrant and has.PowerPole and has.Wire)
 	local releases = CollectionService:GetTagged(Config.Tags.PoliceRelease)
 	check("busted players are let out at the Central Precinct", #releases == 1 and (releases[1].Position - Vector3.new(-1675, 0, 50)).Magnitude < 250, #releases)
 	local Graph = require(ServerScriptService.Server.Navigation.RoadGraph)

@@ -40,6 +40,7 @@ local CarKiosks = require(script.Parent.CarKiosks)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
 local Justice = require(script.Parent.Justice)
+local PinehavenDetail = require(script.Parent.PinehavenDetail)
 local Farmstead = require(script.Parent.Farmstead)
 local Optimize = require(script.Parent.Optimize)
 local DocksDetail = require(script.Parent.DocksDetail)
@@ -4244,7 +4245,7 @@ local function buildPinehaven(map: Instance)
 			return true
 		end
 		-- (v0.7) the same goes for the city's new blocks and Joule Junction
-		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND, Farmstead.GROUND, Justice.GROUND } do
+		for _, r in { CityBlocks.GROUND, CityBlocks.NORTH, JouleJunction.GROUND, JouleJunction.HEIGHTS, Airfield.GROUND, TimberCove.GROUND, Farmstead.GROUND, Justice.GROUND, PinehavenDetail.GROUND } do
 			if p.X > r[1] - m and p.X < r[3] + m and p.Z > r[2] - m and p.Z < r[4] + m then
 				return true
 			end
@@ -4802,6 +4803,17 @@ function MapBuilder.rebuildHeights()
 	JouleJunction.build(map, builderKit(), true)
 end
 
+-- v0.10 Rebuilds just Pinehaven's detail (Tools.PinehavenDetail) in the finished map.
+function MapBuilder.rebuildPinehavenDetail(): Instance
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("PinehavenDetail")
+	if old then
+		old:Destroy()
+	end
+	return PinehavenDetail.build(map, builderKit())
+end
+
 -- v0.10 Builds (or rebuilds) just Ironhold (Tools.Justice) in the finished map; its road comes
 -- with rebuildRoads.
 function MapBuilder.rebuildIronhold(): Instance
@@ -4894,6 +4906,7 @@ function MapBuilder.build()
 	JouleJunction.build(map, kit)
 	TimberCove.build(map, kit)
 	Justice.build(map, kit)
+	PinehavenDetail.build(map, kit)
 	Farmstead.build(map, kit)
 	DocksDetail.build(map, kit)
 	Landscape.materials()
