@@ -171,7 +171,7 @@ if game:GetService("RunService"):IsStudio() then
 			return true
 		end
 		if command == "event" then
-			-- Invoke("event", "hotdrop"): that server event now, whoever's on (nil or 0 ends it);
+			-- Invoke("event", "hotdrop") or "crackdown": that server event now, whoever's on (nil or 0 ends it);
 			-- "land" brings a hot drop down at once
 			local on = EventService.debugActive()
 			if (value :: any) == "land" then

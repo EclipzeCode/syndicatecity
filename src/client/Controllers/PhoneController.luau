@@ -360,6 +360,17 @@ local function contractCard(contract: Types.Contract, index: number)
 			Parent = card,
 		})
 	end
+	if contract.crackdown then
+		Theme.label({
+			Text = `<font color="#{C.Police:ToHex()}"><b>CRACKDOWN</b></font>  <font color="#{C.Cash:ToHex()}">+{math.round(contract.crackdown * 100)}% pay</font>`,
+			RichText = true,
+			TextSize = 12,
+			TextColor3 = C.TextDim,
+			Size = UDim2.new(1, 0, 0, 14),
+			LayoutOrder = 2,
+			Parent = card,
+		})
+	end
 	-- what the cargo's rule means, and the time to beat
 	local trait = RunRules.get(contract.trait)
 	local beat = if contract.targetSeconds and not contract.starter and Config.Runs.Bonuses
@@ -1108,6 +1119,9 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			HudController.notify("dropoff", "In your backpack", `Deliver to {contract.dropoffName}{who}. Anyone else is not with us.`, 7)
 		else
 			HudController.notify("dropoff", "Cargo loaded", `Deliver to {contract.dropoffName}{who}. Anyone else is not with us.`, 7)
+		end
+		if details and details.crackdown then
+			HudController.notify("cash", "Crackdown pay", `The police are all over the way there. They're adding {Theme.money(details.crackdown)}.`, 7)
 		end
 	elseif status == "rerouted" then
 		-- a surprise on the way: the dropoff moved, or the load's been sold to a rival

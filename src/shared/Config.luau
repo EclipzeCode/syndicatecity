@@ -1753,6 +1753,35 @@ local Config = {
 			SellDistance = 24,
 			SellMaxSpeed = 16,
 		},
+		-- One district has extra patrols and checkpoints on two of the roads in for Seconds. Jobs
+		-- whose quickest way goes through it pay PayShare more.
+		Crackdown = {
+			Seconds = 600,
+			PayShare = 0.25,
+			-- the districts it can be (RoadGraph node District), and what they're called
+			Districts = {
+				{ Id = "Downtown", Name = "Downtown" },
+				{ Id = "Industrial", Name = "the Docks" },
+				{ Id = "Pinehaven", Name = "Pinehaven" },
+				{ Id = "Joule Junction", Name = "Joule Junction" },
+			},
+			-- patrol cars on top of its usual ones (Police.Beats)
+			ExtraPatrols = 3,
+			-- how far past its outermost roads the map marks
+			Margin = 80,
+			Checkpoints = 2,
+			-- on roads at least MinRoad long, with a car parked Shoulder off the middle each side
+			MinRoad = 95,
+			Shoulder = 19,
+			-- driving through with cargo (within Reach along the road): over SlowSpeed (studs/s)
+			-- they come after you; slower, they look inside SearchChance x the cargo's risk of the
+			-- time, up to SearchMax. The same checkpoint leaves you alone for AgainSeconds
+			Reach = 14,
+			SlowSpeed = 32,
+			SearchChance = 0.25,
+			SearchMax = 0.5,
+			AgainSeconds = 45,
+		},
 	},
 
 	Debug = {

@@ -105,6 +105,8 @@ type Cop = {
 	bribed: { [Player]: boolean },
 	-- somewhere it's been called to (PoliceService.swarm), and until when (os.clock)
 	rally: { at: Vector3, untilTime: number, there: boolean }?,
+	-- here for a server event: it takes no notice of players who are out of those
+	extra: boolean?,
 }
 
 local PoliceService = {}
@@ -129,6 +131,9 @@ local caseHandler: ((player: Player, knockedOut: boolean) -> ())? = nil
 -- told about every arrest, before the fine or the interview (v0.7 RobberyService)
 local bustListeners: { (player: Player) -> () } = {}
 local rng = Random.new()
+-- patrols on top of a beat's own (PoliceService.setExtra), and who such cars leave alone
+local extraPatrols: { [string]: number } = {}
+local exempt: ((Player) -> boolean)? = nil
 
 local notice = Remotes.event("Notice")
 local actionEvent = Remotes.event("CharacterAction")
@@ -350,7 +355,11 @@ local function assignPursuers(player: Player)
 	end
 	needed -= #free
 	-- call in backup from a road node out of sight
-	while needed > 0 and #cops < POLICE.MaxCops do
+	local most = POLICE.MaxCops
+	for _, extra in extraPatrols do
+		most += extra
+	end
+	while needed > 0 and #cops < most do
 		local spot = Driver.findSpawn(rng, { near = NumberRange.new(250, 550), around = root.Position })
 			or Driver.findSpawn(rng, { near = NumberRange.new(550, 1200), around = root.Position })
 		local cop = spawnCop(spot, nil)
@@ -480,7 +489,7 @@ end
 local function lookAround(cop: Cop, now: number, watched: { [Player]: boolean })
 	local best: Player?, bestRate = nil, 0
 	for _, player in Players:GetPlayers() do
-		if watched[player] or HeatService.isWanted(player) or (cop.ignoreUntil[player] or 0) > now then
+		if watched[player] or HeatService.isWanted(player) or (cop.ignoreUntil[player] or 0) > now or (cop.extra and exempt and exempt(player)) then
 			continue
 		end
 		local obs = observe(cop, player, false)
@@ -973,6 +982,9 @@ local function maintainFleet()
 			-- backup cars only come back while their pursuit is on
 			if beat or target then
 				local replacement = spawnCop(Driver.findSpawn(rng, { district = beat }), beat)
+				if replacement and cop.extra then
+					replacement.extra = true
+				end
 				if replacement and target and HeatService.isWanted(target) then
 					startPursuit(replacement, target)
 				end
@@ -980,15 +992,35 @@ local function maintainFleet()
 		end
 	end
 	for beat, count in POLICE.Beats do
-		local have = 0
+		local own, extras = 0, 0
 		for _, cop in cops do
 			if cop.beat == beat then
-				have += 1
+				if cop.extra then
+					extras += 1
+				else
+					own += 1
+				end
 			end
 		end
-		for _ = have + 1, count do
+		for _ = own + 1, count do
 			if not spawnCop(Driver.findSpawn(rng, { district = beat }), beat) then
 				break
+			end
+		end
+		for _ = extras + 1, extraPatrols[beat] or 0 do
+			local cop = spawnCop(Driver.findSpawn(rng, { district = beat }), beat)
+			if not cop then
+				break
+			end
+			cop.extra = true
+			cop.car:SetAttribute("Extra", true)
+		end
+		-- (over: they drive on like backup, and go once nobody's around)
+		if extras > (extraPatrols[beat] or 0) then
+			for _, cop in cops do
+				if cop.beat == beat and cop.extra then
+					cop.beat = nil
+				end
 			end
 		end
 	end
@@ -1188,11 +1220,23 @@ function PoliceService.swarm(position: Vector3, count: number, seconds: number):
 		local cop = spawnCop(spot)
 		if cop then
 			cop.rally = { at = position, untilTime = os.clock() + seconds, there = false }
+			cop.extra = true
 			cop.car:SetAttribute("Rally", true)
 			came += 1
 		end
 	end
 	return came
+end
+
+-- Puts `count` more patrol cars on a district's beat than it usually has (0: back to normal).
+function PoliceService.setExtra(district: string, count: number)
+	extraPatrols[district] = if count > 0 then count else nil
+	maintenanceTimer = math.huge
+end
+
+-- Cars that are only here for a server event leave the players alone for whom `isExempt` is true.
+function PoliceService.setExempt(isExempt: (Player) -> boolean)
+	exempt = isExempt
 end
 
 -- Calls off every car a swarm brought.

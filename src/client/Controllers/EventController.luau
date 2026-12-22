@@ -5,6 +5,9 @@
 --
 -- Hot drop: go, and the GPS follows the crate, whoever has it. With the crate on your back it's the
 -- nearest buyer.
+--
+-- Crackdown: the district tinted on the map with its checkpoints marked, and what it adds on the
+-- job cards (PhoneController). Nothing else on screen.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -88,10 +91,19 @@ local function refresh()
 	if not v then
 		HudController.setEventLine(nil)
 		GpsApp.setMarks({}, "event")
+		GpsApp.setZone(nil)
 		GpsApp.setEventTarget(nil)
 		return
 	end
 	local marks: { GpsApp.Mark } = {}
+	if v.event == "crackdown" and v.position and v.zone then
+		for _, at in v.checkpoints or {} do
+			table.insert(marks, { position = at, color = C.Danger, label = "Checkpoint", size = 20 })
+		end
+		if not GpsApp.zone() then
+			GpsApp.setZone({ center = v.position, size = v.zone, color = C.Police })
+		end
+	end
 	if v.event == "hotdrop" and v.position then
 		if v.stage == "carried" then
 			for _, buyer in v.buyers or {} do
@@ -112,6 +124,16 @@ local function refresh()
 	end
 	GpsApp.setMarks(marks, "event")
 	HudController.setEventLine(lineFor(v))
+end
+
+local function warnCrackdown(v: Types.EventView)
+	local minutes = math.max(1, math.round(((v.endsAt or 0) - workspace:GetServerTimeNow()) / 60))
+	HudController.notify(
+		"police",
+		"Police crackdown",
+		`{v.place}, for {minutes} minutes: more patrols and two checkpoints. Jobs through there pay {math.round((v.share or 0) * 100)}% more.`,
+		9
+	)
 end
 
 local function ask(v: Types.EventView)
@@ -140,14 +162,18 @@ local function onUpdate(update: Types.EventView)
 		view = nil
 		going = false
 		refresh()
-		if involved and update.text then
+		if update.text and update.event == "crackdown" then
+			HudController.notify("police", "Crackdown over", update.text, 5)
+		elseif involved and update.text then
 			HudController.notify("info", "Hot drop over", update.text, 6)
 		end
 		return
 	end
 	view = update
 	if not before then
-		if update.stage ~= "carried" then
+		if update.event == "crackdown" then
+			warnCrackdown(update)
+		elseif update.stage ~= "carried" then
 			ask(update)
 		end
 	elseif update.carrierId ~= before.carrierId then

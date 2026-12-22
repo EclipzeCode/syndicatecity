@@ -110,6 +110,8 @@ type ActiveJob = {
 	lastCrash: number?,
 	-- what a surprise on the way adds to the pay (SurpriseService)
 	extra: number?,
+	-- a police crackdown on the way has been paid for (it's in `extra`)
+	crackdown: boolean?,
 	-- the dropoff changed on the way (a reroute or a sale): the time doesn't count as a best
 	rerouted: boolean?,
 	-- when the cargo was loaded (os.clock())
@@ -1033,6 +1035,34 @@ function JobService.addExtra(player: Player, share: number): number
 	return amount
 end
 
+-- What a police crackdown on the way adds to a job (Events/Crackdown), as a share of its pay.
+local crackdownBonus: ((Player, Vector3, Vector3) -> number)? = nil
+function JobService.setCrackdownBonus(bonus: (Player, Vector3, Vector3) -> number)
+	crackdownBonus = bonus
+end
+
+local function crackdownShare(player: Player, contract: Contract): number
+	local pickup, dropoff = partNamed(pickups, contract.pickupName), partNamed(dropoffs, contract.dropoffName)
+	if not crackdownBonus or contract.starter or contract.heist or not pickup or not dropoff or JobKinds.pointsOf(pickup) ~= "road" or JobKinds.pointsOf(dropoff) ~= "road" then
+		return 0
+	end
+	return crackdownBonus(player, pickup.Position, dropoff.Position)
+end
+
+-- Adds that to the job the player's carrying the cargo of, once. Returns how much.
+function JobService.crackdownMidRun(player: Player): number
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or job.owner or job.crackdown then
+		return 0
+	end
+	local share = crackdownShare(player, job.contract)
+	if share <= 0 then
+		return 0
+	end
+	job.crackdown = true
+	return JobService.addExtra(player, share)
+end
+
 -- The syndicate moves the dropoff to `dropoffName`, and pays `share` of the job's pay for it.
 function JobService.reroute(player: Player, dropoffName: string, share: number): boolean
 	local job = onTheRoad(player)
@@ -1353,7 +1383,9 @@ local function loadCargo(player: Player, contractId: string, who: Player?): bool
 		EconomyService.grant(player, "dirty", job.paidUpfront, "upfront")
 	end
 	startRun(player, job)
+	local crackdownPay = JobService.crackdownMidRun(player)
 	notify(player, "pickedUp", job.contract, {
+		crackdown = if crackdownPay > 0 then crackdownPay else nil,
 		paid = if job.paidUpfront > 0 then job.paidUpfront else nil,
 		collector = Collectors.nameFor(job.contract.dropoffName),
 		passcode = job.passcode,
@@ -2210,6 +2242,8 @@ function JobService.init()
 		for _, contract in board do
 			local copy = table.clone(contract)
 			copy.locked = not canTake(player, contract)
+			local crackdown = crackdownShare(player, contract)
+			copy.crackdown = if crackdown > 0 then crackdown else nil
 			copy.needsRank = not JobKinds.allows(ProgressionService.rank(player).Id, contract.kind) or nil
 			if copy.locked and RetaliationService.blocks(player, contract.syndicateId or "") then
 				copy.blocked = if RetaliationService.bountyOf(player, contract.syndicateId or "") > 0 then "bounty" else "banned"

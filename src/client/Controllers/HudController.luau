@@ -97,6 +97,11 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	-- a hot drop's crate sold, lost, or not wanted with the police about (Events/HotDrop)
 	hotSold = { kind = "cash", title = "Sold" },
 	hotLost = { kind = "danger", title = "Crate lost" },
+	-- a police crackdown (Events/Crackdown)
+	crackdown = { kind = "police", title = "Crackdown" },
+	crackdownPay = { kind = "cash", title = "Crackdown pay" },
+	checkWaved = { kind = "info", title = "Checkpoint" },
+	checkCaught = { kind = "danger", title = "Checkpoint" },
 	hotWanted = { kind = "police", title = "Not with them around" },
 }
 

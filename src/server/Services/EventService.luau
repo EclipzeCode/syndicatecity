@@ -13,9 +13,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Crackdown = require(script.Parent.Parent.Events.Crackdown)
 local HotDrop = require(script.Parent.Parent.Events.HotDrop)
 local GuideService = require(script.Parent.GuideService)
+local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local PoliceService = require(script.Parent.PoliceService)
 local SettingsService = require(script.Parent.SettingsService)
 
 local CFG = Config.Events
@@ -24,8 +27,9 @@ local TELL_SECONDS = 1
 
 local KINDS: { [string]: any } = {
 	hotdrop = HotDrop,
+	crackdown = Crackdown,
 }
-local ORDER = { "hotdrop" }
+local ORDER = { "hotdrop", "crackdown" }
 
 local EventService = {}
 
@@ -143,6 +147,10 @@ local function step(dt: number)
 end
 
 function EventService.init()
+	JobService.setCrackdownBonus(Crackdown.bonus)
+	PoliceService.setExempt(function(player)
+		return not EventService.joins(player)
+	end)
 	PlayerDataService.onLeft(function(player)
 		told[player] = nil
 	end)

@@ -37,6 +37,8 @@ local world: Frame
 local zoomScale: UIScale
 local baseLayer: Frame
 local routeLayer: Frame
+local zoneLayer: Frame
+local zoneShown: GpsApp.Zone? = nil
 local pinLayer: Frame
 local arrow: TextLabel
 local targetPin: Frame
@@ -236,6 +238,14 @@ local function update(dt: number)
 	for _, pinButton in placePins do
 		pinButton.Size = UDim2.fromOffset(24 / zoom, 24 / zoom)
 	end
+	local area = GpsApp.zone()
+	if area ~= zoneShown then
+		zoneShown = area
+		zoneLayer:ClearAllChildren()
+		if area then
+			GpsApp.drawZone(zoneLayer, area)
+		end
+	end
 	local marks = GpsApp.marks()
 	for i, mark in marks do
 		local m = markPins[i]
@@ -370,6 +380,7 @@ function FullMap.init()
 	world = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = mapArea })
 	zoomScale = Theme.new("UIScale", { Parent = world })
 	baseLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	zoneLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	pinLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	targetPin = Theme.new("Frame", {

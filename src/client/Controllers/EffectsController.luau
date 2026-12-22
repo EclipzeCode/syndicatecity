@@ -38,7 +38,8 @@ local function updateSirens()
 		if car:GetAttribute("VehicleType") ~= "Police" then
 			continue
 		end
-		local on = car:GetAttribute("Siren") == true
+		-- (Flashing: parked at a checkpoint, lights and no siren)
+		local on = car:GetAttribute("Siren") == true or car:GetAttribute("Flashing") == true
 		for _, name in { "SirenRed", "SirenBlue" } do
 			local siren = car:FindFirstChild(name) :: BasePart?
 			if siren then

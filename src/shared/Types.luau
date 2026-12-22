@@ -45,6 +45,9 @@ export type Contract = {
 	-- the cargo's rule (a Config.Runs.Traits Id), and the time to beat from the pickup
 	trait: string?,
 	targetSeconds: number?,
+	-- set only in the copy sent to one player: what a police crackdown on the way adds, as a share
+	-- of the pay (Events/Crackdown)
+	crackdown: number?,
 	-- the getaway from a heist (HeistService): the crew splits the pay evenly
 	heist: boolean?,
 }
@@ -91,6 +94,8 @@ export type BestsCard = {
 
 -- Sent only to the player who accepted the contract, with the "accepted" update.
 export type ContractDetails = {
+	-- what a police crackdown on the way adds to the pay (with "pickedUp")
+	crackdown: number?,
 	-- the code word the pickup contact asks for (with "accepted")
 	passcode: string?,
 	-- how the player's reputation with the syndicate changed (with "delivered", "failed", "busted")
@@ -207,7 +212,7 @@ export type HeistUpdate = {
 -- What a server event is up to (EventService), for everyone who has events on.
 export type EventView = {
 	event: string,
-	-- a hot drop: "falling" | "down" | "carried"; any event: "over"
+	-- a hot drop: "falling" | "down" | "carried"; a crackdown: "on"; any event: "over"
 	stage: string,
 	title: string?,
 	text: string?,
@@ -217,6 +222,10 @@ export type EventView = {
 	carrierId: number?,
 	buyers: { { name: string, position: Vector3 } }?,
 	pay: number?,
+	-- a crackdown: how big the district is, its checkpoints and what jobs through it pay on top
+	zone: Vector2?,
+	checkpoints: { Vector3 }?,
+	share: number?,
 	-- server time it lands, and it's over
 	landsAt: number?,
 	endsAt: number?,

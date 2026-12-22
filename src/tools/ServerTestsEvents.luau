@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Crackdown = require(ServerScriptService.Server.Events.Crackdown)
 local HotDrop = require(ServerScriptService.Server.Events.HotDrop)
 
 return function(helpers)
@@ -156,6 +157,166 @@ return function(helpers)
 		end) and drop.grabbed == false and drop.result ~= nil)
 	end
 
+	local function crackdownTests(services, player)
+		local Events, Heat, Jobs, Economy, Settings = services.EventService, services.HeatService, services.JobService, services.EconomyService, services.SettingsService
+		local DOWN = EVENTS.Crackdown
+		for _, district in DOWN.Districts do
+			check(`{district.Name} has room for its checkpoints`, #Crackdown.spots(district.Id) >= DOWN.Checkpoints, #Crackdown.spots(district.Id))
+			check(`and a beat to add to`, Config.Police.Beats[district.Id] ~= nil)
+		end
+		local points = {}
+		for _, tag in { Config.Tags.Pickup, Config.Tags.Dropoff } do
+			for _, part in CollectionService:GetTagged(tag) do
+				points[part.Name] = part.Position
+			end
+		end
+		local function extras()
+			local count = 0
+			for _, cop in services.PoliceService.debugSnapshot() do
+				if cop.car:GetAttribute("Extra") and cop.beat then
+					count += 1
+				end
+			end
+			return count
+		end
+
+		-- a job through Pinehaven, taken with nothing going on
+		Jobs.debugFail(player)
+		Heat.clear(player)
+		local function takeJob(through)
+			Jobs.debugFail(player)
+			for _ = 1, 40 do
+				local contract = Jobs.debugBoardWithTerms("disclosed")
+				if contract and contract.kind ~= "boat" and contract.kind ~= "plane" and Crackdown.routeCrosses("Pinehaven", points[contract.pickupName], points[contract.dropoffName]) == through then
+					Jobs.debugAccept(player, contract.id)
+					Jobs.debugSetTrait(player, nil)
+					Jobs.debugSetScam(player, false)
+					teleport(player, ground(points[contract.pickupName]))
+					Jobs.debugLoad(player)
+					return (Jobs.debugActive(player))
+				elseif contract then
+					-- (off the board, so the next look finds another)
+					Jobs.debugAccept(player, contract.id)
+					Jobs.debugFail(player)
+				end
+				task.wait()
+			end
+			return nil
+		end
+		check("the way from Pinehaven goes through it", Crackdown.routeCrosses("Pinehaven", points["Pinehaven Parking"], points["Back Alley"]))
+		check("and to it", Crackdown.routeCrosses("Pinehaven", points["Back Alley"], points["Pinehaven Gas"]))
+		check("but not across the city", not Crackdown.routeCrosses("Pinehaven", points["Parking Lot B"], points["Container Yard"]))
+		local contract = takeJob(true)
+		check("a job through Pinehaven", contract ~= nil)
+
+		local event = Events.debugStart("crackdown", "Pinehaven")
+		check("a crackdown starts", event ~= nil and event.name == "Pinehaven" and #event.checkpoints == DOWN.Checkpoints)
+		if not event or not contract then
+			return
+		end
+		check("the job on the road through it is worth more, once", Jobs.crackdownMidRun(player) == 0 and Crackdown.bonus(player, points[contract.pickupName], points[contract.dropoffName]) == DOWN.PayShare)
+		check("the patrols come", waitFor(12, function()
+			return extras() == DOWN.ExtraPatrols
+		end), extras())
+		for _, checkpoint in event.checkpoints do
+			check("a checkpoint has its cars, signs and officers", #checkpoint.cars == 2 and checkpoint.model:FindFirstChild("Officer") ~= nil and checkpoint.model:FindFirstChild("Sign") ~= nil and checkpoint.cars[1].PrimaryPart.Anchored)
+			-- both lanes stay open for a car
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { checkpoint.model, checkpoint.cars[1], checkpoint.cars[2] }
+			local blocked = {}
+			for _, side in { -9, 9 } do
+				for _, part in workspace:GetPartBoundsInBox(checkpoint.at * CFrame.new(side, 4, 0), Vector3.new(8.5, 7, 60), params) do
+					if part.CanCollide then
+						table.insert(blocked, part.Name)
+					end
+				end
+			end
+			check("and leaves both lanes open", #blocked == 0, table.concat(blocked, ", "))
+		end
+
+		-- driving through
+		local checkpoint = event.checkpoints[1]
+		local car = services.VehicleService.debugGive(player, "Sedan", checkpoint.at * CFrame.new(9, 4, 60))
+		teleport(player, (checkpoint.at * CFrame.new(9, 5, 68)).Position)
+		task.wait(0.4)
+		car:FindFirstChild("DriverSeat"):Sit(player.Character:FindFirstChildOfClass("Humanoid"))
+		waitFor(3, function()
+			return services.VehicleService.getDriver(car) == player
+		end)
+		local function through(speed)
+			event.passed[player] = nil
+			Heat.clear(player)
+			local at = checkpoint.at * CFrame.new(9, 3, 0)
+			car:PivotTo(at)
+			for _ = 1, 12 do
+				car.PrimaryPart.AssemblyLinearVelocity = at.LookVector * speed
+				task.wait(0.05)
+			end
+			local wanted = Heat.isWanted(player)
+			Heat.clear(player)
+			car:PivotTo(checkpoint.at * CFrame.new(9, 3, 70))
+			car.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+			task.wait(0.4)
+			return wanted
+		end
+		check("still carrying it", Jobs.getCargoRisk(player) > 0, Jobs.getCargoRisk(player))
+		Crackdown.debugForce(false)
+		check("slowly, they may wave you through", not through(8))
+		Crackdown.debugForce(true)
+		check("or look inside", through(8))
+		Crackdown.debugForce(false)
+		check("too fast, they always come after you", through(70))
+		event.passed[player] = { [checkpoint] = os.clock() }
+		Crackdown.debugForce(true)
+		car:PivotTo(checkpoint.at * CFrame.new(9, 3, 0))
+		task.wait(0.6)
+		check("not twice in a row", not Heat.isWanted(player))
+		Settings.set(player, "events", false)
+		check("nor with events off", not through(70) and Crackdown.bonus(player, points[contract.pickupName], points[contract.dropoffName]) == 0)
+		Settings.set(player, "events", true)
+		player.Character:FindFirstChildOfClass("Humanoid").Sit = false
+		task.wait(0.4)
+		Crackdown.debugForce(nil)
+		car:Destroy()
+
+		-- the pay
+		Heat.clear(player)
+		contract = Jobs.debugActive(player)
+		teleport(player, ground(points[contract.dropoffName]))
+		task.wait(0.3)
+		local cash = Economy.balance(player, "dirty")
+		local worth = contract.payout
+		Jobs.debugDropoff(player)
+		local paid = Economy.balance(player, "dirty") - cash
+		local extra = math.round(worth * DOWN.PayShare / 10) * 10
+		check("it's paid on delivery", paid == worth + extra, `{paid} for {worth}`)
+		Heat.clear(player)
+		contract = takeJob(false)
+		check("a job elsewhere pays the same as ever", contract ~= nil and Jobs.crackdownMidRun(player) == 0 and Crackdown.bonus(player, points[contract.pickupName], points[contract.dropoffName]) == 0)
+		Jobs.debugFail(player)
+
+		local cars, models = {}, {}
+		for _, each in event.checkpoints do
+			table.insert(models, each.model)
+			table.move(each.cars, 1, 2, #cars + 1, cars)
+		end
+		event.overAt = 0
+		check("it ends", waitFor(2, function()
+			return Events.debugActive() == nil
+		end))
+		local left = 0
+		for _, instance in cars do
+			left += if instance.Parent then 1 else 0
+		end
+		for _, instance in models do
+			left += if instance.Parent then 1 else 0
+		end
+		check("the checkpoints are gone, and the patrols off the beat", left == 0 and waitFor(5, function()
+			return extras() == 0
+		end), `{left} left, {extras()} patrols`)
+	end
+
 	local function liveTests(services, player)
 		local Events = services.EventService
 		services.GuideService.skip(player)
@@ -175,6 +336,12 @@ return function(helpers)
 		check("the next event is a while off", Events.debugNextIn() > EVENTS.Every[1] - 5 and Events.debugNextIn() <= EVENTS.Every[2], Events.debugNextIn())
 		hotDropTests(services, player)
 		Events.debugEnd()
+		local ok, err = pcall(crackdownTests, services, player)
+		check("crackdown tests ran", ok, err)
+		Events.debugEnd()
+		Crackdown.debugForce(nil)
+		services.JobService.debugFail(player)
+		services.HeatService.clear(player)
 	end
 
 	-- Taking the crate off each other: `a` and `b` ride with the host, or don't.

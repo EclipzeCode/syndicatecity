@@ -905,6 +905,17 @@ Now and then the whole server gets a call. Server: `EventService` decides when a
 - **The police:** three cars come for the first minute. Taking the crate with one nearby makes you wanted, and no buyer deals with a wanted player.
 - **Testing:** `Debug:Invoke("event", "hotdrop")` starts one, `Debug:Invoke("event", "land")` brings it down and `Debug:Invoke("event tests")` runs the tests for one player. The crew tests cover taking it off each other.
 
+## Server events: police crackdowns — what's built
+
+The second server event (`Events/Crackdown`). It takes turns with the hot drop, on the same clock and the same Settings switch.
+
+- **Where:** Downtown, the Docks, Pinehaven or Joule Junction, for ten minutes. Everyone's phone warns them, and the map tints the district and marks its checkpoints.
+- **Patrols:** three more cars than the district usually has.
+- **Checkpoints:** on two of the roads in, the furthest apart that fit. Both lanes stay open. Going through fast with cargo always gets you chased. Slowly, they look inside a quarter of the time, more for riskier cargo, up to half. A hidden compartment hides it. Any other road in has none.
+- **Pay:** jobs whose quickest way goes through the district pay 25% more on delivery, marked on the job card. A job already on the road when it starts counts too.
+- **Players with events off** get no news and no extra pay, and the extra cars and checkpoints leave them alone.
+- **Testing:** `Debug:Invoke("event", "crackdown")` starts one; `Debug:Invoke("event tests")` covers both events.
+
 ## Not yet built from this doc
 
 - Laundering through front businesses, and stashes and hideouts beyond the crash pad

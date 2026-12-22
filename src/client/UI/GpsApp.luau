@@ -151,6 +151,11 @@ local marks: { Mark } = {}
 -- the same by whose they are (a heist's, a server event's)
 local markGroups: { [string]: { Mark } } = {}
 local markDots: { Frame } = {}
+-- a district the police are all over (EventController), and its rectangle
+export type Zone = { center: Vector3, size: Vector2, color: Color3 }
+local zone: Zone? = nil
+local zoneFrame: Frame? = nil
+local zoneLayer: Frame
 local lastScan = -math.huge
 local scannerChip: TextLabel
 local pin: Frame
@@ -764,6 +769,40 @@ function GpsApp.setMarks(own: { Mark }, group: string?)
 	end
 end
 
+-- A tinted rectangle over `size` studs of the map around `center`, on `layer`.
+function GpsApp.drawZone(layer: Instance, area: Zone): Frame
+	return Theme.new("Frame", {
+		Name = "Zone",
+		BackgroundColor3 = area.color,
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = toMap(area.center),
+		Size = UDim2.fromOffset(area.size.X * SCALE, area.size.Y * SCALE),
+		Parent = layer,
+	}, { Theme.corner(20), Theme.new("UIStroke", { Color = area.color, Thickness = 5 }) })
+end
+
+local function drawZone()
+	if zoneFrame then
+		zoneFrame:Destroy()
+		zoneFrame = nil
+	end
+	if zone and zoneLayer then
+		zoneFrame = GpsApp.drawZone(zoneLayer, zone)
+	end
+end
+
+-- Marks a whole district (nil: none).
+function GpsApp.setZone(area: Zone?)
+	zone = area
+	drawZone()
+end
+
+function GpsApp.zone(): Zone?
+	return zone
+end
+
 function GpsApp.marks(): { Mark }
 	return marks
 end
@@ -813,6 +852,8 @@ function GpsApp.build(page: Frame, openFullMap: (() -> ())?)
 	zoom = Theme.new("UIScale", { Scale = ZOOM_ON_FOOT, Parent = pivot })
 	world = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = pivot })
 	roadLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	zoneLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	drawZone()
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	placeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	patrolLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
