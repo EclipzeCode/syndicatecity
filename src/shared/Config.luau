@@ -1599,6 +1599,8 @@ local Config = {
 		-- v0.10 the call points in every parking lot (Tools.CarKiosks; their bays are children
 		-- named Bay): any car you own, taken out onto a free bay (VehicleService)
 		CarKiosk = "CarKiosk",
+		-- v0.10 a gate leaf that slides open (by its Open attribute) for a car (WorldService)
+		AutoGate = "AutoGate",
 		PoliceRelease = "PoliceRelease",
 		Bank = "BankPoint",
 		-- security cameras (fixed), the mounts roaming cameras move between, and where shop and

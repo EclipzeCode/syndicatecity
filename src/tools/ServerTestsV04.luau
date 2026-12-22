@@ -955,6 +955,27 @@ return function(helpers)
 			pins += if value:GetAttribute("Kind") == "rob" then 1 else 0
 		end
 		check("they're on the GPS", pins == 5, pins)
+
+		-- v0.10 Joule Heights: a gated community down by the shore
+		local heights = workspace.Map:FindFirstChild("JouleHeights")
+		local shells, circles = 0, 0
+		for _, d in (if heights then heights:GetDescendants() else {}) do
+			shells += if d.Name == "VillaShell" then 1 else 0
+			circles += if d.Name == "TurningCircle" then 1 else 0
+		end
+		check("Joule Heights has thirteen homes and two cul-de-sacs", shells >= 13 and circles == 2, `{shells} {circles}`)
+		local leaves = CollectionService:GetTagged(Config.Tags.AutoGate)
+		check("and one gate, in its wall by the shore", #leaves == 2 and leaves[1].Position.Z > 1700, #leaves)
+		if #leaves == 2 then
+			local World = require(ServerScriptService.Server.Services.WorldService)
+			local closedAt = leaves[1].Position
+			local car = services.VehicleService.debugGive(player, "Sedan", CFrame.new(closedAt + Vector3.new(0, 3, -25)), 1)
+			task.wait(2.2)
+			check("the gate opens for a car", World.gateOpen(leaves[1]) and (leaves[1].Position - closedAt).Magnitude > 10)
+			car:PivotTo(CFrame.new(closedAt + Vector3.new(0, 3, -200)))
+			task.wait(2.2)
+			check("and shuts behind it", not World.gateOpen(leaves[1]) and (leaves[1].Position - closedAt).Magnitude < 0.5)
+		end
 		if missing then
 			return
 		end

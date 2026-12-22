@@ -10,6 +10,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -247,8 +248,56 @@ local function updateNightWindows(clock: number)
 	end
 end
 
+-- v0.10 Gates that open for cars (Joule Heights'): each leaf tagged AutoGate slides by its Open
+-- attribute while a vehicle is within GATE_REACH of it, and back once none is.
+local GATE_REACH = 45
+local GATE_SECONDS = 1.6
+local gates: { [BasePart]: { closed: CFrame, open: boolean } } = {}
+
+function WorldService.gateOpen(leaf: BasePart): boolean
+	local gate = gates[leaf]
+	return gate ~= nil and gate.open
+end
+
+local function updateGates()
+	local vehicles = workspace:FindFirstChild("Vehicles")
+	local spots = {}
+	for _, car in (if vehicles then vehicles:GetChildren() else {}) do
+		if car:IsA("Model") then
+			table.insert(spots, car:GetPivot().Position)
+		end
+	end
+	for leaf, gate in gates do
+		if not leaf.Parent then
+			gates[leaf] = nil
+			continue
+		end
+		local near = false
+		for _, at in spots do
+			near = near or (at - gate.closed.Position).Magnitude < GATE_REACH
+		end
+		if near ~= gate.open then
+			gate.open = near
+			local slide = leaf:GetAttribute("Open")
+			local goal = if near and typeof(slide) == "Vector3" then gate.closed + slide else gate.closed
+			TweenService:Create(leaf, TweenInfo.new(GATE_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { CFrame = goal }):Play()
+		end
+	end
+end
+
 function WorldService.init()
 	WorldService.publishPlaces()
+	for _, leaf in CollectionService:GetTagged(Config.Tags.AutoGate) do
+		if leaf:IsA("BasePart") then
+			gates[leaf] = { closed = leaf.CFrame, open = false }
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			updateGates()
+		end
+	end)
 	Lighting.ClockTime = Config.DayNight.StartClockTime
 	local hoursPerSecond = 24 / (Config.DayNight.CycleMinutes * 60)
 	local lightsOn = isNight(Lighting.ClockTime)

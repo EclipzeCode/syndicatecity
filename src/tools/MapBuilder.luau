@@ -4790,6 +4790,18 @@ local function builderKit()
 	}
 end
 
+-- v0.10 Rebuilds just Joule Heights (Tools.JouleJunction) in the finished map; its roads come with
+-- rebuildRoads.
+function MapBuilder.rebuildHeights()
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("JouleHeights")
+	if old then
+		old:Destroy()
+	end
+	JouleJunction.build(map, builderKit(), true)
+end
+
 -- v0.10 Builds (or rebuilds) just Ironhold (Tools.Justice) in the finished map; its road comes
 -- with rebuildRoads.
 function MapBuilder.rebuildIronhold(): Instance

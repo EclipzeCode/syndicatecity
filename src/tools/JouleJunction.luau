@@ -7,6 +7,9 @@
 --     towers. A park and a promenade run along the shore, with a beach club on it, and a fence goes
 --     round the whole town
 --   * Joule Heights, a few hundred studs east of it: seven walled villas and a tennis court
+--     (v0.10 a gated community now, down by the shore: a wall round it, one gate that opens for
+--     cars, six more houses that aren't worth robbing, a clubhouse with a pool, and two cul-de-sacs
+--     toward the beach. It's a folder of its own, JouleHeights)
 --
 -- What can be robbed is a part tagged Config.Tags.RobSpot with a Kind (Config.Robbery.Kinds) and a
 -- Venue attribute; its children named Loot vanish while it's empty and one named Door swings open
@@ -33,8 +36,14 @@ local X = { -3790, -3660, -3530, -3400, -3270, -3140, -3010 }
 local Z = { 1400, 1530, 1660, 1790, 1920, 2050, 2180 }
 -- where the fence goes: { x0, z0, x1, z1 }. Past it on the west and south is the beach
 local FENCE = { -3950, 1355, -2974, 2344 }
-local VX = { -2760, -2630, -2500, -2370, -2240 }
-local VZ = { 1400, 1530, 1660 }
+local VX = { -2790, -2660, -2530, -2400, -2270, -2140 }
+local VZ = { 1800, 1930, 2060, 2190 }
+-- (v0.10) the gate in its north wall, the wall's line, and the boulevard from the town
+local GATE_X = VX[3]
+local WALL_N, WALL_S = VZ[1] - 45, VZ[#VZ] + 96
+local WALL_W, WALL_E = VX[1] - 46, VX[#VX] + 46
+local BOULEVARD = Z[2]
+local CUL_DE_SACS = { VX[2], VX[5] }
 -- the avenue in, under the arch, is on this street; the road it comes off runs across at z CROSS
 local AVENUE = 4
 local CROSS = 1180
@@ -57,7 +66,7 @@ end
 JouleJunction.CENTER = middle(X, Z, 4, 2, 0, 0, 0)
 -- { x0, z0, x1, z1 }: trees and hills are cleared off this ground, the town's and Joule Heights'
 JouleJunction.GROUND = { FENCE[1] - 8, CROSS + 60, FENCE[3] + 24, FENCE[4] + 8 }
-JouleJunction.HEIGHTS = { VX[1] - 60, VZ[1] - 70, VX[#VX] + 60, VZ[#VZ] + 60 }
+JouleJunction.HEIGHTS = { WALL_W - 14, WALL_N - 60, WALL_E + 14, WALL_S + 14 }
 
 -- Contracts here are always High-value ones (Config.Jobs.Premium, by the District attribute).
 JouleJunction.JOB_POINTS = {
@@ -96,7 +105,7 @@ function JouleJunction.roads(plan)
 	plan.node("JA1", X[AVENUE], CROSS, "Outskirts")
 	plan.node("JA2", -3098, CROSS, "Outskirts")
 	plan.node("JA3", VX[#VX], CROSS, "Outskirts")
-	for _, pair in { { "JW", "JA1" }, { "JA1", "JA2" }, { "JA2", "JA3" }, { "JA1", `J{AVENUE}_1` }, { "JA3", `V{#VX}_1` } } do
+	for _, pair in { { "JW", "JA1" }, { "JA1", "JA2" }, { "JA2", "JA3" }, { "JA1", `J{AVENUE}_1` } } do
 		plan.link(pair[1], pair[2], "street", true)
 	end
 	-- in from the highway at both ends of the airfield: a new junction east of it, and the coast
@@ -106,12 +115,23 @@ function JouleJunction.roads(plan)
 	plan.node("JW2", -3700, 440, "Outskirts")
 	plan.link("JW", "JW2", "street", true)
 	plan.link("JW2", "HW1", "street", true)
-	-- from the town to Joule Heights, and on to the farm road
-	plan.link(`J{#X}_2`, "V1_2", "street", true)
-	plan.link(`V{#VX}_{#VZ}`, "S1", "street", true)
+	-- (v0.10) the boulevard east from the town (JT, then JE where the road down from the cross road
+	-- meets it, and on to the farm road), and the way up from it to Joule Heights' gate (JG)
+	plan.node("JT", GATE_X, BOULEVARD, "Joule Junction")
+	plan.node("JE", VX[#VX], BOULEVARD, "Outskirts")
+	plan.node("JG", GATE_X, WALL_N - 60, "Joule Junction")
+	for _, pair in { { `J{#X}_2`, "JT" }, { "JT", "JE" }, { "JA3", "JE" }, { "JE", "S1" }, { "JT", "JG" }, { "JG", `V3_1` } } do
+		plan.link(pair[1], pair[2], "street", true)
+	end
+	-- the two cul-de-sacs toward the beach (dead ends: traffic keeps out of them)
+	for i, x in CUL_DE_SACS do
+		plan.node(`VC{i}`, x, VZ[#VZ] + 52, "Joule Junction")
+		plan.link(`V{table.find(VX, x)}_{#VZ}`, `VC{i}`, "street", true)
+	end
 end
 
-function JouleJunction.build(map: Instance, kit)
+-- (`heightsOnly`: just Joule Heights, for MapBuilder.rebuildHeights)
+function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 	local town = Instance.new("Folder")
 	town.Name = "JouleJunction"
 	local part = kit.part
@@ -857,7 +877,10 @@ function JouleJunction.build(map: Instance, kit)
 		-- the house
 		local at = frame * CFrame.new(11 * m, 0.2, 10)
 		local model = hall("Villa", at, Vector3.new(54, 12, 32), look.house, rgb(188, 150, 112), look.roof, 9)
-		alarm(model, at, venue, Vector3.new(16, 10, -16.4))
+		-- (v0.10 a house with no venue isn't worth robbing: no alarm, jewels or safe)
+		if venue then
+			alarm(model, at, venue, Vector3.new(16, 10, -16.4))
+		end
 		-- the living room: rug, sofa, TV, a jewel box on the dresser and the safe in the corner
 		local walnut = rgb(80, 54, 38)
 		box(model, at, "Rug", Vector3.new(0, 0.3, -2.6), Vector3.new(19, 0.08, 14), look.rug, DECOR)
@@ -877,11 +900,15 @@ function JouleJunction.build(map: Instance, kit)
 		box(model, at, "TvStand", Vector3.new(-25 * m, 0.3, -2), Vector3.new(2, 2, 12), walnut)
 		box(model, at, "Tv", Vector3.new(-25.6 * m, 3, -2), Vector3.new(0.4, 5, 10), rgb(20, 22, 28))
 		box(model, at, "Dresser", Vector3.new(-12 * m, 0.3, 13.6), Vector3.new(9, 3.2, 2.6), rgb(110, 74, 50))
-		local jewels = spot(model, at, "jewelbox", venue, Vector3.new(-12 * m, 3.5, 13.6), Vector3.new(2.6, 1, 1.6), rgb(96, 34, 60))
-		for k = -1, 1 do
-			box(jewels, at, "Loot", Vector3.new(-12 * m + k * 0.8, 4.5, 13.6), Vector3.new(0.5, 0.5, 0.5), ({ GOLD, rgb(120, 220, 232), rgb(236, 92, 110) })[k + 2], SHINY)
+		if venue then
+			local jewels = spot(model, at, "jewelbox", venue, Vector3.new(-12 * m, 3.5, 13.6), Vector3.new(2.6, 1, 1.6), rgb(96, 34, 60))
+			for k = -1, 1 do
+				box(jewels, at, "Loot", Vector3.new(-12 * m + k * 0.8, 4.5, 13.6), Vector3.new(0.5, 0.5, 0.5), ({ GOLD, rgb(120, 220, 232), rgb(236, 92, 110) })[k + 2], SHINY)
+			end
+			safe(model, at, venue, Vector3.new(22 * m, 0.3, 12.6))
+		else
+			Meshes.place(model, "VaseStand", at * CFrame.new(-12 * m, 0.3, 12.6))
 		end
-		safe(model, at, venue, Vector3.new(22 * m, 0.3, 12.6))
 		-- the pool
 		Meshes.place(town, "JoulePool", frame * CFrame.new(6 * m, 0, 34) * CFrame.Angles(0, if m < 0 then math.pi else 0, 0), { tints = { Cushion = look.rug } })
 		box(town, frame, "PoolWater", Vector3.new(2 * m, 0.4, 34), Vector3.new(31.6, 0.3, 7.4), Palette.Water, { Transparency = 0.15, Reflectance = 0.1, CastShadow = false })
@@ -892,6 +919,207 @@ function JouleJunction.build(map: Instance, kit)
 		for _, dx in { 2.4, 13.6 } do
 			for k = 0, 2 do
 				Meshes.place(town, "JouleTopiary", frame * CFrame.new(dx * m, 0.2, -34 + k * 8))
+			end
+		end
+	end
+
+	-- an arch over a street in from the north, and palms along it
+	local function arch(x: number, z: number, name: string)
+		local frame = CFrame.new(x, 0, z - 45)
+		Meshes.place(town, "JouleArch", frame, { light = { 50, 1.5, rgb(255, 220, 170) } })
+		for _, side in { -1, 1 } do
+			for i = 0, 4 do
+				palm(town, Vector3.new(x + side * 30, 0, z - 181 + i * 26), 20)
+			end
+		end
+		local board = box(town, frame, "ArchSign", Vector3.new(0, 19.6, 0), Vector3.new(45, 7.6, 2.1), NAVY)
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			kit.letterSign(board, face, Vector2.new(1000, 160), name, Enum.Font.GothamBlack, rgb(250, 218, 140), 0.2)
+		end
+	end
+
+	-- (v0.10) Joule Heights' clubhouse: a pool on a deck with loungers and umbrellas, a little club
+	-- room you can walk into at the front, hedges and palms.
+	local function clubhouse(xi: number, zi: number)
+		local frame = plot(xi, zi)
+		local lawn = box(town, frame, "Lawn", Vector3.zero, Vector3.new(86, 0.2, 86), Palette.Grass, { CastShadow = false })
+		lawn:SetAttribute("Surface", "grass")
+		local deck = box(town, frame, "PoolDeck", Vector3.new(0, 0.2, 14), Vector3.new(66, 0.3, 42), PAVING, { CastShadow = false })
+		deck:SetAttribute("Surface", "paved")
+		box(town, frame, "PoolEdge", Vector3.new(0, 0.5, 14), Vector3.new(46, 0.35, 22), MARBLE, { CastShadow = false })
+		box(town, frame, "PoolWater", Vector3.new(0, 0.6, 14), Vector3.new(43, 0.3, 19), Palette.Water, { Transparency = 0.15, Reflectance = 0.1, CastShadow = false })
+		local stripes = { rgb(52, 110, 140), GOLD, rgb(196, 70, 60) }
+		for i = -2, 2 do
+			local x = i * 11
+			box(town, frame, "Lounger", Vector3.new(x - 2, 0.5, 30), Vector3.new(3, 0.8, 6.5), MARBLE, DECOR)
+			local back = box(town, frame, "LoungerBack", Vector3.new(x - 2, 1.1, 33.4), Vector3.new(3, 0.4, 2.6), MARBLE, DECOR)
+			back.CFrame *= CFrame.Angles(math.rad(-40), 0, 0)
+			if i % 2 == 0 then
+				box(town, frame, "UmbrellaPole", Vector3.new(x + 3, 0.5, 31), Vector3.new(0.3, 7.5, 0.3), MARBLE, DECOR)
+				box(town, frame, "Umbrella", Vector3.new(x + 3, 7.6, 31), Vector3.new(7, 0.4, 7), stripes[(i / 2) + 2], DECOR)
+			end
+		end
+		-- the club room at the front
+		local at = frame * CFrame.new(0, 0.2, -23)
+		local room = hall("HeightsClub", at, Vector3.new(40, 11, 18), MARBLE, rgb(188, 150, 112), NAVY, 8)
+		furnish(room, at, {
+			{ "VillaLounge", 0, 1, 0, 0.85, { Cushion = rgb(52, 110, 140) } }, { "PottedPlant", -17, -6 }, { "PottedPlant", 17, -6 },
+			{ "Bookshelf", -18.4, 5, -90 }, { "Armchair", 14, 3, 60, 0.9, { Cushion = GOLD } },
+		})
+		chandelier(room, at, 0, 11, 0, 0.55)
+		local board = box(town, at, "ClubSign", Vector3.new(0, 11.2, -9.4), Vector3.new(22, 2.6, 0.3), NAVY, DECOR)
+		kit.letterSign(board, Enum.NormalId.Front, Vector2.new(440, 52), "HEIGHTS CLUB", Enum.Font.GothamBlack, rgb(250, 218, 140), 0.2)
+		for _, side in { -1, 1 } do
+			hedge(frame * CFrame.new(side * 40.4, 0.2, 6) * CFrame.Angles(0, math.rad(90), 0), 70, 4)
+			palm(town, (frame * CFrame.new(side * 30, 0.2, -36)).Position, 20)
+			palm(town, (frame * CFrame.new(side * 36, 0.2, 38)).Position, 18)
+			Meshes.place(town, "JouleLamp", frame * CFrame.new(side * 26, 0.3, -6), { light = { 32, 1.5, rgb(255, 230, 196) } })
+		end
+		hedge(frame * CFrame.new(0, 0.2, 40.4), 76, 4)
+	end
+
+	-- (v0.10) The wall round Joule Heights, its gate (two leaves tagged AutoGate that slide apart for a
+	-- car: WorldService), the gatehouse, a walk-through beside the gate, and the beach paths.
+	local function perimeter()
+		local stone = rgb(224, 206, 178)
+		local function wall(a: Vector3, b: Vector3)
+			local mid, length = (a + b) / 2, (b - a).Magnitude
+			if length > 1 then
+				gardenWall(CFrame.lookAt(mid, mid + (b - a).Unit) * CFrame.Angles(0, math.rad(90), 0), length, 8, stone)
+			end
+		end
+		local nw, ne = Vector3.new(WALL_W, 0, WALL_N), Vector3.new(WALL_E, 0, WALL_N)
+		local sw, se = Vector3.new(WALL_W, 0, WALL_S), Vector3.new(WALL_E, 0, WALL_S)
+		-- the north wall, with the gate (32 wide) and the walk-through west of it
+		wall(nw, Vector3.new(GATE_X - 22, 0, WALL_N))
+		wall(Vector3.new(GATE_X - 17, 0, WALL_N), Vector3.new(GATE_X - 16, 0, WALL_N))
+		wall(Vector3.new(GATE_X + 16, 0, WALL_N), ne)
+		wall(nw, sw)
+		wall(ne, se)
+		-- the south wall, open at the ends of the cul-de-sacs for the paths down to the sand
+		local from = WALL_W
+		for _, x in CUL_DE_SACS do
+			wall(Vector3.new(from, 0, WALL_S), Vector3.new(x - 6, 0, WALL_S))
+			from = x + 6
+			local path = box(town, CFrame.new(x, 0, WALL_S), "BeachPath", Vector3.new(0, 0.1, 22), Vector3.new(8, 0.3, 44), PAVING, { CastShadow = false })
+			path:SetAttribute("Surface", "paved")
+		end
+		wall(Vector3.new(from, 0, WALL_S), se)
+		-- the gate's leaves, a hair inside the wall so they slide behind it
+		local iron = rgb(40, 42, 48)
+		for _, side in { -1, 1 } do
+			local leaf = box(town, CFrame.new(GATE_X + side * 8, 0, WALL_N + 1.6), "GateLeaf", Vector3.new(0, 0.3, 0), Vector3.new(16, 7, 0.6), iron, { Material = Enum.Material.DiamondPlate })
+			leaf:SetAttribute("Open", Vector3.new(side * 15.5, 0, 0))
+			CollectionService:AddTag(leaf, Config.Tags.AutoGate or "AutoGate")
+			local rail = box(town, CFrame.new(GATE_X + side * 8, 0, WALL_N + 1.6), "GateRail", Vector3.new(0, 7.3, 0), Vector3.new(16, 0.5, 0.8), GOLD, DECOR)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0, weld.Part1 = leaf, rail
+			weld.Parent = leaf
+			rail.Anchored = false
+			for k = -3, 3 do
+				local bar = box(town, CFrame.new(GATE_X + side * 8 + k * 2.2, 0, WALL_N + 1.2), "GateBar", Vector3.new(0, 0.3, 0), Vector3.new(0.3, 7, 0.3), GOLD, DECOR)
+				local w = Instance.new("WeldConstraint")
+				w.Part0, w.Part1 = leaf, bar
+				w.Parent = leaf
+				bar.Anchored = false
+			end
+		end
+		-- the gatehouse just inside, east of the gate
+		local house = CFrame.new(GATE_X + 26, 0, WALL_N + 10)
+		box(town, house, "Gatehouse", Vector3.new(0, 0.2, 0), Vector3.new(10, 9, 10), MARBLE)
+		box(town, house, "GatehouseRoof", Vector3.new(0, 9.2, 0), Vector3.new(13, 0.8, 13), NAVY)
+		box(town, house, "GatehouseGlass", Vector3.new(-5.1, 3.5, 0), Vector3.new(0.3, 3.6, 7), GLASS, PANE)
+		box(town, house, "GatehouseGlass", Vector3.new(0, 3.5, -5.1), Vector3.new(7, 3.6, 0.3), GLASS, PANE)
+		Meshes.place(town, "GatePost", CFrame.new(GATE_X - 17.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
+		Meshes.place(town, "GatePost", CFrame.new(GATE_X + 17.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
+		-- palms inside the wall, all round
+		for x = WALL_W + 30, WALL_E - 30, 60 do
+			palm(town, Vector3.new(x, 0, WALL_S - 12), 18 + (x % 3))
+		end
+		for z = WALL_N + 40, WALL_S - 30, 70 do
+			palm(town, Vector3.new(WALL_W + 12, 0, z), 18)
+			palm(town, Vector3.new(WALL_E - 12, 0, z), 19)
+		end
+	end
+
+	-- (v0.10) A turning circle at the end of each cul-de-sac, with a planted island.
+	local function culDeSacs()
+		for _, x in CUL_DE_SACS do
+			local at = Vector3.new(x, 0, VZ[#VZ] + 52)
+			local disc = part(town, {
+				Name = "TurningCircle",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.4, 56, 56),
+				CFrame = CFrame.new(at + Vector3.new(0, 0.21, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Palette.Asphalt,
+				CastShadow = false,
+			})
+			disc:SetAttribute("Surface", "paved")
+			part(town, {
+				Name = "IslandCurb",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(1, 15, 15),
+				CFrame = CFrame.new(at + Vector3.new(0, 0.7, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Palette.Curb,
+			})
+			part(town, {
+				Name = "Island",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.2, 13.6, 13.6),
+				CFrame = CFrame.new(at + Vector3.new(0, 1.25, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Palette.Grass,
+				CastShadow = false,
+			})
+			palm(town, at + Vector3.new(0, 1.3, 0), 20)
+			for _, dx in { -34, 34 } do
+				Meshes.place(town, "JouleLamp", CFrame.new(at + Vector3.new(dx, 0, 0)), { light = { 32, 1.5, rgb(255, 230, 196) } })
+			end
+		end
+	end
+
+	local function heights()
+		perimeter()
+		local slate, sand, plum, teal = rgb(70, 76, 88), rgb(150, 106, 78), rgb(96, 60, 84), rgb(52, 96, 106)
+		local stone = rgb(224, 206, 178)
+		tennis(1, 1)
+		clubhouse(5, 1)
+		task.wait()
+		villa(2, 1, { venue = "Villa Ampere", shell = "VillaModern", wall = MARBLE, house = rgb(242, 238, 230), roof = slate, rug = rgb(52, 110, 140), car = rgb(24, 26, 32) })
+		villa(4, 1, { venue = "Villa Faraday", shell = "VillaTuscanEast", wall = MARBLE, house = rgb(226, 232, 236), roof = teal, rug = rgb(40, 120, 120) })
+		villa(1, 2, { venue = "Villa Volta", shell = "VillaTuscan", wall = stone, house = rgb(234, 214, 182), roof = sand, rug = rgb(170, 70, 60), mirror = true, car = GOLD })
+		villa(2, 2, { venue = "Villa Tesla", shell = "VillaDeco", wall = rgb(214, 206, 214), house = rgb(240, 228, 232), roof = plum, rug = rgb(130, 70, 120), mirror = true, car = rgb(196, 30, 44) })
+		task.wait()
+		-- (its drive is the Joule Heights dropoff, so no car on it)
+		villa(4, 2, { venue = "Villa Curie", shell = "VillaModern", wall = MARBLE, house = rgb(244, 242, 236), roof = rgb(40, 44, 54), rug = rgb(190, 150, 70) })
+		villa(2, 3, { venue = "Villa Franklin", shell = "VillaTuscan", wall = stone, house = rgb(240, 222, 196), roof = sand, rug = rgb(80, 110, 70), mirror = true, car = rgb(52, 96, 106) })
+		villa(4, 3, { venue = "Villa Edison", shell = "VillaModern", wall = MARBLE, house = rgb(232, 234, 238), roof = slate, rug = rgb(150, 90, 60), car = rgb(236, 236, 240) })
+		task.wait()
+		-- the neighbors: lived in, nothing worth taking
+		villa(3, 1, { shell = "VillaTuscan", wall = stone, house = rgb(246, 226, 200), roof = rgb(170, 84, 60), rug = rgb(120, 90, 60), car = rgb(90, 120, 190) })
+		villa(3, 2, { shell = "VillaDeco", wall = rgb(206, 220, 214), house = rgb(226, 240, 234), roof = teal, rug = rgb(60, 130, 120), mirror = true })
+		villa(5, 2, { shell = "VillaModern", wall = MARBLE, house = rgb(236, 230, 220), roof = rgb(96, 70, 52), rug = rgb(170, 120, 60), mirror = true, car = rgb(240, 240, 236) })
+		task.wait()
+		villa(1, 3, { shell = "VillaTuscanEast", wall = stone, house = rgb(238, 218, 206), roof = rgb(150, 70, 70), rug = rgb(150, 60, 70), corner = -1, car = rgb(60, 140, 90) })
+		villa(3, 3, { shell = "VillaModern", wall = MARBLE, house = rgb(220, 232, 240), roof = rgb(50, 90, 130), rug = rgb(40, 90, 150) })
+		villa(5, 3, { shell = "VillaDeco", wall = rgb(230, 214, 222), house = rgb(246, 232, 238), roof = plum, rug = rgb(150, 80, 120), corner = 1, mirror = true, car = rgb(30, 30, 34) })
+		culDeSacs()
+		-- lamps on two corners of every block
+		for xi = 1, #VX - 1 do
+			for zi = 1, #VZ - 1 do
+				local first = if xi == 1 and zi == 1 then 38 else 20
+				local last = if xi == #VX - 1 and zi == #VZ - 1 then 38 else 20
+				for _, at in { Vector3.new(VX[xi] + first, TOP, VZ[zi] + 20), Vector3.new(VX[xi + 1] - last, TOP, VZ[zi + 1] - 20) } do
+					Meshes.place(town, "JouleLamp", CFrame.new(at), { light = { 32, 1.5, rgb(255, 230, 196) } })
+				end
+			end
+		end
+		arch(GATE_X, VZ[1], "JOULE HEIGHTS")
+		-- the boulevard from the town, a lamp and a palm either side every 62 studs
+		for i = 0, 5 do
+			local x = X[#X] + 62 + i * 62
+			for _, side in { -1, 1 } do
+				palm(town, Vector3.new(x + 26, 0, BOULEVARD + side * 27), 18 + i % 3)
+				Meshes.place(town, "JouleLamp", CFrame.new(x, 0, BOULEVARD + side * 23), { light = { 32, 1.5, rgb(255, 230, 196) } })
 			end
 		end
 	end
@@ -1143,24 +1371,11 @@ function JouleJunction.build(map: Instance, kit)
 		side(sw, nw, { { z1 - Z[5], 8 }, { z1 - Z[3], 8 } })
 	end
 
-	-- an arch over a street in from the north, and palms along it
-	local function arch(x: number, z: number, name: string)
-		local frame = CFrame.new(x, 0, z - 45)
-		Meshes.place(town, "JouleArch", frame, { light = { 50, 1.5, rgb(255, 220, 170) } })
-		for _, side in { -1, 1 } do
-			for i = 0, 4 do
-				palm(town, Vector3.new(x + side * 30, 0, z - 181 + i * 26), 20)
-			end
-		end
-		local board = box(town, frame, "ArchSign", Vector3.new(0, 19.6, 0), Vector3.new(45, 7.6, 2.1), NAVY)
-		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-			kit.letterSign(board, face, Vector2.new(1000, 160), name, Enum.Font.GothamBlack, rgb(250, 218, 140), 0.2)
-		end
-	end
-
 	kit.withRng(7300, function()
+		if heightsOnly then
+			return
+		end
 		arch(X[AVENUE], Z[1], "JOULE JUNCTION")
-		arch(VX[#VX], VZ[1], "JOULE HEIGHTS")
 		jeweler(2, 1)
 		vault(3, 1)
 		gallery(4, 1)
@@ -1211,18 +1426,8 @@ function JouleJunction.build(map: Instance, kit)
 		seafront()
 		sand()
 		fence()
-		tennis(1, 1)
-		local slate, sand, plum, teal = rgb(70, 76, 88), rgb(150, 106, 78), rgb(96, 60, 84), rgb(52, 96, 106)
-		villa(2, 1, { venue = "Villa Ampere", shell = "VillaModern", wall = MARBLE, house = rgb(242, 238, 230), roof = slate, rug = rgb(52, 110, 140), car = rgb(24, 26, 32) })
-		villa(1, 2, { venue = "Villa Volta", shell = "VillaTuscan", wall = rgb(224, 206, 178), house = rgb(234, 214, 182), roof = sand, rug = rgb(170, 70, 60), mirror = true, corner = -1, car = GOLD })
-		villa(3, 1, { venue = "Villa Faraday", shell = "VillaTuscanEast", wall = MARBLE, house = rgb(226, 232, 236), roof = teal, rug = rgb(40, 120, 120) })
-		villa(2, 2, { venue = "Villa Tesla", shell = "VillaDeco", wall = rgb(214, 206, 214), house = rgb(240, 228, 232), roof = plum, rug = rgb(130, 70, 120), mirror = true, car = rgb(196, 30, 44) })
-		-- (its drive is the Joule Heights dropoff, so no car on it)
-		villa(4, 2, { venue = "Villa Curie", shell = "VillaModern", wall = MARBLE, house = rgb(244, 242, 236), roof = rgb(40, 44, 54), rug = rgb(190, 150, 70) })
-		villa(4, 1, { venue = "Villa Franklin", shell = "VillaTuscan", wall = rgb(224, 206, 178), house = rgb(240, 222, 196), roof = sand, rug = rgb(80, 110, 70), mirror = true, car = rgb(52, 96, 106) })
-		villa(3, 2, { venue = "Villa Edison", shell = "VillaModern", wall = MARBLE, house = rgb(232, 234, 238), roof = slate, rug = rgb(150, 90, 60), car = rgb(236, 236, 240) })
 		-- lamps on two corners of every block
-		for _, g in { { X, Z }, { VX, VZ } } do
+		for _, g in { { X, Z } } do
 			local xs, zs = g[1], g[2]
 			for xi = 1, #xs - 1 do
 				for zi = 1, #zs - 1 do
@@ -1235,14 +1440,6 @@ function JouleJunction.build(map: Instance, kit)
 				end
 			end
 		end
-		-- and down the street between the two, with a palm either side of each
-		for i = 0, 2 do
-			local x = X[#X] + 62 + i * 62
-			for _, side in { -1, 1 } do
-				palm(town, Vector3.new(x + 26, 0, Z[2] + side * 27), 18 + i)
-				Meshes.place(town, "JouleLamp", CFrame.new(x, 0, Z[2] + side * 23), { light = { 32, 1.5, rgb(255, 230, 196) } })
-			end
-		end
 	end)
 
 	for _, def in {
@@ -1250,10 +1447,20 @@ function JouleJunction.build(map: Instance, kit)
 		{ place = "Crown Vault", base = middle(X, Z, 3, 1, 44, -43), target = middle(X, Z, 3, 1, 0, -27, 1), fixed = true },
 		{ place = "Golden Volt Casino", base = middle(X, Z, 3, 2, 44, -43), target = middle(X, Z, 3, 2, 0, -27, 1), fixed = true },
 		{ place = "Joule Junction avenue", base = Vector3.new(X[AVENUE] + 22, TOP, Z[1] + 26), target = Vector3.new(X[AVENUE], 1, Z[1]), fixed = false },
-		{ place = "Joule Heights", base = Vector3.new(VX[4] + 22, TOP, VZ[2] + 26), target = Vector3.new(VX[4], 1, VZ[2]), fixed = false },
 	} do
-		kit.cameraMount(town, def)
+		if not heightsOnly then
+			kit.cameraMount(town, def)
+		end
 	end
+	if not heightsOnly then
+		kit.flush(town, map)
+	end
+
+	-- (v0.10) Joule Heights, in a folder of its own
+	town = Instance.new("Folder")
+	town.Name = "JouleHeights"
+	kit.withRng(7301, heights)
+	kit.cameraMount(town, { place = "Joule Heights", base = Vector3.new(VX[4] + 22, TOP, VZ[2] + 26), target = Vector3.new(VX[4], 1, VZ[2]), fixed = false })
 	kit.flush(town, map)
 end
 
