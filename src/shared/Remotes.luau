@@ -150,6 +150,7 @@ local EVENTS = {
 	-- server -> client: ("open", HandoverView) | ("beat", { kind, line }) | ("close") the dropoff handover (v0.4)
 	"CollectorDialogue",
 	"ScannerUpdate", -- server -> scanner owners: ({ { position: Vector3, state: string } }) patrol cars for the GPS
+	"FillUp", -- client -> server: () the driver starts or stops filling up, in a fuel zone (Shared/FuelZones)
 	"Boost", -- client -> server: () the driver hits the boost (a car with the mod)
 	"DropCargo", -- client -> server: () a Kingpin lets their plane's crate go over the drop zone (v0.4)
 	"Interrogation", -- server -> client: (view: InterrogationView?) the interview starts, moves on, or ends (nil)

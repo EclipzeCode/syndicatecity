@@ -32,7 +32,9 @@ PhoneStyles.Cases = {
 -- on). `listed` lets other players find the player's stats in search and the top 100 (missing on
 -- older saves: on). `events` is the server's events (EventService; missing: on).
 -- `shareMap` puts the player on their syndicate's and partners' maps (MatesService; missing: on).
-export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean, waypoint: boolean?, listed: boolean?, partners: boolean?, events: boolean?, shareMap: boolean? }
+-- `speedFx`: the effects at speed (SpeedController): 1 full, 2 light, 3 off (missing: light on a
+-- phone, full on anything else).
+export type Settings = { wallpaper: number, case: number, ringtone: boolean, scanner: boolean, compartment: boolean, waypoint: boolean?, listed: boolean?, partners: boolean?, events: boolean?, shareMap: boolean?, speedFx: number? }
 
 function PhoneStyles.defaults(): Settings
 	return { wallpaper = 1, case = 1, ringtone = true, scanner = true, compartment = true, waypoint = true, listed = true, partners = true, events = true, shareMap = true }

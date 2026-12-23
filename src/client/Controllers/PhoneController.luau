@@ -57,6 +57,7 @@ local PhoneIcons = require(script.Parent.Parent.UI.PhoneIcons)
 local PartnerRow = require(script.Parent.Parent.UI.PartnerRow)
 local FullMap = require(script.Parent.Parent.UI.FullMap)
 local WaypointPin = require(script.Parent.Parent.UI.WaypointPin)
+local SpeedController = require(script.Parent.SpeedController)
 local TipCard = require(script.Parent.Parent.UI.TipCard)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Bests = require(ReplicatedStorage.Shared.Bests)
@@ -1874,6 +1875,7 @@ local function applySettings(settings: PhoneStyles.Settings)
 		key.BackgroundColor3 = case.edge
 	end
 	ringtoneOn = settings.ringtone
+	SpeedController.setMode(settings.speedFx)
 	WaypointPin.setEnabled((settings :: any).waypoint ~= false)
 	paintChrome()
 end

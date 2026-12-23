@@ -1,0 +1,209 @@
+--!strict
+-- What a boost looks like from outside, on any car near the camera: flame and a pop of sparks from the
+-- exhausts, glowing trails off the tail lights, and smoke off the back tires as it goes. Planes get thin
+-- trails off the wingtips in a hard turn. CarEffectsController calls it for every car it animates.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local BoostFx = {}
+
+type Fx = { flames: { ParticleEmitter }, trails: { Trail }, sparks: { ParticleEmitter }, smoke: { ParticleEmitter }, light: PointLight?, on: boolean, plane: boolean }
+local built: { [BasePart]: Fx } = setmetatable({}, { __mode = "k" }) :: any
+
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local FIRE = "rbxasset://textures/particles/fire_main.dds"
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+
+local function sequence(...: number): NumberSequence
+	local keys = {}
+	local list = { ... }
+	for i = 1, #list, 2 do
+		table.insert(keys, NumberSequenceKeypoint.new(list[i], list[i + 1]))
+	end
+	return NumberSequence.new(keys)
+end
+
+local function attach(chassis: BasePart, name: string, at: Vector3): Attachment
+	local a = Instance.new("Attachment")
+	a.Name = name
+	a.Position = at
+	a.Parent = chassis
+	return a
+end
+
+local function ribbon(chassis: BasePart, at: Vector3, high: number, color: Color3, seconds: number, alpha: number): Trail
+	local trail = Instance.new("Trail")
+	trail.Name = "BoostTrail"
+	trail.Attachment0 = attach(chassis, "TrailTop", at + Vector3.new(0, high / 2, 0))
+	trail.Attachment1 = attach(chassis, "TrailLow", at - Vector3.new(0, high / 2, 0))
+	trail.Lifetime = seconds
+	trail.MinLength = 0.2
+	trail.LightEmission = 0.8
+	trail.LightInfluence = 0
+	trail.Color = ColorSequence.new(color)
+	trail.Transparency = sequence(0, alpha, 1, 1)
+	trail.WidthScale = sequence(0, 1, 1, 0.3)
+	trail.Enabled = false
+	trail.Parent = chassis
+	return trail
+end
+
+local function build(car: Model, chassis: BasePart): Fx
+	local kind = car:GetAttribute("VehicleType") :: string
+	local tuning = Config.Vehicles.Types[kind] :: any
+	local size = if tuning then tuning.Size :: Vector3 else chassis.Size
+	local half = size / 2
+	local fx: Fx = { flames = {}, trails = {}, sparks = {}, smoke = {}, light = nil, on = false, plane = kind == "Plane" }
+	if fx.plane then
+		local body = car:FindFirstChild("Trim") or car:FindFirstChild("Body")
+		local reach = 17
+		for _, name in { "Body", "Fuselage", "Trim" } do
+			local part = car:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
+				reach = math.max(reach, math.min(part.Size.X, 60) / 2)
+				body = body or part
+			end
+		end
+		for _, x in { -1, 1 } do
+			local trail = ribbon(chassis, Vector3.new(x * (reach - 0.4), 1.5, 0), 0.25, Color3.new(1, 1, 1), 1.1, 0.35)
+			trail.LightEmission = 0.2
+			table.insert(fx.trails, trail)
+		end
+		return fx
+	end
+	for _, x in if kind == "Motorcycle" then { 0.35 } else { -0.24, 0.24 } do
+		local pipe = attach(chassis, "ExhaustAt", Vector3.new(x * size.X, -half.Y + 0.35, half.Z + 0.35))
+		-- (Back of an attachment is +Z: out behind the car)
+		local flame = Instance.new("ParticleEmitter")
+		flame.Name = "BoostFlame"
+		flame.Texture = FIRE
+		flame.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 206, 255)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 90)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 96, 40)),
+		})
+		flame.LightEmission = 1
+		flame.LightInfluence = 0
+		flame.Size = sequence(0, 1.5, 0.4, 1.2, 1, 0)
+		flame.Transparency = sequence(0, 0.1, 0.6, 0.35, 1, 1)
+		flame.Lifetime = NumberRange.new(0.12, 0.24)
+		flame.Speed = NumberRange.new(12, 20)
+		flame.SpreadAngle = Vector2.new(6, 6)
+		flame.Rate = 70
+		flame.LockedToPart = true
+		flame.EmissionDirection = Enum.NormalId.Back
+		flame.Enabled = false
+		flame.Parent = pipe
+		table.insert(fx.flames, flame)
+		local spark = Instance.new("ParticleEmitter")
+		spark.Name = "BoostSparks"
+		spark.Texture = SPARK
+		spark.Color = ColorSequence.new(Color3.fromRGB(255, 214, 130))
+		spark.LightEmission = 1
+		spark.Size = sequence(0, 0.45, 1, 0)
+		spark.Lifetime = NumberRange.new(0.25, 0.5)
+		spark.Speed = NumberRange.new(14, 30)
+		spark.SpreadAngle = Vector2.new(22, 22)
+		spark.Acceleration = Vector3.new(0, -30, 0)
+		spark.EmissionDirection = Enum.NormalId.Back
+		spark.Rate = 0
+		spark.Parent = pipe
+		table.insert(fx.sparks, spark)
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Name = "BoostSmoke"
+		smoke.Texture = SMOKE
+		smoke.Color = ColorSequence.new(Color3.fromRGB(226, 226, 232))
+		smoke.LightInfluence = 0.6
+		smoke.Size = sequence(0, 1.4, 1, 6)
+		smoke.Transparency = sequence(0, 0.35, 0.5, 0.7, 1, 1)
+		smoke.Lifetime = NumberRange.new(0.6, 1.1)
+		smoke.Speed = NumberRange.new(4, 11)
+		smoke.SpreadAngle = Vector2.new(35, 20)
+		smoke.RotSpeed = NumberRange.new(-60, 60)
+		smoke.Rotation = NumberRange.new(0, 360)
+		smoke.Drag = 2
+		smoke.EmissionDirection = Enum.NormalId.Back
+		smoke.Rate = 0
+		smoke.Parent = pipe
+		table.insert(fx.smoke, smoke)
+	end
+	-- where its tail lights are, or near enough
+	local red = Color3.fromRGB(255, 58, 48)
+	local found = false
+	for _, name in { "TaillightL", "TaillightR", "Taillight" } do
+		local lamp = car:FindFirstChild(name)
+		if lamp and lamp:IsA("BasePart") then
+			found = true
+			table.insert(fx.trails, ribbon(chassis, chassis.CFrame:PointToObjectSpace(lamp.Position) + Vector3.new(0, 0, 0.2), 0.45, red, 0.45, 0.25))
+		end
+	end
+	if not found then
+		for _, x in { -0.4, 0.4 } do
+			table.insert(fx.trails, ribbon(chassis, Vector3.new(x * size.X, 0.3, half.Z), 0.45, red, 0.45, 0.25))
+		end
+	end
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 160, 80)
+	light.Range = 10
+	light.Brightness = 0
+	light.Parent = attach(chassis, "FlameLight", Vector3.new(0, 0, half.Z + 4))
+	fx.light = light
+	return fx
+end
+
+-- Each frame for a car that's near.
+function BoostFx.update(car: Model, chassis: BasePart)
+	local kind = car:GetAttribute("VehicleType")
+	local fx = built[chassis]
+	if kind == "Plane" then
+		local cf = chassis.CFrame
+		local hard = chassis.AssemblyLinearVelocity.Magnitude > 60 and math.abs(cf.RightVector.Y) > 0.42
+		if not fx and not hard then
+			return
+		end
+		if not fx then
+			fx = build(car, chassis)
+			built[chassis] = fx
+		end
+		if fx.on ~= hard then
+			fx.on = hard
+			for _, trail in fx.trails do
+				trail.Enabled = hard
+			end
+		end
+		return
+	end
+	local untilTime = car:GetAttribute("BoostUntil")
+	local on = typeof(untilTime) == "number" and untilTime > workspace:GetServerTimeNow()
+	if not fx then
+		if not on then
+			return
+		end
+		fx = build(car, chassis)
+		built[chassis] = fx
+	end
+	if on ~= fx.on then
+		fx.on = on
+		for _, list in { fx.flames, fx.trails } :: { { any } } do
+			for _, thing in list do
+				thing.Enabled = on
+			end
+		end
+		-- off with a bang, and a pop as it lets go
+		for _, spark in fx.sparks do
+			spark:Emit(if on then 14 else 6)
+		end
+		if on then
+			for _, smoke in fx.smoke do
+				smoke:Emit(12)
+			end
+		end
+	end
+	if fx.light then
+		fx.light.Brightness = if on then 0.35 + math.random() * 0.25 else 0
+	end
+end
+
+return BoostFx

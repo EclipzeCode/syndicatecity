@@ -494,7 +494,7 @@ local function updateCar(fx: CarSound, dt: number, now: number, eye: Vector3)
 		local targetLoad = if throttle then math.max(throttle, -throttle * 0.6) else math.clamp(fx.accel / 18, 0, 1)
 		fx.load += (targetLoad - fx.load) * math.min(1, dt * 5)
 		local speedFrac = math.clamp(speed / fx.maxSpeed, 0, 1.2)
-		engine.PlaybackSpeed = 0.75 + speedFrac * 0.75 + fx.load * 0.18
+		engine.PlaybackSpeed = 0.75 + speedFrac * 0.75 + fx.load * 0.18 + (if ((fx.car:GetAttribute("BoostUntil") :: number?) or 0) > workspace:GetServerTimeNow() then 0.22 else 0)
 		hold(engine, Sounds.Defs.Engine.volume * (0.55 + fx.load * 0.45 + speedFrac * 0.15))
 	elseif fx.engine and fx.engine.Playing then
 		fx.engine:Stop()

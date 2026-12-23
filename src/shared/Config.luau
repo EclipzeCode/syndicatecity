@@ -673,10 +673,14 @@ local Config = {
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
-			TankStuds = { Motorcycle = 42000, Sedan = 40500, Van = 33750, Boat = 45000, Plane = 90000, Kestrel = 36000, Seraph = 38000, Voltaic = 34000 },
+			TankStuds = { Motorcycle = 42000, Sedan = 40500, Van = 33750, Boat = 45000, Plane = 225000, Kestrel = 36000, Seraph = 38000, Voltaic = 34000 },
 			MinStart = 20,
 			PricePerPercent = 1,
 			PumpReach = 26,
+			-- at the wheel, anywhere in a fuel zone (Shared/FuelZones): an empty tank takes
+			-- FillSeconds, going no faster than FillSpeed
+			FillSeconds = 3,
+			FillSpeed = 8,
 			LowAt = 15,
 		},
 		-- on grass, sand or in water: top speed and acceleration are multiplied by these (scaled by

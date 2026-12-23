@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Fov = require(script.Parent.Fov)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -69,7 +70,7 @@ local function set(now: boolean)
 	end
 	on = now
 	if now then
-		normal = camera.FieldOfView
+		normal = camera.FieldOfView - Fov.extra
 	end
 	-- (the mouse turns less, to match what's on screen)
 	UserInputService.MouseDeltaSensitivity = if now then FOV / normal else 1
@@ -197,7 +198,7 @@ function ScopeController.init()
 		set(wanted and able)
 		local camera = workspace.CurrentCamera
 		if camera and camera.CameraType == Enum.CameraType.Custom then
-			local want = if on then FOV else normal
+			local want = if on then FOV else normal + Fov.extra
 			if math.abs(camera.FieldOfView - want) > 0.05 then
 				camera.FieldOfView += (want - camera.FieldOfView) * math.min(1, dt * 14)
 			elseif camera.FieldOfView ~= want then

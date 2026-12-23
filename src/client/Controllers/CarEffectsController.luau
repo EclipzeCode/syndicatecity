@@ -6,6 +6,7 @@
 --     the controls, faster with speed
 --   * a trail behind the rear wheels that depends on the ground: dust and tire tracks on dirt,
 --     grass and sand, nothing on pavement
+--   * a boost's flames, trails and smoke (BoostFx)
 --   * a car just taken from a parking bay (VehicleService marks it SpawnedAt) fades in over a
 --     puff of dust
 -- Nothing here replicates or affects physics.
@@ -17,6 +18,8 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Looks = require(ReplicatedStorage.Shared.Looks)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
+
+local BoostFx = require(script.Parent.BoostFx)
 
 local CarEffectsController = {}
 
@@ -283,6 +286,8 @@ local function update(dt: number)
 			local steer = if wheel.front then CFrame.Angles(0, fx.steer, 0) else CFrame.identity
 			wheel.motor.Transform = steer * CFrame.Angles(wheel.spin, 0, 0)
 		end
+
+		BoostFx.update(car, chassis)
 
 		if fx.leanMotor then
 			-- into the turn, further the faster it's going; on its stand with nobody aboard

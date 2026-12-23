@@ -3979,6 +3979,7 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
+	drive = require(script.Parent.ServerTestsDrive)({ check = check, teleport = teleport, waitFor = waitFor }),
 	side = require(script.Parent.ServerTestsSide)({ check = check, teleport = teleport, waitFor = waitFor }),
 	hangout = require(script.Parent.ServerTestsHangout)({ check = check, teleport = teleport, waitFor = waitFor }),
 	front = require(script.Parent.ServerTestsFronts)({ check = check, teleport = teleport, waitFor = waitFor }),

@@ -34,6 +34,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FuelZones = require(ReplicatedStorage.Shared.FuelZones)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
@@ -292,7 +293,7 @@ local function setFuel(car: Model, fuel: number)
 			data.fuel[vehicleType] = math.floor(fuel * 10) / 10
 		end
 		if before > FUEL.LowAt and fuel <= FUEL.LowAt then
-			notice:FireClient(owner, "fuelLow", if fuel <= 0 then "You're out of fuel." else "Fill up at a gas station soon.")
+			notice:FireClient(owner, "fuelLow", if fuel <= 0 then "You're out of fuel." elseif isCraftType(car:GetAttribute("VehicleType") :: string) then "Fill up where you took it out." else "Fill up at a gas station soon.")
 		end
 	end
 end
@@ -753,6 +754,18 @@ local function burnFuel(car: Model, chassis: BasePart)
 	end
 end
 
+-- Dirty cash first, then clean.
+local function payForFuel(player: Player, percent: number)
+	local cost = percent * FUEL.PricePerPercent
+	local fromDirty = math.min(cost, EconomyService.balance(player, "dirty"))
+	if fromDirty > 0 then
+		EconomyService.spend(player, "dirty", fromDirty, "fuel")
+	end
+	if cost - fromDirty > 0 then
+		EconomyService.spend(player, "clean", cost - fromDirty, "fuel")
+	end
+end
+
 -- Fills the player's car at `pump` with as much as they can pay for (dirty cash first, then
 -- clean). Returns ok and the percent added, or false and why not.
 function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number | string)
@@ -775,16 +788,95 @@ function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number
 	if amount < 1 then
 		return false, "You can't pay for any fuel"
 	end
-	local cost = amount * FUEL.PricePerPercent
-	local fromDirty = math.min(cost, dirty)
-	if fromDirty > 0 then
-		EconomyService.spend(player, "dirty", fromDirty, "fuel")
-	end
-	if cost - fromDirty > 0 then
-		EconomyService.spend(player, "clean", cost - fromDirty, "fuel")
-	end
+	payForFuel(player, amount)
 	setFuel(car, fuel + amount)
 	return true, amount
+end
+
+-- Filling up from the driver's seat, anywhere in a fuel zone (Shared/FuelZones): the tank rises over a
+-- few seconds, paid for as it goes, until it's full, the money's gone, they set off or they ask to stop.
+local filling: { [Player]: boolean } = {}
+
+function VehicleService.fillZone(player: Player): (Model?, FuelZones.Zone?)
+	local car = VehicleService.getOccupiedCar(player)
+	local chassis = car and car.PrimaryPart
+	if not car or not chassis or VehicleService.getDriver(car) ~= player or typeof(car:GetAttribute("Fuel")) ~= "number" then
+		return nil, nil
+	end
+	return car, FuelZones.inside(FuelZones.kindOf(car:GetAttribute("VehicleType") :: string?), chassis.Position)
+end
+
+local function slowEnough(car: Model): boolean
+	local chassis = car.PrimaryPart
+	return chassis ~= nil and chassis.AssemblyLinearVelocity.Magnitude <= FUEL.FillSpeed
+end
+
+-- Starts it (or stops it, if it's under way). Returns whether it started, or false and why not.
+-- `done` hears how much went in, and what stopped it.
+function VehicleService.fill(player: Player, done: ((number, string) -> ())?): (boolean, string?)
+	if filling[player] then
+		filling[player] = nil
+		return false, nil
+	end
+	local car, zone = VehicleService.fillZone(player)
+	if not car then
+		return false, nil
+	elseif not zone then
+		return false, "Pull into the glowing box to fill up"
+	elseif car:GetAttribute("Burning") == true then
+		return false, "Not while it's on fire!"
+	elseif not slowEnough(car) then
+		return false, "Slow down to fill up"
+	elseif VehicleService.getFuel(car) > 99 then
+		return false, "The tank is full"
+	elseif EconomyService.balance(player, "dirty") + EconomyService.balance(player, "clean") < FUEL.PricePerPercent then
+		return false, "You can't pay for any fuel"
+	end
+	filling[player] = true
+	car:SetAttribute("Filling", true)
+	task.spawn(function()
+		local total, owed = 0, 0
+		local why = "full"
+		while true do
+			local dt = task.wait(0.1)
+			local at, still = VehicleService.fillZone(player)
+			if not filling[player] then
+				why = "stopped"
+				break
+			elseif at ~= car or not still or not slowEnough(car) or car:GetAttribute("Burning") == true then
+				why = "left"
+				break
+			end
+			local fuel = VehicleService.getFuel(car)
+			local room = 100 - fuel
+			local add = math.min(room, dt / FUEL.FillSeconds * 100)
+			-- (whole percents are paid for as they come up)
+			local due = math.floor(owed + add + 0.001)
+			local money = EconomyService.balance(player, "dirty") + EconomyService.balance(player, "clean")
+			local affordable = math.floor(money / FUEL.PricePerPercent)
+			if due > affordable then
+				add, due = math.max(0, affordable - owed), affordable
+				why = "broke"
+			end
+			if due > 0 then
+				payForFuel(player, due)
+			end
+			owed = owed + add - due
+			total += add
+			setFuel(car, fuel + add)
+			if why == "broke" or fuel + add >= 99.99 then
+				break
+			end
+		end
+		filling[player] = nil
+		if car.Parent then
+			car:SetAttribute("Filling", nil)
+		end
+		if done and player.Parent then
+			done(math.floor(total + 0.5), why)
+		end
+	end)
+	return true, nil
 end
 
 local function setupPump(pump: BasePart)
@@ -1143,8 +1235,21 @@ function VehicleService.init()
 	Remotes.event("Boost").OnServerEvent:Connect(function(player)
 		VehicleService.boost(player)
 	end)
+	Remotes.event("FillUp").OnServerEvent:Connect(function(player)
+		local ok, why = VehicleService.fill(player, function(percent, ended)
+			if percent < 1 then
+				return
+			end
+			local line = `+{percent}% fuel for ${percent * FUEL.PricePerPercent}.`
+			notice:FireClient(player, "fuel", if ended == "broke" then line .. " That's all you can pay for." else line)
+		end)
+		if not ok and why then
+			notice:FireClient(player, "info", why)
+		end
+	end)
 	PlayerDataService.onLeft(function(player)
 		lastHeadlightToggle[player] = nil
+		filling[player] = nil
 	end)
 
 	carsFolder = Instance.new("Folder")

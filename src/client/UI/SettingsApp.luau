@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SpeedController = require(script.Parent.Parent.Controllers.SpeedController)
 local Theme = require(script.Parent.Theme)
 
 local C = Theme.Colors
@@ -25,6 +26,7 @@ local onChange: (PhoneStyles.Settings) -> () = function() end
 local wallpaperRings: { UIStroke } = {}
 local caseRings: { UIStroke } = {}
 -- each on/off setting's switch and its knob
+local speedChoices: { TextButton } = {}
 local switches: { [string]: { button: TextButton, knob: Frame } } = {}
 -- the switch's color when it's on
 local SWITCH_ON = Color3.fromRGB(48, 209, 88)
@@ -45,13 +47,16 @@ local function paint()
 		TweenService:Create(switch.knob, quick, { Position = UDim2.new(if on then 1 else 0, if on then -2 else 2, 0.5, 0) }):Play()
 		switch.knob.AnchorPoint = Vector2.new(if on then 1 else 0, 0.5)
 	end
+	for i, choice in speedChoices do
+		choice.BackgroundColor3 = if i == SpeedController.mode() then P.Accent else P.Hairline
+	end
 end
 
 local function change(key: string, value: any)
 	local before = table.clone(settings)
 	;(settings :: any)[key] = value
-	paint()
 	onChange(settings)
+	paint()
 	task.spawn(function()
 		local ok, accepted = pcall(function()
 			return setPhoneSetting:InvokeServer(key, value)
@@ -59,8 +64,8 @@ local function change(key: string, value: any)
 		if not (ok and accepted) then
 			-- the server said no (or didn't answer): put it back
 			settings = before
-			paint()
 			onChange(settings)
+			paint()
 		end
 	end)
 end
@@ -194,6 +199,27 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 	local events = section(list, "Server events", 7)
 	events.Size = UDim2.new(1, 0, 0, 60)
 	switchRow(events, "Hot drops and crackdowns", "events", 16)
+
+	-- the blur, streaks and wide view at speed (SpeedController)
+	local speed = section(list, "Speed effects", 8)
+	speed.Size = UDim2.new(1, 0, 0, 66)
+	for i, name in { "Full", "Light", "Off" } do
+		local choice = Theme.new("TextButton", {
+			Text = name,
+			Font = F.Bold,
+			TextSize = 13,
+			TextColor3 = P.OnAccent,
+			BackgroundColor3 = P.Hairline,
+			BorderSizePixel = 0,
+			Size = UDim2.new(1 / 3, -4, 0, 28),
+			Position = UDim2.new((i - 1) / 3, (i - 1) * 2, 0, 18),
+			Parent = speed,
+		}, { Theme.corner(9) })
+		choice.Activated:Connect(function()
+			change("speedFx", i)
+		end)
+		speedChoices[i] = choice
+	end
 	paint()
 end
 

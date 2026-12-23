@@ -416,6 +416,12 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "car" and player.Character then
 				-- Invoke("car"[, "Kestrel"]): a sedan (or that car) on the ground just in front of them, facing the same way
 				VehicleService.debugGive(player, if type(value) == "string" then value else "Sedan", player.Character:GetPivot() * CFrame.new(0, 1.5, -14))
+			elseif command == "fuel" then
+				-- Invoke("fuel", 10): that much in the tank of what they're driving
+				local car = VehicleService.getOccupiedCar(player)
+				if car then
+					VehicleService.debugSetFuel(car, value or 10)
+				end
 			elseif command == "plane" and player.Character then
 				-- Invoke("plane"): a plane on the ground just in front of them, facing the same way
 				VehicleService.debugGive(player, "Plane", player.Character:GetPivot() * CFrame.new(0, 4, -24))
