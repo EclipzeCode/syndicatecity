@@ -763,9 +763,6 @@ function Landscape.forecourts(map: Instance, kit)
 		bays(-320, 358, 12, true, { 3, 9 })
 		bays(-225, 300, 4, false, { 2 })
 		dumpster(-385, 296)
-		-- air and water by the bays
-		kit.part(folder, { Name = "AirPump", Size = Vector3.new(2.4, 5, 2), Position = Vector3.new(-405, TOP + 2.5, 240), Color = Palette.Containers[1] })
-		kit.part(folder, { Name = "AirPumpTop", Size = Vector3.new(2.6, 1, 2.2), Position = Vector3.new(-405, TOP + 5.4, 240), Color = Palette.PoliceWhite })
 		for _, at in { { -430, 230 }, { -210, 240 }, { -410, 340 }, { -230, 340 } } do
 			kit.lampPost(folder, Vector3.new(at[1], TOP, at[2]), 13, warm)
 		end
