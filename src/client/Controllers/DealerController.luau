@@ -286,7 +286,8 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 	local looks = looksView
 	local tabs = { "paint" }
 	for _, slot in Looks.Slots do
-		if looks and looks.enabled and looks.available[slot] then
+		local none = car.class == "bike" and (slot == "livery" or slot == "wheels")
+		if looks and looks.enabled and looks.available[slot] and not none then
 			table.insert(tabs, slot)
 		end
 	end
@@ -571,7 +572,7 @@ local function listItems(view: DealerView): { Item }
 			local fitted = fittedLine(mods)
 			table.insert(list, {
 				type = car.type,
-				tag = if mode == "dealer" and car.owned then "Yours" elseif car.class == "supercar" then "Supercar" elseif car.type == "Van" then "Hauler" else "Everyday",
+				tag = if mode == "dealer" and car.owned then "Yours" elseif car.class == "supercar" then "Supercar" elseif car.class == "bike" then "Two wheels" elseif car.type == "Van" then "Hauler" else "Everyday",
 				blurb = if mode ~= "dealer" and fitted ~= "" then fitted else (car.blurb or ""),
 				-- a new one comes stock
 				mods = if mode == "dealer" then {} else mods,

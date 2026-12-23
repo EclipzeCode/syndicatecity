@@ -116,11 +116,14 @@ return function(helpers)
 		check("the horn's only for the driver", not Service.horn(player))
 		car.DriverSeat:Sit(player.Character:FindFirstChildOfClass("Humanoid"))
 		task.wait(0.6)
+		-- (once: helpers.waitFor asks again when it's done, and by then it's too soon)
+		local sounded = false
 		check("who can sound it", helpers.waitFor(4, function()
 			if not car.DriverSeat.Occupant then
 				car.DriverSeat:Sit(player.Character:FindFirstChildOfClass("Humanoid"))
 			end
-			return Service.horn(player)
+			sounded = sounded or Service.horn(player)
+			return sounded
 		end))
 		check("once in a while", not Service.horn(player))
 		player.Character:FindFirstChildOfClass("Humanoid").Sit = false

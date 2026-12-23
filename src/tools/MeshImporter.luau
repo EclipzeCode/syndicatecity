@@ -512,6 +512,31 @@ function MeshImporter.adoptVehicles(list: { { name: string, parts: { PartData } 
 	return adoptNamed(list, imported)
 end
 
+-- v0.13 Street racing's (art/blender/street.py): the motorcycle goes with the vehicles, and the ramp,
+-- the race sign and the speed trap with the scenery, for Vehicles/StreetProps.
+function MeshImporter.adoptStreet(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
+	local warnings = {}
+	local meshes = {}
+	for _, mp in imported:GetDescendants() do
+		if mp:IsA("MeshPart") then
+			table.insert(meshes, mp)
+		end
+	end
+	for _, data in list do
+		local holder = Instance.new("Folder")
+		for _, mp in meshes do
+			if string.find(mp.Name, `^{data.name}_`) then
+				mp.Parent = holder
+			end
+		end
+		for _, w in adoptNamed({ data }, holder, if data.name == "Motorcycle" then "Vehicles" else "Environment") do
+			table.insert(warnings, w)
+		end
+	end
+	imported:Destroy()
+	return warnings
+end
+
 -- v0.12 The weapons (art/blender/gear.py), the same way: Gear.json and what Import 3D made of
 -- Gear.fbx. Each becomes its Assets.Gear template, which GearTools dresses the tool in.
 function MeshImporter.adoptGear(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }

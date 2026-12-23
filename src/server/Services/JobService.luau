@@ -1505,10 +1505,15 @@ local function refusal(player: Player, contractId: string): string?
 		return nil
 	end
 	local vehicle = JobKinds.vehicle(JobKinds.of(job.contract.kind))
+	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
 	if not vehicle then
+		-- (a motorcycle only takes a small load)
+		local car = carNear(player, pickupAt)
+		if car and not VehicleService.fits(car, job.contract.units or 1, job.contract.trait == "heavy") then
+			return "That won't fit on a motorcycle. Bring a car for this one."
+		end
 		return nil
 	end
-	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero
 	if carNear(player, pickupAt, vehicle) then
 		return nil
 	end

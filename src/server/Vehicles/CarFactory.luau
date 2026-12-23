@@ -122,6 +122,7 @@ end
 
 -- Swaps the graybox visuals for the mesh template. Template parts are laid out around the
 -- chassis center, so each is placed relative to the chassis and welded to it.
+-- (a motorcycle passes the part that leans for `chassis`)
 local function applyMeshes(model: Model, chassis: BasePart, template: Model, color: Color3)
 	for _, child in model:GetChildren() do
 		if GRAYBOX_VISUALS[child.Name] then
@@ -157,6 +158,8 @@ local function applyMeshes(model: Model, chassis: BasePart, template: Model, col
 			-- their own smaller radius
 			local tire = if string.sub(p.Name, 1, 6) == "Hubcap"
 				then template:FindFirstChild("Wheel" .. string.sub(p.Name, -2)) :: BasePart?
+				-- (a motorcycle's wheels are WheelF and WheelR, each with its rim: WheelFRim)
+				elseif string.sub(p.Name, 7) == "Rim" then template:FindFirstChild(string.sub(p.Name, 1, 6)) :: BasePart?
 				else nil
 			local radius = (tire or source).Size.Y / 2
 			local pivot = source:GetAttribute("Pivot")
@@ -461,6 +464,88 @@ local function buildPlane(color: Color3, cframe: CFrame): Model
 	return model
 end
 
+-- Where a motorcycle's rider and passenger hold on and put their feet, from the middle of its body
+-- (BikeService reaches their hands and feet to these).
+CarFactory.BikeHolds = {
+	Driver = { LeftHand = Vector3.new(-1.25, 1.75, -1.75), RightHand = Vector3.new(1.25, 1.75, -1.75), LeftFoot = Vector3.new(-0.95, -1.15, -0.5), RightFoot = Vector3.new(0.95, -1.15, -0.5) },
+	Passenger = { LeftHand = Vector3.new(-0.6, 1.1, 0.7), RightHand = Vector3.new(0.6, 1.1, 0.7), LeftFoot = Vector3.new(-0.95, -0.95, 1.7), RightFoot = Vector3.new(0.95, -0.95, 1.7) },
+}
+
+-- A motorcycle: a thin body on two wheels. Everything you see, and whoever's on it, hangs off "Lean",
+-- which tips it into its turns about where the tires meet the road (CarEffectsController); the body
+-- the physics moves stays upright.
+local function buildBike(vehicleType: string, color: Color3, cframe: CFrame): Model
+	local tuning: any = Config.Vehicles.Types[vehicleType]
+	local size: Vector3 = tuning.Size
+	local half = size / 2
+	local model, chassis = frame(vehicleType, cframe, color, {
+		CFrame.new(0, half.Y - 0.25, 0.55),
+		CFrame.new(0, half.Y + 0.1, 2.35),
+	}, CFrame.new(0, half.Y + 1, half.Z - 0.5))
+	chassis.Transparency = 1
+	local road = CFrame.new(0, -half.Y - tuning.RideHeight, 0)
+	local lean = Instance.new("Part")
+	lean.Name = "Lean"
+	lean.Size = Vector3.new(0.4, 0.4, 0.4)
+	lean.CFrame = chassis.CFrame
+	lean.Transparency = 1
+	lean.Massless = true
+	lean.CanCollide, lean.CanTouch, lean.CanQuery = false, false, false
+	local motor = Instance.new("Motor6D")
+	motor.Name = "LeanMotor"
+	motor.Part0, motor.Part1 = chassis, lean
+	motor.C0, motor.C1 = road, road
+	motor.Parent = lean
+	lean.Parent = model
+	for _, part in model:GetChildren() do
+		local weld = part:FindFirstChildOfClass("WeldConstraint")
+		if weld then
+			weld.Part0 = lean
+		end
+	end
+	local crate = model:FindFirstChild("CargoCrate") :: BasePart
+	crate.Size = Vector3.new(1.9, 1.3, 1.5)
+	for who, holds in CarFactory.BikeHolds do
+		for limb, at in holds do
+			local hold = Instance.new("Attachment")
+			hold.Name = who .. limb
+			hold.Position = at
+			hold.Parent = lean
+		end
+	end
+
+	local template = meshTemplate(vehicleType)
+	if template then
+		applyMeshes(model, lean, template, color)
+	else
+		local dark = Color3.fromRGB(48, 50, 58)
+		local wheelY = -half.Y - tuning.RideHeight + tuning.WheelRadius
+		local inset = half.Z - tuning.WheelInset
+		for name, z in { WheelF = -inset, WheelR = inset } do
+			for _, p in { { name, 0.7, 2, TIRE }, { name .. "Rim", 0.76, 1.25, Color3.fromRGB(196, 198, 204) } } do
+				local wheel = weldedPart(model, lean, { Name = p[1], Shape = Enum.PartType.Cylinder, Size = Vector3.new(p[2], tuning.WheelRadius * p[3], tuning.WheelRadius * p[3]), CFrame = CFrame.new(0, wheelY, z), Color = p[4] })
+				-- (its front is told by name, and its rim turns with it)
+				local hub = wheel:FindFirstChildOfClass("Motor6D") :: Motor6D
+				hub:SetAttribute("Front", name == "WheelF")
+				hub:SetAttribute("Radius", tuning.WheelRadius)
+			end
+		end
+		weldedPart(model, lean, { Name = "Body", Size = Vector3.new(1.3, 1.05, 2.5), CFrame = CFrame.new(0, 0.55, -0.95) * CFrame.Angles(math.rad(6), 0, 0), Color = color })
+		weldedPart(model, lean, { Name = "Engine", Size = Vector3.new(1.25, 1.2, 1.9), CFrame = CFrame.new(0, -0.6, -0.2), Color = dark })
+		weldedPart(model, lean, { Name = "Saddle", Size = Vector3.new(1.15, 0.4, 3.2), CFrame = CFrame.new(0, 0.55, 1.75) * CFrame.Angles(math.rad(5), 0, 0), Color = Color3.fromRGB(58, 44, 40) })
+		for _, x in { -0.5, 0.5 } do
+			weldedPart(model, lean, { Name = "Fork", Size = Vector3.new(0.2, 3, 0.2), CFrame = CFrame.new(x, 0.25, -2.3) * CFrame.Angles(math.rad(22), 0, 0), Color = Color3.fromRGB(196, 198, 204) })
+			weldedPart(model, lean, { Name = "Exhaust", Size = Vector3.new(0.3, 0.35, 3), CFrame = CFrame.new(x * 1.5, -0.95, 1.4), Color = Color3.fromRGB(196, 198, 204) })
+		end
+		weldedPart(model, lean, { Name = "Handlebar", Size = Vector3.new(2.7, 0.2, 0.2), CFrame = CFrame.new(0, 1.65, -1.75), Color = dark })
+		local lamp = weldedPart(model, lean, { Name = "Headlight", Size = Vector3.new(0.8, 0.8, 0.3), CFrame = CFrame.new(0, 1.05, -2.45), Color = HEADLIGHT_OFF })
+		addHeadlightBeam(lamp)
+		weldedPart(model, lean, { Name = "Taillight", Size = Vector3.new(0.8, 0.3, 0.2), CFrame = CFrame.new(0, 0.55, 3.35), Color = Color3.fromRGB(220, 40, 40) })
+	end
+	CarFactory.setHeadlights(model, false)
+	return model
+end
+
 -- A still model of a vehicle, for the showroom (client: UI/ShowroomStage): only its looks, anchored,
 -- standing on its pivot. Its Body takes the paint; a supercar's AeroWing parts are hidden.
 function CarFactory.display(vehicleType: string): Model
@@ -522,6 +607,8 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 		return buildBoat(color, cframe)
 	elseif tuning.Kind == "plane" then
 		return buildPlane(color, cframe)
+	elseif tuning.Class == "bike" then
+		return buildBike(vehicleType, color, cframe)
 	end
 	local size: Vector3 = tuning.Size
 	local isVan = vehicleType == "Van"

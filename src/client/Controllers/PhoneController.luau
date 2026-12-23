@@ -45,6 +45,7 @@ local OutfitApp = require(script.Parent.Parent.UI.OutfitApp)
 local AdminApp = require(script.Parent.Parent.UI.AdminApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local FeatsApp = require(script.Parent.Parent.UI.FeatsApp)
+local StreetApp = require(script.Parent.Parent.UI.StreetApp)
 local RivalsApp = require(script.Parent.Parent.UI.RivalsApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
@@ -809,6 +810,8 @@ function PhoneController.showApp(name: string)
 		RivalsApp.shown()
 	elseif name == "feats" and isOpen then
 		FeatsApp.shown()
+	elseif name == "street" and isOpen then
+		StreetApp.shown()
 	elseif name == "admin" and isOpen then
 		AdminApp.shown()
 	end
@@ -849,6 +852,8 @@ function PhoneController.open(app: string?)
 		RivalsApp.shown()
 	elseif currentApp == "feats" then
 		FeatsApp.shown()
+	elseif currentApp == "street" then
+		StreetApp.shown()
 	elseif currentApp == "admin" then
 		AdminApp.shown()
 	end
@@ -1677,6 +1682,7 @@ local HOME_APPS: { App } = {
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
 	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
 	{ id = "feats", name = "Feats", color = Color3.fromRGB(222, 160, 36) },
+	{ id = "street", name = "Street", color = Color3.fromRGB(56, 62, 78) },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
 }
 
@@ -1999,6 +2005,7 @@ function PhoneController.init()
 	pages.ranks = page("Ranks")
 	pages.rivals = page("Rivals")
 	pages.feats = page("Feats")
+	pages.street = page("Street")
 	pages.admin = page("Admin")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
@@ -2023,6 +2030,10 @@ function PhoneController.init()
 	end)
 	RivalsApp.build(pages.rivals)
 	FeatsApp.build(pages.feats)
+	StreetApp.build(pages.street)
+	StreetApp.onGo(function()
+		PhoneController.open("gps")
+	end)
 	SettingsApp.build(pages.settings, applySettings)
 	GpsApp.build(pages.gps, FullMap.open)
 	-- the player's saved look, once the server has it
@@ -2199,6 +2210,8 @@ function PhoneController.init()
 			RivalsApp.update(0.5)
 		elseif currentApp == "feats" then
 			FeatsApp.update(0.5)
+		elseif currentApp == "street" then
+			StreetApp.update(0.5)
 		elseif currentApp == "admin" then
 			AdminApp.update(0.5)
 		end

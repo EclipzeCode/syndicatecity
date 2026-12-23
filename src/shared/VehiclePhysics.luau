@@ -44,6 +44,22 @@ local HOLD_SPEED = 1.5
 -- gravity is far stronger than a car's acceleration, so without help no car could climb a hill.
 local HILL_ASSIST = 0.85
 
+-- Sliding: the handbrake with the wheel turned, at speed, lets the back go (a drift). How little the
+-- tires hold then, how much more it turns, what it costs in speed, and how long they take to bite again.
+local SLIDE_SPEED = 28
+local SLIDE_GRIP = 0.2
+local SLIDE_TURN = 1.25
+local SLIDE_DRAG = 10
+local SLIDE_RECOVER = 1.6
+local slides: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Until when each car floats after a stunt ramp (Config.Stunts.Ramp).
+local RAMP = Config.Stunts.Ramp
+local floatUntil: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- cars on a stunt ramp that haven't left it yet
+local onRamp: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
 local paramsByCar: { [Model]: RaycastParams } = setmetatable({}, { __mode = "k" }) :: any
 
 local function raycastParams(car: Model): RaycastParams
@@ -106,9 +122,12 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 
 	local grounded = 0
 	local offroad = 0
+	local isBike = tuning.Class == "bike"
+	local cornerX = size.X / 2 - (if isBike then 0.7 else 0.8)
+	local cornerZ = size.Z / 2 - ((tuning :: any).WheelInset or 2.6)
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
-			local corner = cf:PointToWorldSpace(Vector3.new(sx * (size.X / 2 - 0.8), -size.Y / 2 + 0.3, sz * (size.Z / 2 - 2.6)))
+			local corner = cf:PointToWorldSpace(Vector3.new(sx * cornerX, -size.Y / 2 + 0.3, sz * cornerZ))
 			local result = workspace:Raycast(corner, -up * (restLength + 0.3), params)
 			if result then
 				local distance = (result.Position - corner).Magnitude - 0.3
@@ -121,6 +140,10 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 					end
 				end
 				grounded += 1
+				if result.Instance:GetAttribute("Launch") then
+					floatUntil[car] = os.clock() + RAMP.Seconds
+					onRamp[car] = true
+				end
 				if VehiclePhysics.isOffroad(VehiclePhysics.surfaceOf(result)) then
 					offroad += 1
 				end
@@ -153,7 +176,16 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 
 		local holding = false
 		local accel = 0
-		if input.parked or input.handbrake then
+		local slide = slides[car] or 0
+		if input.handbrake and not input.parked and not isBike and math.abs(input.steer) > 0.2 and velocity.Magnitude > SLIDE_SPEED then
+			slide = 1
+		else
+			slide = math.max(0, slide - SLIDE_RECOVER * dt)
+		end
+		slides[car] = if slide > 0 then slide else nil
+		if slide == 1 then
+			accel = (if throttle > 0 and forwardSpeed < maxSpeed then acceleration * 0.7 * throttle else 0) - SLIDE_DRAG
+		elseif input.parked or input.handbrake then
 			accel = brakeToStop(tuning.Brake * 1.2)
 			holding = math.abs(forwardSpeed) < HOLD_SPEED
 		elseif throttle > 0 then
@@ -185,18 +217,41 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 
 		-- tires resist sliding sideways; a held car doesn't creep sideways either
 		local sideways = velocity:Dot(right)
-		local grip = if holding then 1 else math.min(1, tuning.Grip * dt)
+		local grip = if holding then 1 else math.min(1, tuning.Grip * (1 - slide * (1 - SLIDE_GRIP)) * dt)
 		chassis:ApplyImpulse(-right * sideways * grip * mass)
 
 		-- steering sets the yaw rate directly for a responsive arcade feel
 		local turnFactor = math.clamp(math.abs(forwardSpeed) / 20, 0, 1)
 		local highSpeedDamp = 1 - 0.4 * math.clamp(math.abs(forwardSpeed) / tuning.MaxSpeed, 0, 1)
 		local direction = if forwardSpeed >= 0 then 1 else -1
-		local desiredYaw = -math.clamp(input.steer, -1, 1) * tuning.TurnRate * turnFactor * highSpeedDamp * direction
+		local desiredYaw = -math.clamp(input.steer, -1, 1) * tuning.TurnRate * (1 + slide * (SLIDE_TURN - 1)) * turnFactor * highSpeedDamp * direction
 		local newYaw = yawRate + (desiredYaw - yawRate) * math.min(1, 8 * dt)
 		-- also calm roll and pitch so bumps don't flip the car
 		local tilt = angular - up * yawRate
 		chassis.AssemblyAngularVelocity = tilt * (1 - math.min(1, 3 * dt)) + up * newYaw
+	elseif grounded == 0 and (floatUntil[car] or 0) > os.clock() then
+		-- off a stunt ramp: it hangs in the air a while, and keeps its nose where it was
+		local flat = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		if onRamp[car] then
+			-- (the springs level it out at the lip: send it up the way the ramp was going)
+			onRamp[car] = nil
+			chassis.AssemblyLinearVelocity = Vector3.new(velocity.X, math.max(velocity.Y, flat * RAMP.Kick), velocity.Z)
+		end
+		chassis:ApplyImpulse(Vector3.yAxis * gravity * RAMP.Float * mass * dt)
+		-- the nose follows the way it's flying, a little
+		local climb = math.atan2(velocity.Y, math.max(flat, 10)) * 0.5
+		local pitch = math.asin(math.clamp(cf.LookVector.Y, -1, 1))
+		chassis.AssemblyAngularVelocity = angular * (1 - math.min(1, 6 * dt)) + cf.RightVector * math.clamp(climb - pitch, -0.6, 0.6) * math.min(1, 6 * dt) * 2.5
+	end
+	-- two wheels stay up on their own (the lean is only for show: CarEffectsController)
+	if isBike then
+		local look = chassis.CFrame.LookVector
+		local level = Vector3.yAxis - look * look.Y
+		if level.Magnitude > 0.2 then
+			local roll = math.atan2(chassis.CFrame.UpVector:Cross(level.Unit):Dot(look), chassis.CFrame.UpVector:Dot(level.Unit))
+			local spin = chassis.AssemblyAngularVelocity
+			chassis.AssemblyAngularVelocity = spin - look * spin:Dot(look) + look * math.clamp(roll * 10, -8, 8)
+		end
 	end
 
 	return grounded

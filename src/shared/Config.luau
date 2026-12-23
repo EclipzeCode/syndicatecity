@@ -591,7 +591,7 @@ local Config = {
 		-- tank for PricePerPercent a percent, paid in dirty cash first, then clean; the car has to
 		-- be within PumpReach studs of the pump. The phone warns once the tank drops to LowAt.
 		Fuel = {
-			TankStuds = { Sedan = 40500, Van = 33750, Boat = 45000, Plane = 90000, Kestrel = 36000, Seraph = 38000, Voltaic = 34000 },
+			TankStuds = { Motorcycle = 42000, Sedan = 40500, Van = 33750, Boat = 45000, Plane = 90000, Kestrel = 36000, Seraph = 38000, Voltaic = 34000 },
 			MinStart = 20,
 			PricePerPercent = 1,
 			PumpReach = 26,
@@ -630,6 +630,28 @@ local Config = {
 				Brake = 90,
 				TurnRate = 1.7,
 				Grip = 9,
+			},
+			-- Two wheels: quick, thin enough for an alley, room for one behind and a small load
+			-- (MaxUnits), and a hard knock throws you off (BikeService). WheelInset is how far its
+			-- wheels are in from the ends of its body.
+			Motorcycle = {
+				Class = "bike",
+				Size = Vector3.new(2.4, 1.8, 7.6),
+				CabinHeight = 0,
+				RideHeight = 1.3,
+				SpringTravel = 0.8,
+				WheelRadius = 1.3,
+				WheelInset = 1.05,
+				MaxLean = 32,
+				MaxUnits = 6,
+				-- a change in speed (studs/s) that throws the rider
+				ThrowSpeed = 38,
+				MaxSpeed = 122,
+				ReverseSpeed = 12,
+				Acceleration = 62,
+				Brake = 105,
+				TurnRate = 2.5,
+				Grip = 11,
 			},
 			-- v0.4 Captain's boat (shared/BoatPhysics): floats on the water (Config.Vehicles.Water
 			-- SurfaceY) at Draft, and runs aground off it. v0.6: bought at a marina office by a
@@ -1389,6 +1411,7 @@ local Config = {
 		Cars = {
 			{ Type = "Sedan", Price = 0, Blurb = "Four doors, no questions. Does a bit of everything." },
 			{ Type = "Van", Price = 8000, Blurb = "Slow, but it hauls: van contracts need one, and they pay more." },
+			{ Type = "Motorcycle", Price = 6500, Blurb = "Quick, and thin enough for any alley. Small loads only, and hold on tight." },
 			-- v0.10 supercars: sold only at Joule Exotics (its counter's Shop attribute)
 			{ Type = "Kestrel", Price = 45000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
 			{ Type = "Seraph", Price = 75000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
@@ -2299,6 +2322,93 @@ local Config = {
 	-- The Rooks: a crew nobody plays, who hold some of the districts to begin with, fight for them,
 	-- and run a van of their own now and then (server: TurfService, RookService). They stay home
 	-- when more than QuietPlayers are on
+	-- Street races (RaceService): a start line on each route, up to Most cars, and cash on it if they
+	-- like. Computer-run racers fill the grid up to Fill.
+	Races = {
+		Enabled = true,
+		Most = 8,
+		Fill = 4,
+		-- how long others have to join, and how long when there's nobody else on
+		LobbySeconds = 25,
+		AloneSeconds = 6,
+		-- how close to the line a car has to be to enter, and to still be there at the off
+		Reach = 40,
+		StayReach = 140,
+		CountSeconds = 4,
+		-- how near its middle a gate counts
+		GateRadius = 48,
+		MaxSeconds = 330,
+		-- once somebody's home, how long the rest have
+		LateSeconds = 45,
+		-- out of the car this long and you're out of the race
+		AwaySeconds = 12,
+		-- what everyone puts in, by the rank of whoever starts it (dirty cash)
+		BuyIn = { courier = 100, runner = 200, hauler = 500, captain = 1000, kingpin = 2000 },
+		-- a computer-run racer only puts in this share, and once you've cleaned them out they won't
+		-- race you for money again for RestSeconds
+		HouseShare = 0.5,
+		RestSeconds = 240,
+		-- with Split or more on the grid, second place gets some of it
+		Split = 4,
+		Second = 0.3,
+		-- at night there's more in it (of the pot), and halfway round somebody calls the police
+		NightBonus = 0.25,
+		NightHeat = 55,
+		Racers = {
+			Names = { "Dice", "Mako", "Juno", "Slim", "Vega", "Tuck", "Piper", "Bishop" },
+			Cars = { "Sedan", "Sedan", "Kestrel" },
+			-- how fast each likes to go (studs/s), through corners, and how much they ease off when
+			-- they're ahead or push when they're behind
+			Speed = { 84, 97 },
+			Corner = 36,
+			Slack = 0.12,
+			SlackDistance = 260,
+		},
+		-- Points are places on the road (the nearest junction is used); the gates are every junction
+		-- on the way. A Loop ends where it began. The first stretch has to be straight for 200 studs.
+		Routes = {
+			{ Id = "downtown", Name = "Downtown Loop", Where = "Downtown", Loop = true, Points = { Vector3.new(320, 0, 0), Vector3.new(800, 0, 0), Vector3.new(800, 0, -640), Vector3.new(320, 0, -640), Vector3.new(320, 0, -1120), Vector3.new(-480, 0, -1120), Vector3.new(-480, 0, -320), Vector3.new(0, 0, -320), Vector3.new(0, 0, 0) } },
+			{ Id = "highway", Name = "The Long Straight", Where = "Highway", Loop = false, Points = { Vector3.new(1600, 0, 380), Vector3.new(1000, 0, 440), Vector3.new(-480, 0, 420), Vector3.new(-1700, 0, 520), Vector3.new(-3300, 0, 300) } },
+			{ Id = "docks", Name = "Dockside Ring", Where = "Industrial", Loop = true, Points = { Vector3.new(2450, 0, 250), Vector3.new(3300, 0, 250), Vector3.new(3300, 0, -1150), Vector3.new(2000, 0, -1150), Vector3.new(2000, 0, 250) } },
+			{ Id = "joule", Name = "Neon Loop", Where = "Joule Junction", Loop = true, Points = { Vector3.new(-3010, 0, 1400), Vector3.new(-3790, 0, 1400), Vector3.new(-3790, 0, 2180), Vector3.new(-3010, 0, 2180), Vector3.new(-3010, 0, 1920), Vector3.new(-2270, 0, 1930), Vector3.new(-2270, 0, 1800), Vector3.new(-2660, 0, 1800), Vector3.new(-3010, 0, 1790) } },
+			{ Id = "back", Name = "Back Roads", Where = "Outskirts", Loop = false, Points = { Vector3.new(-1650, 0, -420), Vector3.new(-1800, 0, -1000), Vector3.new(-2200, 0, -1500), Vector3.new(-1500, 0, -1950), Vector3.new(-1115, 0, -2032), Vector3.new(-800, 0, -2215), Vector3.new(-480, 0, -2190) } },
+		},
+	},
+	-- Stunts (StuntService): marked jumps, drift areas and speed traps. Beating a target pays Pay, once
+	-- each; after that they're for your own best and the server's.
+	Stunts = {
+		Enabled = true,
+		Pay = 500,
+		-- a ramp's size, how its strip of track runs before and after it, and how much of gravity is
+		-- taken off a car that goes over one (Seconds at most)
+		Ramp = { Width = 16, Length = 28, Height = 9.5, Before = 150, After = 170, Track = 24, Float = 0.62, Seconds = 3.2, Kick = 0.42 },
+		-- a drift counts past this angle (degrees) and speed, and is banked once it's stopped for Hold
+		Drift = { Angle = 13, Speed = 24, Hold = 1.6, Rate = 1.6, Grow = 0.35, MostTimes = 3 },
+		Trap = { Reach = 34, MinSpeed = 45 },
+		-- Direction is the way it's taken
+		Jumps = {
+			{ Id = "dune", Name = "Dune Hop", At = Vector3.new(-3640, 0, 720), Direction = Vector3.new(0, 0, 1), Target = 80 },
+			{ Id = "coast", Name = "Coast Launch", At = Vector3.new(-1143, 0, 1555), Direction = Vector3.new(-0.871, 0, -0.491), Target = 90 },
+			{ Id = "quarry", Name = "Quarry Kick", At = Vector3.new(-1992, 0, -1307), Direction = Vector3.new(0.625, 0, 0.781), Target = 80 },
+			{ Id = "fence", Name = "Fence Jumper", At = Vector3.new(-3210, 0, -360), Direction = Vector3.new(0.773, 0, -0.634), Target = 85 },
+			{ Id = "dock", Name = "Dockside Flyer", At = Vector3.new(2710, 0, 310), Direction = Vector3.new(-1, 0, 0), Target = 95 },
+			{ Id = "timber", Name = "Timber Drop", At = Vector3.new(-1516, 0, -1006), Direction = Vector3.new(0.993, 0, 0.122), Target = 85 },
+		},
+		-- Pit: lay a round of dirt there
+		Drifts = {
+			{ Id = "apron", Name = "Westwind Apron", At = Vector3.new(-2650, 0.5, 770), Radius = 62, Pit = false, Target = 900 },
+			{ Id = "highway", Name = "Highway Pit", At = Vector3.new(1510, 0, 760), Radius = 64, Pit = true, Target = 1100 },
+			{ Id = "docks", Name = "Dockyard Pit", At = Vector3.new(2260, 0, 370), Radius = 64, Pit = true, Target = 1300 },
+		},
+		-- At is on the road; targets in mph
+		Traps = {
+			{ Id = "west", Name = "Highway West", At = Vector3.new(-1240, 0, 480), Direction = Vector3.new(-1, 0, 0.086), Target = 68 },
+			{ Id = "east", Name = "Highway East", At = Vector3.new(1300, 0, 410), Direction = Vector3.new(1, 0, -0.1), Target = 70 },
+			{ Id = "avenue", Name = "First Avenue", At = Vector3.new(480, 0, -400), Direction = Vector3.new(0, 0, -1), Target = 60 },
+			{ Id = "neon", Name = "Neon Mile", At = Vector3.new(-3335, 0, 1400), Direction = Vector3.new(-1, 0, 0), Target = 62 },
+			{ Id = "dock", Name = "Wharf Road", At = Vector3.new(2675, 0, -700), Direction = Vector3.new(1, 0, 0), Target = 64 },
+		},
+	},
 	Rooks = {
 		Enabled = true,
 		Id = "npc:rooks",

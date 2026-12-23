@@ -29,6 +29,8 @@ export type State = {
 	-- the next car and hideout up from what they have, and what each costs
 	car: { name: string, price: number, shop: string }?,
 	hideout: { name: string, price: number }?,
+	-- a street race they haven't won yet
+	race: string?,
 }
 export type Idea = {
 	id: string,
@@ -190,6 +192,16 @@ function Ideas.list(state: State): { Idea }
 				weight = 58,
 			})
 		end
+	end
+	if state.race then
+		add({
+			id = "race",
+			title = "Win a street race",
+			body = `The {state.race} is a good one to start with. Race for a pot, or for nothing.`,
+			button = "Open Street",
+			app = "street",
+			weight = 46,
+		})
 	end
 	add({
 		id = "feat",

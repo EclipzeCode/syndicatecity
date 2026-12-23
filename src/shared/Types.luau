@@ -375,6 +375,8 @@ export type VehicleTuning = {
 	-- v0.4: "boat" or "plane" (nil: a car), the rank needed to take one out, and the boat's and
 	-- plane's own numbers (Config.Vehicles.Types)
 	Kind: string?,
+	-- "supercar" or "bike"
+	Class: string?,
 	Rank: string?,
 	Draft: number?,
 	TaxiTurnRate: number?,

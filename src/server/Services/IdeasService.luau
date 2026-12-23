@@ -65,6 +65,7 @@ function IdeasService.state(player: Player): Ideas.State?
 		crackdown = EventService.crackdownAt(),
 		car = car,
 		hideout = hideout,
+		race = if data.street.wins == 0 and data.contractsDone > 1 then Config.Races.Routes[1].Name else nil,
 	}
 end
 

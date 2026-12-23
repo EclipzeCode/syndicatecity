@@ -72,6 +72,8 @@ local FUNCTIONS = {
 	"GetRivals", -- () -> RivalsView
 	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
 	"GetIdeas", -- () -> { Idea }  good things to do next, best first (IdeasService)
+	"GetStreet", -- () -> StreetView  races and stunts: your best and the server's (RaceService, StuntService)
+	"RaceAction", -- ("enter", routeId, paid: boolean) | ("leave") -> (ok: boolean, err: string?)
 	"GetFeats", -- -> FeatView? (FeatService: how far along each feat is, the title worn, the one pinned)
 	"WearTitle", -- (feat id, "" for none) -> ok, why not
 	"PinFeat", -- (feat id, "" for none) -> ok, why not
@@ -99,6 +101,10 @@ local EVENTS = {
 	"ShotFired",
 	"Swung", -- server -> all clients: (who: Model, hit: Vector3?) a stun baton (and where it landed, if it did) or a throw
 	"Horn", -- client -> server: () the driver sounds it; server -> client: (car) one nearby
+	-- server -> client: ("open", { route, buyIn, host, startsAt }) | ("grid", RaceView) | ("place", { place, of, gate }) |
+	-- ("done", { place, of, tenths, best, prize }) | ("over", why?) (RaceService)
+	"RaceUpdate",
+	"StuntUpdate", -- server -> client: (score: number?) the drift going on, or that it's over (StuntService)
 	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)
 	"HuntUpdate", -- server -> client: (hunt: HuntView) someone worth going after: a price on their head, or a convoy (HuntService)
 	"TurfUpdate", -- server -> client: ("map", { TurfZone }) | ("fight", TurfFight?) (TurfService)

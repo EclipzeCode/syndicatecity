@@ -75,6 +75,8 @@ function LooksService.set(player: Player, carType: unknown, id: unknown, price: 
 		return false, "Still loading your save"
 	elseif DealershipService.isCraft(carType) or not DealershipService.owns(player, carType) then
 		return false, "You don't own that one"
+	elseif (look.slot == "livery" or look.slot == "wheels") and (Config.Vehicles.Types[carType] :: any).Class == "bike" then
+		return false, "They don't make those for motorcycles"
 	elseif not LooksService.available(look.slot) then
 		return false, "They're out of those"
 	end

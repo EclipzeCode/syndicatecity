@@ -338,7 +338,10 @@ function VehicleController.init()
 			local fuel = car:GetAttribute("Fuel")
 			-- (or one shot to pieces by another player, until it starts again: PvpService)
 			local empty = (typeof(fuel) == "number" and fuel <= 0) or car:GetAttribute("BrokenDown") == true
+			-- (held on a race's grid until the off: RaceService)
+			local held = car:GetAttribute("HoldUntil")
 			VehiclePhysics.stepAny(car, chassis, tuning, {
+				parked = typeof(held) == "number" and held > workspace:GetServerTimeNow(),
 				throttle = if empty then 0 else seat.ThrottleFloat,
 				steer = seat.SteerFloat,
 				handbrake = handbrakeHeld,

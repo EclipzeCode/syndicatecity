@@ -122,6 +122,18 @@ local DRAW: { [string]: Draw } = {
 		shape(h, ink, 19, 12.5, 8, 3, 1)
 		shape(h, ink, 12, 12, 4, 4, 2)
 	end,
+	-- a checkered flag
+	street = function(h, ink, hole)
+		shape(h, ink, 4, 3, 2.5, 23, 1)
+		shape(h, ink, 7.5, 4, 17, 13, 1.5)
+		for x = 0, 3 do
+			for y = 0, 2 do
+				if (x + y) % 2 == 1 then
+					shape(h, hole, 8 + x * 4, 4.6 + y * 4, 4, 4, 0)
+				end
+			end
+		end
+	end,
 	-- a trophy cup
 	feats = function(h, ink, hole)
 		shape(h, ink, 3, 5, 22, 9, 4)

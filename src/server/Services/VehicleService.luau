@@ -71,9 +71,10 @@ local upsideDownSince: { [Model]: number } = {}
 type Sinking = { since: number, drift: Vector3, floorY: number }
 local sinking: { [Model]: Sinking } = {}
 local sankListeners: { (owner: Player) -> () } = {}
-local knockListeners: { (owner: Player, car: Model) -> () } = {}
+local knockListeners: { (owner: Player, car: Model, change: number, before: Vector3) -> () } = {}
 -- player cars: their speed last frame (for knocks) and since when their owner has been far away
 local lastSpeed: { [Model]: number } = {}
+local lastVelocity: { [Model]: Vector3 } = {}
 local awaySince: { [Model]: number } = {}
 -- player cars: exact fuel left (the attribute is rounded) and where the chassis was last frame
 local fuelLeft: { [Model]: number } = {}
@@ -154,6 +155,12 @@ function VehicleService.getPlayerVehicles(player: Player): { Model }
 		table.insert(list, borrowed[player])
 	end
 	return list
+end
+
+-- Whether `units` of cargo will go in the vehicle (a motorcycle only takes so much).
+function VehicleService.fits(car: Model, units: number, heavy: boolean?): boolean
+	local tuning: any = Config.Vehicles.Types[(car:GetAttribute("VehicleType") :: string?) or ""]
+	return not tuning or not tuning.MaxUnits or (units <= tuning.MaxUnits and not heavy)
 end
 
 -- The player's own vehicle nearest `position` within `reach` studs (of `vehicleType`, if given).
@@ -739,6 +746,9 @@ local function checkKnocks(owner: Player, car: Model, chassis: BasePart, dt: num
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local before = lastSpeed[car]
 	lastSpeed[car] = speed
+	-- (the way it was going, for whoever's thrown off a motorcycle)
+	local way = lastVelocity[car] or velocity
+	lastVelocity[car] = velocity
 	if before and math.abs(before - speed) > EVIDENCE.CrashSpeed and dt < 0.2 then
 		local damage = ((car:GetAttribute("Damage") :: number?) or 0) + math.abs(before - speed)
 		car:SetAttribute("Damage", math.floor(damage))
@@ -746,7 +756,7 @@ local function checkKnocks(owner: Player, car: Model, chassis: BasePart, dt: num
 			car:SetAttribute("Damaged", true)
 		end
 		for _, listener in knockListeners do
-			listener(owner, car)
+			listener(owner, car, math.abs(before - speed), way)
 		end
 	end
 end
@@ -1079,6 +1089,7 @@ function VehicleService.init()
 		upsideDownSince[instance :: Model] = nil
 		sinking[instance :: Model] = nil
 		lastSpeed[instance :: Model] = nil
+		lastVelocity[instance :: Model] = nil
 		awaySince[instance :: Model] = nil
 		fuelLeft[instance :: Model] = nil
 		lastSpot[instance :: Model] = nil
@@ -1197,7 +1208,8 @@ function VehicleService.debugAway(player: Player, seconds: number)
 end
 
 -- Calls `listener` whenever a player's car takes a hard knock (one crash can be several).
-function VehicleService.onKnock(listener: (owner: Player, car: Model) -> ())
+-- `change` is how much speed it lost, `before` how it was moving.
+function VehicleService.onKnock(listener: (owner: Player, car: Model, change: number, before: Vector3) -> ())
 	table.insert(knockListeners, listener)
 end
 

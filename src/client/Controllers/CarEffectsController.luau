@@ -29,6 +29,9 @@ local GLOW_RANGE = 130
 -- slower than this, no dust or tracks
 local MIN_TRAIL_SPEED = 6
 local MAX_STEER = math.rad(30)
+local MAX_LEAN = math.rad(Config.Vehicles.Types.Motorcycle.MaxLean)
+-- sideways faster than this, the tires smoke
+local SMOKE_SPEED = 13
 -- propeller speed (radians a second): idling with a driver aboard, and extra per stud a second
 local PROP_IDLE = 28
 local PROP_PER_SPEED = 0.9
@@ -39,6 +42,8 @@ type SurfaceLook = { dust: Color3, track: Color3, rate: number, size: number }
 local LOOKS: { [string]: SurfaceLook } = {
 	dirt = { dust = Color3.fromRGB(196, 160, 116), track = Color3.fromRGB(92, 70, 48), rate = 36, size = 4.5 },
 	grass = { dust = Color3.fromRGB(164, 150, 102), track = Color3.fromRGB(70, 96, 48), rate = 24, size = 3.2 },
+	-- (tires smoking on pavement)
+	slide = { dust = Color3.fromRGB(232, 232, 236), track = Color3.fromRGB(40, 40, 44), rate = 40, size = 5 },
 	sand = { dust = Color3.fromRGB(240, 222, 176), track = Color3.fromRGB(176, 150, 104), rate = 32, size = 4 },
 }
 
@@ -48,6 +53,9 @@ type CarFx = {
 	chassis: BasePart,
 	wheels: { Wheel },
 	propellers: { Motor6D },
+	-- a motorcycle's, and how far it's leaning
+	leanMotor: Motor6D?,
+	lean: number,
 	propSpin: number,
 	propRate: number,
 	steer: number,
@@ -99,7 +107,7 @@ local function buildTrail(fx: CarFx)
 	local half = tuning.Size / 2
 	local rear: { Vector3 } = {}
 	for _, x in { -1, 1 } do
-		table.insert(rear, Vector3.new(x * (half.X - 0.5), -half.Y - tuning.RideHeight + 0.15, half.Z - 2.6))
+		table.insert(rear, Vector3.new(x * (half.X - 0.5), -half.Y - tuning.RideHeight + 0.15, half.Z - ((tuning :: any).WheelInset or 2.6)))
 	end
 	for _, bottom in rear do
 		local dustPoint = Instance.new("Attachment")
@@ -165,7 +173,7 @@ local function paintLooks(fx: CarFx, eye: Vector3)
 		want = nil
 	end
 	if want ~= fx.glow then
-		local tire = fx.car:FindFirstChild("WheelFL") :: BasePart?
+		local tire = (fx.car:FindFirstChild("WheelFL") or fx.car:FindFirstChild("WheelF")) :: BasePart?
 		if want and not tire then
 			return
 		end
@@ -195,6 +203,8 @@ local function track(car: Instance)
 		chassis = chassis,
 		wheels = {},
 		propellers = {},
+		leanMotor = nil,
+		lean = 0,
 		propSpin = 0,
 		propRate = 0,
 		steer = 0,
@@ -215,6 +225,8 @@ local function track(car: Instance)
 			})
 		elseif motor:IsA("Motor6D") and motor.Name == "PropellerMotor" then
 			table.insert(fx.propellers, motor)
+		elseif motor:IsA("Motor6D") and motor.Name == "LeanMotor" then
+			fx.leanMotor = motor
 		end
 	end
 	for _, d in car:GetDescendants() do
@@ -272,6 +284,14 @@ local function update(dt: number)
 			wheel.motor.Transform = steer * CFrame.Angles(wheel.spin, 0, 0)
 		end
 
+		if fx.leanMotor then
+			-- into the turn, further the faster it's going; on its stand with nobody aboard
+			local seat = car:FindFirstChild("DriverSeat") :: VehicleSeat?
+			local tip = if seat and seat.Occupant then math.clamp(math.atan(yawRate * forwardSpeed / 110), -MAX_LEAN, MAX_LEAN) else math.rad(9)
+			fx.lean += (tip - fx.lean) * math.min(1, dt * 7)
+			fx.leanMotor.Transform = CFrame.Angles(0, 0, fx.lean)
+		end
+
 		if #fx.propellers > 0 then
 			local seat = car:FindFirstChild("DriverSeat") :: VehicleSeat?
 			local driven = seat ~= nil and seat.Occupant ~= nil
@@ -289,7 +309,8 @@ local function update(dt: number)
 			rayParams.FilterDescendantsInstances = { car }
 			local result = workspace:Raycast(cf.Position, -cf.UpVector * 8, rayParams)
 			fx.surface = if result then VehiclePhysics.surfaceOf(result) else "air"
-			setTrail(fx, LOOKS[fx.surface], math.abs(forwardSpeed))
+			local sliding = math.abs(velocity:Dot(cf.RightVector)) > SMOKE_SPEED and fx.surface ~= "air"
+			setTrail(fx, LOOKS[fx.surface] or (if sliding then LOOKS.slide else nil), if sliding then velocity.Magnitude else math.abs(forwardSpeed))
 			paintLooks(fx, eye)
 		end
 	end

@@ -19,7 +19,7 @@ export type Feat = {
 	text: string,
 	goal: number,
 	-- which part of the game, to group them by
-	group: "Runs" | "Police" | "Friends" | "Money" | "Players",
+	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street",
 	reward: Reward,
 }
 export type State = { progress: { [string]: number }, done: { [string]: number }, title: string, pinned: string }
@@ -33,7 +33,7 @@ local function look(id: string, name: string): Reward
 	return { look = id, name = name }
 end
 
-Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players" }
+Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street" }
 
 Feats.List = {
 	{ id = "contracts", name = "Regular", text = "Deliver 12 contracts", goal = 12, group = "Runs", reward = look("horn.twotone", "Two-tone horn") },
@@ -68,6 +68,12 @@ Feats.List = {
 	{ id = "turf", name = "Local Authority", text = "Help your syndicate take 5 districts", goal = 5, group = "Players", reward = title("Block Captain") },
 	{ id = "escort", name = "Coming Through", text = "Escort 5 convoys all the way", goal = 5, group = "Players", reward = title("Right of Way") },
 	{ id = "arena", name = "Undisputed", text = "Win 10 arena matches", goal = 10, group = "Players", reward = title("Undisputed") },
+
+	{ id = "racer", name = "First Across", text = "Win 10 street races", goal = 10, group = "Street", reward = title("Street Racer") },
+	{ id = "midnight", name = "Midnight Run", text = "Win a street race at night", goal = 1, group = "Street", reward = title("Midnight") },
+	{ id = "jumps", name = "Frequent Flyer", text = "Beat the target on every stunt jump", goal = 6, group = "Street", reward = title("Airborne") },
+	{ id = "drifts", name = "Sideways", text = "Beat the target in every drift area", goal = 3, group = "Street", reward = title("Sideways") },
+	{ id = "traps", name = "Say Cheese", text = "Beat the target at every speed trap", goal = 5, group = "Street", reward = title("Lead Foot") },
 } :: { Feat }
 
 local byId: { [string]: Feat } = {}

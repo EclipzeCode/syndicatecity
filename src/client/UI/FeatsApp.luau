@@ -17,7 +17,7 @@ local getFeats = Remotes.func("GetFeats")
 local wearTitle = Remotes.func("WearTitle")
 local pinFeat = Remotes.func("PinFeat")
 
-local GROUP_NAMES = { Runs = "Runs", Police = "The police and trouble", Friends = "With friends", Money = "Moving up", Players = "Other players" }
+local GROUP_NAMES = { Runs = "Runs", Police = "The police and trouble", Friends = "With friends", Money = "Moving up", Players = "Other players", Street = "On the street" }
 -- what a card has in it before anything's put there: its corner, padding, list and caption
 local FURNITURE = 4
 local GOLD = Color3.fromRGB(255, 200, 80)

@@ -109,8 +109,21 @@ local function teleport(player, position)
 	end)
 	-- (the client owns its character: a late update from it can put them back where they were, so
 	-- make sure they've stayed, twice running)
+	-- (getting out of a car, their client puts them down beside it a moment later, wherever they are by
+	-- then: with several clients on one computer, a good moment)
+	local sitting = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if sitting and sitting.SeatPart then
+		sitting.Sit = false
+		for _ = 1, 20 do
+			task.wait(0.1)
+			if not sitting.SeatPart then
+				break
+			end
+		end
+		task.wait(0.5)
+	end
 	local stayed = 0
-	for _ = 1, 12 do
+	for _ = 1, 16 do
 		local root = rootOf(player)
 		if not root then
 			return
@@ -122,7 +135,7 @@ local function teleport(player, position)
 		task.wait(0.15)
 		local off = root.Position - position
 		stayed = if Vector3.new(off.X, 0, off.Z).Magnitude < 8 then stayed + 1 else 0
-		if stayed == 2 then
+		if stayed == 4 then
 			return
 		end
 	end
@@ -3958,12 +3971,13 @@ local OutfitTests = require(script.Parent.ServerTestsOutfits)({ check = check, t
 local HideoutTests = require(script.Parent.ServerTestsHideouts)({ check = check, teleport = teleport })
 local EventTests = require(script.Parent.ServerTestsEvents)({ check = check, teleport = teleport, waitFor = waitFor })
 local FeatTests = require(script.Parent.ServerTestsFeats)({ check = check, teleport = teleport })
-local LooksTests = require(script.Parent.ServerTestsLooks)({ check = check, teleport = teleport })
+local LooksTests = require(script.Parent.ServerTestsLooks)({ check = check, teleport = teleport, waitFor = waitFor })
 local PvpTests = require(script.Parent.ServerTestsPvp)({ check = check, teleport = teleport, waitFor = waitFor })
 local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, teleport = teleport, waitFor = waitFor })
 -- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
+	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),
 	rook = { ruleTests = RivalTests.ideaTests, liveTests = RivalTests.rookTests },
 }
 return function(services, mode: string?)
