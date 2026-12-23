@@ -96,6 +96,9 @@ local EVENTS = {
 	"Interrogation", -- server -> client: (view: InterrogationView?) the interview starts, moves on, or ends (nil)
 	"Tip", -- server -> client: ({ title, body, app: string?, appName: string? }) a first-time tip (TipService)
 	"SkipGuide", -- client -> server: () the player skips the guided first job (GuideService)
+	-- server -> client: ("ball", part?) | ("work", { kind, reps, of }?) | ("reward", { off, text, jailed }); client ->
+	-- server: ("aim", on) | ("shoot", power, look) | ("drop") | ("rep", onBeat) | ("stop") the jail's yard (YardService)
+	"Yard",
 	"JailUpdate", -- server -> client: (view: JailView?) in jail (with a breakout offer, when one's made), or out (nil)
 }
 

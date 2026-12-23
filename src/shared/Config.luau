@@ -1444,6 +1444,40 @@ local Config = {
 		BreakoutDebtFactor = 1.5,
 		-- seconds after going in before the phone rings
 		BreakoutCallDelay = 8,
+		-- the most of a sentence that can be worked off in the yard (Config.Yard)
+		GoodBehaviorShare = 0.35,
+	},
+
+	-- What there is to do in Ironhold's yard (server: YardService, client: YardController, the sums
+	-- in Shared/YardRules). Baskets and finished sets take Seconds off the sentence, up to
+	-- Jail.GoodBehaviorShare of it.
+	-- Shooting: hold to run the meter up and down (ChargeSeconds each way) and let go within the
+	-- tolerance of Sweet, which narrows with distance. A miss lands MissFrom studs off the rim's
+	-- middle, and further the worse it was; too hard goes WideFrom to a side too.
+	-- Work: the marker crosses the bar every Beat seconds, a little Quicker each rep; pressing inside
+	-- the middle Zone (a share of the bar) is a rep.
+	Yard = {
+		BasketSeconds = 3,
+		ChargeSeconds = 0.85,
+		Sweet = 0.8,
+		EasyTolerance = 0.15,
+		HardTolerance = 0.05,
+		TolerancePerStud = 0.0022,
+		MissFrom = 2.1,
+		MissPerPower = 14,
+		WideFrom = 2.6,
+		ArcOver = 3.5,
+		ArcPerStud = 0.14,
+		RimRadius = 1.5,
+		Range = 85,
+		ThreeFrom = 22,
+		StrayStuds = 75,
+		ReturnSeconds = 25,
+		Work = {
+			bench = { Name = "Bench press", Verb = "Lift", Button = "Push", Reps = 8, Seconds = 12, Beat = 0.95, Quicker = 0.03, Zone = 0.26, Done = "Set done" },
+			bars = { Name = "Pull-up bars", Verb = "Pull up", Button = "Pull", Reps = 8, Seconds = 12, Beat = 0.9, Quicker = 0.03, Zone = 0.24, Done = "Set done" },
+			bag = { Name = "Heavy bag", Verb = "Hit the bag", Button = "Punch", Reps = 14, Seconds = 12, Beat = 0.6, Quicker = 0.01, Zone = 0.32, Done = "Round over" },
+		},
 	},
 
 	-- A bent cop on the inside (server: InsiderService, phone: Insider app). Hiring one costs
@@ -1906,6 +1940,13 @@ local Config = {
 		JailEscape = "JailEscape",
 		JailOutside = "JailOutside",
 		JailRelease = "JailRelease",
+		-- its yard (YardService): where the balls live, the balls themselves, the hoops' rims, the
+		-- workout spots (attribute Kind: a Config.Yard.Work key) and the scoreboard
+		YardBall = "YardBall",
+		YardBallPart = "YardBallPart",
+		YardRim = "YardRim",
+		YardSpot = "YardSpot",
+		YardBoard = "YardBoard",
 	},
 
 	-- The guided first job (server: GuideService, JobService; client: GuideController): the one

@@ -1889,6 +1889,99 @@ local function v03BalanceTests()
 	check("and the strongest lead for less than a high-value job pays", killPrice(S.DroppedCargo) < average(3), killPrice(S.DroppedCargo))
 end
 
+-- Ironhold's yard, live: shots thrown by the server drop in or miss as they should, sets of reps
+-- count, both take time off a sentence up to its share, and it all stops when they're let out.
+local function yardTests(services, player)
+	local Yard, Jail = services.YardService, services.JailService
+	local Y = Config.Yard
+	local Rules = require(game:GetService("ReplicatedStorage").Shared.YardRules)
+	local CollectionService = game:GetService("CollectionService")
+	local data = services.PlayerDataService.get(player)
+	local rims, spots = CollectionService:GetTagged(Config.Tags.YardRim), CollectionService:GetTagged(Config.Tags.YardSpot)
+	local kinds = {}
+	for _, spot in spots do
+		local kind = spot:GetAttribute("Kind")
+		kinds[kind] = kinds[kind] or spot
+	end
+	check("the yard has two hoops, two balls and a scoreboard", #rims == 2 and #Yard.debugBalls() == 2 and #CollectionService:GetTagged(Config.Tags.YardBoard) == 1)
+	check("and benches, bars and heavy bags", #spots == 7 and kinds.bench ~= nil and kinds.bars ~= nil and kinds.bag ~= nil, #spots)
+	check("a good release is good from anywhere", Rules.miss(Y.Sweet, 5, Y) == 0 and Rules.miss(Y.Sweet, 80, Y) == 0)
+	check("further out is harder", Rules.tolerance(60, Y) < Rules.tolerance(8, Y))
+	check("a weak one falls short, a strong one long", Rules.miss(0.2, 20, Y) < -Y.RimRadius and Rules.miss(1, 20, Y) > Y.RimRadius)
+
+	Jail.debugReset(player)
+	data.sentence = 200
+	Jail.jail(player)
+	task.wait(0.3)
+	local already = Yard.debugPoints(player)
+	local function sees(): number
+		return Yard.debugPoints(player) - already
+	end
+	-- stands `distance` out from a rim, toward the other one, and lets go at `power`
+	local function shoot(distance: number, power: number)
+		local rim, other = rims[1].Position, rims[2].Position
+		local out = ((other - rim) * Vector3.new(1, 0, 1)).Unit
+		local at = rim + out * distance
+		player.Character:PivotTo(CFrame.lookAt(Vector3.new(at.X, 3.6, at.Z), Vector3.new(rim.X, 3.6, rim.Z)))
+		task.wait(0.2)
+		Yard.drop(player) -- (walking onto a ball picks it up)
+		local ball = Yard.debugBalls()[1]
+		check("a ball's picked up", Yard.pickUp(player, ball) and ball.holder == player)
+		check("one at a time", not Yard.pickUp(player, Yard.debugBalls()[2]))
+		Yard.shoot(player, power, -out)
+		check("and it leaves their hands", ball.holder == nil and ball.part:FindFirstChild("Hold") == nil)
+		local from = os.clock()
+		while ball.shot and os.clock() - from < 4.5 do
+			task.wait()
+		end
+		task.wait(1)
+	end
+	local before = data.sentence
+	shoot(10, Y.Sweet)
+	check("a good shot close in is two points", sees() == 2, sees())
+	check("and time off", before - data.sentence >= Y.BasketSeconds, before - data.sentence)
+	shoot(32, Y.Sweet)
+	check("from further out it's three", sees() == 5, sees())
+	shoot(16, 0.35)
+	check("a weak one misses", sees() == 5, sees())
+	shoot(16, 1)
+	check("and so does one thrown too hard", sees() == 5, sees())
+
+	for _, kind in { "bench", "bars", "bag" } do
+		local plan, spot = (Y.Work :: any)[kind], kinds[kind]
+		before = data.sentence
+		check(`{kind}: they get on`, Yard.start(player, spot) and Yard.debugWork(player) ~= nil)
+		check(`{kind}: held in place there`, rootOf(player).Anchored and (rootOf(player).Position - spot.Position).Magnitude < 12)
+		Yard.rep(player, true)
+		check(`{kind}: no two reps at once`, not Yard.rep(player, true) and Yard.debugWork(player).reps == 1)
+		task.wait(plan.Beat * 0.45)
+		Yard.rep(player, false)
+		check(`{kind}: a mistimed one costs one`, Yard.debugWork(player).reps == 0)
+		for _ = 1, plan.Reps do
+			task.wait(plan.Beat * 0.45)
+			Yard.rep(player, true)
+		end
+		task.wait(0.8)
+		check(`{kind}: the set's done and they're up`, Yard.debugWork(player) == nil and not rootOf(player).Anchored)
+		check(`{kind}: with time off for it`, before - data.sentence >= plan.Seconds, before - data.sentence)
+	end
+	local most, total = math.floor(200 * Config.Jail.GoodBehaviorShare), 0
+	for _ = 1, 40 do
+		total += Jail.goodBehavior(player, 10)
+	end
+	check("time off runs out", Jail.goodBehavior(player, 10) == 0 and total < most, total)
+
+	Yard.start(player, kinds.bars)
+	Jail.debugReset(player)
+	task.wait(0.2)
+	check("let out in the middle of a set, they're free of it", Yard.debugWork(player) == nil and not rootOf(player).Anchored)
+	data.sentence = 0
+	Yard.pickUp(player, Yard.debugBalls()[1])
+	check("outside a sentence there's no time to take off", Jail.goodBehavior(player, 10) == 0)
+	Yard.drop(player)
+	check("a dropped ball's free", Yard.debugBalls()[1].holder == nil)
+end
+
 -- The jail, live: a sentence from the interview room is served in Ironhold's yard; nothing
 -- works from a cell; the drain and a syndicate's call get the player out early; an escapee
 -- caught again is back in with double the time.
@@ -3854,6 +3947,14 @@ return function(services, mode: string?)
 		return meetContact(services, Players:GetPlayers()[1])
 	end
 	table.clear(results)
+	if mode == "yard" then
+		local player = Players:GetPlayers()[1]
+		services.GuideService.skip(player)
+		local ok, err = pcall(yardTests, services, player)
+		check("yard tests ran", ok, err)
+		services.JailService.debugReset(player)
+		return table.concat(results, "\n")
+	end
 	failures = 0
 	services.EventService.debugPause(true)
 	services.HideoutService.debugPause(true)
@@ -4138,6 +4239,9 @@ return function(services, mode: string?)
 		services.InterrogationService.debugEnd(player)
 		ok, err = pcall(jailTests, services, player)
 		check("jail tests ran", ok, err)
+		services.JailService.debugReset(player)
+		ok, err = pcall(yardTests, services, player)
+		check("yard tests ran", ok, err)
 		services.JailService.debugReset(player)
 		services.InterrogationService.debugEnd(player)
 		-- the warrant tests swap in their own case handler; put the real one back afterwards

@@ -372,6 +372,10 @@ function HudController.init()
 		statusStroke.Thickness = if wanted or attention == "tailed" then 4 else Theme.InkThickness
 		heatCaption.TextColor3 = C.HeatLow:Lerp(C.HeatHigh, heatFraction)
 	end
+	-- (the yard's own panel takes its place: YardController)
+	player:GetAttributeChangedSignal("YardBusy"):Connect(function()
+		status.Visible = not player:GetAttribute("YardBusy")
+	end)
 	for _, attribute in { "HotGoods", "Heat", "Wanted", "BustProgress", "PoliceAttention" } do
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)
 	end

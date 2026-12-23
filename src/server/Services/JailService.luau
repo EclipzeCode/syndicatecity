@@ -58,6 +58,9 @@ local called: { [Player]: boolean } = {}
 -- that belongs to an earlier stretch inside does nothing
 local stretch: { [Player]: number } = {}
 
+-- how much more of this sentence can be worked off in the yard (seconds)
+local allowance: { [Player]: number } = {}
+
 local jailEvent = Remotes.event("JailUpdate")
 local notice = Remotes.event("Notice")
 
@@ -186,6 +189,7 @@ function JailService.jail(player: Player, knockedOut: boolean?, line: string?)
 		stretch[player] = (stretch[player] or 0) + 1
 		called[player] = nil
 		offers[player] = nil
+		allowance[player] = math.floor(data.sentence * CFG.GoodBehaviorShare)
 		Analytics.event(player, "Jailed", data.sentence)
 		for _, listener in jailedListeners do
 			task.spawn(listener, player)
@@ -295,6 +299,22 @@ function JailService.breakout(player: Player, how: unknown): (boolean, string?)
 	Analytics.event(player, "JailBreakout", if how == "fee" then offer.fee else offer.debt, { how :: string })
 	JailService.release(player, "breakout")
 	return true, nil
+end
+
+-- Time off for what they did in the yard (YardService). Returns the seconds taken off: less than
+-- asked once they've had all this sentence allows, or the end of it is near.
+function JailService.goodBehavior(player: Player, seconds: number): number
+	local data = PlayerDataService.get(player)
+	if not data or not inmates[player] then
+		return 0
+	end
+	local off = math.floor(math.clamp(math.min(seconds, allowance[player] or 0, data.sentence - 3), 0, seconds) + 0.5)
+	if off > 0 then
+		allowance[player] -= off
+		data.sentence -= off
+		setAttributes(player)
+	end
+	return off
 end
 
 function JailService.isJailed(player: Player): boolean
@@ -407,6 +427,7 @@ function JailService.init()
 		offers[player] = nil
 		called[player] = nil
 		stretch[player] = nil
+		allowance[player] = nil
 	end)
 	makeDrain()
 	task.spawn(function()
