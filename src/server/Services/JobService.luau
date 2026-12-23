@@ -1010,6 +1010,37 @@ function JobService.midRun(player: Player): (Contract?, number)
 	return if job then job.contract else nil, left
 end
 
+-- What the player's carrying now, and how it's going (OddCargoService).
+function JobService.loadOf(player: Player): (Contract?, Types.RunView?)
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or job.dropping then
+		return nil, nil
+	end
+	return job.contract, job.run
+end
+
+-- Something's happened to an odd load: it's worth less.
+function JobService.harm(player: Player, times: number)
+	local job = activeJobs[player]
+	local run = job and job.run
+	if run and not run.arrivedAt then
+		run.harm = (run.harm or 0) + times
+		showRun(player, run)
+	end
+end
+
+-- The load's got away (`it`, out in the world): the job waits until it's caught.
+function JobService.letGo(player: Player, it: BasePart): boolean
+	local job = activeJobs[player]
+	if not job or not job.hasCargo or job.dropped then
+		return false
+	end
+	job.hasCargo = false
+	job.dropped = it
+	setCargo(player, false)
+	return true
+end
+
 -- Where the player's cargo is headed, if anywhere.
 function JobService.dropoffAt(player: Player): Vector3?
 	local job = activeJobs[player]
@@ -1350,7 +1381,7 @@ end
 -- to deliver, and like any stolen load, other players' to take.
 function JobService.startStolen(player: Player, pay: number): (boolean, string?)
 	local character = player.Character
-	if player:GetAttribute("Jailed") or player:GetAttribute("Arena") or not character then
+	if player:GetAttribute("Jailed") or player:GetAttribute("Arena") or player:GetAttribute("OnDuty") or not character then
 		return false, "Not right now"
 	elseif activeJobs[player] then
 		return false, "Finish the job you're on first"
@@ -1407,12 +1438,26 @@ function JobService.startConvoy(player: Player, name: string, color: Color3, sca
 	return contract, nil
 end
 
+-- whether someone's on a shift with the police (PatrolService): no jobs till it's over
+local onDuty: (Player) -> boolean = function()
+	return false
+end
+function JobService.setOffDuty(isOn: (Player) -> boolean)
+	onDuty = isOn
+end
+
+function JobService.hasJob(player: Player): boolean
+	return activeJobs[player] ~= nil
+end
+
 local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)
 	-- nothing works from a cell (JailService)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
 	elseif player:GetAttribute("Arena") then
 		return false, "Not in the middle of a match"
+	elseif onDuty(player) then
+		return false, "Not while you're on patrol"
 	end
 	if typeof(contractId) ~= "string" then
 		return false, "Bad request"
@@ -1509,7 +1554,7 @@ local function refusal(player: Player, contractId: string): string?
 	if not vehicle then
 		-- (a motorcycle only takes a small load)
 		local car = carNear(player, pickupAt)
-		if car and not VehicleService.fits(car, job.contract.units or 1, job.contract.trait == "heavy") then
+		if car and not VehicleService.fits(car, job.contract.units or 1, job.contract.trait == "heavy" or RunRules.isOdd(job.contract.trait)) then
 			return "That won't fit on a motorcycle. Bring a car for this one."
 		end
 		return nil
@@ -1825,7 +1870,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		if run then
 			local arrived = run.arrivedAt or run.startedAt
 			if terms ~= "upfront" and terms ~= "items" then
-				cargoLost = RunRules.lost(amount, RunRules.condition(run.trait, run.crashes, arrived - run.startedAt, run.target))
+				cargoLost = RunRules.lost(amount, RunRules.condition(run.trait, run.crashes, arrived - run.startedAt, run.target, run.harm))
 			end
 			if not noticed and not (secret.scam and terms ~= "items") then
 				bonuses = RunRules.earned(run, arrived)
@@ -1852,7 +1897,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		if settlePartner then
 			local worth = if terms == "upfront" then job.paidUpfront elseif terms == "items" then contract.payout else full
 			if run and terms ~= "upfront" and terms ~= "items" then
-				worth -= RunRules.lost(full, RunRules.condition(run.trait, run.crashes, (run.arrivedAt or run.startedAt) - run.startedAt, run.target))
+				worth -= RunRules.lost(full, RunRules.condition(run.trait, run.crashes, (run.arrivedAt or run.startedAt) - run.startedAt, run.target, run.harm))
 			end
 			-- (a heist is split evenly, and that goes for the bonuses)
 			if contract.heist then
@@ -2166,6 +2211,15 @@ local function recoverCargo(player: Player, job: ActiveJob)
 	end)
 	cargoSound(player, "CargoLoad")
 	notice:FireClient(player, "cargoBack", `Back on track: deliver to {job.contract.dropoffName}.`)
+end
+
+function JobService.catch(player: Player): boolean
+	local job = activeJobs[player]
+	if not job or not job.dropped then
+		return false
+	end
+	recoverCargo(player, job)
+	return job.hasCargo
 end
 
 -- The crate `holder` dropped is in `robber`'s hands: `job` was the holder's, and may itself have been

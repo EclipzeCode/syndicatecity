@@ -59,6 +59,11 @@ local IdeasService = require(Services.IdeasService)
 local BikeService = require(Services.BikeService)
 local StuntService = require(Services.StuntService)
 local RaceService = require(Services.RaceService)
+local WeatherService = require(Services.WeatherService)
+local PatrolService = require(Services.PatrolService)
+local JailbreakService = require(Services.JailbreakService)
+local OddCargoService = require(Services.OddCargoService)
+local HelicopterService = require(Services.HelicopterService)
 local ArenaService = require(Services.ArenaService)
 local RivalsService = require(Services.RivalsService)
 local AdminService = require(Services.AdminService)
@@ -116,6 +121,11 @@ RookService.init()
 BikeService.init()
 StuntService.init()
 RaceService.init()
+WeatherService.init()
+OddCargoService.init()
+HelicopterService.init()
+PatrolService.init()
+JailbreakService.init()
 IdeasService.init()
 
 Remotes.func("GetStreet").OnServerInvoke = function(player: Player)
@@ -248,6 +258,22 @@ if game:GetService("RunService"):IsStudio() then
 		for _, player in game:GetService("Players"):GetPlayers() do
 			if command == "heat" then
 				HeatService.add(player, value or 60)
+			elseif command == "weather" then
+				-- Invoke("weather", "rain"), "fog", "dust" or "clear"
+				WeatherService.set(value or "clear")
+			elseif command == "patrol" then
+				-- Invoke("patrol"): signs on for a shift, with a call straight away (0: signs off)
+				if value == 0 then
+					PatrolService.finish(player)
+				else
+					print("[Debug] patrol:", PatrolService.signOn(player))
+					PatrolService.debugCall(player)
+				end
+			elseif command == "breach" then
+				JailbreakService.debugBreach(nil)
+			elseif command == "helicopter" then
+				HeatService.raiseTo(player, 95)
+				HelicopterService.debugSend(player, value ~= 0)
 			elseif command == "surprise" then
 				GuideService.skip(player)
 				JobService.debugFail(player)

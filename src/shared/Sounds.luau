@@ -69,6 +69,11 @@ local DEFS: { [string]: Def } = {
 	-- under the hood for as long as it's out
 	EngineDie = { id = "rbxassetid://4690541787", volume = 0.8, near = 12, far = 220 },
 	SteamHiss = { id = "rbxassetid://4772620521", volume = 0.35, near = 8, far = 120, looped = true },
+	-- the weather (flat), the police helicopter, and a goat
+	Rain = { id = "rbxassetid://5911952995", volume = 0.45, looped = true },
+	Wind = { id = "rbxassetid://102354126031648", volume = 0.6, looped = true },
+	Helicopter = { id = "rbxassetid://18630771616", volume = 0.7, near = 50, far = 520, looped = true },
+	Goat = { id = "rbxassetid://9113443288", volume = 0.9, near = 10, far = 140 },
 	-- phone notification ringer (flat, not 3D)
 	PhoneRing = { id = "rbxassetid://127205266270030", volume = 0.5 },
 }

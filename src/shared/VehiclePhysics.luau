@@ -57,6 +57,12 @@ local slides: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local RAMP = Config.Stunts.Ramp
 local floatUntil: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 
+-- what's left of grip and brakes on a wet road (each client's own: WeatherController)
+local roadGrip, roadBrake = 1, 1
+function VehiclePhysics.setRoad(grip: number, brake: number)
+	roadGrip, roadBrake = grip, brake
+end
+
 -- cars on a stunt ramp that haven't left it yet
 local onRamp: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -186,7 +192,7 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 		if slide == 1 then
 			accel = (if throttle > 0 and forwardSpeed < maxSpeed then acceleration * 0.7 * throttle else 0) - SLIDE_DRAG
 		elseif input.parked or input.handbrake then
-			accel = brakeToStop(tuning.Brake * 1.2)
+			accel = brakeToStop(tuning.Brake * 1.2 * roadBrake)
 			holding = math.abs(forwardSpeed) < HOLD_SPEED
 		elseif throttle > 0 then
 			if forwardSpeed < -2 then
@@ -197,7 +203,7 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 			end
 		elseif throttle < 0 then
 			if forwardSpeed > 2 then
-				accel = tuning.Brake * throttle
+				accel = tuning.Brake * roadBrake * throttle
 			elseif forwardSpeed > -reverseSpeed then
 				accel = acceleration * 0.6 * throttle
 			end
@@ -217,7 +223,7 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 
 		-- tires resist sliding sideways; a held car doesn't creep sideways either
 		local sideways = velocity:Dot(right)
-		local grip = if holding then 1 else math.min(1, tuning.Grip * (1 - slide * (1 - SLIDE_GRIP)) * dt)
+		local grip = if holding then 1 else math.min(1, tuning.Grip * roadGrip * (1 - slide * (1 - SLIDE_GRIP)) * dt)
 		chassis:ApplyImpulse(-right * sideways * grip * mass)
 
 		-- steering sets the yaw rate directly for a responsive arcade feel

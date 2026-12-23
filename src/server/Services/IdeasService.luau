@@ -13,6 +13,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local EventService = require(script.Parent.EventService)
 local HuntService = require(script.Parent.HuntService)
 local OutfitService = require(script.Parent.OutfitService)
+local PatrolService = require(script.Parent.PatrolService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local TurfService = require(script.Parent.TurfService)
@@ -65,6 +66,7 @@ function IdeasService.state(player: Player): Ideas.State?
 		crackdown = EventService.crackdownAt(),
 		car = car,
 		hideout = hideout,
+		patrol = data.contractsDone > 4 and (data.feats.progress.officer or 0) == 0 and not data.feats.done.officer and not PatrolService.isOn(player),
 		race = if data.street.wins == 0 and data.contractsDone > 1 then Config.Races.Routes[1].Name else nil,
 	}
 end

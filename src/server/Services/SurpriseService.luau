@@ -85,7 +85,7 @@ end
 local function chase(player: Player, contract: Types.Contract): boolean
 	-- only from car to car, and not after cargo that a nudge from behind would ruin
 	local trait = RunRules.get(contract.trait)
-	if not RunRules.isDriven(contract.kind) or not VehicleService.getOccupiedCar(player) or (trait and trait.Id == "fragile") then
+	if not RunRules.isDriven(contract.kind) or not VehicleService.getOccupiedCar(player) or (trait and (trait.Id == "fragile" or RunRules.isOdd(trait.Id))) then
 		return false
 	end
 	local rival = rivalOf(contract, function(id)

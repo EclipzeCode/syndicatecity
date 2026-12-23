@@ -3977,6 +3977,8 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
+	law = require(script.Parent.ServerTestsLaw)({ check = check, teleport = teleport, waitFor = waitFor }),
+	weather = require(script.Parent.ServerTestsWeather)({ check = check, teleport = teleport, waitFor = waitFor }),
 	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),
 	rook = { ruleTests = RivalTests.ideaTests, liveTests = RivalTests.rookTests },
 }
@@ -3985,6 +3987,10 @@ return function(services, mode: string?)
 		return meetContact(services, Players:GetPlayers()[1])
 	end
 	table.clear(results)
+	-- (fine weather and no helicopter, but for their own tests)
+	services.WeatherService.debugPause(true)
+	services.WeatherService.set("clear")
+	services.HelicopterService.debugPause(true)
 	if mode == "yard" then
 		local player = Players:GetPlayers()[1]
 		check("the client started without an error", player:GetAttribute("ClientReady") == true)

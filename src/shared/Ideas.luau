@@ -31,6 +31,8 @@ export type State = {
 	hideout: { name: string, price: number }?,
 	-- a street race they haven't won yet
 	race: string?,
+	-- there's a place on a police shift
+	patrol: boolean?,
 }
 export type Idea = {
 	id: string,
@@ -192,6 +194,16 @@ function Ideas.list(state: State): { Idea }
 				weight = 58,
 			})
 		end
+	end
+	if state.patrol then
+		add({
+			id = "patrol",
+			title = "See the other side",
+			body = "Take a shift with the city police. You get a patrol car, and you're paid for every arrest.",
+			button = "Take me there",
+			place = "police",
+			weight = 24,
+		})
 	end
 	if state.race then
 		add({

@@ -33,6 +33,72 @@ local Config = {
 		-- never below Min of it; only on jobs that pay cash on delivery. DrivenOnly: DrivenKinds
 		-- only. RiskScale multiplies the cargo's police risk; Acceleration and Brake the car's.
 		Traits = {
+			-- the odd ones (server: OddCargoService): Load is what rides on the roof
+			{
+				Id = "lively",
+				Name = "Lively",
+				Rule = "Stop for long and it wanders off. Each time costs you 8%.",
+				Cargo = { "Prize goat" },
+				Load = "Goat",
+				Color = Color3.fromRGB(186, 230, 130),
+				PayScale = 1.3,
+				RiskScale = 1,
+				CutsPay = true,
+				DrivenOnly = true,
+				Cut = 0.08,
+				Min = 0.6,
+				Acceleration = 1,
+				Brake = 1,
+			},
+			{
+				Id = "melting",
+				Name = "Melting",
+				Rule = "It melts all the way there. The sooner it arrives, the more it's worth.",
+				Cargo = { "Block of ice" },
+				Load = "IceBlock",
+				Color = Color3.fromRGB(150, 224, 255),
+				PayScale = 1.45,
+				RiskScale = 1,
+				CutsPay = true,
+				DrivenOnly = true,
+				-- for every second on the way
+				Cut = 0.003,
+				Min = 0.55,
+				Acceleration = 1,
+				Brake = 1,
+			},
+			{
+				Id = "ticking",
+				Name = "Ticking",
+				Rule = "Keep above 25 mph, or it counts down. If it goes off, you get half.",
+				Cargo = { "Ticking crate" },
+				Load = "TickingCrate",
+				Color = Color3.fromRGB(255, 130, 96),
+				PayScale = 1.5,
+				RiskScale = 1,
+				CutsPay = true,
+				DrivenOnly = true,
+				Cut = 0.5,
+				Min = 0.5,
+				Acceleration = 1,
+				Brake = 1,
+			},
+			{
+				Id = "sliding",
+				Name = "Sliding",
+				Rule = "Hard corners and crashes knock it about, 7% each time.",
+				Cargo = { "Grand piano" },
+				Load = "Piano",
+				Color = Color3.fromRGB(226, 182, 255),
+				PayScale = 1.4,
+				RiskScale = 1,
+				CutsPay = true,
+				DrivenOnly = true,
+				Cut = 0.07,
+				Min = 0.5,
+				Acceleration = 1,
+				Brake = 1,
+			},
 			{
 				Id = "fragile",
 				Name = "Fragile",
@@ -93,6 +159,22 @@ local Config = {
 				Acceleration = 0.65,
 				Brake = 0.7,
 			},
+		},
+		-- How the odd loads behave. Nothing happens within StartsAfter studs of the pickup or SafeNear
+		-- of the dropoff. Speeds in studs/s.
+		Odd = {
+			StartsAfter = 60,
+			SafeNear = 110,
+			GoatSeconds = 6,
+			GoatRoam = 26,
+			FuseSpeed = 40,
+			FuseSeconds = 30,
+			-- how much of a second comes back for each one at speed
+			FuseBack = 0.35,
+			-- how hard a corner pulls (turn rate x speed) before the piano goes, and for how long
+			SlidePull = 82,
+			SlideSeconds = 0.4,
+			SlideRest = 2.5,
 		},
 		-- The time to beat: the route's estimated seconds (Jobs.RouteSpeeds) times the kind's
 		-- Scale, plus Grace for loading, setting off and parking. Timed on real routes
@@ -507,7 +589,7 @@ local Config = {
 				Weight = 3,
 				-- how many units the cargo is (v0.4: the player can skim some at the dropoff)
 				Units = { 4, 6 },
-				Cargo = { "Cigarettes", "Bootleg DVDs", "Knockoff sneakers", "Untaxed perfume" },
+				Cargo = { "Cigarettes", "Bootleg DVDs", "Knockoff sneakers", "Untaxed perfume", "Prize goat" },
 			},
 			{
 				Name = "Standard",
@@ -517,7 +599,7 @@ local Config = {
 				Risk = 1,
 				Weight = 4,
 				Units = { 6, 9 },
-				Cargo = { "Stolen electronics", "Counterfeit watches", "Car parts", "Unlicensed fireworks" },
+				Cargo = { "Stolen electronics", "Counterfeit watches", "Car parts", "Unlicensed fireworks", "Block of ice" },
 			},
 			{
 				Name = "High-value",
@@ -527,7 +609,7 @@ local Config = {
 				Risk = 1.5,
 				Weight = 2,
 				Units = { 8, 12 },
-				Cargo = { "Forged paintings", "Uncut gems", "Rare whiskey", "Prototype chips" },
+				Cargo = { "Forged paintings", "Uncut gems", "Rare whiskey", "Prototype chips", "Ticking crate", "Grand piano" },
 			},
 		},
 		-- v0.7 Districts whose work is always in one tier however short the drive, and pays
@@ -783,6 +865,22 @@ local Config = {
 		Beats = { Downtown = 5, Industrial = 1, Highway = 1, Outskirts = 1, Pinehaven = 2, ["Joule Junction"] = 2 } :: { [string]: number },
 		BeatStayChance = 0.9,
 		PursuersPerPlayer = 2,
+		-- The helicopter (server: HelicopterService): comes for someone wanted who's been over Heat for
+		-- After seconds. It loses them LoseSeconds after it last saw them, and looks around for
+		-- SearchSeconds more.
+		Helicopter = {
+			Enabled = true,
+			Heat = 85,
+			After = 5,
+			Height = 72,
+			Speed = 165,
+			Sight = 320,
+			LoseSeconds = 7,
+			SearchSeconds = 16,
+			RestSeconds = 75,
+			Most = 2,
+			From = 800,
+		},
 		PatrolSpeed = 42,
 		SightRange = 240,
 		-- while a pursuing cop can see you heat keeps climbing; out of sight it drains faster
@@ -1146,6 +1244,23 @@ local Config = {
 		-- Studio playtests keep saves in memory so testing never touches real players' saves;
 		-- turn on (with Studio API access enabled) to test real saving
 		StudioUsesRealSaves = false,
+	},
+
+	-- The weather (server: WeatherService; rules: Shared/Weather): clear for Clear seconds, then
+	-- something for Lasts. Sight, Grip and Brake are shares of the usual.
+	Weather = {
+		Enabled = true,
+		Clear = { 260, 460 },
+		Lasts = { 130, 220 },
+		BlendSeconds = 12,
+		Weights = { rain = 4, fog = 2.5, dust = 3 },
+		Kinds = {
+			rain = { Sight = 0.8, Grip = 0.5, Brake = 0.72 },
+			fog = { Sight = 0.5, Grip = 1, Brake = 1 },
+			dust = { Sight = 0.3, Grip = 0.92, Brake = 1 },
+		},
+		-- (x, z)
+		Desert = { Min = Vector2.new(-4100, 600), Max = Vector2.new(-1450, 2420) },
 	},
 
 	DayNight = {
@@ -1641,7 +1756,64 @@ local Config = {
 	-- them out: a fee from the bank, BreakoutFeePerSecond for each second left (at least
 	-- BreakoutMinFee), or BreakoutDebtFactor times that owed to the syndicate instead. A breakout
 	-- leaves them clean: nobody's looking.
+	-- A shift with the police (server: PatrolService; rules: Shared/Patrol). One place, and one more for
+	-- every PlayersEach on. A call's car pulls over once an officer's been within TailStuds of
+	-- it for TailSeconds. Pay goes in the bank.
+	Patrol = {
+		Enabled = true,
+		PlayersEach = 6,
+		Most = 4,
+		ShiftSeconds = 600,
+		RestSeconds = 90,
+		MostHeat = 10,
+		Sight = 150,
+		Reach = 20,
+		Spikes = 4,
+		ArrestPay = 250,
+		ArrestPayPerHeat = 4,
+		-- the same player again only pays after this long
+		RepeatSeconds = 900,
+		CallPay = 220,
+		CallEvery = { 14, 26 },
+		CallSeconds = 170,
+		CallSpeed = 80,
+		StoppedSeconds = 60,
+		TailStuds = 34,
+		TailSeconds = 7,
+		AwayStuds = 700,
+		AwaySeconds = 30,
+		Calls = {
+			{ Car = "Sedan", What = "A getaway driver's making a run for it." },
+			{ Car = "Van", What = "Somebody's driving off with a van full of televisions." },
+			{ Car = "Sedan", What = "A pickpocket's taken a car to get away in." },
+			{ Car = "Van", What = "A van's left the docks without paying." },
+		},
+		SuspectColor = Color3.fromRGB(255, 170, 60),
+		WantedColor = Color3.fromRGB(255, 84, 84),
+		CarColor = Color3.fromRGB(96, 160, 255),
+	},
+
 	Jail = {
+		-- digging out (JailbreakService): Goes at the soft spot, HoldSeconds each. The tower looks over for
+		-- WatchSeconds, then away for ClearSeconds; caught at it, CaughtLoses goes are filled in
+		-- and CaughtSeconds added
+		Dig = {
+			Goes = 8,
+			HoldSeconds = 1.6,
+			WatchSeconds = { 3, 5.5 },
+			ClearSeconds = { 5, 9 },
+			CaughtLoses = 2,
+			CaughtSeconds = 15,
+			OpenSeconds = 30,
+		},
+		-- blowing the back wall for whoever's inside
+		Blast = {
+			Cost = 600,
+			FuseSeconds = 5,
+			OpenSeconds = 25,
+			RestSeconds = 180,
+			Heat = 70,
+		},
 		EscapeHoldSeconds = 6,
 		EscapeCaughtChance = 0.35,
 		EscapeCaughtPenalty = 60,

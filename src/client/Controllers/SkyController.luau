@@ -7,6 +7,8 @@
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 
+local WeatherController = require(script.Parent.WeatherController)
+
 local SkyController = {}
 
 -- how far away the sun and moon are drawn, and their size there. Close enough that the
@@ -29,6 +31,8 @@ local MOON_CRATER = Color3.fromRGB(206, 200, 176)
 -- cloud colors through the day: night, dawn/dusk, day
 local CLOUD_NIGHT = Color3.fromRGB(70, 78, 104)
 local CLOUD_DUSK = Color3.fromRGB(255, 196, 170)
+-- and in the rain or fog
+local CLOUD_GRAY = Color3.fromRGB(136, 146, 166)
 local CLOUD_DAY = Color3.fromRGB(255, 255, 255)
 -- the darker underside each cloud is drawn over
 local CLOUD_SHADE = Color3.fromRGB(150, 170, 210)
@@ -203,7 +207,7 @@ local function update(dt: number)
 	local moonDir = Lighting:GetMoonDirection()
 	sunPart.CFrame = CFrame.new(eye + sunDir * SKY_DISTANCE)
 	moonPart.CFrame = CFrame.new(eye + moonDir * SKY_DISTANCE)
-	;(sunPart:FindFirstChildOfClass("BillboardGui") :: BillboardGui).Enabled = sunDir.Y > -0.15
+	;(sunPart:FindFirstChildOfClass("BillboardGui") :: BillboardGui).Enabled = sunDir.Y > -0.15 and WeatherController.amounts.rain + WeatherController.amounts.fog + WeatherController.amounts.dust < 0.5
 	;(moonPart:FindFirstChildOfClass("BillboardGui") :: BillboardGui).Enabled = moonDir.Y > -0.15
 	sunRays.Rotation = (sunRays.Rotation + dt * 4) % 360
 
@@ -231,6 +235,8 @@ local function update(dt: number)
 		tintTimer = 0
 		local day, dusk = daylight()
 		local color = CLOUD_NIGHT:Lerp(CLOUD_DAY, day):Lerp(CLOUD_DUSK, dusk * 0.6)
+		local gray = math.max(WeatherController.amounts.rain, WeatherController.amounts.fog * 0.6, WeatherController.amounts.dust * 0.5)
+		color = color:Lerp(CLOUD_NIGHT:Lerp(CLOUD_GRAY, day), gray * 0.85)
 		local shade = color:Lerp(CLOUD_SHADE, 0.35)
 		for _, cloud in clouds do
 			for _, f in cloud.tops do

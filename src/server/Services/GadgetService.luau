@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Analytics = require(script.Parent.Parent.Analytics)
+local HeatService = require(script.Parent.HeatService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local PoliceService = require(script.Parent.PoliceService)
 local PvpService = require(script.Parent.PvpService)
@@ -37,6 +38,8 @@ local catchers: { (player: Player, position: Vector3, reach: number) -> boolean 
 local strips: { Strip } = {}
 local charging: { [Model]: { owner: Player, at: number } } = {}
 local lastUsed: { [Player]: number } = {}
+-- spikes that come with the job (PatrolService): used before any of their own
+local issued: { [Player]: number } = {}
 -- when each car's tires are good again
 local flats: { [Model]: number } = {}
 -- where each car was at the last look, to catch one that crossed a strip in between
@@ -70,11 +73,25 @@ end
 
 local function show(player: Player)
 	local data = PlayerDataService.get(player)
-	player:SetAttribute("Spikes", if data then data.inventory.spikes else nil)
+	player:SetAttribute("Spikes", if issued[player] then issued[player] elseif data then data.inventory.spikes else nil)
 	player:SetAttribute("Emps", if data then data.inventory.emp else nil)
 end
 
+-- Gives an officer their strips for the shift (0: it's over).
+function GadgetService.issue(player: Player, count: number)
+	issued[player] = if count > 0 then count else nil
+	show(player)
+end
+
 local function spend(player: Player, item: string): boolean
+	if item == "spikes" and issued[player] then
+		if issued[player] < 1 then
+			return false
+		end
+		issued[player] -= 1
+		show(player)
+		return true
+	end
 	local data = PlayerDataService.get(player)
 	local left = if data then data.inventory[item] or 0 else 0
 	if not data or left < 1 then
@@ -88,11 +105,13 @@ end
 
 -- The players in the car who the owner could hurt: the driver first.
 local function targetIn(owner: Player, car: Model): Player?
+	-- (an officer's catch whoever's wanted, and nobody else)
+	local officer = owner:GetAttribute("OnDuty") ~= nil
 	local found: Player? = nil
 	for _, seat in car:GetChildren() do
 		local occupant = if seat:IsA("Seat") or seat:IsA("VehicleSeat") then seat.Occupant else nil
 		local rider = occupant and Players:GetPlayerFromCharacter(occupant.Parent :: Model)
-		if rider and (not found or seat:IsA("VehicleSeat")) and PvpService.canHurt(owner, rider) then
+		if rider and (not found or seat:IsA("VehicleSeat")) and (if officer then rider ~= owner and HeatService.isWanted(rider) else PvpService.canHurt(owner, rider)) then
 			found = rider
 		end
 	end
@@ -222,7 +241,9 @@ local function updateStrips(now: number, cars: { Model })
 				local target = targetIn(strip.owner, car)
 				if target then
 					strip.caught[car] = true
-					PvpService.provoke(strip.owner, target)
+					if not strip.owner:GetAttribute("OnDuty") then
+						PvpService.provoke(strip.owner, target)
+					end
 					if GadgetService.flatten(car) then
 						strip.left -= 1
 						notice:FireClient(target, "spiked", `{strip.owner.DisplayName}'s spikes got your tires. They'll hold up again in a moment.`)
@@ -357,7 +378,7 @@ function GadgetService.init()
 		end
 	end)
 	PlayerDataService.onLeft(function(player)
-		lastUsed[player] = nil
+		lastUsed[player], issued[player] = nil, nil
 	end)
 	task.spawn(function()
 		local shown = 0

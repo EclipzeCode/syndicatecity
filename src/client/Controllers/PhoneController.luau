@@ -1647,6 +1647,31 @@ local function buildContracts(page: Frame)
 		LayoutOrder = 3,
 		Parent = activeCard,
 	})
+	-- on a shift with the police (PatrolService): no jobs, and this is how to sign off from anywhere
+	local duty = Theme.new("Frame", {
+		Name = "Patrol",
+		Visible = false,
+		LayoutOrder = 0,
+		BackgroundColor3 = P.Card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = column,
+	}, { Theme.corner(14), Theme.padding(12, 10) })
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = duty })
+	Theme.label({ Text = "You're on patrol", Font = F.Bold, TextSize = 15, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 1, Parent = duty })
+	Theme.label({ Text = "No jobs till your shift's over.", TextSize = 12, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 2, Parent = duty })
+	local signOff = Theme.button({ Text = "End my shift", Font = F.Bold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = P.Accent, TextColor3 = P.OnAccent, LayoutOrder = 3, Parent = duty })
+	signOff.Activated:Connect(function()
+		pcall(function()
+			Remotes.func("Patrol"):InvokeServer("end")
+		end)
+	end)
+	local function showDuty()
+		duty.Visible = player:GetAttribute("OnDuty") ~= nil
+	end
+	player:GetAttributeChangedSignal("OnDuty"):Connect(showDuty)
+	showDuty()
 	PartnerRow.build(column, 2)
 
 	list = Theme.new("ScrollingFrame", {

@@ -71,6 +71,8 @@ export type RunView = {
 	target: number,
 	arrivedAt: number?,
 	crashes: number,
+	-- what's happened to an odd load
+	harm: number?,
 	spotted: boolean,
 }
 

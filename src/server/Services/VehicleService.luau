@@ -327,6 +327,12 @@ local function updateCargoVisual(player: Player)
 	end
 end
 
+-- The vehicle the player's cargo went into, if it's in one.
+function VehicleService.cargoCar(player: Player): Model?
+	local car = cargoVehicle[player]
+	return if car and car.Parent then car else nil
+end
+
 -- Puts what the garage has fitted to the player's cars of this type on a car of theirs: the
 -- boost, the tires ("offroad" or "sports") and the brakes, as attributes the physics reads
 -- (VehiclePhysics.withParts).
@@ -1300,14 +1306,14 @@ end
 -- Leaves a `vehicleType` at `cframe` for the player to use as their own until it's put away
 -- (HeistService): it needn't be one they own, and wrecking it costs them nothing. Replaces the
 -- vehicle in its slot, unless they're in it (then nil).
-function VehicleService.loan(player: Player, vehicleType: string, cframe: CFrame): Model?
+function VehicleService.loan(player: Player, vehicleType: string, cframe: CFrame, color: Color3?): Model?
 	local slot = slotFor(vehicleType)
 	local old = slot[player]
 	if old and occupied(old) then
 		return nil
 	end
 	despawnSlot(slot, player, true)
-	local car = VehicleService.spawn(vehicleType, Palette.CarColors[1], cframe)
+	local car = VehicleService.spawn(vehicleType, color or Palette.CarColors[1], cframe)
 	car:SetAttribute("Loaner", true)
 	car:SetAttribute("CarKey", carKeyFor(player, vehicleType, 1))
 	slot[player] = car

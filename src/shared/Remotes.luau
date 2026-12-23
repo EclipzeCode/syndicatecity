@@ -72,6 +72,7 @@ local FUNCTIONS = {
 	"GetRivals", -- () -> RivalsView
 	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
 	"GetIdeas", -- () -> { Idea }  good things to do next, best first (IdeasService)
+	"Patrol", -- ("end" or "view") -> on a shift?  signing off with the police (PatrolService)
 	"GetStreet", -- () -> StreetView  races and stunts: your best and the server's (RaceService, StuntService)
 	"RaceAction", -- ("enter", routeId, paid: boolean) | ("leave") -> (ok: boolean, err: string?)
 	"GetFeats", -- -> FeatView? (FeatService: how far along each feat is, the title worn, the one pinned)
@@ -103,6 +104,7 @@ local EVENTS = {
 	"Horn", -- client -> server: () the driver sounds it; server -> client: (car) one nearby
 	-- server -> client: ("open", { route, buyIn, host, startsAt }) | ("grid", RaceView) | ("place", { place, of, gate }) |
 	-- ("done", { place, of, tenths, best, prize }) | ("over", why?) (RaceService)
+	"PatrolUpdate",
 	"RaceUpdate",
 	"StuntUpdate", -- server -> client: (score: number?) the drift going on, or that it's over (StuntService)
 	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)

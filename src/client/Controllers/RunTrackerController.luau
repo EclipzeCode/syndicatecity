@@ -93,8 +93,9 @@ local function refresh()
 	local timed = trait ~= nil and trait.Id == "timed"
 
 	if trait and trait.CutsPay then
-		local worth = RunRules.condition(run.trait, run.crashes, elapsed, run.target)
-		show("Cargo", `{string.upper(trait.Name)} {math.round(worth * 100)}%`, if worth < 1 then C.Danger else trait.Color)
+		local worth = RunRules.condition(run.trait, run.crashes, elapsed, run.target, run.harm)
+		local fuse = Players.LocalPlayer:GetAttribute("Fuse")
+		show("Cargo", if trait.Id == "ticking" and typeof(fuse) == "number" then `TICKING {fuse}` else `{string.upper(trait.Name)} {math.round(worth * 100)}%`, if worth < 1 then C.Danger else trait.Color)
 	else
 		show("Cargo", nil)
 	end

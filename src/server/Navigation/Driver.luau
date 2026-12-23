@@ -500,6 +500,8 @@ export type SpawnOptions = {
 	-- look only at roads that come within `near` of `around`, and settle for nothing further off
 	-- (without it the tries are spread over the whole map, so out in the country few land close by)
 	nearOnly: boolean?,
+	-- it's fine for someone to see it turn up (a car brought round for them)
+	inSight: boolean?,
 }
 
 -- out of sight of every player
@@ -617,7 +619,7 @@ function Driver.findSpawn(rng: Random, options: SpawnOptions?): Spawn?
 			local point = a + direction * along + right * LANE_OFFSET
 			if strict then
 				local nearest = nearestOf(players, point)
-				if nearest < HIDDEN_DISTANCE then
+				if nearest < (if opts.inSight then 14 else HIDDEN_DISTANCE) then
 					continue
 				end
 				if band then

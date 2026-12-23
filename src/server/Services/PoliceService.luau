@@ -129,11 +129,26 @@ local graceUntil: { [Player]: number } = {}
 -- what an arrest with an open case turns into (interrogation); nil: a fine like any other bust
 local caseHandler: ((player: Player, knockedOut: boolean) -> ())? = nil
 -- told about every arrest, before the fine or the interview (v0.7 RobberyService)
-local bustListeners: { (player: Player) -> () } = {}
+local bustListeners: { (player: Player, heat: number) -> () } = {}
 local rng = Random.new()
 -- patrols on top of a beat's own (PoliceService.setExtra), and who such cars leave alone
 local extraPatrols: { [string]: number } = {}
 local exempt: ((Player) -> boolean)? = nil
+
+-- how far they can see somewhere, as a share of the usual (WeatherService), and who the helicopter
+-- has its eye on (HelicopterService)
+local sightAt: (Vector3) -> number = function()
+	return 1
+end
+local eyes: { (Player) -> boolean } = {}
+-- whether an officer (PatrolService) is near enough to arrest someone, and who the police leave be
+local hands: (Player) -> boolean = function()
+	return false
+end
+-- (weak, so nobody who's left is kept)
+local leftAlone: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- when each wanted player was last seen by any of them
+local lastSeenAt: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 local notice = Remotes.event("Notice")
 local actionEvent = Remotes.event("CharacterAction")
@@ -329,7 +344,7 @@ end
 
 local function assignPursuers(player: Player)
 	local root = rootOf(player)
-	if not root then
+	if not root or leftAlone[player] then
 		return
 	end
 	local needed = POLICE.PursuersPerPlayer + (if pursuitBoost then pursuitBoost(player) else 0) - pursuersOf(player)
@@ -409,13 +424,15 @@ function PoliceService.bust(player: Player, knockedOut: boolean?)
 	forgetPlayer(player)
 	busting[player] = true
 	chaseCar[player] = nil
+	-- (who arrested them gets paid by how badly they were wanted)
+	local heat = HeatService.getHeat(player)
 	HeatService.clear(player)
 	busting[player] = nil
 	JobService.bust(player)
 	VehicleService.impound(player)
 	recognition[player] = nil
 	for _, listener in bustListeners do
-		listener(player)
+		listener(player, heat)
 	end
 	-- a real case against them (or a jailbreak, whatever the file says): not a fine, an interview
 	-- room or straight back to jail
@@ -466,13 +483,14 @@ local function observe(cop: Cop, player: Player, needSight: boolean): Suspicion.
 		return nil
 	end
 	local distance = (root.Position - cop.chassis.Position).Magnitude
-	if distance > DETECT.Range then
+	local clear = sightAt(root.Position)
+	if distance > DETECT.Range * clear then
 		return nil
 	end
 	local risk = JobService.getCargoRisk(player)
 	local obs: Suspicion.Observation = {
 		speedOver = HeatService.getSpeedOver(player),
-		cargoRisk = if risk > 0 and distance <= DETECT.CargoRange * math.max(risk, 1) then risk else 0,
+		cargoRisk = if risk > 0 and distance <= DETECT.CargoRange * math.max(risk, 1) * clear then risk else 0,
 		heat = HeatService.getHeat(player) / Config.Heat.Max,
 	}
 	if not needSight and not Suspicion.isSuspicious(obs, SUSPICION) then
@@ -489,7 +507,7 @@ end
 local function lookAround(cop: Cop, now: number, watched: { [Player]: boolean })
 	local best: Player?, bestRate = nil, 0
 	for _, player in Players:GetPlayers() do
-		if watched[player] or HeatService.isWanted(player) or (cop.ignoreUntil[player] or 0) > now or (cop.extra and exempt and exempt(player)) then
+		if watched[player] or leftAlone[player] or HeatService.isWanted(player) or (cop.ignoreUntil[player] or 0) > now or (cop.extra and exempt and exempt(player)) then
 			continue
 		end
 		local obs = observe(cop, player, false)
@@ -625,7 +643,7 @@ local function lookForWanted(dt: number, now: number)
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
 		local _, band = EvidenceService.band(player)
-		if not root or WARRANT_BAND == 0 or band < WARRANT_BAND or HeatService.isWanted(player) or (graceUntil[player] or 0) > now then
+		if not root or leftAlone[player] or WARRANT_BAND == 0 or band < WARRANT_BAND or HeatService.isWanted(player) or (graceUntil[player] or 0) > now then
 			recognition[player] = nil
 			continue
 		end
@@ -634,7 +652,7 @@ local function lookForWanted(dt: number, now: number)
 		if factor > 0 then
 			for _, cop in cops do
 				if cop.disabledUntil <= now and cop.state ~= "Pursuing" and (cop.ignoreUntil[player] or 0) <= now
-					and (cop.chassis.Position - root.Position).Magnitude <= WARRANT.RecognizeRange
+					and (cop.chassis.Position - root.Position).Magnitude <= WARRANT.RecognizeRange * sightAt(root.Position)
 					and hasLineOfSight(cop, root)
 				then
 					seer = cop
@@ -778,7 +796,7 @@ local function chase(cop: Cop, player: Player, dt: number, now: number)
 	local position = cop.chassis.Position
 	local toPlayer = root.Position - position
 	local distance = toPlayer.Magnitude
-	cop.sees = distance <= POLICE.SightRange and hasLineOfSight(cop, root)
+	cop.sees = distance <= POLICE.SightRange * sightAt(root.Position) and hasLineOfSight(cop, root)
 
 	local ignore = { ignore = Driver.ignoring(player) }
 	local character = root.Parent
@@ -866,7 +884,7 @@ local function updateBust(player: Player, dt: number)
 	if not root then
 		return
 	end
-	local close = false
+	local close = hands(player)
 	for _, cop in cops do
 		if isAfter(cop, player) and cop.disabledUntil <= os.clock() then
 			if (cop.chassis.Position - root.Position).Magnitude <= POLICE.BustDistance then
@@ -1084,11 +1102,17 @@ local function update(dt: number)
 			local car = VehicleService.getOccupiedCar(player)
 			chaseCar[player] = car or (if chaseCar[player] == nil then false else chaseCar[player])
 			local seen = false
+			for _, look in eyes do
+				seen = seen or look(player)
+			end
 			for _, cop in cops do
 				if isAfter(cop, player) and cop.sees then
 					seen = true
 					break
 				end
+			end
+			if seen then
+				lastSeenAt[player] = os.clock()
 			end
 			HeatService.add(player, (if seen then POLICE.SeenHeatPerSecond else -POLICE.UnseenExtraDecayPerSecond) * dt)
 			updateBust(player, dt)
@@ -1196,6 +1220,34 @@ function PoliceService.init()
 	RunService.Heartbeat:Connect(update)
 end
 
+function PoliceService.setSight(sight: (Vector3) -> number)
+	sightAt = sight
+end
+
+-- Something else that can see for the police (HelicopterService, PatrolService).
+function PoliceService.addEyes(sees: (Player) -> boolean)
+	table.insert(eyes, sees)
+end
+
+function PoliceService.setHands(near: (Player) -> boolean)
+	hands = near
+end
+
+-- The police take no notice of this player, whatever they do (an officer on a shift).
+function PoliceService.leaveAlone(player: Player, on: boolean)
+	leftAlone[player] = if on then true else nil
+end
+
+-- Whether any of them has seen a wanted player in the last few seconds.
+function PoliceService.canSee(player: Player): boolean
+	return os.clock() - (lastSeenAt[player] or -math.huge) < 4
+end
+
+function PoliceService.releaseFrom(player: Player)
+	releasePursuers(player)
+	forgetPlayer(player)
+end
+
 -- How many more police cars than usual go after a wanted player (fewer, below zero).
 function PoliceService.setPursuitBoost(boost: (Player) -> number)
 	pursuitBoost = boost
@@ -1270,7 +1322,7 @@ function PoliceService.near(position: Vector3, reach: number): boolean
 end
 
 -- Calls `listener` at every arrest, before the fine or the interview.
-function PoliceService.onBust(listener: (player: Player) -> ())
+function PoliceService.onBust(listener: (player: Player, heat: number) -> ())
 	table.insert(bustListeners, listener)
 end
 

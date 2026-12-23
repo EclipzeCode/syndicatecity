@@ -150,7 +150,7 @@ local function whyNot(player: Player): string?
 		return "Not right now"
 	elseif raceOf[player] then
 		return "You're already in a race"
-	elseif player:GetAttribute("Jailed") or player:GetAttribute("Arena") or player:GetAttribute("Heist") then
+	elseif player:GetAttribute("Jailed") or player:GetAttribute("Arena") or player:GetAttribute("Heist") or player:GetAttribute("OnDuty") then
 		return "Not right now"
 	elseif player:GetAttribute("HasCargo") then
 		return "Drop your load off first"

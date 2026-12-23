@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Feats = require(ReplicatedStorage.Shared.Feats)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
@@ -134,6 +135,9 @@ local function onJob(player: Player, status: string, contract: Types.Contract?, 
 	if JobKinds.of(contract.kind).Id == "boat" then
 		FeatService.count(player, "boat")
 	end
+	if RunRules.isOdd(contract.trait) then
+		FeatService.count(player, "odd")
+	end
 	if contract.stolen then
 		FeatService.count(player, "robber")
 	elseif contract.highRisk then
@@ -166,6 +170,8 @@ local EVENTS: { [string]: (Player, number, { string }) -> () } = {
 	JailEscape = function(player, _, fields)
 		if fields[1] == "out" then
 			FeatService.count(player, "drain")
+		elseif fields[1] == "tunnel" then
+			FeatService.count(player, "tunnel")
 		end
 	end,
 	YardBasket = function(player, worth)

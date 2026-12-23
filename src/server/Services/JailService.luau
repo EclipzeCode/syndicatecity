@@ -265,8 +265,20 @@ function JailService.left(player: Player): number
 	return if data and inmates[player] then data.sentence else 0
 end
 
--- Through the drain. Returns whether they got out (`roll` is for tests).
-function JailService.escape(player: Player, roll: number?): (boolean, string)
+-- Caught with a spoon in their hand (JailbreakService).
+function JailService.caughtDigging(player: Player, seconds: number)
+	local data = PlayerDataService.get(player)
+	if data and inmates[player] then
+		data.sentence += seconds
+		placeInYard(player)
+		setAttributes(player)
+		notice:FireClient(player, "jailed", `The tower saw you digging. {Jail.clock(seconds)} more, and they've filled some of it in.`)
+	end
+end
+
+-- Out: through the drain, unless the tower sees (`roll`: from 0 to 1, for tests), or for certain by a
+-- "tunnel" or a "breach" in the wall (`how`, JailbreakService).
+function JailService.escape(player: Player, roll: number?, how: string?): (boolean, string)
 	local data = PlayerDataService.get(player)
 	if not data or not inmates[player] then
 		return false, "Not in jail"
@@ -288,7 +300,7 @@ function JailService.escape(player: Player, roll: number?): (boolean, string)
 	setAttributes(player)
 	push(player)
 	released(player)
-	Analytics.event(player, "JailEscape", 1, { "out" })
+	Analytics.event(player, "JailEscape", 1, { how or "out" })
 	notice:FireClient(player, "escaped", `You're out, and every cop is looking for you. Lie low for {Jail.clock(CFG.EscapeClearSeconds)}.`)
 	return true, "out"
 end

@@ -5,6 +5,7 @@
 -- pay the fee from the bank, owe them instead, or hang up. The server decides everything
 -- (JailService).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -132,6 +133,27 @@ function JailController.init()
 	cardButton(3, "Pay the fee", "fee", Color3.fromRGB(46, 120, 76))
 	cardButton(4, "Owe them", "debt", C.PanelRaised)
 	cardButton(5, "Hang up", "decline", Color3.fromRGB(120, 36, 40))
+
+	-- over the soft spot in the yard: whether the tower's looking that way (JailbreakService)
+	local function markSpot(instance: Instance)
+		local part = instance :: BasePart
+		local sign = Theme.new("BillboardGui", { Name = "Watch", Size = UDim2.fromOffset(170, 30), StudsOffsetWorldSpace = Vector3.new(0, 4.5, 0), MaxDistance = 70, Parent = part })
+		local plate = Theme.panel({ Size = UDim2.fromScale(1, 1), Parent = sign })
+		local label = Theme.label({ Font = F.Bold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = plate })
+		local function refresh()
+			local watched = part:GetAttribute("Watched")
+			sign.Enabled = player:GetAttribute("Jailed") == true
+			label.Text = if watched == nil then "The way out" elseif watched then "The tower's looking" else "Nobody's looking"
+			label.TextColor3 = if watched then C.Danger else C.Cash
+		end
+		part:GetAttributeChangedSignal("Watched"):Connect(refresh)
+		player:GetAttributeChangedSignal("Jailed"):Connect(refresh)
+		refresh()
+	end
+	CollectionService:GetInstanceAddedSignal("DigSpot"):Connect(markSpot)
+	for _, part in CollectionService:GetTagged("DigSpot") do
+		markSpot(part)
+	end
 
 	player:GetAttributeChangedSignal("JailSeconds"):Connect(refreshChip)
 	player:GetAttributeChangedSignal("Escaped"):Connect(refreshChip)

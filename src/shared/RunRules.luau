@@ -7,6 +7,8 @@
 --   hot      the police notice it from further off, and sooner (its risk is higher)
 --   timed    the pay drops for every second past the target time
 --   heavy    the car speeds up and brakes more slowly
+--   lively, melting, ticking, sliding: the odd ones, on the roof (OddCargoService). `harm` is how
+--            often something's happened to one
 --
 -- A rule belongs to the cargo, so players learn what they're carrying, and it pays more. The
 -- bonuses (fast, smooth, unseen) each add a share of the job's pay; missing one costs nothing.
@@ -28,6 +30,12 @@ function RunRules.get(id: string?): Trait?
 		end
 	end
 	return nil
+end
+
+-- Whether it's one of the odd ones, that ride on the roof.
+function RunRules.isOdd(id: string?): boolean
+	local trait = RunRules.get(id)
+	return trait ~= nil and (trait :: any).Load ~= nil
 end
 
 -- Whether crashes mean anything for this kind of job: it's driven on the road.
@@ -60,7 +68,7 @@ function RunRules.targetSeconds(kind: string?, routeSeconds: number): number
 end
 
 -- The share of the pay the cargo is still worth, 1 down to the rule's Min.
-function RunRules.condition(traitId: string?, crashes: number, elapsed: number, target: number): number
+function RunRules.condition(traitId: string?, crashes: number, elapsed: number, target: number, harm: number?): number
 	local trait = RunRules.get(traitId)
 	if not trait then
 		return 1
@@ -68,6 +76,12 @@ function RunRules.condition(traitId: string?, crashes: number, elapsed: number, 
 	local lost = 0
 	if trait.Id == "fragile" then
 		lost = crashes * trait.Cut
+	elseif trait.Id == "sliding" then
+		lost = (crashes + (harm or 0)) * trait.Cut
+	elseif trait.Id == "lively" or trait.Id == "ticking" then
+		lost = (harm or 0) * trait.Cut
+	elseif trait.Id == "melting" then
+		lost = math.floor(elapsed) * trait.Cut
 	elseif trait.Id == "timed" then
 		lost = math.max(0, math.floor(elapsed - target)) * trait.Cut
 	end
