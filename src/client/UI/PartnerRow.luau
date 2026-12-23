@@ -24,6 +24,7 @@ local more: TextButton
 local hint: TextLabel
 local names: { TextButton } = {}
 local own = false
+local riding = false
 local listing = false
 
 local function say(text: string?)
@@ -41,7 +42,8 @@ end
 
 local function refresh()
 	local partner = player:GetAttribute("Partner")
-	row.Visible = CFG.Enabled and (own or partner ~= nil)
+	-- (riding along on a job, the job's card has the button to leave it)
+	row.Visible = CFG.Enabled and not riding and (own or partner ~= nil)
 	clearNames()
 	say(nil)
 	main.Text = if partner then `With {partner} · tap to split up` else "Bring someone along"
@@ -166,10 +168,10 @@ function PartnerRow.build(parent: Instance, order: number)
 	refresh()
 end
 
--- Whether the job on the card is the player's own (not one they're riding along on, or none).
-function PartnerRow.setOwn(isOwn: boolean)
-	if isOwn ~= own then
-		own = isOwn
+-- Whether the job on the card is the player's own, or one they're riding along on (neither: none).
+function PartnerRow.setOwn(isOwn: boolean, isRiding: boolean)
+	if isOwn ~= own or isRiding ~= riding then
+		own, riding = isOwn, isRiding
 		refresh()
 	end
 end

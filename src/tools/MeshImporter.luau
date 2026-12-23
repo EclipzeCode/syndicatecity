@@ -74,7 +74,7 @@ MeshImporter.Buildings = {
 }
 -- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py, timber.py and farm.py write
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps" }
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps", "Desert" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -142,6 +142,10 @@ for _, name in { "FirGiant", "FirTall", "FirYoung", "TreeBirch", "Fern", "Flower
 end
 -- and the farm's crops and orchard (farm_props.py)
 for _, name in { "CropCorn", "CropWheat", "CropCabbage", "CropPumpkin", "CropSunflower", "AppleTree", "FieldVerge", "MeadowClump", "MeadowClumpB", "ShrubWhite", "ShrubPink" } do
+	WILD[name] = true
+end
+-- and the dry country's (desert.py): cactus and tree trunks stop things, the rest doesn't
+for _, name in { "CactusTall", "CactusYoung", "CactusPear", "CactusBarrel", "DesertAgave", "DesertAgaveTall", "DesertJoshua", "DesertJoshuaB", "DesertOcotillo", "DesertSnag", "DesertOak", "DesertOakB", "DesertSage", "DesertSageB", "DesertGrass", "DesertGrassTall", "DesertPoppies", "SandDrift" } do
 	WILD[name] = true
 end
 -- ...but these are solid throughout: clipped hedges stand like a wall, and a dune is a hill

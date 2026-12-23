@@ -66,7 +66,7 @@ JobSites.Air = {
 	{ name = "Westwind Apron", tag = "Pickup", district = "Outskirts", position = Vector3.new(-3320, ROAD + 0.1, 698) },
 	{ name = "Pine Ridge Clearing", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2000, GRASS, -1300) },
 	{ name = "Farmland Field", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1500, GRASS, 1500) },
-	{ name = "Southwest Dunes", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2600, GRASS, 2080) },
+	{ name = "Southwest Dunes", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2640, GRASS, 1640) },
 	{ name = "Western Pasture", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2340, GRASS, 1000) },
 	{ name = "Coast Road Meadow", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-3450, GRASS, -950) },
 	{ name = "Northwest Point", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-3350, GRASS, -2050) },
@@ -79,7 +79,7 @@ JobSites.Air = {
 	{ name = "Harbor Headland", tag = "Dropoff", district = "Outskirts", position = Vector3.new(3000, GRASS + 24.2, 1750) },
 	{ name = "River Meadow", tag = "Dropoff", district = "Outskirts", position = Vector3.new(700, GRASS, 1250) },
 	{ name = "Ridge Foot", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1600, GRASS, -700) },
-	{ name = "Southern Headland", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2300, GRASS, 1950) },
+	{ name = "Southern Headland", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-2010, GRASS, 2150) },
 }
 
 return JobSites

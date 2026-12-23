@@ -29,7 +29,7 @@ local FLAT = { "Road", "Sand", "Shore", "Beach", "Water", "Wave", "Starfish", "G
 
 -- Plants and rocks: thousands of them, and rounded or jagged enough that nobody sees them
 -- simplified, so they're simplified soonest.
-local PLANTS = { "Bush", "Tree", "Hedge", "Fern", "Flowers", "Rock", "Fir", "Palm", "Crop", "AppleTree" }
+local PLANTS = { "Bush", "Tree", "Hedge", "Fern", "Flowers", "Rock", "Fir", "Palm", "Crop", "AppleTree", "Cactus", "Desert" }
 
 -- Parts whose shadow nobody would miss: trim lying on something that casts the same one, and
 -- what's next to the ground.

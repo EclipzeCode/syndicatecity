@@ -37,6 +37,7 @@ local MapRooms = require(script.Parent.MapRooms)
 -- v0.7 the rest of the city, the rich town behind the motel and what fills up the docks
 local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
+local Drylands = require(script.Parent.Drylands)
 local CarKiosks = require(script.Parent.CarKiosks)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
@@ -4793,6 +4794,14 @@ local function builderKit()
 			end
 			return true
 		end,
+		-- every road, as { a, b, half its width }
+		roadLines = function()
+			local lines = {}
+			for _, edge in edges do
+				table.insert(lines, { a = nodes[edge.a].position, b = nodes[edge.b].position, half = edgeWidth(edge.kind) / 2 })
+			end
+			return lines
+		end,
 		-- off the clearings and the river
 		isClear = function(p: Vector3, room: number): boolean
 			return not inClearing(p, room) and not inRiver(p, 28)
@@ -4843,6 +4852,18 @@ function MapBuilder.rebuildIronhold(): Instance
 		old:Destroy()
 	end
 	return Justice.build(map, builderKit())
+end
+
+-- Rebuilds just the dry country round Joule Junction (Tools.Drylands) in the finished map.
+function MapBuilder.rebuildDrylands(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("Drylands")
+	if old then
+		old:Destroy()
+	end
+	defineRoads()
+	return Drylands.build(map, builderKit())
 end
 
 -- Rebuilds just Meadow Farm (Tools.Farmstead) in the finished map, and paints its ground again.
@@ -4960,6 +4981,7 @@ function MapBuilder.build()
 	MapBuilder.buildCrashPads()
 	MapBuilder.buildHideouts()
 	MapBuilder.applyLighting()
+	print(Drylands.build(map, builderKit())) -- (late: it grows round whatever's there)
 	Meshes.stopCamera(map)
 	MapBuilder.applyStreaming()
 

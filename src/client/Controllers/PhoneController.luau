@@ -88,6 +88,9 @@ local activeCard: Frame
 local activeTitle: TextLabel
 local activeBody: TextLabel
 local cancelButton: TextButton
+-- waiting for the second tap, and the job it's about (its id, stage and whose it is)
+local cancelAsking = false
+local cancelAbout: string? = nil
 local isOpen = false
 local fit: UIScale
 local notices: Frame
@@ -512,15 +515,33 @@ local function contractCard(contract: Types.Contract, index: number)
 	end)
 end
 
+-- The card's button drops the job, or leaves it when it's someone else's (they carry on). It asks
+-- once more before it does; with the cargo on board, dropping it costs reputation.
+local function showCancel(asking: boolean)
+	cancelAsking = asking
+	if asking then
+		cancelButton.Text = if activeHost then "Leave? Tap again" elseif activeStage == "pickedUp" then "Lose cargo? Tap again" else "Tap to confirm"
+		cancelButton.Size = UDim2.fromOffset(if activeHost then 104 elseif activeStage == "pickedUp" then 124 else 90, 18)
+	else
+		cancelButton.Text = if activeHost then "Leave job" else "Cancel"
+		cancelButton.Size = UDim2.fromOffset(if activeHost then 74 else 62, 18)
+	end
+	cancelButton.BackgroundTransparency = if asking then 0.6 else 0.85
+end
+
 local function refreshActiveCard()
 	local contract = activeContract
 	activeCard.Visible = contract ~= nil
-	PartnerRow.setOwn(contract ~= nil and activeHost == nil)
+	PartnerRow.setOwn(contract ~= nil and activeHost == nil, activeHost ~= nil)
 	if not contract then
 		return
 	end
-	-- (only the host can drop the job: a partner leaves it, on the row below)
-	cancelButton.Visible = activeHost == nil
+	-- (this runs every second while the phone's open: it mustn't take back the first tap)
+	local about = `{contract.id} {activeStage} {activeHost}`
+	if cancelAbout ~= about then
+		cancelAbout = about
+		showCancel(false)
+	end
 	if activeHost then
 		local loaded = activeStage == "pickedUp"
 		local place = if loaded then contract.dropoffName else contract.pickupName
@@ -1526,6 +1547,7 @@ local function buildContracts(page: Frame)
 	local cardHead = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1, Parent = activeCard })
 	Theme.caption("Current job", { Size = UDim2.new(1, -70, 0, 12), Parent = cardHead })
 	-- drop the job: free before the pickup; after it, the syndicate takes it like a lost load
+	-- (riding along on someone's, leave it: showCancel)
 	cancelButton = Theme.new("TextButton", {
 		Name = "Cancel",
 		Text = "Cancel",
@@ -1540,32 +1562,24 @@ local function buildContracts(page: Frame)
 		Position = UDim2.new(1, 0, 0, -2),
 		Parent = cardHead,
 	}, { Theme.corner(9) })
-	local confirming = false
+	local asked = 0
 	cancelButton.Activated:Connect(function()
 		local contract = activeContract
 		if not contract then
 			return
 		end
-		if not confirming then
-			-- a second tap to be sure; with the cargo on board it costs reputation
-			confirming = true
-			cancelButton.Size = UDim2.fromOffset(if activeStage == "pickedUp" then 150 else 90, 18)
-			cancelButton.Text = if activeStage == "pickedUp" then "Lose the cargo? Tap again" else "Tap to confirm"
-			cancelButton.BackgroundTransparency = 0.6
+		if not cancelAsking then
+			showCancel(true)
+			asked += 1
+			local mine = asked
 			task.delay(4, function()
-				if confirming then
-					confirming = false
-					cancelButton.Text = "Cancel"
-					cancelButton.Size = UDim2.fromOffset(62, 18)
-					cancelButton.BackgroundTransparency = 0.85
+				if cancelAsking and asked == mine then
+					showCancel(false)
 				end
 			end)
 			return
 		end
-		confirming = false
-		cancelButton.Text = "Cancel"
-		cancelButton.Size = UDim2.fromOffset(62, 18)
-		cancelButton.BackgroundTransparency = 0.85
+		showCancel(false)
 		local ok, result, err = pcall(function()
 			return cancelContract:InvokeServer()
 		end)

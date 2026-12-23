@@ -2815,6 +2815,11 @@ function JobService.debugLoad(player: Player)
 	end
 end
 
+-- As the phone's Cancel does.
+function JobService.debugCancel(player: Player): (boolean, string?)
+	return onCancel(player)
+end
+
 function JobService.debugFail(player: Player)
 	failJob(player, "failed")
 end

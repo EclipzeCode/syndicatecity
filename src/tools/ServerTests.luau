@@ -1521,6 +1521,11 @@ local function pinehavenTests(services)
 		signs += if d.Name == "ShopSign" then 1 else 0
 		has[d.Name] = true
 	end
+	-- (its own buildings carry their name on themselves; the graybox ones had a board put up)
+	for _, d in (if map then map:GetDescendants() else {}) do
+		local board = d:GetAttribute("Town") and d:FindFirstChild("Face")
+		signs += if board and board:FindFirstChildWhichIsA("SurfaceGui") then 1 else 0
+	end
 	-- the finished rooms, and nothing in the map overlapping, lost or drawn where it shouldn't be
 	local finished, lost, cubes = 0, 0, 0
 	for _, d in map:GetDescendants() do
@@ -1535,7 +1540,7 @@ local function pinehavenTests(services)
 	local first = overlaps[1]
 	check("no two faces overlap anywhere in the map", #overlaps == 0, if first then `{#overlaps}: {first.a:GetFullName()} / {first.b.Name} at {first.at}` else 0)
 	check("Pinehaven's shops have signs of their own", signs >= 15, signs)
-	check("and it has its chapel, Pine Diner, benches, hydrants and power lines", has.Tower and has.Diner and has.Bench and has.Hydrant and has.PowerPole and has.Wire)
+	check("and it has its chapel, Pine Diner, benches, hydrants and power lines", (has.Tower or has.PineChapel) and (has.Diner or has.PineDiner) and (has.Bench or has.TownBench) and (has.Hydrant or has.TownHydrant) and (has.PowerPole or has.TownPowerPole) and has.Wire)
 	local releases = CollectionService:GetTagged(Config.Tags.PoliceRelease)
 	check("busted players are let out at the Central Precinct", #releases == 1 and (releases[1].Position - Vector3.new(-1675, 0, 50)).Magnitude < 250, #releases)
 	local Graph = require(ServerScriptService.Server.Navigation.RoadGraph)

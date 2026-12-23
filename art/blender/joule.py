@@ -311,9 +311,11 @@ def casino():
             for i in range(n + 1):
                 m.lathe("Lamp", ((i / n - 0.5) * length, 20.6, -1.4), [(0.1, 0), (0.45, 0.2), (0.5, 0.5), (0.45, 0.8), (0.1, 1)], 8)
     # the crown: three stepped fans behind the sign
+    # (stepped at the back as well: ending on one plane, the four colors flickered there)
     for r, dz, key in ((26, 0.8, "Gold"), (24.6, 1.4, "Dark"), (17, 2.0, "Gold"), (15.8, 2.6, "Body")):
-        pts = [(x, 19 + y * 0.72) for x, y in arc(0, 0, r, 0, 180, 24)]
-        m.prism(key, pts, z - dz, z + 1.5, "z")
+        foot = 19 - dz * 0.12  # (nor do their undersides share one)
+        pts = [(x, 19 + y * 0.72) for x, y in arc(0, 0, r, 0, 180, 24)] + [(-r, foot), (r, foot)]
+        m.prism(key, pts, z - dz, z + 0.7 + dz, "z")
     for i in range(15):
         a = math.radians(12 * i + 6)
         m.lathe("Lamp", (21 * math.cos(a), 18.6 + 21 * 0.72 * math.sin(a), z - 1.6), [(0.1, 0), (0.5, 0.2), (0.6, 0.6), (0.5, 1), (0.1, 1.2)], 8)
