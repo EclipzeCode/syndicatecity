@@ -180,7 +180,8 @@ local function gunOf(character: Model): Gun?
 	local handle = tool:FindFirstChild("Handle")
 	local slidePart = tool:FindFirstChild("Slide")
 	local slide = slidePart and slidePart:FindFirstChildOfClass("Weld")
-	local mag = tool:FindFirstChild("Mag")
+	-- (the mesh's own, once it has one: the part-built one under it stays unseen)
+	local mag = tool:FindFirstChild("MeshMag") or tool:FindFirstChild("Mag")
 	if not handle then
 		return nil
 	end

@@ -107,6 +107,42 @@ return function(helpers)
 		end
 		check("out at sea isn't", not Pvp.isSafe(Vector3.new(0, 900, 0)))
 
+		-- a tool in its mesh (stand-ins, in case the real ones aren't in the place yet)
+		local assets = game:GetService("ServerStorage"):FindFirstChild("Assets")
+		if assets then
+			local GearTools = require(ServerScriptService.Server.Combat.GearTools)
+			local real = assets:FindFirstChild("Gear")
+			if real then
+				real.Parent = nil
+			end
+			local plain = GearTools.build(Weapons.get("Pistol"))
+			check("without a mesh its parts show", plain.Slide.Transparency == 0 and plain:FindFirstChild("MeshBody") == nil)
+			local gear = Instance.new("Folder")
+			gear.Name = "Gear"
+			local template = Instance.new("Model")
+			template.Name = "Pistol"
+			for _, name in { "Body", "SlideStripe", "Mag" } do
+				local p = Instance.new("Part")
+				p.Name = name
+				p.Anchored = true
+				p.CFrame = CFrame.new(0, 0.3, -0.4)
+				p.Parent = template
+			end
+			template.Parent = gear
+			gear.Parent = assets
+			local dressed = GearTools.build(Weapons.get("Pistol"))
+			gear:Destroy()
+			if real then
+				real.Parent = assets
+			end
+			check("with one they don't", dressed.Slide.Transparency == 1 and dressed.Mag.Transparency == 1 and dressed.MeshBody.Transparency == 0 and dressed.MeshMag.Transparency == 0)
+			check("the slide carries its own", dressed.MeshSlideStripe.Weld.Part0 == dressed.Slide and dressed.MeshBody.Weld.Part0 == dressed.Handle)
+			check("and it's where it was made", ((dressed.Slide.CFrame * dressed.MeshSlideStripe.Weld.C0).Position - (dressed.Handle.CFrame * CFrame.new(0, 0.3, -0.4)).Position).Magnitude < 0.01)
+			check("a mesh is never in the way", not dressed.MeshBody.Anchored and not dressed.MeshBody.CanCollide and not dressed.MeshBody.CanQuery)
+			plain:Destroy()
+			dressed:Destroy()
+		end
+
 		-- gear
 		local backpack = player:FindFirstChildOfClass("Backpack")
 		check("everyone has a pistol", backpack:FindFirstChild("Pistol") ~= nil or player.Character:FindFirstChild("Pistol") ~= nil)

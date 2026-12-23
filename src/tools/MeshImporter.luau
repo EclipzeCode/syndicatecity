@@ -122,6 +122,8 @@ local COLLISION: { [string]: { [string]: Enum.CollisionFidelity } } = {
 		Rock = Enum.CollisionFidelity.Hull,
 	},
 	Vehicles = {},
+	-- in someone's hands: never in the way of anything
+	Gear = {},
 	-- pure dressing: roads keep their flat Parts underneath for driving
 	Environment = {},
 }
@@ -390,9 +392,9 @@ function MeshImporter.adoptOne(baseUrl: string, imported: Instance, name: string
 end
 
 -- adoptOne from JSON data already in hand (decoded), like importData.
-function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imported: Instance, bundled: boolean?): { string }
+function MeshImporter.adoptData(data: { name: string, parts: { PartData } }, imported: Instance, bundled: string?): { string }
 	local name = data.name
-	local category = if bundled then "Buildings" else assert(categoryOf(name), `{name} is not a known asset`)
+	local category = if bundled then bundled else assert(categoryOf(name), `{name} is not a known asset`)
 	local byName: { [string]: PartData } = {}
 	for _, part in data.parts do
 		byName[part.name] = part
@@ -465,7 +467,7 @@ function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } 
 				mp.Parent = holder
 			end
 		end
-		for _, w in MeshImporter.adoptData(data, holder, true) do
+		for _, w in MeshImporter.adoptData(data, holder, "Buildings") do
 			table.insert(warnings, w)
 		end
 		task.wait()
@@ -479,10 +481,7 @@ function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } 
 	return warnings
 end
 
--- v0.10 Adopts the supercars' bundle (art/blender/supercar.py): `list` is its manifest (Tools.MeshData
--- .Supercars, decoded) and `imported` the one model File > Import 3D made of Supercars.fbx, whose
--- parts are called <Car>_<Part>. Each becomes its Assets.Vehicles template. Returns warnings.
-function MeshImporter.adoptVehicles(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
+local function adoptNamed(list: { { name: string, parts: { PartData } } }, imported: Instance, category: string?): { string }
 	local meshes = {}
 	for _, mp in imported:GetDescendants() do
 		if mp:IsA("MeshPart") then
@@ -498,12 +497,25 @@ function MeshImporter.adoptVehicles(list: { { name: string, parts: { PartData } 
 				mp.Parent = holder
 			end
 		end
-		for _, w in MeshImporter.adoptData(data, holder) do
+		for _, w in MeshImporter.adoptData(data, holder, category) do
 			table.insert(warnings, w)
 		end
 	end
 	imported:Destroy()
 	return warnings
+end
+
+-- v0.10 Adopts the supercars' bundle (art/blender/supercar.py): `list` is its manifest (Tools.MeshData
+-- .Supercars, decoded) and `imported` the one model File > Import 3D made of Supercars.fbx, whose
+-- parts are called <Car>_<Part>. Each becomes its Assets.Vehicles template. Returns warnings.
+function MeshImporter.adoptVehicles(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
+	return adoptNamed(list, imported)
+end
+
+-- v0.12 The weapons (art/blender/gear.py), the same way: Gear.json and what Import 3D made of
+-- Gear.fbx. Each becomes its Assets.Gear template, which GearTools dresses the tool in.
+function MeshImporter.adoptGear(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
+	return adoptNamed(list, imported, "Gear")
 end
 
 -- Sets every saved template's collision again by the rules above (after changing them).
