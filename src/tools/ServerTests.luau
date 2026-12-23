@@ -3961,6 +3961,11 @@ local FeatTests = require(script.Parent.ServerTestsFeats)({ check = check, telep
 local LooksTests = require(script.Parent.ServerTestsLooks)({ check = check, teleport = teleport })
 local PvpTests = require(script.Parent.ServerTestsPvp)({ check = check, teleport = teleport, waitFor = waitFor })
 local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, teleport = teleport, waitFor = waitFor })
+-- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
+-- leaving the player as it found them
+local MORE: { [string]: any } = {
+	rook = { ruleTests = RivalTests.ideaTests, liveTests = RivalTests.rookTests },
+}
 return function(services, mode: string?)
 	if mode == "contact" then
 		return meetContact(services, Players:GetPlayers()[1])
@@ -3977,6 +3982,8 @@ return function(services, mode: string?)
 	end
 	failures = 0
 	services.EventService.debugPause(true)
+	services.RookService.debugPause(true)
+	services.TurfService.debugReset()
 	services.HideoutService.debugPause(true)
 	services.JobService.debugPauseStings(true)
 	services.JobService.debugPauseHighRisk(true)
@@ -3995,6 +4002,24 @@ return function(services, mode: string?)
 		check("looks tests ran", ok, err)
 		ok, err = pcall(bankTests, services, Players:GetPlayers()[1])
 		check("dealership tests ran", ok, err)
+		table.insert(results, `{failures} failure(s)`)
+		return table.concat(results, "\n")
+	end
+	if MORE[mode] then
+		-- one of the later parts on its own: Invoke("rook tests")
+		services.PlayerDataService.debugPauseBankroll(true)
+		services.ProgressionService.debugPauseTesterRank(true)
+		services.TipService.debugPause(true)
+		services.JobService.debugPauseImpostors(true)
+		services.JobService.debugPauseRuns(true)
+		services.SurpriseService.debugPause(true)
+		services.RetaliationService.debugPauseDispatch(true)
+		local part = MORE[mode]
+		if part.ruleTests then
+			part.ruleTests()
+		end
+		local fine, wrong = pcall(part.liveTests, services, Players:GetPlayers()[1])
+		check(`{mode} tests ran`, fine, wrong)
 		table.insert(results, `{failures} failure(s)`)
 		return table.concat(results, "\n")
 	end
@@ -4135,6 +4160,11 @@ return function(services, mode: string?)
 	PartnerTests.partnerRuleTests()
 	PvpTests.ruleTests()
 	RivalTests.ruleTests()
+	for _, part in MORE do
+		if part.ruleTests then
+			part.ruleTests()
+		end
+	end
 	FeatTests.ruleTests()
 	LooksTests.ruleTests()
 	HeistTests.ruleTests()
@@ -4245,6 +4275,11 @@ return function(services, mode: string?)
 		ok, err = pcall(RivalTests.liveTests, services, player)
 		check("rivals tests ran", ok, err)
 		services.JobService.debugFail(player)
+		for name, part in MORE do
+			ok, err = pcall(part.liveTests, services, player)
+			check(`{name} tests ran`, ok, err)
+			services.JobService.debugFail(player)
+		end
 		ok, err = pcall(FeatTests.liveTests, services, player)
 		check("feat tests ran", ok, err)
 		services.JobService.debugFail(player)
@@ -4357,6 +4392,7 @@ return function(services, mode: string?)
 	end
 	services.TipService.debugPause(false)
 	services.SurpriseService.debugPause(false)
+	services.RookService.debugPause(false)
 	table.insert(results, `{failures} failure(s)`)
 	return table.concat(results, "\n")
 end

@@ -5,6 +5,9 @@
 -- whoever has more people in the ring scores, and in the ring the two sides can hurt each other
 -- without anyone being fair game. Holding a district pays a little on top of jobs there.
 --
+-- The Rooks (Config.Rooks), whom nobody plays, hold some of it from the start, so there's a fight to be
+-- had with one syndicate on: in the ring they count as people, until they're knocked out.
+--
 -- It's this server's turf: it starts over with a new one.
 -- Remote: TurfUpdate ("map", zones) to everyone when it changes hands; ("fight", …) every second to
 -- the two sides.
@@ -12,11 +15,13 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
+local Fighters = require(script.Parent.Parent.Combat.Fighters)
 local PvpRules = require(script.Parent.Parent.Combat.PvpRules)
 local JobKinds = require(script.Parent.Parent.Jobs.JobKinds)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
@@ -27,10 +32,13 @@ local ProgressionService = require(script.Parent.ProgressionService)
 local PvpService = require(script.Parent.PvpService)
 
 local CFG = Config.Pvp.Turf
+local ROOKS = Config.Rooks
 local MARGIN = 120
 
 type Side = { id: string, name: string, color: Color3 }
-type Fight = { rival: Side, scores: { holder: number, rival: number }, stage: "gather" | "fight", endsAt: number }
+type Fight = { rival: Side, scores: { holder: number, rival: number }, stage: "gather" | "fight", endsAt: number, crew: Crew? }
+-- the computer-run side of a fight: who's there, how many more will come, and when the next one does
+type Crew = { fighters: { Fighters.Fighter }, spares: number, nextAt: number }
 type District = {
 	id: string,
 	name: string,
@@ -50,6 +58,10 @@ local TurfService = {}
 local update = Remotes.event("TurfUpdate")
 local notice = Remotes.event("Notice")
 local districts: { District } = {}
+-- the crew nobody plays (Config.Rooks)
+local rooks: Side = { id = ROOKS.Id, name = ROOKS.Name, color = ROOKS.Color }
+local rooksPaused = false
+local attackAt = os.clock() + ROOKS.Turf.AttackSeconds
 
 local function sideOf(player: Player): Side?
 	local outfit = OutfitService.of(player)
@@ -88,6 +100,10 @@ end
 
 local function inRing(id: string, district: District): number
 	local count = 0
+	if id == ROOKS.Id then
+		local crew = district.fight and district.fight.crew
+		return if crew then Fighters.standing(crew.fighters) else 0
+	end
 	for _, player in membersOf(id) do
 		count += if standing(player, district, CFG.Radius) then 1 else 0
 	end
@@ -104,10 +120,18 @@ local function zones(): { Types.TurfZone }
 	return list
 end
 
+local function endFight(district: District)
+	local fight = district.fight
+	if fight and fight.crew then
+		Fighters.clear(fight.crew.fighters)
+	end
+	district.fight = nil
+end
+
 local function take(district: District, side: Side)
 	local before = district.holder
 	district.holder = side
-	district.fight = nil
+	endFight(district)
 	table.clear(district.points)
 	tell(side.id, `{district.name} is yours. Jobs there pay {math.round(CFG.PayShare * 100)}% more.`)
 	if before and before.id ~= side.id then
@@ -154,7 +178,14 @@ local function send(district: District, stage: string?, held: string?, rival: st
 end
 
 local function begin(district: District, side: Side)
-	district.fight = { rival = side, scores = { holder = 0, rival = 0 }, stage = "gather", endsAt = workspace:GetServerTimeNow() + CFG.GatherSeconds }
+	local computer = side.id == ROOKS.Id or (district.holder ~= nil and district.holder.id == ROOKS.Id)
+	district.fight = {
+		rival = side,
+		scores = { holder = 0, rival = 0 },
+		stage = "gather",
+		endsAt = workspace:GetServerTimeNow() + CFG.GatherSeconds,
+		crew = if computer then { fighters = {}, spares = ROOKS.Turf.Spares, nextAt = 0 } else nil,
+	}
 	send(district)
 end
 
@@ -173,13 +204,13 @@ local function earn(district: District, side: Side, points: number)
 	for _, player in if holder then membersOf(holder.id) else {} do
 		defenders += if able(player) then 1 else 0
 	end
-	if not holder or defenders == 0 then
+	if not holder or (defenders == 0 and holder.id ~= ROOKS.Id) then
 		take(district, side)
 		return
 	end
 	for _, other in districts do
 		local fight, theirs = other.fight, other.holder
-		if fight and theirs and (fight.rival.id == side.id or theirs.id == side.id or fight.rival.id == holder.id or theirs.id == holder.id) then
+		if fight and theirs and (fight.rival.id == side.id or theirs.id == side.id or (holder.id ~= ROOKS.Id and (fight.rival.id == holder.id or theirs.id == holder.id))) then
 			return
 		end
 	end
@@ -241,17 +272,96 @@ local function onDelivered(player: Player, contract: Types.Contract, paid: numbe
 	end
 end
 
+-- Sends one of them in, from the edge of the ring.
+local function sendRook(district: District, crew: Crew)
+	local angle = math.random() * math.pi * 2
+	local from = district.spot + Vector3.new(math.cos(angle), 0, math.sin(angle)) * CFG.Radius * 0.5
+	table.insert(crew.fighters, Fighters.make(from + Vector3.new(0, 3, 0), CFG.Radius * 0.6, {
+		kind = ROOKS.Look,
+		name = "Rook",
+		health = ROOKS.Health,
+		parent = workspace,
+		accuracy = ROOKS.Accuracy,
+		damage = ROOKS.Damage,
+	}))
+end
+
+-- The players' side of a fight with them.
+local function against(district: District): { Player }
+	local fight, holder = district.fight, district.holder
+	if not fight or not holder then
+		return {}
+	end
+	local list = {}
+	for _, player in membersOf(if holder.id == ROOKS.Id then fight.rival.id else holder.id) do
+		if standing(player, district, CFG.Radius * 1.6) then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- Keeps their numbers up while there are any left to send.
+local function fillCrew(district: District, crew: Crew)
+	local now = os.clock()
+	if crew.nextAt == 0 then
+		crew.nextAt = now + ROOKS.Turf.ReturnSeconds
+		for _ = 1, math.min(ROOKS.Turf.Most, ROOKS.Turf.Crew + ROOKS.Turf.PerPlayer * math.max(0, #against(district) - 1)) do
+			sendRook(district, crew)
+		end
+	elseif crew.spares > 0 and now >= crew.nextAt and Fighters.standing(crew.fighters) < ROOKS.Turf.Crew then
+		crew.spares -= 1
+		crew.nextAt = now + ROOKS.Turf.ReturnSeconds
+		sendRook(district, crew)
+	end
+end
+
+-- Now and then they come for something a player syndicate holds, if it's quiet and any of its
+-- members are free to answer.
+local function mayAttack()
+	local now = os.clock()
+	if rooksPaused or not ROOKS.Enabled or now < attackAt then
+		return
+	end
+	attackAt = now + 60
+	if #Players:GetPlayers() > ROOKS.QuietPlayers then
+		return
+	end
+	local options = {}
+	for _, district in districts do
+		if district.fight then
+			return
+		elseif district.holder and district.holder.id ~= ROOKS.Id then
+			for _, player in membersOf(district.holder.id) do
+				if able(player) and not JobService.isOnJob(player) and player:GetAttribute("Guide") ~= "active" then
+					table.insert(options, district)
+					break
+				end
+			end
+		end
+	end
+	if #options > 0 then
+		attackAt = now + ROOKS.Turf.AttackSeconds
+		begin(options[math.random(#options)], rooks)
+	end
+end
+
 local function step(now: number)
 	for _, district in districts do
 		local fight, holder = district.fight, district.holder
 		if not fight or not holder then
 			continue
 		end
-		if #membersOf(fight.rival.id) == 0 then
+		local computer = fight.rival.id == ROOKS.Id
+		if computer and #membersOf(holder.id) == 0 then
+			-- (nobody left to fight them for it)
+			endFight(district)
+			continue
+		elseif not computer and #membersOf(fight.rival.id) == 0 then
 			-- they've all gone home
 			send(district, "over", `{fight.rival.name} backed off. {district.name} is still yours.`)
 			district.points[fight.rival.id] = nil
-			district.fight = nil
+			endFight(district)
 			continue
 		end
 		if fight.stage == "gather" then
@@ -261,6 +371,9 @@ local function step(now: number)
 			send(district)
 			continue
 		end
+		if fight.crew then
+			fillCrew(district, fight.crew)
+		end
 		PvpRules.ring(inRing(holder.id, district), inRing(fight.rival.id, district), fight.scores)
 		local winner = PvpRules.settled(fight.scores, now >= fight.endsAt)
 		if winner == "rival" then
@@ -269,7 +382,7 @@ local function step(now: number)
 		elseif winner == "holder" then
 			send(district, "over", `You held {district.name}.`, `{holder.name} held {district.name}.`)
 			district.points[fight.rival.id] = nil
-			district.fight = nil
+			endFight(district)
 		else
 			send(district)
 		end
@@ -354,6 +467,26 @@ function TurfService.init()
 		while true do
 			task.wait(1)
 			step(workspace:GetServerTimeNow())
+			mayAttack()
+		end
+	end)
+	-- the Rooks have some of it to begin with
+	if ROOKS.Enabled then
+		for _, district in districts do
+			if table.find(ROOKS.Turf.Starts, district.id) then
+				district.holder = rooks
+			end
+		end
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		for _, district in districts do
+			local crew = district.fight and district.fight.crew
+			if crew and #crew.fighters > 0 then
+				local targets = against(district)
+				for _, fighter in crew.fighters do
+					Fighters.step(fighter, dt, targets)
+				end
+			end
 		end
 	end)
 end
@@ -382,9 +515,22 @@ function TurfService.debugStep(now: number)
 	step(now)
 end
 
+-- The Rooks hold that one, or (nil) come for whatever they can.
+function TurfService.debugRooks(id: string?)
+	if id then
+		TurfService.debugDistrict(id).holder = rooks
+	else
+		rooksPaused, attackAt = false, 0
+		mayAttack()
+	end
+end
+
 function TurfService.debugReset()
+	rooksPaused = true
 	for _, district in districts do
-		district.holder, district.fight = nil, nil
+		send(district, "over", "Called off.", "Called off.")
+		endFight(district)
+		district.holder = nil
 		table.clear(district.points)
 	end
 	update:FireAllClients("map", {})

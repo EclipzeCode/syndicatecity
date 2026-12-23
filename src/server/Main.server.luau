@@ -54,6 +54,8 @@ local HuntService = require(Services.HuntService)
 local PriceService = require(Services.PriceService)
 local TurfService = require(Services.TurfService)
 local ConvoyService = require(Services.ConvoyService)
+local RookService = require(Services.RookService)
+local IdeasService = require(Services.IdeasService)
 local ArenaService = require(Services.ArenaService)
 local RivalsService = require(Services.RivalsService)
 local AdminService = require(Services.AdminService)
@@ -107,6 +109,8 @@ EventService.init()
 PriceService.init()
 TurfService.init()
 ConvoyService.init()
+RookService.init()
+IdeasService.init()
 ArenaService.init()
 RivalsService.init()
 AdminService.init()
@@ -139,62 +143,16 @@ if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
-		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" or command == "sting tests" or command == "outfit tests" or command == "yard tests" or command == "pvp tests" or command == "feat tests" then
+		-- ("pvp tests": just those)
+		local only = string.match(command, "^(%a+) tests$")
+		if only or command == "test" or command == "contact" or command == "partners" then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
-			return tests({
-				HeatService = HeatService,
-				BountyService = BountyService,
-				EvidenceService = EvidenceService,
-				InsiderService = InsiderService,
-				SettingsService = SettingsService,
-				JobService = JobService,
-				PlayerDataService = PlayerDataService,
-				EconomyService = EconomyService,
-				ReputationService = ReputationService,
-				ProgressionService = ProgressionService,
-				RetaliationService = RetaliationService,
-				ImpactService = ImpactService,
-				CombatService = CombatService,
-				PoliceService = PoliceService,
-				TrafficService = TrafficService,
-				WitnessService = WitnessService,
-				CameraService = CameraService,
-				VehicleService = VehicleService,
-				MarketService = MarketService,
-				InterrogationService = InterrogationService,
-				JailService = JailService,
-				YardService = YardService,
-				GoodsService = GoodsService,
-				BankService = BankService,
-				DealershipService = DealershipService,
-				CrewService = CrewService,
-				HideoutService = HideoutService,
-				OutfitService = OutfitService,
-				BailService = BailService,
-				MatesService = MatesService,
-				PvpService = PvpService,
-				GadgetService = GadgetService,
-				FeatService = FeatService,
-				LooksService = LooksService,
-				RobberyService = RobberyService,
-				GuideService = GuideService,
-				TipService = TipService,
-				RunStatsService = RunStatsService,
-				StreakService = StreakService,
-				SurpriseService = SurpriseService,
-				PartnerService = PartnerService,
-				PublicStatsService = PublicStatsService,
-				BestsService = BestsService,
-				HeistService = HeistService,
-				EventService = EventService,
-				HuntService = HuntService,
-				PriceService = PriceService,
-				TurfService = TurfService,
-				ConvoyService = ConvoyService,
-				ArenaService = ArenaService,
-				RivalsService = RivalsService,
-				AdminService = AdminService,
-			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" elseif command == "outfit tests" then "outfits" elseif command == "yard tests" then "yard" elseif command == "pvp tests" then "pvp" elseif command == "feat tests" then "feats" else command)
+			local services = {}
+			for _, module in script.Parent.Services:GetChildren() do
+				services[module.Name] = require(module) :: any
+			end
+			local LONGER: { [string]: string } = { event = "events", hideout = "hideouts", sting = "stings", outfit = "outfits", feat = "feats" }
+			return tests(services, if only then LONGER[only] or only else command)
 		end
 		if command == "pair" then
 			-- Invoke("pair"): the first two players paired up in a car, on a loaded job (then
@@ -254,6 +212,16 @@ if game:GetService("RunService"):IsStudio() then
 				EventService.debugEnd()
 			end
 			return true
+		end
+		if command == "rooks" then
+			-- Invoke("rooks"): the Rooks' van sets out; Invoke("rooks", "stop") stops it where it is
+			if (value :: any) == "stop" then
+				RookService.debugStop()
+			else
+				RookService.debugStart()
+			end
+			local run = RookService.debugRun()
+			return run ~= nil and run.car:GetPivot().Position
 		end
 		if command == "routes" then
 			-- Invoke("routes", 10): AI cars time that many contract routes (takes a few minutes)

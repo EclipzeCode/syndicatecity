@@ -192,7 +192,17 @@ local function showPinned(away: boolean?)
 	end
 end
 
+-- "What now?", at the end of the goal's pill
+local whatNow: TextButton?
+local onWhatNow: () -> () = function() end
+function HudController.onWhatNow(callback: () -> ())
+	onWhatNow = callback
+end
+
 local function showGoal()
+	if whatNow then
+		whatNow.Visible = jobText == "" and eventText == nil
+	end
 	if jobText ~= "" or eventText then
 		showPinned(true)
 		return
@@ -211,8 +221,7 @@ local function showGoal()
 	if seat and seat.Parent then
 		flying = seat.Parent:GetAttribute("VehicleType") == "Plane"
 	end
-	local hidden = not nextRank
-		or flying
+	local hidden = flying
 		or player:GetAttribute("Guide") ~= "done"
 		or player:GetAttribute("JailSeconds") ~= nil
 		or player:GetAttribute("Escaped") ~= nil
@@ -225,6 +234,9 @@ local function showGoal()
 		local have = math.min((player:GetAttribute("StreetRep") :: number?) or 0, nextRank.StreetRep)
 		objectiveLabel.Text = `Next: {nextRank.Name} · {have}/{nextRank.StreetRep} Street Rep`
 		objectiveDot.BackgroundColor3 = nextRank.Color
+	elseif not hidden then
+		objectiveLabel.Text = ranks[#ranks].Name
+		objectiveDot.BackgroundColor3 = ranks[#ranks].Color
 	end
 end
 
@@ -232,6 +244,9 @@ function HudController.setObjective(text: string, kind: string?)
 	jobText, jobKind = text, kind
 	if eventText then
 		return
+	end
+	if whatNow then
+		whatNow.Visible = text == ""
 	end
 	if text == "" then
 		objective.Visible = false
@@ -259,6 +274,9 @@ function HudController.setEventLine(own: string?, group: string?)
 	end
 	eventText = text
 	if text then
+		if whatNow then
+			whatNow.Visible = false
+		end
 		showPinned(true)
 		objectiveLabel.Text = text
 		objective.Visible = true
@@ -405,6 +423,23 @@ function HudController.init()
 	})
 	objectiveDot = Theme.new("Frame", { BorderSizePixel = 0, Size = UDim2.fromOffset(10, 10), LayoutOrder = 1, Parent = objective }, { Theme.corner(5) })
 	objectiveLabel = Theme.label({ Font = F.Bold, TextSize = 16, TextTruncate = Enum.TextTruncate.None, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), LayoutOrder = 2, Parent = objective })
+	local ask = Theme.button({
+		Name = "WhatNow",
+		Text = "What now?",
+		Font = F.Bold,
+		TextSize = 14,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 28),
+		BackgroundColor3 = C.Accent,
+		TextColor3 = C.OnAccent,
+		LayoutOrder = 3,
+		Parent = objective,
+	})
+	Theme.padding(10, 0).Parent = ask
+	ask.Activated:Connect(function()
+		onWhatNow()
+	end)
+	whatNow = ask
 	pinnedPill = Theme.panel({
 		Name = "PinnedFeat",
 		AutomaticSize = Enum.AutomaticSize.X,

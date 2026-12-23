@@ -32,6 +32,8 @@ local gadget = Remotes.event("Gadget")
 local notice = Remotes.event("Notice")
 
 export type Strip = { owner: Player, model: Model, at: CFrame, untilTime: number, left: number, caught: { [Model]: boolean } }
+-- others whose cars spikes and an EMP should catch (RookService): whether one was within `reach`
+local catchers: { (player: Player, position: Vector3, reach: number) -> boolean } = {}
 local strips: { Strip } = {}
 local charging: { [Model]: { owner: Player, at: number } } = {}
 local lastUsed: { [Player]: number } = {}
@@ -51,6 +53,19 @@ function GadgetService.crosses(at: CFrame, width: number, from: Vector3, to: Vec
 	local along = b.Z - a.Z
 	local t = if math.abs(along) > 0.01 then math.clamp(-a.Z / along, 0, 1) else 1
 	return math.abs(a.X + (b.X - a.X) * t) <= width / 2 + 2
+end
+
+local function catchOthers(player: Player, position: Vector3, reach: number): boolean
+	for _, catcher in catchers do
+		if catcher(player, position, reach) then
+			return true
+		end
+	end
+	return false
+end
+
+function GadgetService.onCaught(catcher: (player: Player, position: Vector3, reach: number) -> boolean)
+	table.insert(catchers, catcher)
 end
 
 local function show(player: Player)
@@ -218,7 +233,7 @@ local function updateStrips(now: number, cars: { Model })
 		end
 		if strip.left > 0 then
 			local crew = crewOf(strip.owner, VehicleService.getOccupiedCar(strip.owner))
-			if PoliceService.spike(crew, strip.at.Position, CFG.Spikes.Width / 2 + 3) or RetaliationService.disable(crew, strip.at.Position, CFG.Spikes.Width / 2 + 3) then
+			if PoliceService.spike(crew, strip.at.Position, CFG.Spikes.Width / 2 + 3) or RetaliationService.disable(crew, strip.at.Position, CFG.Spikes.Width / 2 + 3) or catchOthers(strip.owner, strip.at.Position, CFG.Spikes.Width / 2 + 3) then
 				strip.left -= 1
 			end
 		end
@@ -277,7 +292,7 @@ local function goOff(owner: Player, car: Model, cars: { Model })
 		gadget:FireAllClients("stalled", cop)
 		stalled += 1
 	end
-	if RetaliationService.disable(crew, center, CFG.Emp.Radius) then
+	if RetaliationService.disable(crew, center, CFG.Emp.Radius) or catchOthers(owner, center, CFG.Emp.Radius) then
 		stalled += 1
 	end
 	if owner.Parent == Players then

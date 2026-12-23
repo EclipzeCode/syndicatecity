@@ -71,6 +71,7 @@ local FUNCTIONS = {
 	-- other players (server: RivalsService): prices, convoys, turf and the arena, for the phone
 	"GetRivals", -- () -> RivalsView
 	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
+	"GetIdeas", -- () -> { Idea }  good things to do next, best first (IdeasService)
 	"GetFeats", -- -> FeatView? (FeatService: how far along each feat is, the title worn, the one pinned)
 	"WearTitle", -- (feat id, "" for none) -> ok, why not
 	"PinFeat", -- (feat id, "" for none) -> ok, why not

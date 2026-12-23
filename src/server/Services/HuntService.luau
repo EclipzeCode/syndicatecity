@@ -19,7 +19,8 @@ local ProgressionService = require(script.Parent.ProgressionService)
 local PvpService = require(script.Parent.PvpService)
 
 export type Hunt = {
-	owner: Player,
+	-- (nil: nobody's playing them)
+	owner: Player?,
 	view: Types.HuntView,
 	-- who's heard about it
 	told: { [Player]: boolean },
@@ -37,10 +38,10 @@ local function able(player: Player): boolean
 		and not player:GetAttribute("Arena")
 end
 
-function HuntService.hunters(owner: Player): { Player }
+function HuntService.hunters(owner: Player?): { Player }
 	local list = {}
 	for _, player in Players:GetPlayers() do
-		if player ~= owner and able(player) and not PvpService.allies(player, owner) then
+		if player ~= owner and able(player) and not (owner and PvpService.allies(player, owner)) then
 			table.insert(list, player)
 		end
 	end
@@ -48,7 +49,7 @@ function HuntService.hunters(owner: Player): { Player }
 end
 
 -- Tells everyone about it, or what's changed. `view.id` says which one it is.
-function HuntService.show(owner: Player, view: Types.HuntView)
+function HuntService.show(owner: Player?, view: Types.HuntView)
 	local hunt = hunts[view.id]
 	if not hunt then
 		hunt = { owner = owner, view = view, told = {} }
@@ -83,6 +84,17 @@ function HuntService.close(id: string, text: string?)
 			update:FireClient(player, { id = id, kind = hunt.view.kind, over = true, text = text })
 		end
 	end
+end
+
+-- The ones the player has heard about.
+function HuntService.known(player: Player): { Types.HuntView }
+	local list = {}
+	for _, hunt in hunts do
+		if hunt.told[player] then
+			table.insert(list, hunt.view)
+		end
+	end
+	return list
 end
 
 function HuntService.get(id: string): Hunt?

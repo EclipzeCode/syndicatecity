@@ -1,0 +1,80 @@
+--!strict
+-- What a player could do next (Shared/Ideas): works out how things stand for them and answers
+-- GetIdeas, for the "What now?" button (client: WhatNowController).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Ideas = require(ReplicatedStorage.Shared.Ideas)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local ConvoyService = require(script.Parent.ConvoyService)
+local EconomyService = require(script.Parent.EconomyService)
+local EventService = require(script.Parent.EventService)
+local HuntService = require(script.Parent.HuntService)
+local OutfitService = require(script.Parent.OutfitService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
+local TurfService = require(script.Parent.TurfService)
+
+local IdeasService = {}
+
+function IdeasService.state(player: Player): Ideas.State?
+	local data = PlayerDataService.get(player)
+	if not data then
+		return nil
+	end
+	local outfit = OutfitService.of(player) ~= nil
+	local hunts = {}
+	for _, hunt in HuntService.known(player) do
+		table.insert(hunts, { id = hunt.id, name = hunt.name or "", amount = hunt.amount or 0, kind = hunt.kind })
+	end
+	-- the first one that isn't theirs, whoever's it is
+	local turf: string? = nil
+	for _, row in if outfit then TurfService.view(player) else {} do
+		if not row.mine and not turf then
+			turf = row.name
+		end
+	end
+	local car = nil
+	for _, entry: any in Config.Dealership.Cars do
+		if entry.Price > 0 and not data.cars[entry.Type] and not car then
+			car = { name = string.lower(entry.Type), price = entry.Price, shop = entry.Shop or Config.Dealership.DefaultShop }
+			car.name = if entry.Shop then entry.Type else car.name
+		end
+	end
+	local hideout = nil
+	for _, id in Config.Hideouts.Order do
+		local kind = (Config.Hideouts.Kinds :: any)[id]
+		if not data.hideouts.owned[id] and not hideout then
+			hideout = { name = kind.Name, price = kind.Price }
+		end
+	end
+	return {
+		rank = ProgressionService.rank(player).Id,
+		streetRep = ProgressionService.streetRep(player),
+		contracts = data.contractsDone,
+		dirtyCash = EconomyService.balance(player, "dirty"),
+		cleanCash = EconomyService.balance(player, "clean"),
+		others = #Players:GetPlayers() - 1,
+		pot = data.streak.pot,
+		outfit = outfit,
+		turf = turf,
+		convoy = (ConvoyService.mayStart(player)),
+		hunts = hunts,
+		crackdown = EventService.crackdownAt(),
+		car = car,
+		hideout = hideout,
+	}
+end
+
+function IdeasService.list(player: Player): { Ideas.Idea }
+	local state = IdeasService.state(player)
+	return if state then Ideas.list(state) else {}
+end
+
+function IdeasService.init()
+	Remotes.func("GetIdeas").OnServerInvoke = IdeasService.list
+end
+
+return IdeasService

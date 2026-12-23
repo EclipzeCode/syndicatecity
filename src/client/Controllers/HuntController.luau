@@ -27,7 +27,7 @@ local function lineFor(hunt: Types.HuntView): string
 	if hunt.kind == "price" then
 		return `Find {hunt.name} · {Theme.money(hunt.amount or 0)} · {RunRules.clock(math.max(0, (hunt.endsAt or 0) - workspace:GetServerTimeNow()))}`
 	end
-	return `Stop {hunt.name}'s convoy and take the load`
+	return if hunt.stopped then `Knock out {hunt.name}' crew and take the load from the van` else `Stop {if hunt.name and string.sub(hunt.name, -1) == "s" then hunt.name .. "'" else `{hunt.name}'s`} convoy and take the load`
 end
 
 local function refresh()
@@ -74,7 +74,7 @@ local function ask(hunt: Types.HuntView)
 		color = hunt.color or C.Danger,
 		body = if price
 			then `{hunt.name} is worth {Theme.money(hunt.amount or 0)} to whoever knocks them out.`
-			else `{hunt.name} is moving a big load. Take it, and it's worth {Theme.money(hunt.amount or 0)} to you.`,
+			else `{hunt.name} {if hunt.name and string.sub(hunt.name, 1, 4) == "The " and string.sub(hunt.name, -1) == "s" then "are" else "is"} moving a big load. Take it, and it's worth {Theme.money(hunt.amount or 0)} to you.`,
 		accept = "Go after them",
 		decline = "Not now",
 		expiresAt = workspace:GetServerTimeNow() + ASK_SECONDS,

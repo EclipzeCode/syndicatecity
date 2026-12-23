@@ -1346,6 +1346,37 @@ function JobService.startHeist(player: Player, contract: Contract, car: Model?):
 	return true
 end
 
+-- A load taken off somebody nobody plays (RookService), going to one of the syndicates for `pay`: theirs
+-- to deliver, and like any stolen load, other players' to take.
+function JobService.startStolen(player: Player, pay: number): (boolean, string?)
+	local character = player.Character
+	if player:GetAttribute("Jailed") or player:GetAttribute("Arena") or not character then
+		return false, "Not right now"
+	elseif activeJobs[player] then
+		return false, "Finish the job you're on first"
+	end
+	local riding = if partners then partners.refuse(player) else nil
+	if riding then
+		return false, riding
+	end
+	local car = VehicleService.nearestOwnVehicle(player, character:GetPivot().Position, Config.Rooks.Convoy.CarReach)
+	if not car then
+		return false, "Bring your car over to load it into"
+	end
+	local contract = JobService.makeLoad()
+	if not contract then
+		return false, "Nobody's buying right now"
+	end
+	local buyer = Syndicates.List[rng:NextInteger(1, #Syndicates.List)]
+	contract.syndicate, contract.syndicateId, contract.syndicateColor = buyer.name, buyer.id, buyer.color
+	contract.payout, contract.trait, contract.targetSeconds = pay, nil, nil
+	contract.stolen, contract.highRisk = true, true
+	if JobService.startHeist(player, contract, car) then
+		return true, nil
+	end
+	return false, "Not right now"
+end
+
 -- A van load worth `scale` times an ordinary one, on its way for a player syndicate (ConvoyService).
 -- It's an ordinary high-risk job otherwise. Returns the contract, or nil and why not.
 function JobService.startConvoy(player: Player, name: string, color: Color3, scale: number): (Contract?, string?)

@@ -10,13 +10,19 @@ local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
+local EconomyService = require(script.Parent.EconomyService)
 local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local RetaliationService = require(script.Parent.RetaliationService)
+local VehicleService = require(script.Parent.VehicleService)
 
 local GuideService = {}
+
+local notice = Remotes.event("Notice")
 
 -- the funnel's steps, in order. Don't renumber them: the dashboard compares them over time
 local STEPS = { "Ready to play", "Opened Contracts", "Accepted first job", "Picked up cargo", "Delivered first job" }
@@ -72,10 +78,47 @@ local function begin(player: Player)
 	end)
 end
 
+-- The first job has a chase in it: once they're on the road with the package, a rival's car comes
+-- after them. It never catches anyone, and losing it (or beating it there) is worth a little extra.
+local function sendChase(player: Player)
+	local loadedAt = player.Character and player.Character:GetPivot().Position
+	local dropoff = JobService.dropoffAt(player)
+	if not loadedAt or not dropoff then
+		return
+	end
+	local function onTheWay(): boolean
+		return reached[player] ~= nil and player:GetAttribute("HasCargo") == true
+	end
+	while onTheWay() do
+		task.wait(0.5)
+		local car = VehicleService.getOccupiedCar(player)
+		if not car or (car:GetPivot().Position - loadedAt).Magnitude < Config.Guide.ChaseAfter then
+			continue
+		end
+		local contract = JobService.progressOf(player)
+		local rival = if contract and contract.contract.syndicateId == "marlow" then "ridgeback" else "marlow"
+		local sent = RetaliationService.chase(player, rival, dropoff, nil, function(outcome)
+			if player.Parent ~= Players or (outcome ~= "escaped" and outcome ~= "safe" and outcome ~= "disabled") then
+				return
+			end
+			EconomyService.grant(player, "dirty", Config.Guide.Bonus, "firstChase")
+			notice:FireClient(player, "rivalLost", `You shook them. ${Config.Guide.Bonus} extra for keeping your head.`)
+			Analytics.event(player, "FirstChaseWon", 1, { outcome })
+		end, true)
+		if sent then
+			return
+		end
+		task.wait(1)
+	end
+end
+
 local function onJob(player: Player, status: string, _contract: Types.Contract?)
 	local step = STEP_OF[status]
 	if step then
 		reach(player, step)
+	end
+	if status == "pickedUp" and reached[player] then
+		task.spawn(sendChase, player)
 	end
 	if status == "delivered" then
 		finish(player, "done")

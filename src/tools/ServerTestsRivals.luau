@@ -40,6 +40,39 @@ return function(helpers)
 		end
 	end
 
+	local function ideaTests()
+		local Ideas = require(ReplicatedStorage.Shared.Ideas)
+		local function state(over): any
+			local s = { rank = "courier", streetRep = 0, contracts = 1, dirtyCash = 0, cleanCash = 0, others = 0, pot = 0, outfit = false, convoy = false, hunts = {} }
+			for key, value in over do
+				s[key] = value
+			end
+			return s
+		end
+		local function has(list, id)
+			for i, idea in list do
+				if idea.id == id then
+					return i
+				end
+			end
+			return nil
+		end
+		local new = Ideas.list(state({}))
+		check("there's always something to do", #new >= 2 and (has(new, "job") or has(new, "rank")) ~= nil)
+		check("couriers aren't sent after trouble", not has(new, "risky") and not has(new, "arena"))
+		check("a lot of cash comes first", Ideas.list(state({ rank = "hauler", streetRep = 200, dirtyCash = 9000, pot = 900 }))[1].id == "bank")
+		local hunting = Ideas.list(state({ rank = "hauler", streetRep = 200, hunts = { { id = "x", name = "The Rooks", amount = 1500, kind = "convoy" } } }))
+		check("somebody to go after comes before the rest", hunting[1].id == "x" and hunting[1].hunt == "x")
+		check("only what they can afford", has(Ideas.list(state({ rank = "hauler", streetRep = 200, cleanCash = 7999, car = { name = "van", price = 8000, shop = "X" } })), "car") == nil)
+		check("and then it's suggested", has(Ideas.list(state({ rank = "hauler", streetRep = 200, cleanCash = 8000, car = { name = "van", price = 8000, shop = "X" } })), "car") ~= nil)
+		check("friends only when there are any", has(Ideas.list(state({ others = 2 })), "partner") ~= nil and not has(new, "partner"))
+		local top = Ideas.list(state({ rank = "kingpin", streetRep = 5000, contracts = 400, others = 4, cleanCash = 1e6 }))
+		check("even at the top", #top == 5)
+		for _, idea in top do
+			check(`"{idea.title}" goes somewhere`, idea.app ~= nil or idea.place ~= nil or idea.hunt ~= nil)
+		end
+	end
+
 	local function setUp(services, player)
 		services.GuideService.skip(player)
 		services.HeatService.clear(player)
@@ -62,6 +95,145 @@ return function(helpers)
 			return services.OutfitService.act(player, "found", name, 2)
 		end
 		return true
+	end
+
+	-- The crew nobody plays: their turf, their van, and a new player's first chase.
+	local function rookTests(services, player)
+		local Turf, Rooks, Jobs, Combat = services.TurfService, services.RookService, services.JobService, services.CombatService
+		local data = services.PlayerDataService.get(player)
+		local savedOutfit, savedRank, savedRep = data.outfit, data.rank, data.streetRep
+		setUp(services, player)
+		services.ProgressionService.debugSet(player, 400, "captain")
+		Rooks.debugPause(true)
+		Turf.debugReset()
+		setOutfit(services, player, "Rook Testers")
+		Turf.debugRooks("Docks")
+		Turf.debugEarn(player, "Docks", TURF.Need)
+		local docks = Turf.debugDistrict("Docks")
+		check("the Rooks don't give turf up for nothing", docks.fight ~= nil and docks.fight.crew ~= nil)
+		if docks.fight then
+			local function fighters()
+				local count, list = 0, {}
+				for _, fighter in docks.fight and docks.fight.crew.fighters or {} do
+					if fighter.alive then
+						count += 1
+						table.insert(list, fighter)
+					end
+				end
+				return count, list
+			end
+			teleport(player, docks.spot + Vector3.new(4, 4, 0))
+			Turf.debugStep(docks.fight.endsAt + 1)
+			local now = workspace:GetServerTimeNow()
+			Turf.debugStep(now)
+			local count, list = fighters()
+			check("two of them turn up for one player", count == Config.Rooks.Turf.Crew, count)
+			task.wait(1.5)
+			for _, fighter in list do
+				local ground = workspace:Raycast(fighter.ground.Position + Vector3.new(0, 1, 0), Vector3.new(0, -4, 0))
+				check("standing on the ground", ground ~= nil, fighter.ground.Position)
+				check("and holding the ring", ((fighter.ground.Position - docks.spot) * Vector3.new(1, 0, 1)).Magnitude <= TURF.Radius)
+			end
+			check("which counts for them", docks.fight.scores.holder > 0, docks.fight.scores.holder)
+			for _ = 1, 4 do
+				local _, left = fighters()
+				for _, fighter in left do
+					fighter.humanoid:TakeDamage(1000)
+				end
+				task.wait(0.3)
+			end
+			check("they can be knocked out", fighters() == 0)
+			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+			humanoid.Health = humanoid.MaxHealth
+			for _ = 1, TURF.Score + 2 do
+				if docks.fight then
+					docks.fight.crew.nextAt = math.huge
+					Turf.debugStep(now)
+				end
+			end
+			check("then the ring's worth holding", docks.fight == nil and docks.holder ~= nil and docks.holder.name == "Rook Testers", docks.holder and docks.holder.name)
+			setUp(services, player)
+			Turf.debugRooks(nil)
+			check("they come back for it", docks.fight ~= nil and docks.fight.rival.name == Config.Rooks.Name)
+		end
+		Turf.debugReset()
+		check("and nobody's left standing about", workspace:FindFirstChild("Rook") == nil)
+
+		-- the van
+		setUp(services, player)
+		local run = nil
+		for _ = 1, 6 do
+			run = run or Rooks.debugStart()
+			if not run then
+				task.wait(1)
+			end
+		end
+		check("their van sets out", run ~= nil)
+		if run then
+			check("and is heard about", services.HuntService.get("convoy:rooks") ~= nil and #services.HuntService.known(player) == 1)
+			local from = run.car:GetPivot().Position
+			task.wait(8)
+			check("it drives", (run.car:GetPivot().Position - from).Magnitude > 60, (run.car:GetPivot().Position - from).Magnitude)
+			for _ = 1, Config.Rooks.Convoy.Health do
+				Combat.debugCarHit(run.car, player)
+			end
+			check("shooting it up stops it", waitFor(6, function()
+				return run.stopped and #run.crew == Config.Rooks.Convoy.Crew and run.prompt ~= nil
+			end))
+			local at = run.car:GetPivot()
+			teleport(player, (at * CFrame.new(0, 2, 18)).Position)
+			for _, fighter in run.crew do
+				fighter.humanoid:TakeDamage(1000)
+			end
+			task.wait(0.4)
+			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+			humanoid.Health = humanoid.MaxHealth
+			for _, old in services.VehicleService.getPlayerVehicles(player) do
+				old:Destroy()
+			end
+			local ok, why = Jobs.startStolen(player, run.pay)
+			check("nowhere to put it without a car", not ok and why ~= nil, why)
+			services.VehicleService.debugGive(player, "Sedan", at * CFrame.new(0, 3, 34))
+			task.wait(0.5)
+			ok, why = Jobs.startStolen(player, run.pay)
+			local contract = Jobs.debugActive(player)
+			check("with one, the load's a job", ok and contract ~= nil and contract.stolen and contract.payout == run.pay and player:GetAttribute("HasCargo") == true, why)
+			check("no second one on top", not Jobs.startStolen(player, 100))
+			Jobs.debugFail(player)
+			Rooks.debugEnd()
+		end
+
+		-- the chase in the first job
+		setUp(services, player)
+		services.GuideService.debugRestart(player)
+		local starter = Jobs.debugStarter(player)
+		check("the first job's there", starter ~= nil)
+		if starter then
+			Jobs.debugAccept(player, starter.id)
+			local pickup
+			for _, part in CollectionService:GetTagged(Config.Tags.Pickup) do
+				pickup = if part.Name == starter.pickupName then part else pickup
+			end
+			teleport(player, pickup.Position)
+			local car = services.VehicleService.debugGive(player, "Sedan", CFrame.new(pickup.Position + Vector3.new(0, 4, 14)))
+			Jobs.debugLoad(player)
+			task.wait(0.5)
+			car:FindFirstChild("DriverSeat"):Sit(player.Character:FindFirstChildOfClass("Humanoid"))
+			task.wait(1)
+			check("no chase before they're on the road", services.RetaliationService.debugSquad(player) == nil)
+			car:PivotTo(car:GetPivot() + Vector3.new(0, 2, Config.Guide.ChaseAfter + 30))
+			check("then a car comes after them", waitFor(12, function()
+				return services.RetaliationService.debugSquad(player) ~= nil
+			end))
+			local before = services.EconomyService.balance(player, "dirty")
+			services.RetaliationService.debugCatch(player)
+			check("getting away pays nothing if they didn't", services.EconomyService.balance(player, "dirty") == before)
+			check("and the cargo's safe either way", player:GetAttribute("HasCargo") == true)
+		end
+		setUp(services, player)
+		data.outfit = savedOutfit
+		player:SetAttribute("Outfit", nil)
+		services.ProgressionService.debugSet(player, savedRep, savedRank)
 	end
 
 	local function liveTests(services, player)
@@ -359,5 +531,5 @@ return function(helpers)
 		end
 	end
 
-	return { ruleTests = ruleTests, liveTests = liveTests, pairTests = pairTests }
+	return { ruleTests = ruleTests, liveTests = liveTests, pairTests = pairTests, ideaTests = ideaTests, rookTests = rookTests }
 end

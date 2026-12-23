@@ -5,6 +5,7 @@
 -- (shared: SeatShooting). The rest of the gear (Shared/Weapons) comes from the black market. Shots
 -- are validated and resolved on the server; whether they can hurt a player is up to PvpService.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -210,8 +211,14 @@ local function swing(player: Player, weapon: Weapons.Def, character: Model, targ
 	local flat = (target - root.Position) * Vector3.new(1, 0, 1)
 	local facing = if flat.Magnitude > 0.5 then flat.Unit else root.CFrame.LookVector
 	local best: BasePart?, bestDistance = nil, weapon.Range
+	local bodies: { Instance } = CollectionService:GetTagged("Fighter")
 	for _, other in Players:GetPlayers() do
-		local theirs = other ~= player and other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if other ~= player and other.Character then
+			table.insert(bodies, other.Character)
+		end
+	end
+	for _, body in bodies do
+		local theirs = body:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if theirs then
 			local offset = theirs.Position - root.Position
 			local level = offset * Vector3.new(1, 0, 1)

@@ -53,6 +53,11 @@ function EventService.joins(player: Player): boolean
 	return player.Parent == Players and PlayerDataService.get(player) ~= nil and SettingsService.enabled(player, "events") and not GuideService.isActive(player)
 end
 
+-- The district there's a crackdown in, if there is one.
+function EventService.crackdownAt(): string?
+	return if active and active.id == "crackdown" then KINDS.crackdown.view(active).place else nil
+end
+
 local function audience(): { Player }
 	local list = {}
 	for _, player in Players:GetPlayers() do

@@ -71,6 +71,8 @@ type Squad = {
 	safeAt: Vector3?,
 	seen: boolean?,
 	onEnd: ((outcome: ChaseEnd) -> ())?,
+	-- a new player's first chase: a slower car, that can't take the cargo
+	gentle: boolean?,
 }
 
 local RetaliationService = {}
@@ -406,13 +408,13 @@ end
 -- They're safe from it close to `safeAt` (the dropoff). It takes `health` hits (nil: the usual).
 -- `onEnd` hears how it ended, once. False if
 -- it couldn't set out.
-function RetaliationService.chase(player: Player, syndicateId: string, safeAt: Vector3, health: number?, onEnd: (outcome: ChaseEnd) -> ()): boolean
+function RetaliationService.chase(player: Player, syndicateId: string, safeAt: Vector3, health: number?, onEnd: (outcome: ChaseEnd) -> (), gentle: boolean?): boolean
 	local syndicate = Syndicates.get(syndicateId)
 	local squad = syndicate and sendCar(player, syndicate, "rival", NumberRange.new(250, 400), NumberRange.new(400, 700))
 	if not squad then
 		return false
 	end
-	squad.safeAt, squad.seen, squad.onEnd = safeAt, false, onEnd
+	squad.safeAt, squad.seen, squad.onEnd, squad.gentle = safeAt, false, onEnd, gentle
 	if health then
 		squad.health, squad.maxHealth = health, health
 	end
@@ -532,7 +534,7 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 		if rival and not squad.seen then
 			squad.seen = true
 			setHunted(player, squad.syndicateId)
-			notice:FireClient(player, "rivalChase", `{nameOf(squad.syndicateId)} want your cargo. Lose them or reach the dropoff, and don't stop.`)
+			notice:FireClient(player, "rivalChase", `{nameOf(squad.syndicateId)} want your cargo. {if squad.gentle then "Step on it: lose them or make it to the dropoff." else "Lose them or reach the dropoff, and don't stop."}`)
 		end
 	elseif rival and not squad.seen then
 		-- (still on the way)
@@ -545,7 +547,8 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 	local options = { ignore = Driver.ignoring(player) }
 	local humanoid = (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
 	local onFoot = humanoid ~= nil and humanoid.SeatPart == nil
-	local topSpeed = SEDAN.MaxSpeed * CFG.SquadSpeed
+	-- (at full speed until it's caught up)
+	local topSpeed = SEDAN.MaxSpeed * (if squad.gentle and squad.seen then Config.Guide.ChaseSpeed else CFG.SquadSpeed)
 	if sees and onFoot and not rival and distance <= CFG.ShootRange then
 		-- pull up near them and shoot from the window
 		Driver.drive(squad.driver, root.Position, math.clamp(distance - 12, 0, 30), dt, now, options)
@@ -571,7 +574,7 @@ local function stepSquad(squad: Squad, dt: number, now: number)
 	end
 
 	-- cornered: close by and not getting away
-	if distance <= CFG.CatchDistance and root.AssemblyLinearVelocity.Magnitude <= CFG.CatchMaxSpeed then
+	if not squad.gentle and distance <= CFG.CatchDistance and root.AssemblyLinearVelocity.Magnitude <= CFG.CatchMaxSpeed then
 		squad.catch += dt / (if rival then SURPRISES.CatchSeconds else CFG.CatchSeconds)
 	else
 		squad.catch = math.max(0, squad.catch - dt / CFG.CatchSeconds)

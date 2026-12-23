@@ -1,0 +1,221 @@
+--!strict
+-- What to do next: a short list of good things for a player to do right now, best first, given their
+-- rank, their money, who's on and what's going on (server: IdeasService works out the State; client:
+-- WhatNowController shows them one at a time). Pure, so ServerTests can check it.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Goals = require(ReplicatedStorage.Shared.Goals)
+
+local Ideas = {}
+
+export type Hunt = { id: string, name: string, amount: number, kind: string }
+export type State = {
+	rank: string,
+	streetRep: number,
+	contracts: number,
+	dirtyCash: number,
+	cleanCash: number,
+	-- how many others are on
+	others: number,
+	pot: number,
+	outfit: boolean,
+	-- a district their syndicate could go and take, if any
+	turf: string?,
+	convoy: boolean,
+	hunts: { Hunt },
+	crackdown: string?,
+	-- the next car and hideout up from what they have, and what each costs
+	car: { name: string, price: number, shop: string }?,
+	hideout: { name: string, price: number }?,
+}
+export type Idea = {
+	id: string,
+	title: string,
+	body: string,
+	button: string,
+	-- where the button goes: a phone app, the nearest place of a kind on the map, or a hunt
+	app: string?,
+	place: string?,
+	hunt: string?,
+	weight: number,
+}
+
+local MANY = 5
+
+local function money(n: number): string
+	local text = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return "$" .. (text:gsub("^,", ""))
+end
+
+function Ideas.list(state: State): { Idea }
+	local list: { Idea } = {}
+	local function add(idea: Idea)
+		table.insert(list, idea)
+	end
+	local rank = Goals.index(state.rank)
+	local runner = rank >= Goals.index(Config.Pvp.MinRank)
+
+	if state.dirtyCash >= Goals.CarryingALot then
+		add({
+			id = "bank",
+			title = "Bank your cash",
+			body = `You've got {money(state.dirtyCash)} on you. An arrest or a knockout costs you some of it.`,
+			button = "Take me there",
+			place = "bank",
+			weight = 100,
+		})
+	end
+	for _, hunt in state.hunts do
+		add({
+			id = hunt.id,
+			title = if hunt.kind == "price" then `Go after {hunt.name}` else `Stop {hunt.name}{if string.sub(hunt.name, -1) == "s" then "'" else "'s"} convoy`,
+			body = if hunt.kind == "price"
+				then `There's {money(hunt.amount)} on their head.`
+				else `It's out on the road right now with a load worth {money(hunt.amount)} to you. Bring a car to put it in.`,
+			button = "Go after them",
+			hunt = hunt.id,
+			weight = 90 + hunt.amount / 10000,
+		})
+	end
+	local following = Config.Progression.Ranks[rank + 1]
+	local fewest, most = Goals.jobsLeft(state.rank, state.streetRep)
+	if following and fewest and most and fewest <= 3 then
+		add({
+			id = "rank",
+			title = `Become a {following.Name}`,
+			body = `{if most <= 1 then "One more job" elseif fewest == most then `{most} more jobs` else `{fewest} to {most} more jobs`} should do it. {Goals.unlocks(following.Id)}.`,
+			button = "Find a job",
+			app = "contracts",
+			weight = 85,
+		})
+	end
+	if state.pot > 0 then
+		add({
+			id = "streak",
+			title = "Collect your streak",
+			body = `There's {money(state.pot)} in your hot streak's pot, and a lost load would lose it. The bank pays it out. Or push your luck.`,
+			button = "Take me there",
+			place = "bank",
+			weight = 40 + math.min(35, state.pot / 100),
+		})
+	end
+	if state.convoy then
+		add({
+			id = "convoy",
+			title = "Run a convoy",
+			body = "Your syndicate can send out a big van load. Everyone will want it, so bring an escort.",
+			button = "Open Rivals",
+			app = "rivals",
+			weight = 72,
+		})
+	end
+	if state.turf then
+		add({
+			id = "turf",
+			title = `Take {state.turf}`,
+			body = `Deliver there to win your syndicate a foothold. Holding it pays {math.round(Config.Pvp.Turf.PayShare * 100)}% more.`,
+			button = "Open Rivals",
+			app = "rivals",
+			weight = 55,
+		})
+	end
+	if state.car and state.cleanCash >= state.car.price then
+		add({
+			id = "car",
+			title = `Buy yourself a {state.car.name}`,
+			body = `You can afford it: {money(state.car.price)} at {state.car.shop}.`,
+			button = "Take me there",
+			place = "dealer",
+			weight = 68,
+		})
+	end
+	if state.hideout and state.cleanCash >= state.hideout.price then
+		add({
+			id = "hideout",
+			title = `Get a {string.lower(state.hideout.name)}`,
+			body = `Somewhere to keep cash the police can't take off you. It's {money(state.hideout.price)}.`,
+			button = "Open Hideouts",
+			app = "hideouts",
+			weight = 62,
+		})
+	end
+	if state.crackdown and runner then
+		add({
+			id = "crackdown",
+			title = `Run {state.crackdown}`,
+			body = "The police are all over it, so jobs through there pay more.",
+			button = "Find a job",
+			app = "contracts",
+			weight = 60,
+		})
+	end
+	if runner then
+		add({
+			id = "risky",
+			title = "Take a high-risk job",
+			body = `They pay {math.round((Config.Pvp.HighRisk.PayScale - 1) * 100)}% more, and anyone can try to take the load off you.`,
+			button = "Find a job",
+			app = "contracts",
+			weight = if state.others > 0 then 48 else 38,
+		})
+	end
+	if state.others > 0 then
+		add({
+			id = "partner",
+			title = "Bring someone along",
+			body = "Take a job, then walk up to another player and invite them. They ride shotgun, and you're both paid.",
+			button = "Find a job",
+			app = "contracts",
+			weight = 45,
+		})
+		if runner then
+			add({
+				id = "arena",
+				title = "Fight in the arena",
+				body = "Same guns for everyone, and nothing to lose.",
+				button = "Open Rivals",
+				app = "rivals",
+				weight = 35,
+			})
+		end
+		if not state.outfit and state.cleanCash >= Config.Outfits.Fee then
+			add({
+				id = "outfit",
+				title = "Start a syndicate",
+				body = `You can afford it: {money(Config.Outfits.Fee)}. Hold turf, run convoys and share a safe.`,
+				button = "Open Syndicate",
+				app = "outfit",
+				weight = 58,
+			})
+		end
+	end
+	add({
+		id = "feat",
+		title = "Go for a feat",
+		body = "Each one pays out, and some come with a title to wear.",
+		button = "Open Feats",
+		app = "feats",
+		weight = 30,
+	})
+	local target = Goals.milestone(state.contracts)
+	add({
+		id = "job",
+		title = if following and fewest and fewest > 3 then `Work toward {following.Name}` else `Deliver {target} contracts`,
+		body = if following and fewest and most and fewest > 3 then `{fewest} to {most} more jobs. {Goals.unlocks(following.Id)}.` else `You've done {state.contracts}. {target - state.contracts} to go.`,
+		button = "Find a job",
+		app = "contracts",
+		weight = 50,
+	})
+
+	table.sort(list, function(a, b)
+		return if a.weight ~= b.weight then a.weight > b.weight else a.id < b.id
+	end)
+	while #list > MANY do
+		table.remove(list)
+	end
+	return list
+end
+
+return Ideas

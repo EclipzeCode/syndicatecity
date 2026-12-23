@@ -2159,6 +2159,11 @@ local Config = {
 		Pickup = "Parking Lot B",
 		Dropoff = "Gas Station",
 		Payout = 350,
+		-- once they're ChaseAfter studs down the road with it, a rival's car turns up. It can't
+		-- catch them, and losing it pays Bonus on top
+		ChaseAfter = 90,
+		ChaseSpeed = 0.8,
+		Bonus = 150,
 		Cargo = "Knockoff sneakers",
 		Note = "First one's easy. Show us you can drive.",
 	},
@@ -2288,6 +2293,52 @@ local Config = {
 			SearchChance = 0.25,
 			SearchMax = 0.5,
 			AgainSeconds = 45,
+		},
+	},
+
+	-- The Rooks: a crew nobody plays, who hold some of the districts to begin with, fight for them,
+	-- and run a van of their own now and then (server: TurfService, RookService). They stay home
+	-- when more than QuietPlayers are on
+	Rooks = {
+		Enabled = true,
+		Id = "npc:rooks",
+		Name = "The Rooks",
+		Color = Color3.fromRGB(126, 92, 176),
+		-- an Avatars kind
+		Look = "marlow",
+		QuietPlayers = 8,
+		Health = 80,
+		Accuracy = 0.26,
+		Damage = 11,
+		Turf = {
+			-- the districts they start with (Pvp.Turf.Districts)
+			Starts = { "Docks", "Joule", "Downtown" },
+			-- how many stand in the ring: Crew, and PerPlayer more for each player after the first,
+			-- Most at once. One who's knocked out is replaced after ReturnSeconds, Spares times
+			Crew = 2,
+			PerPlayer = 1,
+			Most = 5,
+			Spares = 2,
+			ReturnSeconds = 22,
+			-- they come for a district a player syndicate holds, at most this often
+			AttackSeconds = 15 * 60,
+		},
+		Convoy = {
+			FirstSeconds = 5 * 60,
+			Every = { 11 * 60, 17 * 60 },
+			Pay = { 1400, 2400 },
+			-- how far it drives, how fast, and how long it's out for
+			Route = { 2500, 9000 },
+			Speed = 46,
+			Seconds = 420,
+			-- hits before it gives up, or this long with a car against it and nowhere to go
+			Health = 10,
+			BoxSeconds = 4,
+			StoppedSeconds = 150,
+			Crew = 2,
+			TellSeconds = 3,
+			-- whoever takes the load has to have a car this close
+			CarReach = 70,
 		},
 	},
 
