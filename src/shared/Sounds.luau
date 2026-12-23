@@ -75,6 +75,10 @@ local DEFS: { [string]: Def } = {
 	-- the weather (flat), the police helicopter, and a goat
 	Rain = { id = "rbxassetid://5911952995", volume = 0.45, looped = true },
 	Wind = { id = "rbxassetid://102354126031648", volume = 0.6, looped = true },
+	-- the freight train: rolling along, and its horn (TrainController); and a drill on a vault door (CasinoService)
+	Train = { id = "rbxassetid://9113119293", volume = 1.1, near = 40, far = 620, looped = true },
+	TrainHorn = { id = "rbxassetid://138837778626202", volume = 0.8, near = 80, far = 1100, length = 5 },
+	Drill = { id = "rbxassetid://9114242640", volume = 0.5, near = 12, far = 120, looped = true },
 	Helicopter = { id = "rbxassetid://18630771616", volume = 0.7, near = 50, far = 520, looped = true },
 	Goat = { id = "rbxassetid://9113443288", volume = 0.9, near = 10, far = 140 },
 	-- a rubber duck, stepped on

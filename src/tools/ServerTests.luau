@@ -3542,7 +3542,7 @@ local function vendorRuleTests()
 	check("duds come in full", (Vendors.roll(0, 2, true, 0.99, dudRoll)) == "dud" and select(2, Vendors.roll(0, 2, true, 0.99, dudRoll)) == 2)
 	check("gear that isn't used up can't be a dud", (Vendors.roll(0, 2, false, 0.99, dudRoll)) == "short")
 	check("or the vendor doesn't show", (Vendors.roll(0, 2, true, 0.99, noShowRoll)) == "noShow")
-	check("trusted vendors are rarely trouble", Vendors.reliability("Alley off Sixth") > 0.9 and Vendors.reliability("Old Mill lay-by") < 0.7)
+	check("trusted vendors are rarely trouble", Vendors.reliability("Alley off Sixth") > 0.9 and Vendors.reliability("Old Mill turnout") < 0.7)
 	check("an honest rumor about a good vendor is good", Vendors.rumor(0.97, true) == Vendors.rumor(0.6, false))
 	check("and about a bad one, bad", Vendors.rumor(0.6, true) ~= Vendors.rumor(0.97, true) and Vendors.rumor(0.97, false) ~= Vendors.rumor(0.97, true))
 	check("no history, no verdict", Vendors.historyText(nil) == "You haven't bought here yet")
@@ -3979,6 +3979,7 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
+	side = require(script.Parent.ServerTestsSide)({ check = check, teleport = teleport, waitFor = waitFor }),
 	hangout = require(script.Parent.ServerTestsHangout)({ check = check, teleport = teleport, waitFor = waitFor }),
 	front = require(script.Parent.ServerTestsFronts)({ check = check, teleport = teleport, waitFor = waitFor }),
 	story = require(script.Parent.ServerTestsStory)({ check = check, teleport = teleport, waitFor = waitFor }),

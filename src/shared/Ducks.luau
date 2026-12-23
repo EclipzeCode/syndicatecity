@@ -49,7 +49,7 @@ Ducks.List = {
 	{ at = Vector3.new(2193.9, 0.5, 1368.7), near = "Old Airstrip" },
 	{ at = Vector3.new(260.4, 1.6, 272.7), near = "Sunset Motel" },
 	{ at = Vector3.new(175.8, 0.0, 2022.1), near = "Farm Stand" },
-	{ at = Vector3.new(1280.0, 0.4, -260.4), near = "Harbor Road Lay-by" },
+	{ at = Vector3.new(1280.0, 0.4, -260.4), near = "Harbor Road Turnout" },
 	{ at = Vector3.new(-2465.8, 0.0, 1210.1), near = "Western Pasture" },
 	{ at = Vector3.new(-763.2, 10.7, 754.5), near = "Orchard Field" },
 	{ at = Vector3.new(-1711.8, 3.5, 1485.0), near = "Farmland Field" },

@@ -18,6 +18,7 @@ local MODELS: { [string]: string } = {
 	ledger = "StoryLedger",
 	phone = "StoryPhone",
 	photo = "StoryPhoto",
+	drill = "SideDrill",
 }
 -- (the small ones sit on a crate, or nobody'd ever see them)
 local SMALL = { ledger = true, phone = true, photo = true }
@@ -28,6 +29,7 @@ StoryProps.Names = {
 	ledger = "Purple ledger",
 	phone = "Dropped phone",
 	photo = "Photograph",
+	drill = "Big drill",
 } :: { [string]: string }
 
 local PLAIN: { [string]: (Model) -> () } = {
@@ -53,6 +55,11 @@ local PLAIN: { [string]: (Model) -> () } = {
 	end,
 	StoryPhoto = function(m)
 		part(m, "Frame", Vector3.new(1.5, 1.2, 0.16), CFrame.new(0, 0.6, 0) * CFrame.Angles(math.rad(-12), 0, 0), rgb(240, 196, 92))
+	end,
+	SideDrill = function(m)
+		part(m, "Body", Vector3.new(1.6, 1.4, 2.2), CFrame.new(0, 1, 0), rgb(240, 176, 72))
+		part(m, "Steel", Vector3.new(2, 0.5, 0.5), CFrame.new(0, 1, -2) * CFrame.Angles(0, math.rad(90), 0), rgb(168, 174, 186), Enum.PartType.Cylinder)
+		part(m, "Dark", Vector3.new(2, 0.3, 2.4), CFrame.new(0, 0.15, 0), rgb(46, 46, 56))
 	end,
 	StoryDuck = function(m)
 		local yellow, orange, dark = rgb(255, 208, 58), rgb(244, 132, 44), rgb(34, 34, 42)

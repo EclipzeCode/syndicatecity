@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Feats = require(ReplicatedStorage.Shared.Feats)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
+local Casino = require(ReplicatedStorage.Shared.Casino)
 local Missions = require(ReplicatedStorage.Shared.Missions)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
@@ -162,6 +163,10 @@ export type Data = {
 	front: Fronts.Front,
 	-- the story, the hands they've hired and the ducks they've found (StoryService, HandService, DuckService)
 	story: Missions.State,
+	-- trips left on each smuggling route they've paid for (RouteService), and how far along they are with
+	-- the casino (CasinoService)
+	routes: { [string]: number },
+	casino: Casino.State,
 	-- perk id -> true for the perks the player has earned (v0.4 M5), and the syndicate they've
 	-- sworn to as a lieutenant ("" for none)
 	perks: { [string]: boolean },
@@ -227,6 +232,8 @@ local TEMPLATE: Data = {
 	outfit = { id = "", spawn = true },
 	front = Fronts.new(),
 	story = Missions.new(),
+	routes = {},
+	casino = Casino.new(),
 	perks = {},
 	lieutenant = "",
 	vendorTrust = {},

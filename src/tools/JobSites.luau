@@ -38,7 +38,7 @@ JobSites.Road = {
 	{ name = "Logging Camp", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1432, GRASS, -2000), layby = true },
 	{ name = "Timber Cove Lodge", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1262, GRASS + 0.2, -2296) },
 	{ name = "Ridge Road Turnout", tag = "Dropoff", district = "Outskirts", position = Vector3.new(470, GRASS, -1505), layby = true },
-	{ name = "Harbor Road Lay-by", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1480, GRASS, -355), layby = true },
+	{ name = "Harbor Road Turnout", tag = "Dropoff", district = "Outskirts", position = Vector3.new(1480, GRASS, -355), layby = true },
 	{ name = "South Farm Road", tag = "Dropoff", district = "Outskirts", position = Vector3.new(960, GRASS, 1560), layby = true },
 	{ name = "North Truck Stop", tag = "Dropoff", district = "Industrial", position = Vector3.new(1945, GRASS, -1080), layby = true },
 }

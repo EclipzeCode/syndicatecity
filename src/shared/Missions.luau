@@ -60,6 +60,8 @@ export type Mission = {
 	level: number?,
 	intro: { Line },
 	steps: { Step },
+	-- not part of the story: groundwork for something else (StoryService.special)
+	side: boolean?,
 	-- what the giver says once it's done
 	outro: string,
 }
@@ -86,7 +88,7 @@ Missions.Places = {
 	alley = { at = Vector3.new(-400, 1.2, 120), name = "the back alley" },
 	parking = { at = Vector3.new(75.4, 1.4, -396.1), name = "Parking Lot B" },
 	truckstop = { at = Vector3.new(1938.1, 0.3, -1074.2), name = "the North Truck Stop" },
-	layby = { at = Vector3.new(1475.4, 0.3, -351.1), name = "the Harbor Road lay-by" },
+	layby = { at = Vector3.new(1475.4, 0.3, -351.1), name = "the Harbor Road turnout" },
 	coldstore = { at = Vector3.new(3088.7, 0.5, -855.9), name = "Cold Storage" },
 	warehouse = { at = Vector3.new(2750, 0.5, -840), name = "Warehouse 9" },
 	railyard = { at = Vector3.new(2188.7, 0.5, 124.1), name = "the Rail Yard" },
@@ -132,7 +134,7 @@ Missions.List = {
 		},
 		steps = {
 			{ kind = "fight", text = "See off The Rooks", at = "truckstop", count = 3 },
-			{ kind = "drive", text = "Drive the van to the Harbor Road lay-by", at = "truckstop", to = "layby", car = "Van", call = { "mags", "Keys are always in the visor. Nobody in this town has any imagination." } },
+			{ kind = "drive", text = "Drive the van to the Harbor Road turnout", at = "truckstop", to = "layby", car = "Van", call = { "mags", "Keys are always in the visor. Nobody in this town has any imagination." } },
 			{ kind = "talk", text = "Tell Mags it's done", who = "mags", lines = {
 				{ "He cried when he saw it. Grown man. There were nine hundred lemons in the back.", "Why do The Rooks want lemons?" },
 				{ "They don't. They want the road it was on. That's what worries me.", "Say when you need me." },
@@ -162,7 +164,7 @@ Missions.List = {
 		who = "benny", rank = "runner", pay = 4000, rep = 6, joins = "benny",
 		intro = {
 			{ "You're the one with the car that sounds like a kettle.", "It does not." },
-			{ "It does. I'd sort it, but The Rooks cleaned out my deliveries. Three crates. The yard, the lay-by, the trains. Fetch them and I'll owe you.", "" },
+			{ "It does. I'd sort it, but The Rooks cleaned out my deliveries. Three crates. The yard, the turnout, the trains. Fetch them and I'll owe you.", "" },
 		},
 		steps = {
 			{ kind = "fetch", text = "Find Benny's parts", item = "parts", spots = { "railyard", "container", "layby" }, guards = 2 },
@@ -281,7 +283,7 @@ Missions.List = {
 		id = "face", name = "Say It to My Face", about = "Lou's leaving town. Catch him before he does.",
 		who = "mags", rank = "hauler", pay = 12000, rep = 12,
 		intro = {
-			{ "He's packed the car. June has him near the lay-by, heading for the sawmill road.", "What do you want me to do?" },
+			{ "He's packed the car. June has him near the turnout, heading for the sawmill road.", "What do you want me to do?" },
 			{ "Stop him. Hear him out. Then it's up to you. I mean that.", "" },
 		},
 		steps = {
@@ -394,6 +396,43 @@ Missions.Jobs = {
 	},
 }
 
+-- Groundwork for the vault under the Golden Volt (Shared/Casino).
+Missions.Side = {
+	{
+		id = "casinoCase", side = true, name = "Look It Over", about = "See how the Golden Volt changes its guards.",
+		who = "mags", rank = "hauler", pay = 1000, rep = 3, intro = {},
+		steps = {
+			{ kind = "watch", text = "Watch the Golden Volt from a distance", at = "casino", seconds = 30, near = 26, far = 120, call = { "mags", "Find a bench. Look bored. Count how many go in with keys." } },
+		},
+		outro = "Two on the floor, two below, and nobody looks up. Good.",
+	},
+	{
+		id = "casinoUniforms", side = true, name = "Dry Cleaning", about = "The Golden Volt sends its uniforms out to be cleaned.",
+		who = "mags", rank = "hauler", pay = 1500, rep = 3, intro = {},
+		steps = {
+			{ kind = "drive", text = "Bring the laundry van to the back-lot garage", at = "rest", to = "garage", car = "Van", call = { "mags", "The laundry van stops at the highway rest stop. Every day. The driver likes the pie." } },
+		},
+		outro = "Pressed and folded. You'll look like you belong there.",
+	},
+	{
+		id = "casinoKeycard", side = true, name = "Pit Boss", about = "The floor manager never goes anywhere without his keycard.",
+		who = "mags", rank = "hauler", pay = 2000, rep = 4, intro = {},
+		steps = {
+			{ kind = "stop", text = "Make the floor manager pull over", at = "casino", to = "motel", car = "Sedan", call = { "mags", "He's leaving now, and he drives like he owns the road. Have a word." } },
+			{ kind = "lose", text = "Lose the police", heat = 55 },
+		},
+		outro = "He's telling everyone he left it in his other jacket.",
+	},
+	{
+		id = "casinoDrill", side = true, name = "Heavy Machinery", about = "The Rooks have a drill that goes through anything.",
+		who = "mags", rank = "hauler", pay = 2000, rep = 4, intro = {},
+		steps = {
+			{ kind = "fetch", text = "Take the drill off The Rooks", item = "drill", spots = { "container" }, guards = 4, call = { "mags", "It's at the Container Yard. They're not using it for anything clever. We will." } },
+		},
+		outro = "Keep it dry. And away from Benny.",
+	},
+} :: { Mission }
+
 -- What they tell you as you get to know them (levels 2 to 5).
 Missions.Chats = {
 	june = { "I've got nine pairs of binoculars. I only need the one. It's a comfort thing.", "Come and see me when you have a minute. There's something I'd like to ask.", "I sleep fine these days. You're easy to keep an eye on.", "If you ever leave, I'll see it coming. Don't leave." },
@@ -443,6 +482,9 @@ for _, mission in Missions.List do
 	end
 end
 Missions.Main = main
+for _, mission in Missions.Side do
+	byId[mission.id] = mission
+end
 
 function Missions.get(id: unknown): Mission?
 	return if typeof(id) == "string" then byId[id] else nil

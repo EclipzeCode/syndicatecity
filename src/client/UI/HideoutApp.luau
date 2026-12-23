@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Routes = require(ReplicatedStorage.Shared.Routes)
 local AppKit = require(script.Parent.AppKit)
 local FrontCard = require(script.Parent.FrontCard)
 local GpsApp = require(script.Parent.GpsApp)
@@ -21,6 +22,8 @@ local FRONT = Config.Hideouts.Front
 local getHideouts = Remotes.func("GetHideouts")
 local hideoutAction = Remotes.func("HideoutAction")
 local getFront = Remotes.func("GetFront")
+local getRoutes = Remotes.func("GetRoutes")
+local sideAction = Remotes.func("SideAction")
 
 local ABOUT: { [string]: string } = {
 	cabin = "Out in the woods. Hard to notice, but now and then a hiker helps themselves.",
@@ -37,9 +40,9 @@ local function act(doing: string, ...: any): boolean
 	end)
 end
 
-local function directions(parent: Instance, name: string, position: Vector3?)
+local function directions(parent: Instance, name: string, position: Vector3?, label: string?)
 	if position then
-		app.button(parent, "Directions", true, function()
+		app.button(parent, label or "Directions", true, function()
 			GpsApp.choosePlace({ name = name, kind = "hideout", position = position })
 			app.status("Route on your GPS", C.Cash)
 		end, true)
@@ -152,6 +155,28 @@ local function paintCaches(order: number, view: any)
 	end
 end
 
+-- Ways round the police, paid for by the trip.
+local function paintRoutes(order: number, list: { any })
+	local dirty = (player:GetAttribute("DirtyCash") :: number?) or 0
+	local card = app.card(order, "Smuggling routes")
+	app.text(card, "In at one end, out at the other, and nobody sees you in between. Trips never run out on their own.", 12, C.TextDim)
+	for _, mine in list do
+		local route = Routes.get(mine.id) :: Routes.Route
+		app.text(card, `<b>{route.name}</b> · {if mine.locked then `{mine.locked} and up` elseif mine.trips == 1 then "1 trip left" else `{mine.trips} trips left`}`, 14)
+		app.text(card, route.about, 12, C.TextDim)
+		if not mine.locked then
+			app.button(card, `{route.trips} trips · {Theme.money(route.price)} in cash`, dirty >= route.price and mine.trips + route.trips <= Routes.Most, function()
+				app.act("Having a word…", function()
+					return sideAction:InvokeServer("route", route.id)
+				end)
+			end)
+			for _, spot in route.ends do
+				directions(card, `{route.name}, {spot.name}`, spot.at, `Directions to the {spot.name}`)
+			end
+		end
+	end
+end
+
 app = AppKit.new({
 	title = "Hideouts",
 	idle = "Somewhere to keep it",
@@ -160,6 +185,7 @@ app = AppKit.new({
 		local view = getHideouts:InvokeServer()
 		if typeof(view) == "table" then
 			view.front = getFront:InvokeServer()
+			view.routes = getRoutes:InvokeServer()
 		end
 		return view
 	end,
@@ -173,6 +199,9 @@ app = AppKit.new({
 		end
 		FrontCard.paint(app, view.front, 1)
 		paintCaches(100, view)
+		if typeof(view.routes) == "table" then
+			paintRoutes(110, view.routes)
+		end
 	end,
 })
 

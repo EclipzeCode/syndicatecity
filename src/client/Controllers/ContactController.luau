@@ -156,6 +156,17 @@ function ContactController.talk(said: Said, onAnswer: (index: number) -> Said?)
 	end
 	open(said.name, said.line, said.options, said.caption, said.color, said.npc)
 	answers = onAnswer
+	-- (over once they've gone, or you have)
+	local npc, mine = said.npc, version
+	task.spawn(function()
+		while isOpen and version == mine and npc do
+			task.wait(0.5)
+			local character = Players.LocalPlayer.Character
+			if isOpen and version == mine and (not npc.Parent or not character or (npc:GetPivot().Position - character:GetPivot().Position).Magnitude > 32) then
+				ContactController.close(true)
+			end
+		end
+	end)
 end
 
 function ContactController.isTalking(): boolean

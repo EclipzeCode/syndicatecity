@@ -30,6 +30,8 @@ export type Obstacle = {
 	velocity: Vector3,
 	radius: number,
 	player: Player?,
+	-- a barrier across the road: waited at, never driven round
+	gate: boolean?,
 }
 
 export type Impact = { player: Player, strength: number, time: number }
@@ -65,6 +67,12 @@ export type Options = {
 
 local obstacles: { Obstacle } = {}
 local scannedAt = -1
+-- what's shut right now, from whoever has barriers (the railway's crossings)
+local gates: (() -> { Obstacle })? = nil
+
+function Driver.setGates(shut: () -> { Obstacle })
+	gates = shut
+end
 
 function Driver.new(car: Model, from: string?, to: string): State
 	return {
@@ -117,6 +125,11 @@ function Driver.scan()
 				radius = chassis.Size.Z / 2,
 				player = VehicleService.getDriver(car),
 			})
+		end
+	end
+	if gates then
+		for _, gate in gates() do
+			table.insert(obstacles, gate)
 		end
 	end
 	for _, player in Players:GetPlayers() do
@@ -324,6 +337,7 @@ function Driver.drive(state: State, target: Vector3, desiredSpeed: number, dt: n
 			if allowed < targetSpeed then
 				targetSpeed = allowed
 				state.blockedBy = obstacle
+				crossingBlock = obstacle.gate == true
 			end
 		end
 		-- give way to crossing traffic: stop short of where the paths cross
@@ -338,7 +352,7 @@ function Driver.drive(state: State, target: Vector3, desiredSpeed: number, dt: n
 		end
 	end
 	-- stuck behind something that isn't moving: go around it once the other lane is clear (never
-	-- around crossing traffic, which will be gone in a moment)
+	-- around crossing traffic or a barrier, which will be gone in a moment)
 	if state.blockedBy and not crossingBlock and math.abs(speed) < 3 then
 		state.blockedFor += dt
 		if state.blockedFor >= DRIVING.PassAfterSeconds then

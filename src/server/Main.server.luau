@@ -72,6 +72,11 @@ local HqService = require(Services.HqService)
 local HandService = require(Services.HandService)
 local DuckService = require(Services.DuckService)
 local StoryService = require(Services.StoryService)
+local SideService = require(Services.SideService)
+local TrainService = require(Services.TrainService)
+local RouteService = require(Services.RouteService)
+local CasinoService = require(Services.CasinoService)
+local RoadsideService = require(Services.RoadsideService)
 local JailbreakService = require(Services.JailbreakService)
 local OddCargoService = require(Services.OddCargoService)
 local HelicopterService = require(Services.HelicopterService)
@@ -148,10 +153,24 @@ HqService.init()
 HandService.init()
 DuckService.init()
 StoryService.init()
+SideService.init()
+TrainService.init()
+RouteService.init()
+CasinoService.init()
+RoadsideService.init()
 IdeasService.init()
 
 Remotes.func("GetStreet").OnServerInvoke = function(player: Player)
-	return { races = RaceService.view(player), stunts = StuntService.view(player) }
+	return { races = RaceService.view(player), stunts = StuntService.view(player), train = TrainService.view(), casino = CasinoService.view(player) }
+end
+Remotes.func("GetRoutes").OnServerInvoke = RouteService.view
+Remotes.func("SideAction").OnServerInvoke = function(player: Player, action: unknown, id: unknown)
+	if action == "route" then
+		return RouteService.pay(player, id)
+	elseif action == "prep" then
+		return CasinoService.prep(player, id)
+	end
+	return false, "Bad request"
 end
 ArenaService.init()
 RivalsService.init()
@@ -343,6 +362,17 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "mission" then
 				-- Invoke("mission", "van"): that mission of the story, from the top (Shared/Missions)
 				StoryService.debugStart(player, value)
+			elseif command == "train" then
+				-- Invoke("train", 20): the freight train, as if it left that long ago
+				TrainService.debugGo(value)
+			elseif command == "casino" then
+				-- Invoke("casino"): the groundwork's all done, and it can be done alone
+				ProgressionService.debugSet(player, math.max(ProgressionService.streetRep(player), 150), "hauler")
+				CasinoService.debugReady(player, true)
+				CasinoService.debugMinCrew(1)
+			elseif command == "roadside" then
+				-- Invoke("roadside", "lift"): somebody at the roadside ahead (Shared/Roadside), while driving
+				print("[Debug] roadside:", RoadsideService.start(player, value))
 			elseif command == "hands" then
 				-- Invoke("hands"): June, Benny and Tino all work for them
 				for _, who in { "june", "benny", "tino" } do

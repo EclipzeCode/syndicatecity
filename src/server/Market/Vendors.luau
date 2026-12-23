@@ -23,7 +23,7 @@ local RELIABILITY: { [string]: number } = {
 	["Pinehaven backstreet"] = 0.95,
 	["Scrapyard gate"] = 0.85,
 	["Fish market"] = 0.7,
-	["Old Mill lay-by"] = 0.6,
+	["Old Mill turnout"] = 0.6,
 }
 local DEFAULT_RELIABILITY = 0.85
 -- the outright scammer: mostly hands it over, but now and then takes the money and runs

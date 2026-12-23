@@ -39,6 +39,10 @@ export type State = {
 	hangout: boolean?,
 	-- a mission on hold, or one they could start
 	story: { name: string, who: string, held: boolean }?,
+	-- the vault under the casino: "plan" (there's groundwork to do) or "ready"
+	casino: string?,
+	-- the freight train's out there now
+	train: boolean?,
 }
 export type Idea = {
 	id: string,
@@ -219,6 +223,26 @@ function Ideas.list(state: State): { Idea }
 			button = "Open Crew",
 			app = "crew",
 			weight = 64,
+		})
+	end
+	if state.train then
+		add({
+			id = "train",
+			title = "Catch the freight train",
+			body = "It's crossing the south of the map right now. Jump on and let the last car go.",
+			button = "Open Street",
+			app = "street",
+			weight = 72,
+		})
+	end
+	if state.casino then
+		add({
+			id = "casino",
+			title = if state.casino == "ready" then "Hit the Golden Volt" else "Plan the casino job",
+			body = if state.casino == "ready" then "The groundwork's done. Bring a friend to the staff lift." else "There's a vault under the casino. A few small jobs first, then the big one.",
+			button = "Open Street",
+			app = "street",
+			weight = if state.casino == "ready" then 70 else 46,
 		})
 	end
 	if state.patrol then

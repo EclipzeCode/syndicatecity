@@ -92,6 +92,8 @@ type Talk = {
 	onEnd: (index: number) -> string?,
 	-- they've answered the last line, and been answered back
 	over: boolean,
+	-- somebody who isn't in the story
+	info: any?,
 }
 
 local notice = Remotes.event("Notice")
@@ -100,6 +102,8 @@ local talkEvent = Remotes.event("StoryTalk")
 local sayEvent = Remotes.event("NpcSay")
 local runs: { [Player]: Run } = {}
 local talks: { [Player]: Talk } = {}
+-- what happens when a mission that isn't part of the story is done, by its id
+local sideDone: { [string]: (Player) -> () } = {}
 local people: { [string]: Model } = {}
 local rng = Random.new()
 local home: Folder
@@ -317,7 +321,10 @@ local function finish(player: Player, run: Run)
 		return
 	end
 	state.mission, state.step = "", 0
-	if mission.hand then
+	local after = sideDone[mission.id]
+	if after then
+		after(player)
+	elseif mission.hand then
 		state.extra[mission.id] = true
 		FeatService.count(player, "handstories")
 	else
@@ -761,6 +768,29 @@ function StoryService.start(player: Player, id: unknown): (boolean, string?)
 	return true, nil
 end
 
+-- Starts one that isn't part of the story (Missions.Side).
+function StoryService.special(player: Player, id: string): (boolean, string?)
+	local state, mission = stateOf(player), Missions.get(id)
+	if not state or not mission or not mission.side then
+		return false, "Bad request"
+	elseif runs[player] then
+		return false, "One thing at a time"
+	elseif state.mission ~= "" and state.mission ~= id then
+		return false, "You've got a mission on hold. See the Crew app."
+	end
+	local ok, why = mayStart(player)
+	if not ok then
+		return false, why
+	end
+	run(player, mission, if state.mission == id then state.step else 1)
+	return true, nil
+end
+
+-- What happens once it's done.
+function StoryService.onSpecial(id: string, done: (Player) -> ())
+	sideDone[id] = done
+end
+
 -- Picks up the one that was put down, at the step it was on.
 function StoryService.resume(player: Player): (boolean, string?)
 	local state = stateOf(player)
@@ -793,7 +823,7 @@ end
 
 -- The next thing said, and what can be answered.
 local function saying(talk: Talk): any
-	local info = person(talk.who)
+	local info = talk.info or person(talk.who)
 	local line = talk.lines[talk.at]
 	return {
 		npc = talk.npc,
@@ -805,10 +835,16 @@ local function saying(talk: Talk): any
 	}
 end
 
-local function open(player: Player, who: string, npc: Model, lines: { Missions.Line }, last: { string }, onEnd: (number) -> string?)
-	local talk: Talk = { who = who, npc = npc, lines = lines, at = 1, last = last, onEnd = onEnd, over = false }
+local function open(player: Player, who: string, npc: Model, lines: { Missions.Line }, last: { string }, onEnd: (number) -> string?, info: any?)
+	local talk: Talk = { who = who, npc = npc, lines = lines, at = 1, last = last, onEnd = onEnd, over = false, info = info }
 	talks[player] = talk
 	talkEvent:FireClient(player, saying(talk))
+end
+
+-- A few words with somebody who isn't in the story: `info` is { name, does, color }. `onEnd` gets which
+-- answer they gave, and says what's said back.
+function StoryService.chat(player: Player, npc: Model, info: any, line: string, options: { string }, onEnd: (number) -> string?)
+	open(player, info.name, npc, { { line } }, options, onEnd, info)
 end
 
 -- Answers whoever they're talking to. Returns what's said next, or false once it's over.

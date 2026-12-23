@@ -19,7 +19,7 @@ export type Feat = {
 	text: string,
 	goal: number,
 	-- which part of the game, to group them by
-	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street" | "Backlot" | "Story",
+	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street" | "Backlot" | "Story" | "Side Jobs",
 	reward: Reward,
 }
 export type State = { progress: { [string]: number }, done: { [string]: number }, title: string, pinned: string }
@@ -33,7 +33,7 @@ local function look(id: string, name: string): Reward
 	return { look = id, name = name }
 end
 
-Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street", "Backlot", "Story" }
+Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street", "Backlot", "Story", "Side Jobs" }
 
 Feats.List = {
 	{ id = "contracts", name = "Regular", text = "Deliver 12 contracts", goal = 12, group = "Runs", reward = look("horn.twotone", "Two-tone horn") },
@@ -99,6 +99,16 @@ Feats.List = {
 	{ id = "ducks30", name = "Bath Time", text = "Find 30 lucky ducks", goal = 30, group = "Story", reward = look("glow.gold", "Rubber duck underglow") },
 	{ id = "ducks40", name = "Quack Dealer", text = "Find 40 lucky ducks", goal = 40, group = "Story", reward = title("Quack Dealer") },
 	{ id = "ducks50", name = "All in a Row", text = "Find all 50 lucky ducks", goal = 50, group = "Story", reward = look("finish.chrome", "Chrome finish") },
+
+	{ id = "rider", name = "Free Ride", text = "Jump on the freight train", goal = 1, group = "Side Jobs", reward = title("Stowaway") },
+	{ id = "train", name = "Uncoupled", text = "Take the load off the freight train", goal = 1, group = "Side Jobs", reward = title("Trainspotter") },
+	{ id = "trains", name = "Off the Rails", text = "Take 5 loads off the freight train", goal = 5, group = "Side Jobs", reward = title("Off the Rails") },
+	{ id = "vault", name = "House Money", text = "Empty the vault under the Golden Volt", goal = 1, group = "Side Jobs", reward = title("House Money") },
+	{ id = "vaultquiet", name = "Nobody Heard a Thing", text = "Empty the vault without setting off the alarm", goal = 1, group = "Side Jobs", reward = title("The Ghost") },
+	{ id = "routes", name = "The Back Way", text = "Pay for all three smuggling routes", goal = 1, group = "Side Jobs", reward = title("Pathfinder") },
+	{ id = "backways", name = "Not on the Map", text = "Use a smuggling route 15 times", goal = 15, group = "Side Jobs", reward = title("Off the Map") },
+	{ id = "lifts", name = "Room for One More", text = "Give 5 hitchhikers a lift", goal = 5, group = "Side Jobs", reward = title("Good Samaritan") },
+	{ id = "roadside", name = "Stopped to Look", text = "Stop for 10 people or things at the roadside", goal = 10, group = "Side Jobs", reward = title("Sightseer") },
 } :: { Feat }
 
 local byId: { [string]: Feat } = {}

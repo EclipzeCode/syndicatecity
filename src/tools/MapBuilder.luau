@@ -3532,7 +3532,7 @@ local VENDOR_SPOTS = {
 	{ name = "Alley off Sixth", position = Vector3.new(GRID_X[6] + 21, 0, -244), facing = Vector3.new(-1, 0, 0) },
 	{ name = "Fish market", position = Vector3.new(IND_X[4] + WIDE_WIDTH / 2 + 12, 0, -150), facing = Vector3.new(-1, 0, 0) },
 	{ name = "Scrapyard gate", position = Vector3.new(IND_X[1] + WIDE_WIDTH / 2 + 8, 0, -470), facing = Vector3.new(-1, 0, 0) },
-	{ name = "Old Mill lay-by", position = Vector3.new(-1573, 0, -364), facing = Vector3.new(0.316, 0, -0.949) },
+	{ name = "Old Mill turnout", position = Vector3.new(-1573, 0, -364), facing = Vector3.new(0.316, 0, -0.949) },
 }
 
 local function fuelPump(parent: Instance, position: Vector3, facing: Vector3, hidden: boolean?)
