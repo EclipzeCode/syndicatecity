@@ -249,6 +249,12 @@ function ShootingAnimation.facing(character: Model): Vector3?
 	return if gun and os.clock() - gun.shotAt < FACE_SECONDS then gun.target else nil
 end
 
+-- Whether the character is still up from a shot (leaning out, from a car).
+function ShootingAnimation.isShooting(character: Model): boolean
+	local gun = guns[character]
+	return gun ~= nil and os.clock() - gun.shotAt < AIM_SECONDS + AIM_OUT
+end
+
 -- Out of the window to shoot, turned to the target as a whole (the waist and arms do the rest on
 -- foot, where the feet turn too).
 local function leanPose(gun: Gun, root: BasePart, seat: BasePart, car: Model): CFrame

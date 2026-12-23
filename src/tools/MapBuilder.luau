@@ -51,6 +51,7 @@ local DocksDetail = require(script.Parent.DocksDetail)
 local Towers = require(script.Parent.Towers)
 local Fountains = require(script.Parent.Fountains)
 local Landscape = require(script.Parent.Landscape)
+local GasStations = require(script.Parent.GasStations)
 local Meshes = require(script.Parent.Meshes)
 local JobSites = require(script.Parent.JobSites)
 
@@ -3638,6 +3639,14 @@ function MapBuilder.buildServices(): string
 		holder.Parent = services
 	end
 	services.Parent = map
+	if GasStations.ready({ buildingTemplate = buildingTemplate }) then
+		-- (the stations bring their own pumps)
+		for _, d in services:GetChildren() do
+			if string.sub(d.Name, 1, 4) == "Pump" or d.Name == "FuelPump" then
+				d:Destroy()
+			end
+		end
+	end
 	return `Services built: {#FUEL_PUMPS} pumps, {#VENDOR_SPOTS} vendors`
 end
 
@@ -4753,6 +4762,8 @@ local function builderKit()
 		streetLight = streetLight,
 		lampPost = lampPost,
 		letterSign = letterSign,
+		canopyGlow = canopyGlow,
+		doorLight = doorLight,
 		signBoard = signBoard,
 		buildingTemplate = buildingTemplate,
 		placeTemplate = placeTemplate,
@@ -4839,6 +4850,7 @@ function MapBuilder.rebuildPinehavenDetail(): Instance
 	if old then
 		old:Destroy()
 	end
+	defineRoads()
 	return PinehavenDetail.build(map, builderKit())
 end
 
@@ -4852,6 +4864,14 @@ function MapBuilder.rebuildIronhold(): Instance
 		old:Destroy()
 	end
 	return Justice.build(map, builderKit())
+end
+
+-- v0.11 Rebuilds just the gas stations (Tools.GasStations) in the finished map, once their models
+-- are imported.
+function MapBuilder.rebuildGasStations(): string
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	return GasStations.build(map, builderKit())
 end
 
 -- Rebuilds just the dry country round Joule Junction (Tools.Drylands) in the finished map.
@@ -4916,6 +4936,30 @@ function MapBuilder.rebuildAirfield(name: string): string
 	return `rebuilt {name} ({gone} old pieces removed)`
 end
 
+-- Takes away whatever is growing on a road. (The woods are planted round the first roads only, so
+-- that adding one doesn't move every tree on the map: the later ones are cleared here.) Rocks in the
+-- riverbeds, under the bridges, stay.
+function MapBuilder.clearRoads(): number
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	defineRoads()
+	local kit = builderKit()
+	local count = 0
+	for _, name in { "Greenery", "Outskirts" } do
+		local folder = map:FindFirstChild(name)
+		for _, d in (if folder then folder:GetDescendants() else {}) do
+			if d:IsA("Model") and NATURE_NAMES[d.Name] then
+				local tree = string.sub(d.Name, 1, 4) == "Tree"
+				if not kit.offRoads(d:GetPivot().Position, if tree then 5 else 2) then
+					d:Destroy()
+					count += 1
+				end
+			end
+		end
+	end
+	return count
+end
+
 function MapBuilder.build()
 	local old = workspace:FindFirstChild("Map")
 	if old then
@@ -4975,12 +5019,14 @@ function MapBuilder.build()
 	CarKiosks.build(map)
 	MapBuilder.buildSecurity()
 	MapBuilder.buildServices()
+	print(GasStations.build(map, kit))
 	MapBuilder.buildInterview()
 	MapBuilder.buildWaterways()
 	MapBuilder.buildWaterGrid()
 	MapBuilder.buildCrashPads()
 	MapBuilder.buildHideouts()
 	MapBuilder.applyLighting()
+	MapBuilder.clearRoads()
 	print(Drylands.build(map, builderKit())) -- (late: it grows round whatever's there)
 	Meshes.stopCamera(map)
 	MapBuilder.applyStreaming()

@@ -476,6 +476,9 @@ return function(helpers)
 			Heat.clear(partner)
 			local contract = start()
 			if not Partner.debugPair(host) then
+				-- (side by side: the car they were just in may have left them a way apart)
+				teleport(partner, host.Character:GetPivot().Position + Vector3.new(4, 0, 0))
+				task.wait(0.3)
 				local asked, err = Partner.invite(host, partner.UserId)
 				check("paired again", asked and Partner.answer(partner, true), err)
 			end

@@ -54,7 +54,7 @@ local CABINS = {
 	{ at = Vector3.new(-2053, 0, -1744), name = "Cabin 4, by the sawmill" },
 	{ at = Vector3.new(2298, 0, 1046), name = "Cabin 5, east woods" },
 	{ at = Vector3.new(-1240, 0, 1784), name = "Cabin 6, south woods" },
-	{ at = Vector3.new(-3561, 0, 397), name = "Cabin 7, west coast woods" },
+	{ at = Vector3.new(-3560, 0, 330), name = "Cabin 7, west coast woods" },
 	{ at = Vector3.new(673, 0, 1425), name = "Cabin 8, south woods" },
 }
 

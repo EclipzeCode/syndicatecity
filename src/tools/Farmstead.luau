@@ -455,7 +455,7 @@ function Farmstead.build(map: Instance, kit)
 	local poles = {}
 	for x = -1186, -610, 64 do
 		if math.abs(x - -778) > 14 then
-			local pole = put("UtilityPole", facing(x, 1726, NORTH))
+			local pole = put("UtilityPole", facing(x, if x > -640 then 1732 else 1726, NORTH)) -- (the road bends in at the end)
 			if pole then
 				table.insert(poles, pole)
 			end

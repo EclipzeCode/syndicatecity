@@ -393,6 +393,15 @@ function PinehavenDetail.build(map: Instance, kit)
 		local length = (to - from).Magnitude
 		for d = 0, length, step do
 			local at = from + (to - from).Unit * d
+			-- (a street crosses the line here and there: the pole goes on this side of it, or the
+			-- first one of all on the far side)
+			local slide = (to - from).Unit * (if d == 0 then 2 else -2)
+			for _ = 1, step / 2 - 2 do
+				if kit.offRoads(at, 4) then
+					break
+				end
+				at += slide
+			end
 			local frame = CFrame.lookAt(at, at + (to - from).Unit)
 			-- (its wires hang from the insulators, a little higher than off the plain cross-arm)
 			if mesh("TownPowerPole", at, frame.LookVector) then
