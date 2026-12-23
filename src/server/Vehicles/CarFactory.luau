@@ -461,6 +461,50 @@ local function buildPlane(color: Color3, cframe: CFrame): Model
 	return model
 end
 
+-- A still model of a vehicle, for the showroom (client: UI/ShowroomStage): only its looks, anchored,
+-- standing on its pivot. Its Body takes the paint; a supercar's AeroWing parts are hidden.
+function CarFactory.display(vehicleType: string): Model
+	local model = CarFactory.build(vehicleType, Color3.fromRGB(200, 60, 60), CFrame.new())
+	model.Name = vehicleType
+	local wheels = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("Motor6D") and d.Part0 and d.Part1 then
+			wheels[d.Part1] = d.Part0.CFrame * d.C0 * d.C1:Inverse()
+		end
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if wheels[d] then
+				d.CFrame = wheels[d]
+			end
+			local wing = string.sub(d.Name, 1, 8) == "AeroWing"
+			if d.Transparency >= 1 and not wing then
+				d:SetAttribute("Gone", true)
+			else
+				d.Anchored = true
+				d.CanCollide, d.CanTouch, d.CanQuery = false, false, false
+				d.CollisionGroup = "Default"
+			end
+		end
+	end
+	for _, d in model:GetDescendants() do
+		if d.Parent and (d:GetAttribute("Gone") or d:IsA("JointInstance") or d:IsA("Constraint") or d:IsA("WeldConstraint") or d:IsA("Light") or d:IsA("Attachment") or d:IsA("Sound")) then
+			d:Destroy()
+		end
+	end
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") then
+			local half = p.ExtentsSize / 2
+			low, high = low:Min(p.Position - half), high:Max(p.Position + half)
+		end
+	end
+	model.PrimaryPart = nil
+	model.WorldPivot = CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
+	model:SetAttribute("Extents", high - low)
+	return model
+end
+
 -- v0.10 Shows or hides a supercar's rear wing (parts named AeroWing...), for the aero kit.
 function CarFactory.setAero(model: Model, fitted: boolean)
 	for _, p in model:GetChildren() do

@@ -1,32 +1,39 @@
 --!strict
--- The panel that opens at Pinehaven Motors (its counter's prompt) and at the back-lot garage next
--- door. The showroom sells cars and paint for clean money; the garage fits the boost and (v0.6)
--- tires and brakes for dirty cash. The server decides everything (DealershipService checks the
--- player is standing there); this only shows what it says.
+-- The showroom: a full-screen look at a vehicle before you pay for it. It turns under studio lights
+-- on the right (UI/ShowroomStage; drag to turn it, scroll or pinch to zoom, arrows for the next
+-- one) with what it's like on the left: a name, a line about it and its stats as bars out of five
+-- (Shared/VehicleStats; more is always better), and one big button that does the thing.
 --
--- v0.6 the same panel opens at the boat and plane offices (parts tagged CraftDealer: the marinas
--- and the airstrip's hangar): buy the boat or plane (rank permitting), repair a wrecked one, and
--- take it out onto the office's own spot.
---
--- v0.10 and at the car kiosk in every parking lot (parts tagged CarKiosk): pick any car you own
--- and it's brought out onto one of the kiosk's bays.
+-- It opens from the prompts of:
+--   dealer  Pinehaven Motors and Joule Exotics (Tags.Dealer): cars and paint, for clean money.
+--           Tapping a paint shows it on the car before it's bought
+--   garage  the back-lot garage (Tags.ChopShop): the boost, tires and parts for the cars you own,
+--           for dirty cash. Tapping one shows what it does to the bars
+--   craft   a boat or plane office (Tags.CraftDealer): buy, repair, take out
+--   kiosk   a parking lot's car kiosk (Tags.CarKiosk): bring out any car you own
+-- The server decides everything (DealershipService and VehicleService check the player is standing
+-- there); this only shows what they say.
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local VehicleStats = require(ReplicatedStorage.Shared.VehicleStats)
 local HudController = require(script.Parent.HudController)
+local ShowroomStage = require(script.Parent.Parent.UI.ShowroomStage)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
 local C = Theme.Colors
 local F = Theme.Fonts
-local P = Theme.Phone
 
 local getDealer = Remotes.func("GetDealer")
 local buyCar = Remotes.func("BuyCar")
@@ -49,368 +56,449 @@ type CarView = {
 	class: string?,
 }
 type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number }
-type DealerView = { shop: string?, cars: { CarView }, craft: { CraftView }, paint: number, paintPrice: number, boostPrice: number, clean: number, dirty: number }
+type DealerView = {
+	shop: string?,
+	cars: { CarView },
+	craft: { CraftView },
+	paint: number,
+	paintPrice: number,
+	boostPrice: number,
+	color: Color3,
+	clean: number,
+	dirty: number,
+}
+-- a vehicle on show
+type Item = { type: string, tag: string, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView? }
+type Mode = "dealer" | "garage" | "craft" | "kiosk"
 
+local CRAFT_BLURB: { [string]: string } = {
+	Boat = "Fast hull, big hold. Water only, and boat contracts pay well over a van's.",
+	Plane = "Bush plane with a cargo hatch. Plane drops pay the most of any contract.",
+}
+local ACCENT: { [string]: Color3 } = {
+	dealer = Color3.fromRGB(255, 188, 66),
+	exotics = Color3.fromRGB(96, 214, 255),
+	garage = Color3.fromRGB(255, 122, 66),
+	craft = Color3.fromRGB(88, 190, 255),
+	kiosk = Color3.fromRGB(120, 226, 150),
+}
+
+-- What the garage fits, in the order it lists them, and what each does in a line.
+local PARTS = Config.Dealership.Parts
+local GARAGE_MODS: { { id: string, name: string, blurb: string } } = {
+	{
+		id = "boost",
+		name = "Boost",
+		blurb = `Press B at the wheel for {math.floor(Config.Dealership.Boost.SpeedMultiplier * 100 - 100)}% more top speed, {Config.Dealership.Boost.Seconds} seconds at a time.`,
+	},
+	{ id = "offroad", name = PARTS.offroad.Name, blurb = "Much faster on grass and sand, a little slower on the road." },
+	{ id = "sports", name = PARTS.sports.Name, blurb = "Sharper turns and more grip, but they bog down off-road." },
+	{ id = "brakes", name = PARTS.brakes.Name, blurb = "Stops in much less distance." },
+	-- v0.10 supercars only (the part's Class)
+	{ id = "tune", name = PARTS.tune.Name, blurb = "More top speed and much harder acceleration." },
+	{ id = "aero", name = PARTS.aero.Name, blurb = "A rear wing: more grip and sharper turns at speed." },
+}
+local function modPrice(id: string): number
+	return if id == "boost" then Config.Dealership.Boost.Price else (PARTS :: any)[id].Price
+end
+
+-- the panel's own size: everything's laid out in it, and it's scaled to the screen
+-- (it's shorter where there's no paint or parts to pick)
+local WIDTH, TALL, SHORT = 368, 540, 424
+local height = TALL
+local INNER = WIDTH - 36
+
+local gui: ScreenGui
 local panel: Frame
-local title: TextLabel
-local subtitle: TextLabel
-local body: Frame
+local panelScale: UIScale
+local shopLabel: TextLabel
+local wallet: TextLabel
+local nameLabel: TextLabel
+local tagChip: TextLabel
+local blurbLabel: TextLabel
+local extras: Frame
+local action: TextButton
 local statusLabel: TextLabel
--- "dealer" (the showroom), "garage" (the mods), "craft" (a boat or plane office) or "kiosk" (a
--- parking lot's car kiosk), or nil while closed
-local mode: string? = nil
--- at a boat or plane office: the office part (its VehicleType and Lot)
-local office: BasePart? = nil
+local nav: Frame
+local navScale: UIScale
+local navName: TextLabel
+local navCount: TextLabel
+local arrows: { TextButton } = {}
+local hint: TextLabel
+local close: TextButton
+type StatRow = { frame: Frame, name: TextLabel, text: TextLabel, segments: { Frame } }
+local statRows: { StatRow } = {}
+
+local mode: Mode? = nil
+-- the part whose prompt opened it (its Shop, or VehicleType and Lot)
+local place: BasePart? = nil
 local busy = false
+local latest: DealerView? = nil
+local items: { Item } = {}
+local index = 1
+-- what's being tried on: a paint (Palette.CarColors index) or a garage part
+local tryPaint: number? = nil
+local tryMod: string? = nil
+-- puts back what opening hid
+local putBack: (() -> ())? = nil
 
 local function setStatus(text: string, color: Color3?)
 	statusLabel.Text = text
 	statusLabel.TextColor3 = color or C.TextDim
 end
 
-local function clear()
-	for _, child in body:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-end
-
-local function button(parent: Instance, text: string, enabled: boolean, position: UDim2): TextButton
-	return Theme.button({
-		Text = text,
-		TextSize = 12,
-		Size = UDim2.fromOffset(110, 28),
-		Position = position,
-		AnchorPoint = Vector2.new(1, 0),
-		BackgroundColor3 = if enabled then P.Accent else P.Hairline,
-		TextColor3 = if enabled then P.OnAccent else C.TextDim,
-		AutoButtonColor = enabled,
-		Parent = parent,
-	})
-end
-
-local function row(order: number, height: number): Frame
-	return Theme.new("Frame", {
-		LayoutOrder = order,
-		BackgroundColor3 = P.Card,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, height),
-		Parent = body,
-	}, { Theme.corner(12), Theme.padding(12, 8) })
-end
-
 local refresh: () -> ()
+local paint: () -> ()
 
 -- Runs a purchase on the server and reports how it went.
-local function attempt(call: () -> (boolean, string?), success: () -> ())
+local function attempt(call: () -> (boolean, string?), success: () -> string?)
 	if busy then
 		return
 	end
 	busy = true
-	setStatus("…")
+	setStatus("One moment...")
 	local ok, result, err = pcall(call)
 	busy = false
+	if not mode then
+		return
+	end
 	if ok and result then
-		success()
-		setStatus("Done", C.Cash)
+		local said = success()
+		if mode then
+			setStatus(said or "Done", C.Cash)
+		end
 	else
 		setStatus(if ok then (err or "Didn't go through") else "No signal. Try again.", C.Danger)
 	end
 	refresh()
 end
 
-local function paintShowroom(view: DealerView)
-	-- (v0.10 only the cars this showroom sells: Pinehaven Motors, or Joule Exotics' supercars)
-	local here = view.shop or Config.Dealership.DefaultShop
-	local i = 0
-	for _, car in view.cars do
-		if (car.shop or Config.Dealership.DefaultShop) ~= here then
+---------------------------------------------------------------------------------------------------
+-- What's on the panel
+---------------------------------------------------------------------------------------------------
+
+local function clearExtras()
+	for _, child in extras:GetChildren() do
+		child:Destroy()
+	end
+end
+
+-- The big button: what it says and does. `ready` false: it says why not, and does nothing.
+local onAction: (() -> ())? = nil
+local function setAction(text: string, ready: boolean, run: (() -> ())?)
+	action.Text = text
+	action.BackgroundColor3 = if ready then C.Cash else C.PanelRaised
+	action.TextColor3 = if ready then C.OnAccent else C.TextDim
+	action.AutoButtonColor = ready
+	onAction = if ready then run else nil
+end
+
+local function paintStats(item: Item)
+	local before = VehicleStats.of(item.type, item.mods)
+	local after = if tryMod then VehicleStats.of(item.type, VehicleStats.with(item.mods, tryMod)) else before
+	for i, row in statRows do
+		local was, now = before[i], after[i]
+		row.frame.Visible = now ~= nil
+		if not now then
 			continue
 		end
-		i += 1
-		local r = row(i, if car.blurb then 66 else 52)
-		Theme.label({ Text = car.type, Font = F.Bold, TextSize = 15, Size = UDim2.new(1, -120, 0, 18), Parent = r })
-		Theme.label({
-			Text = if car.price <= 0 then "Free" else `{Theme.money(car.price)} clean`,
-			TextSize = 12,
-			TextColor3 = C.TextDim,
-			Size = UDim2.new(1, -120, 0, 14),
-			Position = UDim2.fromOffset(0, 19),
-			Parent = r,
-		})
-		if car.blurb then
-			Theme.label({
-				Text = car.blurb,
-				TextSize = 11,
-				TextColor3 = C.TextDim,
-				TextWrapped = true,
-				Size = UDim2.new(1, -120, 0, 14),
-				Position = UDim2.fromOffset(0, 35),
-				Parent = r,
-			})
+		row.name.Text = now.name
+		row.text.Text = now.text
+		local change = now.value - was.value
+		row.text.TextColor3 = if change > 1e-3 then C.Cash elseif change < -1e-3 then C.Danger else C.Text
+		for k, segment in row.segments do
+			local on, had = k <= now.bars, k <= was.bars
+			segment.BackgroundColor3 = if on and not had then C.Cash elseif had and not on then C.Danger elseif on then C.Accent else C.Track
+			segment.BackgroundTransparency = if had and not on then 0.45 else 0
 		end
-		local canBuy = not car.owned and view.clean >= car.price
-		local b = button(r, if car.owned then "Owned" elseif view.clean < car.price then "Can't afford" else "Buy", canBuy, UDim2.new(1, 0, 0, 4))
-		b.Activated:Connect(function()
-			if canBuy then
-				attempt(function()
-					return buyCar:InvokeServer(car.type)
-				end, function()
-					HudController.notify("cash", `Bought a {car.type}`, `-{Theme.money(car.price)} clean. Bring it out at any parking lot's car kiosk.`, 6)
-				end)
-			end
-		end)
 	end
-	local paintRow = row(i + 1, 74)
-	Theme.caption(`Paint job · {Theme.money(view.paintPrice)} clean`, { TextSize = 10, Size = UDim2.new(1, 0, 0, 12), Parent = paintRow })
+end
+
+-- The colors, a tap each. The one tried on shows on the car; a button beside them buys it.
+local function paintColors(view: DealerView)
+	Theme.caption("Paint for all your cars", { TextSize = 12, Size = UDim2.new(1, 0, 0, 14), Parent = extras })
+	local gap = math.min(38, (INNER - 30) / math.max(#Palette.CarColors - 1, 1))
 	for i, color in Palette.CarColors do
-		local chosen = view.paint == i
+		local owned = view.paint == i
+		local chosen = if tryPaint then tryPaint == i else owned
 		local swatch = Theme.new("TextButton", {
+			Name = `Paint{i}`,
 			Text = "",
 			BackgroundColor3 = color,
 			BorderSizePixel = 0,
-			AutoButtonColor = not chosen,
-			Size = UDim2.fromOffset(28, 28),
-			Position = UDim2.fromOffset((i - 1) * 34, 22),
-			Parent = paintRow,
-		}, { Theme.corner(14), Theme.stroke(if chosen then 0 else 0.7) })
+			Size = UDim2.fromOffset(30, 30),
+			Position = UDim2.fromOffset((i - 1) * gap, 21),
+			Parent = extras,
+		}, { Theme.corner(15), Theme.ink(if chosen then 0 else 2) })
 		if chosen then
-			local mark = Theme.new("Frame", {
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(14, 14),
-				Parent = swatch,
-			})
-			Theme.check(mark, if color.R + color.G + color.B > 2.2 then P.Screen else Color3.new(1, 1, 1))
+			Theme.stroke(0, Color3.new(1, 1, 1)).Parent = swatch
+			local ring = swatch:FindFirstChild("UIStroke") :: UIStroke
+			ring.Thickness = 3
+		end
+		if owned then
+			local mark = Theme.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(15, 15), Parent = swatch })
+			Theme.check(mark, if color.R + color.G + color.B > 2.2 then C.Ink else Color3.new(1, 1, 1))
 		end
 		swatch.Activated:Connect(function()
-			if chosen then
-				return
-			end
-			if view.clean < view.paintPrice then
-				setStatus(`Paint costs {Theme.money(view.paintPrice)} clean`, C.Danger)
-				return
-			end
-			attempt(function()
-				return buyPaint:InvokeServer(i)
-			end, function()
-				HudController.notify("cash", "New paint", `-{Theme.money(view.paintPrice)} clean. Your next car comes in it.`, 5)
-			end)
+			tryPaint = if owned then nil else i
+			setStatus("")
+			paint()
 		end)
 	end
-end
-
--- What the garage fits, in the order it lists them, and what each does in a line.
-local GARAGE_MODS: { { id: string, name: string, blurb: string } } = {
-	{
-		id = "boost",
-		name = "Boost",
-		blurb = `B at the wheel: {math.floor(Config.Dealership.Boost.SpeedMultiplier * 100 - 100)}% more top speed for {Config.Dealership.Boost.Seconds}s`,
-	},
-	{ id = "offroad", name = Config.Dealership.Parts.offroad.Name, blurb = "Much faster on grass and sand, a little slower on the road" },
-	{ id = "sports", name = Config.Dealership.Parts.sports.Name, blurb = "Sharper turns and more grip, but bogs down off-road" },
-	{ id = "brakes", name = Config.Dealership.Parts.brakes.Name, blurb = "Stops in much less distance" },
-	-- v0.10 supercars only (the part's Class)
-	{ id = "tune", name = Config.Dealership.Parts.tune.Name, blurb = "More top speed and much harder acceleration" },
-	{ id = "aero", name = Config.Dealership.Parts.aero.Name, blurb = "A rear wing: more grip and sharper turns at speed" },
-}
-local function modPrice(id: string): number
-	return if id == "boost" then Config.Dealership.Boost.Price else (Config.Dealership.Parts :: any)[id].Price
-end
-
-local function paintGarage(view: DealerView)
-	local order = 0
-	for _, car in view.cars do
-		if not car.owned then
-			continue
-		end
-		local fitted = car.mods or {}
-		order += 1
-		Theme.label({
-			LayoutOrder = order,
-			Text = `Your {car.type}`,
-			Font = F.Bold,
-			TextSize = 15,
-			Size = UDim2.new(1, 0, 0, 20),
-			Parent = body,
-		})
-		for _, mod in GARAGE_MODS do
-			local only = (Config.Dealership.Parts :: any)[mod.id]
-			if only and only.Class and only.Class ~= car.class then
-				continue
-			end
-			order += 1
-			local price = modPrice(mod.id)
-			local has = fitted[mod.id] == true
-			-- new tires replace the other set
-			local swap = (mod.id == "offroad" and fitted.sports == true) or (mod.id == "sports" and fitted.offroad == true)
-			local r = row(order, 62)
-			Theme.label({ Text = mod.name, Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -116, 0, 16), Parent = r })
-			Theme.label({
-				Text = mod.blurb,
-				TextSize = 11,
-				TextColor3 = C.TextDim,
-				TextWrapped = true,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Size = UDim2.new(1, -116, 0, 28),
-				Position = UDim2.fromOffset(0, 17),
-				Parent = r,
-			})
-			local canBuy = not has and view.dirty >= price
-			local b = button(
-				r,
-				if has then "Fitted" elseif view.dirty < price then "Can't afford" elseif swap then `Swap · {Theme.money(price)}` else `Fit · {Theme.money(price)}`,
-				canBuy,
-				UDim2.new(1, 0, 0, 6)
-			)
-			if has then
-				b.TextColor3 = C.Cash
-			end
-			b.Activated:Connect(function()
-				if canBuy then
-					attempt(function()
-						return buyMod:InvokeServer(car.type, mod.id)
-					end, function()
-						HudController.notify("cash", `{mod.name} fitted to your {car.type}`, `-{Theme.money(price)} dirty. Your {car.type} has it from now on.`, 6)
-					end)
-				end
+	local pick = tryPaint
+	local able = pick ~= nil and view.clean >= view.paintPrice
+	local buy = Theme.button({
+		Name = "BuyPaint",
+		Text = if not pick then "Tap a color to see it on the car"
+			elseif able then `Paint them · {Theme.money(view.paintPrice)}`
+			else `Paint costs {Theme.money(view.paintPrice)} clean`,
+		TextSize = 14,
+		Size = UDim2.new(1, 0, 0, 32),
+		Position = UDim2.fromOffset(0, 62),
+		BackgroundColor3 = if able then C.Accent else C.PanelRaised,
+		TextColor3 = if able then C.OnAccent else C.TextDim,
+		AutoButtonColor = able,
+		Parent = extras,
+	})
+	buy.Activated:Connect(function()
+		if able and pick then
+			attempt(function()
+				return buyPaint:InvokeServer(pick)
+			end, function()
+				tryPaint = nil
+				HudController.notify("cash", "New paint", `-{Theme.money(view.paintPrice)} clean. Your next car comes in it.`, 5)
+				return "Painted. Your next car comes in it."
 			end)
 		end
-	end
-	if order == 0 then
-		Theme.label({
-			Text = "You don't own a car they'll work on. Buy one at Pinehaven Motors next door.",
-			TextSize = 12,
-			TextColor3 = C.TextDim,
-			TextWrapped = true,
-			Size = UDim2.new(1, 0, 0, 40),
-			Parent = body,
-		})
-	end
+	end)
 end
 
--- A boat or plane office: the one type it deals in, what it costs, and buy, repair or take out.
-local CRAFT_BLURB = {
-	Boat = "Fast hull, big hold. Runs on water only: boat contracts pay well over a van.",
-	Plane = "Bush plane with a cargo hatch. Plane drops pay the most of any contract.",
-}
-local function paintCraft(view: DealerView)
-	local vehicleType = office and office:GetAttribute("VehicleType")
-	local craft: CraftView? = nil
-	for _, c in view.craft or {} do
-		if c.type == vehicleType then
-			craft = c
+-- The garage's parts, two to a row. The one tapped shows in the bars; the big button fits it.
+local function paintMods(view: DealerView, item: Item)
+	local car = item.car :: CarView
+	local i = 0
+	local cell = (INNER - 8) / 2
+	for _, mod in GARAGE_MODS do
+		local only = (PARTS :: any)[mod.id]
+		if only and only.Class and only.Class ~= car.class then
+			continue
 		end
+		local has = item.mods[mod.id] == true
+		local chosen = tryMod == mod.id
+		local tile = Theme.button({
+			Name = `Mod_{mod.id}`,
+			Text = "",
+			Size = UDim2.fromOffset(cell, 34),
+			Position = UDim2.fromOffset((i % 2) * (cell + 8), (i // 2) * 41),
+			BackgroundColor3 = if chosen then C.Accent else C.PanelRaised,
+			Parent = extras,
+		})
+		i += 1
+		Theme.label({ Text = mod.name, TextSize = 13, TextColor3 = if chosen then C.OnAccent else C.Text, Size = UDim2.new(1, -62, 1, 0), Position = UDim2.fromOffset(10, 0), Parent = tile })
+		Theme.label({
+			Text = if has then "Fitted" else Theme.money(modPrice(mod.id)),
+			TextSize = 12,
+			TextColor3 = if chosen then C.OnAccent elseif has then C.Cash else C.TextDim,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Size = UDim2.fromOffset(56, 34),
+			Position = UDim2.new(1, -64, 0, 0),
+			Parent = tile,
+		})
+		tile.Activated:Connect(function()
+			tryMod = if has or chosen then nil else mod.id
+			setStatus(if has then `Your {item.type} has it already` else "")
+			paint()
+		end)
 	end
-	if not craft then
-		setStatus("Closed", C.Danger)
+	local pick
+	for _, mod in GARAGE_MODS do
+		pick = if mod.id == tryMod then mod else pick
+	end
+	if not pick then
+		setAction("Pick something to fit", false)
 		return
 	end
-	local c = craft :: CraftView
-	local what = string.lower(c.type)
-	local info = row(1, 92)
-	Theme.label({ Text = c.type, Font = F.Bold, TextSize = 17, Size = UDim2.new(1, 0, 0, 20), Parent = info })
-	Theme.label({
-		Text = CRAFT_BLURB[c.type] or "",
-		TextSize = 12,
-		TextColor3 = C.TextDim,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Size = UDim2.new(1, 0, 0, 32),
-		Position = UDim2.fromOffset(0, 22),
-		Parent = info,
-	})
-	Theme.label({
-		Text = if c.owned then "You own one" else `{Theme.money(c.price)} clean · {c.rankName}s only`,
-		TextSize = 12,
-		Font = F.Bold,
-		TextColor3 = if c.owned then C.Cash elseif c.rankOk then C.Text else C.Danger,
-		Size = UDim2.new(1, 0, 0, 14),
-		Position = UDim2.fromOffset(0, 60),
-		Parent = info,
-	})
+	local id, name = pick.id, pick.name
+	blurbLabel.Text = pick.blurb
+	local price = modPrice(id)
+	local swap = (id == "offroad" and item.mods.sports == true) or (id == "sports" and item.mods.offroad == true)
+	if view.dirty < price then
+		setAction(`Costs {Theme.money(price)} dirty`, false)
+		return
+	end
+	setAction(`{if swap then "Swap tires" else "Fit it"} · {Theme.money(price)}`, true, function()
+		attempt(function()
+			return buyMod:InvokeServer(item.type, id)
+		end, function()
+			tryMod = nil
+			HudController.notify("cash", `{name} fitted to your {item.type}`, `-{Theme.money(price)} dirty. Your {item.type} has it from now on.`, 6)
+			return `{name} fitted`
+		end)
+	end)
+end
 
-	local actions = row(2, 44)
-	if not c.owned then
-		local canBuy = c.rankOk and view.clean >= c.price
-		local label = if not c.rankOk then `{c.rankName}s only` elseif view.clean < c.price then "Can't afford" else `Buy · {Theme.money(c.price)}`
-		local b = button(actions, label, canBuy, UDim2.new(1, 0, 0, 0))
-		b.Size = UDim2.new(1, 0, 0, 28)
-		b.Activated:Connect(function()
-			if canBuy then
-				attempt(function()
-					return buyCar:InvokeServer(c.type)
-				end, function()
-					HudController.notify("cash", `Bought a {what}`, `-{Theme.money(c.price)} clean. Take it out right here whenever you need it.`, 6)
-				end)
-			end
-		end)
-	elseif c.wrecked then
-		local canRepair = view.clean >= c.repairPrice
-		local b = button(actions, if canRepair then `Repair · {Theme.money(c.repairPrice)}` else `Repair costs {Theme.money(c.repairPrice)}`, canRepair, UDim2.new(1, 0, 0, 0))
-		b.Size = UDim2.new(1, 0, 0, 28)
-		b.Activated:Connect(function()
-			if canRepair then
-				attempt(function()
-					return repairCraft:InvokeServer(c.type)
-				end, function()
-					HudController.notify("cash", `{c.type} repaired`, `-{Theme.money(c.repairPrice)} clean. It's ready to go out.`, 5)
-				end)
-			end
-		end)
+local function paintBuying(view: DealerView, item: Item)
+	local car = item.car :: CarView
+	paintColors(view)
+	if car.owned then
+		setAction("You own this one", false)
+	elseif view.clean < car.price then
+		setAction(`{Theme.money(car.price)} · {Theme.money(car.price - view.clean)} short`, false)
 	else
-		local b = button(actions, `Take the {what} out`, c.rankOk, UDim2.new(1, 0, 0, 0))
-		b.Size = UDim2.new(1, 0, 0, 28)
-		b.Activated:Connect(function()
-			if c.rankOk then
-				attempt(function()
-					return takeOutCraft:InvokeServer(c.type)
-				end, function()
-					DealerController.close()
-				end)
-			end
+		setAction(`Buy · {Theme.money(car.price)}`, true, function()
+			attempt(function()
+				return buyCar:InvokeServer(car.type)
+			end, function()
+				HudController.notify("cash", `Bought a {car.type}`, `-{Theme.money(car.price)} clean. Bring it out at any parking lot's car kiosk.`, 6)
+				return `The {car.type} is yours. Bring it out at any car kiosk.`
+			end)
 		end)
 	end
 end
 
--- v0.10 a parking lot's kiosk: the cars you own, each a tap away
-local function paintKiosk(view: DealerView)
-	local order = 0
-	for _, car in view.cars do
-		if not car.owned then
-			continue
-		end
-		order += 1
-		local r = row(order, 52)
-		Theme.label({ Text = car.type, Font = F.Bold, TextSize = 15, Size = UDim2.new(1, -120, 0, 18), Parent = r })
-		local fitted = {}
-		for _, mod in { "boost", "offroad", "sports", "brakes" } do
-			if (car.mods and car.mods[mod]) or (mod == "boost" and car.boost) then
-				table.insert(fitted, mod)
-			end
-		end
-		Theme.label({
-			Text = if #fitted > 0 then `Fitted: {table.concat(fitted, ", ")}` else "Stock",
-			TextSize = 12,
-			TextColor3 = C.TextDim,
-			Size = UDim2.new(1, -120, 0, 14),
-			Position = UDim2.fromOffset(0, 19),
-			Parent = r,
-		})
-		local b = button(r, "Bring it out", true, UDim2.new(1, 0, 0, 4))
-		b.Activated:Connect(function()
+local function paintCraft(view: DealerView, item: Item)
+	local c = item.craft :: CraftView
+	local what = string.lower(c.type)
+	if not c.rankOk then
+		setAction(`{c.rankName}s only`, false)
+	elseif not c.owned and view.clean < c.price then
+		setAction(`{Theme.money(c.price)} · {Theme.money(c.price - view.clean)} short`, false)
+	elseif not c.owned then
+		setAction(`Buy · {Theme.money(c.price)}`, true, function()
 			attempt(function()
-				return kioskTakeOut:InvokeServer(car.type)
+				return buyCar:InvokeServer(c.type)
+			end, function()
+				HudController.notify("cash", `Bought a {what}`, `-{Theme.money(c.price)} clean. Take it out right here whenever you need it.`, 6)
+				return `The {what} is yours. Take it out right here.`
+			end)
+		end)
+	elseif c.wrecked then
+		setStatus(`Your {what} is wrecked.`, C.Danger)
+		setAction(`Repair · {Theme.money(c.repairPrice)}`, view.clean >= c.repairPrice, function()
+			attempt(function()
+				return repairCraft:InvokeServer(c.type)
+			end, function()
+				HudController.notify("cash", `{c.type} repaired`, `-{Theme.money(c.repairPrice)} clean. It's ready to go out.`, 5)
+				return "Good as new"
+			end)
+		end)
+	else
+		setAction(`Take the {what} out`, true, function()
+			attempt(function()
+				return takeOutCraft:InvokeServer(c.type)
 			end, function()
 				DealerController.close()
+				return nil
 			end)
 		end)
 	end
-	if order == 0 then
-		Theme.label({ LayoutOrder = 1, Text = "You don't own a car yet. Buy one at Pinehaven Motors.", TextWrapped = true, TextSize = 13, Size = UDim2.new(1, 0, 0, 40), Parent = body })
+end
+
+local function paintKiosk(item: Item)
+	setAction("Bring it out", true, function()
+		attempt(function()
+			return kioskTakeOut:InvokeServer(item.type)
+		end, function()
+			DealerController.close()
+			return nil
+		end)
+	end)
+end
+
+-- What the mods fitted are called, for a kiosk's blurb.
+local function fittedLine(mods: { [string]: boolean }): string
+	local names = {}
+	for _, mod in GARAGE_MODS do
+		if mods[mod.id] then
+			table.insert(names, string.lower(mod.name))
+		end
+	end
+	return if #names > 0 then `Fitted: {table.concat(names, ", ")}` else ""
+end
+
+local function listItems(view: DealerView): { Item }
+	local list: { Item } = {}
+	if mode == "craft" then
+		local vehicleType = place and place:GetAttribute("VehicleType")
+		for _, c in view.craft or {} do
+			if c.type == vehicleType then
+				table.insert(list, { type = c.type, tag = if c.owned then "Yours" else `{c.rankName}s only`, blurb = CRAFT_BLURB[c.type] or "", mods = {}, craft = c })
+			end
+		end
+		return list
+	end
+	local here = view.shop or Config.Dealership.DefaultShop
+	for _, car in view.cars do
+		-- (v0.10 a showroom sells only its own cars: Pinehaven Motors, or Joule Exotics' supercars)
+		local shown = if mode == "dealer" then (car.shop or Config.Dealership.DefaultShop) == here else car.owned
+		if shown then
+			local mods = table.clone(car.mods or {})
+			mods.boost = car.boost or mods.boost or nil
+			local fitted = fittedLine(mods)
+			table.insert(list, {
+				type = car.type,
+				tag = if mode == "dealer" and car.owned then "Yours" elseif car.class == "supercar" then "Supercar" elseif car.type == "Van" then "Hauler" else "Everyday",
+				blurb = if mode ~= "dealer" and fitted ~= "" then fitted else (car.blurb or ""),
+				-- a new one comes stock
+				mods = if mode == "dealer" then {} else mods,
+				car = car,
+			})
+		end
+	end
+	return list
+end
+
+local function carColor(view: DealerView): Color3
+	return if tryPaint then Palette.CarColors[tryPaint] else view.color
+end
+
+-- Fills the panel in for the vehicle on show.
+paint = function()
+	local view, item = latest, items[index]
+	if not view or not item or not mode then
+		return
+	end
+	nameLabel.Text = item.type
+	navName.Text = item.type
+	navCount.Text = if #items > 1 then `{index} of {#items}` else ""
+	tagChip.Text = string.upper(item.tag)
+	tagChip.TextColor3 = if item.tag == "Yours" then C.Cash else C.TextDim
+	blurbLabel.Text = item.blurb
+	wallet.Text = if mode == "garage" then `{Theme.money(view.dirty)} dirty` else `{Theme.money(view.clean)} clean`
+	wallet.TextColor3 = if mode == "garage" then C.HeatLow else C.Cash
+	for _, arrow in arrows do
+		arrow.Visible = #items > 1
+	end
+	paintStats(item)
+	clearExtras()
+	if mode == "garage" then
+		paintMods(view, item)
+	elseif mode == "craft" then
+		paintCraft(view, item)
+	elseif mode == "kiosk" then
+		paintKiosk(item)
+	else
+		paintBuying(view, item)
+	end
+	ShowroomStage.dress(carColor(view), item.mods.aero == true or tryMod == "aero")
+end
+
+local function show(at: number, from: number)
+	local view = latest
+	if #items == 0 or not view then
+		return
+	end
+	index = (at - 1) % #items + 1
+	tryMod = nil
+	setStatus("")
+	local item = items[index]
+	ShowroomStage.show(item.type, carColor(view), item.mods.aero == true, from)
+	paint()
+end
+
+local function turnTo(by: number)
+	if mode and #items > 1 and not busy then
+		show(index + by, by)
 	end
 end
 
@@ -425,121 +513,419 @@ refresh = function()
 	if mode ~= current then
 		return
 	end
-	clear()
 	if not ok or typeof(view) ~= "table" then
 		setStatus("No signal. Try again.", C.Danger)
 		return
 	end
-	local v = view :: any
-	subtitle.Text = if current == "garage"
-		then `Dirty cash {Theme.money(v.dirty)} · no questions asked`
-		elseif current == "kiosk" then "Pick a car. It's brought to a bay here."
-		else `Clean money {Theme.money(v.clean)}`
-	if current == "kiosk" then
-		paintKiosk(v)
-	elseif current == "garage" then
-		paintGarage(v)
-	elseif current == "craft" then
-		paintCraft(v)
+	local first = latest == nil
+	local held = items[index] and items[index].type
+	latest = view :: any
+	items = listItems(view :: any)
+	if #items == 0 then
+		nameLabel.Text = "Nothing here"
+		blurbLabel.Text = if current == "craft" then "The office is closed." else "You don't own a car yet. Buy one at Pinehaven Motors."
+		setAction("Close", true, DealerController.close)
+		return
+	end
+	index = 1
+	for i, item in items do
+		index = if item.type == held then i else index
+	end
+	if first then
+		show(index, 1)
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+			GuiService.SelectedObject = action
+		end
 	else
-		paintShowroom(v)
+		paint()
 	end
 end
 
-function DealerController.open(which: string, at: BasePart?)
-	mode = which
-	office = at
-	title.Text = if which == "garage"
-		then "Back-lot garage"
-		elseif which == "craft" and at then `{(at:GetAttribute("Lot") :: string?) or at.Name} office`
-		elseif which == "kiosk" and at then (at:GetAttribute("Lot") :: string?) or "Parking"
-		elseif at then (at:GetAttribute("Shop") :: string?) or Config.Dealership.DefaultShop
-		else Config.Dealership.DefaultShop
+---------------------------------------------------------------------------------------------------
+-- Opening and closing
+---------------------------------------------------------------------------------------------------
+
+-- Fits the panel and the vehicle to the screen: side by side, or one over the other on a tall one.
+local function layout()
+	local space = gui.AbsoluteSize
+	if space.X < 1 or space.Y < 1 then
+		return
+	end
+	if space.X > space.Y * 1.1 then
+		local scale = math.clamp(math.min((space.Y - 32) / height, space.X * 0.42 / WIDTH), 0.5, 1.25)
+		panelScale.Scale = scale
+		panel.AnchorPoint = Vector2.new(0, 0.5)
+		panel.Position = UDim2.new(0, math.max(16, space.X * 0.03), 0.5, 0)
+		local taken = (math.max(16, space.X * 0.03) + WIDTH * scale + 12) / space.X
+		nav.Position = UDim2.new(taken + (1 - taken) / 2, 0, 1, -18)
+		navScale.Scale = math.clamp(scale, 0.7, 1.15)
+		-- (a little over the middle, clear of its name)
+		ShowroomStage.frame(taken, 0.1, 1 - taken, 0.72)
+	else
+		local scale = math.clamp(math.min((space.X - 24) / WIDTH, space.Y * 0.56 / height), 0.5, 1.4)
+		panelScale.Scale = scale
+		panel.AnchorPoint = Vector2.new(0.5, 1)
+		panel.Position = UDim2.new(0.5, 0, 1, -12)
+		local taken = (height * scale + 24) / space.Y
+		nav.Position = UDim2.new(0.5, 0, 1 - taken, -4)
+		navScale.Scale = math.clamp(scale, 0.7, 1)
+		ShowroomStage.frame(0, taken + 0.07, 0.94, (1 - taken) * 0.8)
+	end
+end
+
+-- Clears the screen of the rest of the game and holds the character still. Returns what undoes it.
+local function clearScreen(): () -> ()
+	local hidden: { ScreenGui } = {}
+	for _, other in player:WaitForChild("PlayerGui"):GetChildren() do
+		if other:IsA("ScreenGui") and other ~= gui and other.Enabled then
+			other.Enabled = false
+			table.insert(hidden, other)
+		end
+	end
+	local core: { Enum.CoreGuiType } = {}
+	for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat, Enum.CoreGuiType.Backpack } do
+		if StarterGui:GetCoreGuiEnabled(kind) then
+			table.insert(core, kind)
+			StarterGui:SetCoreGuiEnabled(kind, false)
+		end
+	end
+	local prompts = ProximityPromptService.Enabled
+	ProximityPromptService.Enabled = false
+	local touch = GuiService.TouchControlsEnabled
+	GuiService.TouchControlsEnabled = false
+	-- (held on this client only; the server still sees where it stands)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and root.Anchored then
+		root = nil
+	end
+	if root then
+		root.Anchored = true
+	end
+	return function()
+		for _, other in hidden do
+			other.Enabled = true
+		end
+		for _, kind in core do
+			StarterGui:SetCoreGuiEnabled(kind, true)
+		end
+		ProximityPromptService.Enabled = prompts
+		GuiService.TouchControlsEnabled = touch
+		if root then
+			root.Anchored = false
+		end
+	end
+end
+
+function DealerController.open(which: Mode, at: BasePart?)
+	if mode then
+		return
+	end
+	mode, place = which, at
+	latest, items, index = nil, {}, 1
+	tryPaint, tryMod = nil, nil
+	local shop = at and (at:GetAttribute("Shop") :: string?)
+	local lot = at and (at:GetAttribute("Lot") :: string?)
+	shopLabel.Text = string.upper(
+		if which == "garage" then "Back-lot garage"
+			elseif which == "craft" then lot or "Office"
+			elseif which == "kiosk" then lot or "Parking"
+			else shop or Config.Dealership.DefaultShop
+	)
+	nameLabel.Text, navName.Text, navCount.Text, tagChip.Text, blurbLabel.Text, wallet.Text = "", "", "", "", "", ""
+	for _, row in statRows do
+		row.frame.Visible = false
+	end
+	clearExtras()
+	setAction("...", false)
 	setStatus("")
-	-- (a kiosk lists only the few cars you own)
-	panel.Size = UDim2.fromOffset(340, if which == "kiosk" then 250 else 400)
-	panel.Visible = true
+	hint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Right stick to turn it" else "Drag to turn it"
+	putBack = clearScreen()
+	height = if which == "dealer" or which == "garage" then TALL else SHORT
+	panel.Size = UDim2.fromOffset(WIDTH, height)
+	extras.Visible = height == TALL
+	layout()
+	gui.Enabled = true
+	local exotics = shop ~= nil and shop ~= Config.Dealership.DefaultShop
+	ShowroomStage.open({
+		accent = ACCENT[if which == "dealer" and exotics then "exotics" else which],
+		water = which == "craft" and at ~= nil and at:GetAttribute("VehicleType") == "Boat",
+	})
 	task.spawn(refresh)
 end
 
 function DealerController.close()
-	mode = nil
-	office = nil
-	panel.Visible = false
+	if not mode then
+		return
+	end
+	mode, place, latest = nil, nil, nil
+	gui.Enabled = false
+	GuiService.SelectedObject = nil
+	ShowroomStage.close()
+	if putBack then
+		putBack()
+		putBack = nil
+	end
+end
+
+function DealerController.isOpen(): boolean
+	return mode ~= nil
+end
+
+---------------------------------------------------------------------------------------------------
+-- Building it
+---------------------------------------------------------------------------------------------------
+
+-- A fat arrowhead of two bars pointing right (1) or left (-1).
+local function chevron(parent: GuiObject, side: number)
+	for _, up in { -1, 1 } do
+		Theme.new("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, side * 1, 0.5, up * 5.5),
+			Size = UDim2.fromOffset(18, 6),
+			Rotation = -45 * up * side,
+			Parent = parent,
+		}, { Theme.corner(3) })
+	end
+end
+
+local function buildPanel()
+	panel = Theme.panel({ Name = "Panel", Active = true, Size = UDim2.fromOffset(WIDTH, TALL), BackgroundTransparency = 0.06, Parent = gui })
+	panelScale = Theme.new("UIScale", { Parent = panel })
+	Theme.padding(18, 16).Parent = panel
+	shopLabel = Theme.caption("", { TextSize = 13, Size = UDim2.new(1, -130, 0, 16), Parent = panel })
+	wallet = Theme.label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(150, 16), Parent = panel })
+	nameLabel = Theme.label({ Font = F.Display, TextSize = 38, Size = UDim2.new(1, -96, 0, 40), Position = UDim2.fromOffset(0, 24), Parent = panel })
+	tagChip = Theme.label({
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundTransparency = 0,
+		BackgroundColor3 = C.Track,
+		AutomaticSize = Enum.AutomaticSize.X,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 33),
+		Size = UDim2.fromOffset(0, 22),
+		Parent = panel,
+	})
+	Theme.corner(11).Parent = tagChip
+	Theme.padding(10, 0).Parent = tagChip
+	blurbLabel = Theme.label({ TextSize = 14, TextColor3 = C.TextDim, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 68), Parent = panel })
+
+	-- the stats: a name, five segments and the figure
+	local stats = Theme.new("Frame", { Name = "Stats", BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 186), Position = UDim2.fromOffset(0, 110), Parent = panel }, { Theme.corner(12), Theme.padding(12, 9) })
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, VerticalFlex = Enum.UIFlexAlignment.SpaceBetween, Parent = stats })
+	for i = 1, 6 do
+		local frame = Theme.new("Frame", { Name = `Stat{i}`, LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = stats })
+		local name = Theme.label({ TextSize = 15, Size = UDim2.fromOffset(104, 24), Parent = frame })
+		local segments = {}
+		for k = 1, 5 do
+			table.insert(segments, Theme.new("Frame", { Name = `Bar{k}`, BorderSizePixel = 0, BackgroundColor3 = C.Track, Size = UDim2.fromOffset(18, 13), Position = UDim2.fromOffset(106 + (k - 1) * 21, 6), Parent = frame }, { Theme.corner(4) }))
+		end
+		local text = Theme.label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(96, 24), Parent = frame })
+		table.insert(statRows, { frame = frame, name = name, text = text, segments = segments })
+	end
+
+	extras = Theme.new("Frame", { Name = "Extras", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 118), Position = UDim2.fromOffset(0, 308), Parent = panel })
+	statusLabel = Theme.label({ TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -56), Size = UDim2.new(1, 0, 0, 16), Parent = panel })
+	action = Theme.button({ Name = "Action", TextSize = 21, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 50), Parent = panel })
+	action.Activated:Connect(function()
+		if onAction and not busy then
+			onAction()
+		end
+	end)
+end
+
+local function buildStageControls()
+	-- the whole screen behind the panel turns the vehicle
+	local pad = Theme.new("TextButton", { Name = "TurnPad", Text = "", AutoButtonColor = false, Selectable = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = gui })
+	local dragging: InputObject? = nil
+	local last = Vector3.zero
+	pad.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging, last = input, input.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		local held = dragging
+		if not mode then
+			return
+		elseif input.UserInputType == Enum.UserInputType.MouseWheel then
+			ShowroomStage.zoom(if input.Position.Z > 0 then 0.9 else 1.1)
+		elseif held and (input == held or (held.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+			local moved = input.Position - last
+			last = input.Position
+			ShowroomStage.turn(moved.X, moved.Y)
+			hint.Visible = false
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input == dragging or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = nil
+		end
+	end)
+	local pinched = 1
+	pad.TouchPinch:Connect(function(_, scale: number, _, state: Enum.UserInputState)
+		if state == Enum.UserInputState.Begin then
+			pinched = 1
+		end
+		dragging = nil
+		ShowroomStage.zoom(pinched / math.max(scale, 0.01))
+		pinched = scale
+	end)
+	-- a gamepad's right stick
+	RunService.Heartbeat:Connect(function(dt)
+		if not mode or UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
+			return
+		end
+		for _, input in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+			if input.KeyCode == Enum.KeyCode.Thumbstick2 and input.Position.Magnitude > 0.2 then
+				ShowroomStage.turn(input.Position.X * dt * 320, -input.Position.Y * dt * 320)
+			end
+		end
+	end)
+
+	-- under it: the arrows with its name between them
+	nav = Theme.new("Frame", { Name = "Nav", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(340, 72), Parent = gui })
+	navScale = Theme.new("UIScale", { Parent = nav })
+	navName = Theme.label({ Font = F.Display, TextSize = 32, TextStrokeTransparency = 0, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 34), Position = UDim2.fromOffset(60, 0), Parent = nav })
+	navCount = Theme.label({ TextSize = 14, TextStrokeTransparency = 0.4, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 16), Position = UDim2.fromOffset(60, 34), Parent = nav })
+	hint = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, TextStrokeTransparency = 0.5, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 16), Position = UDim2.fromOffset(60, 53), Parent = nav })
+	for _, side in { -1, 1 } do
+		local arrow = Theme.button({
+			Name = if side == 1 then "Next" else "Previous",
+			Text = "",
+			BackgroundColor3 = C.Police,
+			AnchorPoint = Vector2.new(if side == 1 then 1 else 0, 0),
+			Position = UDim2.fromScale(if side == 1 then 1 else 0, 0),
+			Size = UDim2.fromOffset(54, 54),
+			Parent = nav,
+		})
+		chevron(arrow, side)
+		arrow.Activated:Connect(function()
+			turnTo(side)
+		end)
+		table.insert(arrows, arrow)
+	end
+
+	close = Theme.button({
+		Name = "Close",
+		Text = "Close",
+		TextSize = 18,
+		BackgroundColor3 = C.HeatHigh,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -18, 0, 16),
+		Size = UDim2.fromOffset(92, 42),
+		Parent = gui,
+	})
+	close.Activated:Connect(DealerController.close)
+end
+
+-- Its keys: the arrows for the next and last one, and out.
+local KEYS: { [Enum.KeyCode]: () -> () } = {
+	[Enum.KeyCode.Right] = function()
+		turnTo(1)
+	end,
+	[Enum.KeyCode.D] = function()
+		turnTo(1)
+	end,
+	[Enum.KeyCode.ButtonR1] = function()
+		turnTo(1)
+	end,
+	[Enum.KeyCode.Left] = function()
+		turnTo(-1)
+	end,
+	[Enum.KeyCode.A] = function()
+		turnTo(-1)
+	end,
+	[Enum.KeyCode.ButtonL1] = function()
+		turnTo(-1)
+	end,
+	[Enum.KeyCode.Escape] = function()
+		DealerController.close()
+	end,
+	[Enum.KeyCode.Backspace] = function()
+		DealerController.close()
+	end,
+	[Enum.KeyCode.ButtonB] = function()
+		DealerController.close()
+	end,
+}
+
+local TAG_OF: { [string]: string } = {
+	dealer = Config.Tags.Dealer,
+	garage = Config.Tags.ChopShop,
+	craft = Config.Tags.CraftDealer,
+	kiosk = Config.Tags.CarKiosk,
+}
+
+-- Anything that happens to the player while they look puts them back in the street.
+local function watch(character: Model)
+	local humanoid = character:WaitForChild("Humanoid", 20) :: Humanoid?
+	if not humanoid then
+		return
+	end
+	local health = humanoid.Health
+	humanoid.HealthChanged:Connect(function(now)
+		if now < health - 0.5 then
+			DealerController.close()
+		end
+		health = now
+	end)
+	humanoid.Died:Connect(DealerController.close)
 end
 
 function DealerController.init()
-	local gui = Theme.new("ScreenGui", {
+	gui = Theme.new("ScreenGui", {
 		Name = "Dealer",
 		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 15,
+		Enabled = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Parent = player:WaitForChild("PlayerGui"),
 	})
-	panel = Theme.panel({
-		Name = "Panel",
-		Visible = false,
-		Size = UDim2.fromOffset(340, 400),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Parent = gui,
-	})
-	Theme.padding(16).Parent = panel
-	title = Theme.label({ Font = F.Bold, TextSize = 22, Size = UDim2.new(1, -40, 0, 26), Parent = panel })
-	subtitle = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, -40, 0, 16), Position = UDim2.fromOffset(0, 28), Parent = panel })
-	local close = Theme.closeButton({
-		Size = UDim2.fromOffset(30, 30),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Parent = panel,
-	})
-	close.Activated:Connect(DealerController.close)
-	body = Theme.new("ScrollingFrame", {
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 1, -76),
-		Position = UDim2.fromOffset(0, 54),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		ScrollBarThickness = 3,
-		Parent = panel,
-	})
-	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = body })
-	statusLabel = Theme.label({ TextSize = 12, Size = UDim2.new(1, 0, 0, 16), AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Parent = panel })
+	buildStageControls()
+	buildPanel()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if mode then
+			layout()
+		end
+	end)
 
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		local parent = prompt.Parent
-		if parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.Dealer) then
-			DealerController.open("dealer", parent)
-		elseif parent and CollectionService:HasTag(parent, Config.Tags.ChopShop) then
-			DealerController.open("garage")
-		elseif parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.CraftDealer) then
-			DealerController.open("craft", parent)
-		elseif parent and parent:IsA("BasePart") and CollectionService:HasTag(parent, Config.Tags.CarKiosk) then
-			DealerController.open("kiosk", parent)
+		if not parent or not parent:IsA("BasePart") then
+			return
+		end
+		for which, tag in TAG_OF do
+			if CollectionService:HasTag(parent, tag) then
+				DealerController.open(which :: Mode, parent)
+				return
+			end
 		end
 	end)
-	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if not gameProcessed and input.KeyCode == Enum.KeyCode.Escape and mode then
-			DealerController.close()
+	UserInputService.InputBegan:Connect(function(input)
+		local run = if mode then KEYS[input.KeyCode] else nil
+		if run then
+			run()
 		end
 	end)
-	-- walking away closes it
+	player:GetAttributeChangedSignal("JailSeconds"):Connect(DealerController.close)
+	player.CharacterAdded:Connect(watch)
+	player.CharacterRemoving:Connect(DealerController.close)
+	if player.Character then
+		task.spawn(watch, player.Character)
+	end
+	-- being taken away from the counter closes it
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
-			if mode then
+			local here = place
+			if mode and here then
 				local character = player.Character
-				local tag = if mode == "garage"
-					then Config.Tags.ChopShop
-					elseif mode == "craft" then Config.Tags.CraftDealer
-					elseif mode == "kiosk" then Config.Tags.CarKiosk
-					else Config.Tags.Dealer
-				local near = false
-				for _, part in CollectionService:GetTagged(tag) do
-					if character and part:IsA("BasePart") and (part.Position - character:GetPivot().Position).Magnitude <= Config.Dealership.Reach + 6 then
-						near = true
-					end
-				end
-				if not near then
+				if not character or (here.Position - character:GetPivot().Position).Magnitude > Config.Dealership.Reach + 6 then
 					DealerController.close()
 				end
 			end

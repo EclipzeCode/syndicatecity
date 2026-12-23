@@ -3323,6 +3323,34 @@ local function polishTests(services, player)
 		stats.Contracts.Value = before
 	end
 
+	-- the showroom: a model of everything sold, and stats that rate it from 1 to 5
+	local Stats = require(ReplicatedStorage.Shared.VehicleStats)
+	local stock = ReplicatedStorage:FindFirstChild("Showroom")
+	local function rated(vehicleType: string, mods): { [string]: any }
+		local by = {}
+		for _, stat in Stats.of(vehicleType, mods) do
+			by[stat.id] = stat
+		end
+		return by
+	end
+	for _, vehicleType in { "Sedan", "Van", "Kestrel", "Seraph", "Voltaic", "Boat", "Plane" } do
+		local model = stock and stock:FindFirstChild(vehicleType)
+		local loose = 0
+		for _, d in if model then model:GetDescendants() else {} do
+			loose += if (d:IsA("BasePart") and (not d.Anchored or d.CanCollide)) or d:IsA("Constraint") or d:IsA("LuaSourceContainer") then 1 else 0
+		end
+		check(`the {vehicleType} is in the showroom, only to look at`, model ~= nil and #model:GetChildren() > 5 and loose == 0, loose)
+		local fine = true
+		for _, stat in Stats.of(vehicleType) do
+			fine = fine and stat.bars >= 1 and stat.bars <= 5 and stat.bars % 1 == 0 and stat.text ~= ""
+		end
+		check(`the {vehicleType}'s stats rate it`, fine and #Stats.of(vehicleType) >= 5)
+	end
+	check("a supercar rates over a sedan", rated("Voltaic").speed.bars > rated("Sedan").speed.bars and rated("Voltaic").grip.bars > rated("Van").grip.bars)
+	check("a part shows in the stats", rated("Sedan", { brakes = true }).brakes.bars > rated("Sedan").brakes.bars and rated("Sedan", { offroad = true }).offroad.bars > rated("Sedan").offroad.bars)
+	local swapped = Stats.with({ sports = true, boost = true }, "offroad")
+	check("and new tires replace the others there too", swapped.offroad and swapped.boost and not swapped.sports)
+
 	local S = services.SettingsService
 	check("gear switches start on", S.enabled(player, "scanner") and S.enabled(player, "compartment"))
 	check("switches only take on or off", not S.set(player, "scanner", "no") and not S.set(player, "volume", true))

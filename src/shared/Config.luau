@@ -1209,8 +1209,8 @@ local Config = {
 	-- from the phone's Bank app. Price 0 means everyone has it.
 	Dealership = {
 		Cars = {
-			{ Type = "Sedan", Price = 0 },
-			{ Type = "Van", Price = 8000 },
+			{ Type = "Sedan", Price = 0, Blurb = "Four doors, no questions. Does a bit of everything." },
+			{ Type = "Van", Price = 8000, Blurb = "Slow, but it hauls: van contracts need one, and they pay more." },
 			-- v0.10 supercars: sold only at Joule Exotics (its counter's Shop attribute)
 			{ Type = "Kestrel", Price = 45000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
 			{ Type = "Seraph", Price = 75000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },

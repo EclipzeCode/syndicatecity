@@ -30,6 +30,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
+local CarFactory = require(script.Parent.Parent.Vehicles.CarFactory)
 
 local DEALER = Config.Dealership
 
@@ -65,6 +66,8 @@ export type DealerView = {
 	paint: number,
 	paintPrice: number,
 	boostPrice: number,
+	-- what their cars are painted now
+	color: Color3,
 	clean: number,
 	dirty: number,
 }
@@ -242,6 +245,7 @@ function DealershipService.view(player: Player): DealerView
 		paint = if data then data.paint else 0,
 		paintPrice = DEALER.PaintPrice,
 		boostPrice = DEALER.Boost.Price,
+		color = DealershipService.colorFor(player),
 		clean = EconomyService.balance(player, "clean"),
 		dirty = EconomyService.balance(player, "dirty"),
 	}
@@ -415,7 +419,21 @@ function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown
 	return true, nil
 end
 
+-- Models of everything that's sold, where the client's showroom can get at them.
+local function stockShowroom()
+	local folder = Instance.new("Folder")
+	folder.Name = "Showroom"
+	for _, car in DEALER.Cars do
+		CarFactory.display(car.Type).Parent = folder
+	end
+	for vehicleType in DEALER.Craft do
+		CarFactory.display(vehicleType).Parent = folder
+	end
+	folder.Parent = ReplicatedStorage
+end
+
 function DealershipService.init()
+	stockShowroom()
 	-- the phone can't buy anything here: the counter and the garage are in Pinehaven, in person
 	Remotes.func("GetDealer").OnServerInvoke = function(player: Player)
 		return DealershipService.view(player)
