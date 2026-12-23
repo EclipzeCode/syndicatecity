@@ -26,6 +26,7 @@ local TrafficService = require(Services.TrafficService)
 local WitnessService = require(Services.WitnessService)
 local CameraService = require(Services.CameraService)
 local WorldService = require(Services.WorldService)
+local PvpService = require(Services.PvpService)
 local MarketService = require(Services.MarketService)
 local InterrogationService = require(Services.InterrogationService)
 local JailService = require(Services.JailService)
@@ -84,6 +85,7 @@ RunStatsService.init()
 SurpriseService.init()
 PartnerService.init()
 OutfitService.init()
+PvpService.init()
 BailService.init()
 MatesService.init()
 PublicStatsService.init()
@@ -120,7 +122,7 @@ if game:GetService("RunService"):IsStudio() then
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "Debug"
 	debug.OnInvoke = function(command: string, value: number?)
-		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" or command == "sting tests" or command == "outfit tests" or command == "yard tests" then
+		if command == "test" or command == "contact" or command == "partners" or command == "heist tests" or command == "event tests" or command == "hideout tests" or command == "sting tests" or command == "outfit tests" or command == "yard tests" or command == "pvp tests" then
 			local tests = require(game:GetService("ServerStorage").Tools.ServerTests :: ModuleScript) :: any
 			return tests({
 				HeatService = HeatService,
@@ -153,6 +155,7 @@ if game:GetService("RunService"):IsStudio() then
 				OutfitService = OutfitService,
 				BailService = BailService,
 				MatesService = MatesService,
+				PvpService = PvpService,
 				RobberyService = RobberyService,
 				GuideService = GuideService,
 				TipService = TipService,
@@ -165,7 +168,7 @@ if game:GetService("RunService"):IsStudio() then
 				HeistService = HeistService,
 				EventService = EventService,
 				AdminService = AdminService,
-			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" elseif command == "outfit tests" then "outfits" elseif command == "yard tests" then "yard" else command)
+			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" elseif command == "outfit tests" then "outfits" elseif command == "yard tests" then "yard" elseif command == "pvp tests" then "pvp" else command)
 		end
 		if command == "pair" then
 			-- Invoke("pair"): the first two players paired up in a car, on a loaded job (then
@@ -191,6 +194,18 @@ if game:GetService("RunService"):IsStudio() then
 			JobService.debugLoad(host)
 			car:FindFirstChild("DriverSeat"):Sit(host.Character:FindFirstChildOfClass("Humanoid"))
 			car:FindFirstChild("PassengerSeat"):Sit(mate.Character:FindFirstChildOfClass("Humanoid"))
+			return true
+		end
+		if command == "gear" then
+			-- Invoke("gear"): everyone has one of every weapon, and a vest on
+			for _, player in game:GetService("Players"):GetPlayers() do
+				local data = PlayerDataService.get(player)
+				if data then
+					data.inventory.baton, data.inventory.shotgun, data.inventory.smoke = 1, 1, 4
+					PvpService.wearVest(player)
+					CombatService.refreshGear(player)
+				end
+			end
 			return true
 		end
 		if command == "event" then

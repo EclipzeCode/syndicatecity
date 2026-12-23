@@ -58,6 +58,8 @@ local DEFS: { [string]: Def } = {
 	BulletHitGlass = { id = "rbxassetid://9114614607", volume = 0.7, near = 10, far = 180 },
 	BulletHitLights = { id = "rbxassetid://9116279560", volume = 0.6, near = 10, far = 160 },
 	CarWrecked = { id = "rbxassetid://9120369181", volume = 0.9, near = 20, far = 350 },
+	-- a stun baton through the air
+	Swing = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, near = 6, far = 70 },
 	-- a new magazine, and the slide
 	Reload = { id = "rbxassetid://9113104509", volume = 0.7, near = 6, far = 60 },
 	-- a car breaking down (a police car shot out of action): the engine dying, then a hiss from

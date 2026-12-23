@@ -2,7 +2,8 @@
 -- Minimal shooting, kept stylized for a Mild maturity rating: hitscan shots with tracer and spark
 -- effects, no blood, and players who drop to 0 health are "knocked out" and respawn.
 -- Every player gets a pistol; it works on foot, and from the passenger seat of a partner's car
--- (shared: SeatShooting). Shots are validated and resolved on the server.
+-- (shared: SeatShooting). The rest of the gear (Shared/Weapons) comes from the black market. Shots
+-- are validated and resolved on the server; whether they can hurt a player is up to PvpService.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,10 +11,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local GearTools = require(script.Parent.Parent.Combat.GearTools)
 local HeatService = require(script.Parent.HeatService)
 
-local WEAPON = Config.Weapons.Pistol
-local TOOL_NAME = "Pistol"
+local PISTOL = Config.Weapons.Pistol
 
 type GunState = {
 	ammo: number,
@@ -23,7 +25,7 @@ type GunState = {
 
 local CombatService = {}
 
-local states: { [Player]: GunState } = {}
+local states: { [Player]: { [string]: GunState } } = {}
 local copHitListeners: { (car: Model, shooter: Player) -> () } = {}
 -- every shot a player fires: where from, and what it hit (witnesses, security cameras)
 local shotListeners: { (player: Player, origin: Vector3, result: RaycastResult?) -> () } = {}
@@ -37,119 +39,78 @@ local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
 local heatMate: ((player: Player) -> { Player })? = nil
 local rng = Random.new()
 
+-- Players against players (PvpService): hurting one if the rules allow it (whether it did), a hit on
+-- a car that may have one in it, throwing something (whether it was), how well NPCs can aim at
+-- someone there, and how many of a market item a player has.
+export type PvpHooks = {
+	hurt: (attacker: Player, victim: Player, damage: number, weapon: Weapons.Def) -> boolean,
+	hitCar: (attacker: Player, car: Model, damage: number, weapon: Weapons.Def) -> (),
+	throw: (player: Player, weapon: Weapons.Def, origin: Vector3, target: Vector3) -> boolean,
+	cover: (position: Vector3) -> number,
+	count: (player: Player, item: string) -> number,
+	-- they've gone down: whether another player did it (and it's been settled)
+	down: (player: Player) -> boolean,
+}
+local pvp: PvpHooks? = nil
+
 local shotFired = Remotes.event("ShotFired")
 local notice = Remotes.event("Notice")
+local swungEvent = Remotes.event("Swung")
 
--- `moves`: on a Weld, whose C0 can be animated, rather than fixed in place.
-local function gunPart(tool: Tool, handle: BasePart, name: string, size: Vector3, offset: CFrame, color: Color3, moves: boolean?): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CanQuery = false
-	p.Massless = true
-	p.CFrame = handle.CFrame * offset
-	if moves then
-		local weld = Instance.new("Weld")
-		weld.Part0 = handle
-		weld.Part1 = p
-		weld.C0 = offset
-		weld.Parent = p
-	else
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = handle
-		weld.Part1 = p
-		weld.Parent = p
+-- The gun's state for this player (made the first time it's asked for).
+local function stateOf(player: Player, weapon: Weapons.Def): GunState?
+	local mine = states[player]
+	if not mine then
+		return nil
 	end
-	p.Parent = tool
-	return p
+	local state = mine[weapon.Id]
+	if not state then
+		state = { ammo = weapon.MagazineSize, lastShot = 0, reloading = false }
+		mine[weapon.Id] = state
+	end
+	return state
 end
 
--- Chunky, slightly toy-like pistol built from parts (a Blender mesh replaces it later).
-local function buildPistol(): Tool
-	local tool = Instance.new("Tool")
-	tool.Name = TOOL_NAME
-	tool.ToolTip = "Pistol"
-	tool.CanBeDropped = false
-	tool.RequiresHandle = true
-	tool.Grip = CFrame.new(0, -0.45, 0.35)
-
-	local body = Color3.fromRGB(58, 60, 70)
-	local dark = Color3.fromRGB(34, 35, 42)
-	-- the frame, with everything else welded to it
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.4, 0.28, 1.75)
-	handle.Color = body
-	handle.Material = Enum.Material.SmoothPlastic
-	handle.CanCollide = false
-	handle.CanTouch = false
-	handle.CanQuery = false
-	handle.Parent = tool
-
-	local rake = CFrame.Angles(math.rad(-15), 0, 0)
-	gunPart(tool, handle, "Grip", Vector3.new(0.4, 1.05, 0.55), CFrame.new(0, -0.62, 0.55) * rake, body)
-	gunPart(tool, handle, "GripPanel", Vector3.new(0.46, 0.7, 0.36), CFrame.new(0, -0.6, 0.55) * rake, dark)
-	gunPart(tool, handle, "Mag", Vector3.new(0.34, 0.16, 0.5), CFrame.new(0, -0.62, 0.55) * rake * CFrame.new(0, -0.58, 0), dark)
-	gunPart(tool, handle, "Guard", Vector3.new(0.14, 0.1, 0.5), CFrame.new(0, -0.46, 0.02), body)
-	gunPart(tool, handle, "GuardFront", Vector3.new(0.14, 0.36, 0.1), CFrame.new(0, -0.3, -0.25), body)
-	gunPart(tool, handle, "Trigger", Vector3.new(0.1, 0.24, 0.1), CFrame.new(0, -0.24, 0.1) * CFrame.Angles(math.rad(20), 0, 0), dark)
-	gunPart(tool, handle, "Barrel", Vector3.new(0.22, 0.22, 0.5), CFrame.new(0, 0.22, -0.8), dark)
-	-- the slide, and what rides on it, are on Welds: clients run it back with each shot
-	-- (ShootingAnimation)
-	local slide = gunPart(tool, handle, "Slide", Vector3.new(0.46, 0.36, 1.9), CFrame.new(0, 0.28, 0), body:Lerp(Color3.new(1, 1, 1), 0.08), true)
-	gunPart(tool, slide, "Stripe", Vector3.new(0.48, 0.12, 1.3), CFrame.new(0, -0.02, -0.25), Color3.fromRGB(255, 176, 48), true)
-	gunPart(tool, slide, "Serrations", Vector3.new(0.49, 0.26, 0.3), CFrame.new(0, 0, 0.7), dark, true)
-	gunPart(tool, slide, "FrontSight", Vector3.new(0.08, 0.1, 0.12), CFrame.new(0, 0.22, -0.85), Color3.fromRGB(255, 176, 48), true)
-	gunPart(tool, slide, "RearSight", Vector3.new(0.3, 0.1, 0.12), CFrame.new(0, 0.22, 0.82), dark, true)
-
-	local muzzle = Instance.new("Attachment")
-	muzzle.Name = "Muzzle"
-	muzzle.Position = Vector3.new(0, 0.22, -1.08)
-	muzzle.Parent = handle
-	-- where spent casings come out
-	local port = Instance.new("Attachment")
-	port.Name = "Port"
-	port.Position = Vector3.new(0.25, 0.4, 0.1)
-	port.Parent = handle
-
-	tool:SetAttribute("Ammo", WEAPON.MagazineSize)
-	tool:SetAttribute("MagazineSize", WEAPON.MagazineSize)
-	return tool
-end
-
-local function getTool(player: Player): Tool?
-	local character = player.Character
-	local tool = character and character:FindFirstChild(TOOL_NAME)
+local function toolNamed(player: Player, id: string): Tool?
+	local character, backpack = player.Character, player:FindFirstChildOfClass("Backpack")
+	local tool = (character and character:FindFirstChild(id)) or (backpack and backpack:FindFirstChild(id))
 	return if tool and tool:IsA("Tool") then tool else nil
 end
 
-local function setAmmo(player: Player, ammo: number)
-	local state = states[player]
+local function setAmmo(player: Player, weapon: Weapons.Def, state: GunState, ammo: number)
 	state.ammo = ammo
-	local tool = getTool(player) or (player:FindFirstChild("Backpack") and player.Backpack:FindFirstChild(TOOL_NAME))
+	local tool = toolNamed(player, weapon.Id)
 	if tool then
 		tool:SetAttribute("Ammo", ammo)
 	end
 end
 
 local function reload(player: Player)
-	local state = states[player]
-	if not state or state.reloading or state.ammo == WEAPON.MagazineSize then
+	local _, weapon = Weapons.held(player.Character)
+	local state = weapon and stateOf(player, weapon)
+	if not weapon or not state or weapon.Kind ~= "gun" or state.reloading or state.ammo == weapon.MagazineSize then
 		return
 	end
 	state.reloading = true
 	player:SetAttribute("Reloading", true)
-	task.delay(WEAPON.ReloadSeconds, function()
-		if states[player] == state then
+	local mine = states[player]
+	task.delay(weapon.ReloadSeconds, function()
+		-- (put away halfway through: it isn't loaded)
+		if states[player] == mine and state.reloading then
 			state.reloading = false
 			player:SetAttribute("Reloading", false)
-			setAmmo(player, WEAPON.MagazineSize)
+			setAmmo(player, weapon, state, weapon.MagazineSize)
 		end
 	end)
+end
+
+local function stopReload(player: Player, weapon: Weapons.Def)
+	local mine = states[player]
+	local state = mine and mine[weapon.Id]
+	if state and state.reloading then
+		state.reloading = false
+		player:SetAttribute("Reloading", false)
+	end
 end
 
 local function isNearPolice(position: Vector3): boolean
@@ -159,7 +120,7 @@ local function isNearPolice(position: Vector3): boolean
 	end
 	for _, car in vehicles:GetChildren() do
 		if car:GetAttribute("VehicleType") == "Police" and car:IsA("Model") and car.PrimaryPart then
-			if (car.PrimaryPart.Position - position).Magnitude <= WEAPON.NearPoliceRadius then
+			if (car.PrimaryPart.Position - position).Magnitude <= PISTOL.NearPoliceRadius then
 				return true
 			end
 		end
@@ -187,22 +148,97 @@ local function addHeat(player: Player, amount: number)
 	end
 end
 
+-- What a shot (or a swing) did to `instance`: whoever it belongs to is hurt, if the rules allow it.
+-- Returns whether it hit somebody, and the car it hit.
+local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, damage: number): (boolean, Model?)
+	local model = instance:FindFirstAncestorOfClass("Model")
+	local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+	if model and humanoid then
+		-- contacts and collectors (Jobs/Avatars) can't be hurt
+		if model:GetAttribute("Npc") or humanoid.Health <= 0 then
+			return false, nil
+		end
+		local victim = Players:GetPlayerFromCharacter(model)
+		if victim then
+			return pvp ~= nil and pvp.hurt(player, victim, damage, weapon), nil
+		end
+		humanoid:TakeDamage(damage)
+		return true, nil
+	end
+	return false, vehicleOf(instance)
+end
+
+-- One shot's effect on a car, however many pellets of it hit.
+local function strikeCar(player: Player, weapon: Weapons.Def, car: Model, damage: number)
+	if weapon.CarHits <= 0 then
+		return
+	end
+	-- (seats and wheels belong to the car model)
+	if car:GetAttribute("VehicleType") == "Police" then
+		addHeat(player, PISTOL.HeatForHittingCop)
+		for _, listener in copHitListeners do
+			task.spawn(listener, car, player)
+		end
+	end
+	for _, listener in carHitListeners do
+		task.spawn(listener, car, player)
+	end
+	if pvp then
+		pvp.hitCar(player, car, damage, weapon)
+	end
+end
+
+-- Whoever's nearest in front of the player gets it.
+local function swing(player: Player, weapon: Weapons.Def, character: Model, target: Vector3)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local flat = (target - root.Position) * Vector3.new(1, 0, 1)
+	local facing = if flat.Magnitude > 0.5 then flat.Unit else root.CFrame.LookVector
+	local best: BasePart?, bestDistance = nil, weapon.Range
+	for _, other in Players:GetPlayers() do
+		local theirs = other ~= player and other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if theirs then
+			local offset = theirs.Position - root.Position
+			local level = offset * Vector3.new(1, 0, 1)
+			if offset.Magnitude <= bestDistance and (level.Magnitude < 2 or level.Unit:Dot(facing) > 0.45) then
+				best, bestDistance = theirs, offset.Magnitude
+			end
+		end
+	end
+	local hit = false
+	if best then
+		-- (not through a wall)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character, best.Parent :: Instance }
+		if not workspace:Raycast(root.Position, best.Position - root.Position, params) then
+			hit = strike(player, weapon, best, weapon.Damage)
+		end
+	end
+	swungEvent:FireAllClients(character, if best and hit then best.Position else nil)
+end
+
 -- `from`: from a car seat, where the shot left from on the player's own screen. Only the way from
 -- there to `target` counts: at speed, the car has moved on by the time this gets here.
 local function onFire(player: Player, target: unknown, from: unknown)
 	if typeof(target) ~= "Vector3" or target ~= target or player:GetAttribute("Jailed") then
 		return
 	end
-	local state = states[player]
-	local tool = getTool(player)
 	local character = player.Character
+	local tool, weapon = Weapons.held(character)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local handle = tool and tool:FindFirstChild("Handle") :: BasePart?
-	if not state or not tool or not humanoid or not handle or not character then
+	if not tool or not weapon or not humanoid or not handle or not character then
+		return
+	end
+	local state = stateOf(player, weapon)
+	if not state then
 		return
 	end
 	local seat, seatCar = SeatShooting.seatOf(player)
-	if humanoid.SeatPart ~= nil and (not seat or typeof(from) ~= "Vector3" or from ~= from) then
+	if humanoid.SeatPart ~= nil and (not seat or not weapon.FromSeat or typeof(from) ~= "Vector3" or from ~= from) then
 		return
 	end
 	if humanoid.Health <= 0 or state.reloading then
@@ -210,7 +246,18 @@ local function onFire(player: Player, target: unknown, from: unknown)
 	end
 	local now = os.clock()
 	-- small tolerance for network jitter
-	if now - state.lastShot < WEAPON.FireInterval * 0.85 then
+	if now - state.lastShot < weapon.FireInterval * 0.85 then
+		return
+	end
+	if weapon.Kind == "melee" then
+		state.lastShot = now
+		swing(player, weapon, character, target)
+		return
+	elseif weapon.Kind == "throw" then
+		state.lastShot = now
+		if pvp and pvp.throw(player, weapon, handle.Position, target) then
+			swungEvent:FireAllClients(character, nil)
+		end
 		return
 	end
 	if state.ammo <= 0 then
@@ -218,7 +265,7 @@ local function onFire(player: Player, target: unknown, from: unknown)
 		return
 	end
 	state.lastShot = now
-	setAmmo(player, state.ammo - 1)
+	setAmmo(player, weapon, state, state.ammo - 1)
 
 	local muzzle = handle:FindFirstChild("Muzzle") :: Attachment?
 	local origin = if muzzle then muzzle.WorldPosition else handle.Position
@@ -233,7 +280,7 @@ local function onFire(player: Player, target: unknown, from: unknown)
 	if not (direction.Magnitude >= 0.1 and direction.Magnitude < math.huge) then
 		return
 	end
-	direction = direction.Unit * WEAPON.Range
+	direction = direction.Unit * weapon.Range
 	if seat then
 		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude), rng)
 	end
@@ -241,43 +288,36 @@ local function onFire(player: Player, target: unknown, from: unknown)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ignore
-	local result = workspace:Raycast(origin, direction, params)
-	local hitPosition = if result then result.Position else origin + direction
-	local hitCharacter = false
-	local hitCar = if result then vehicleOf(result.Instance) else nil
-	local hitKind = if hitCar then "car" else nil
-
-	if result then
-		local model = result.Instance:FindFirstAncestorOfClass("Model")
-		local victimHumanoid = model and model:FindFirstChildOfClass("Humanoid")
-		if model and model:GetAttribute("Npc") then
-			-- contacts and collectors (Jobs/Avatars) can't be hurt
-			hitCharacter = false
-		elseif model and victimHumanoid and victimHumanoid.Health > 0 then
-			victimHumanoid:TakeDamage(WEAPON.Damage)
-			hitCharacter = true
-		elseif model then
-			-- hits on any part of a police car (seats and wheels belong to the car model)
-			local car = if model:GetAttribute("VehicleType") then model else model:FindFirstAncestorOfClass("Model")
-			if car and car:GetAttribute("VehicleType") == "Police" then
-				addHeat(player, WEAPON.HeatForHittingCop)
-				for _, listener in copHitListeners do
-					task.spawn(listener, car, player)
-				end
-			end
-			if car and car:GetAttribute("VehicleType") then
-				for _, listener in carHitListeners do
-					task.spawn(listener, car, player)
-				end
+	-- where each pellet went, for the clients: position, whether it hit someone, the car it hit
+	local first: RaycastResult?
+	local shots: { { hit: Vector3, person: boolean, car: Model? } } = {}
+	local cars: { [Model]: number } = {}
+	for i = 1, weapon.Pellets do
+		local way = if i == 1 then direction else SeatShooting.scatter(direction, weapon.Spread, rng)
+		local result = workspace:Raycast(origin, way, params)
+		local person, car = false, nil :: Model?
+		if result then
+			local damage = Weapons.damageAt(weapon, result.Distance)
+			person, car = strike(player, weapon, result.Instance, damage)
+			if car then
+				cars[car] = (cars[car] or 0) + damage
 			end
 		end
+		if i == 1 then
+			first = result
+		end
+		table.insert(shots, { hit = if result then result.Position else origin + way, person = person, car = car })
+	end
+	for car, damage in cars do
+		strikeCar(player, weapon, car, damage)
 	end
 
-	addHeat(player, if isNearPolice(origin) then WEAPON.HeatPerShotNearPolice elseif seat then WEAPON.Seat.HeatPerShot else WEAPON.HeatPerShot)
-	shotFired:FireAllClients(origin, hitPosition, hitCharacter, character, hitKind, hitCar)
+	addHeat(player, if isNearPolice(origin) then PISTOL.HeatPerShotNearPolice elseif seat then PISTOL.Seat.HeatPerShot else weapon.HeatPerShot)
+	local main = shots[1]
+	shotFired:FireAllClients(origin, main.hit, main.person, character, if main.car then "car" else nil, main.car, if #shots > 1 then shots else nil)
 	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
 	for _, listener in shotListeners do
-		task.spawn(listener, player, origin, result)
+		task.spawn(listener, player, origin, first)
 	end
 
 	if state.ammo <= 0 then
@@ -301,7 +341,7 @@ function CombatService.npcShoot(origin: Vector3, player: Player, baseAccuracy: n
 	end
 	-- moving targets are harder to hit
 	local speed = root.AssemblyLinearVelocity.Magnitude
-	local accuracy = baseAccuracy * (if speed > 10 then 0.6 else 1)
+	local accuracy = baseAccuracy * (if speed > 10 then 0.6 else 1) * (if pvp then pvp.cover(root.Position) else 1)
 	local hit = math.random() < accuracy
 	local aim = root.Position
 	if not hit then
@@ -367,16 +407,52 @@ function CombatService.setKnockoutHandler(handler: (player: Player) -> boolean)
 	knockoutHandler = handler
 end
 
+function CombatService.setPvp(hooks: PvpHooks)
+	pvp = hooks
+end
+
+-- Gives the player the tools for the gear they own, in order, and takes back what they've run out of.
+function CombatService.refreshGear(player: Player)
+	local character, backpack = player.Character, player:FindFirstChildOfClass("Backpack")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not backpack or not humanoid or humanoid.Health <= 0 or not states[player] then
+		return
+	end
+	for _, weapon in Weapons.List do
+		local count = if weapon.Item then (if pvp then pvp.count(player, weapon.Item) else 0) else 1
+		local tool = toolNamed(player, weapon.Id)
+		if count > 0 and not tool then
+			tool = GearTools.build(weapon)
+			local state = states[player][weapon.Id]
+			if state and weapon.Kind == "gun" then
+				(tool :: Tool):SetAttribute("Ammo", state.ammo)
+			end
+			(tool :: Tool).Parent = backpack
+		elseif count <= 0 and tool then
+			tool:Destroy()
+			tool = nil
+		end
+		if tool and weapon.Kind == "throw" and tool:GetAttribute("Left") ~= count then
+			tool:SetAttribute("Left", count)
+		end
+	end
+end
+
 local function onCharacter(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	states[player] = { ammo = WEAPON.MagazineSize, lastShot = 0, reloading = false }
+	states[player] = {}
 	player:SetAttribute("Reloading", false)
-	local backpack = player:WaitForChild("Backpack")
-	if not backpack:FindFirstChild(TOOL_NAME) then
-		buildPistol().Parent = backpack
-	end
+	player:WaitForChild("Backpack")
+	CombatService.refreshGear(player)
+	character.ChildRemoved:Connect(function(child)
+		local weapon = Weapons.get(child:GetAttribute("Weapon"))
+		if weapon then
+			stopReload(player, weapon)
+		end
+	end)
 	humanoid.Died:Connect(function()
-		local handled = knockoutHandler ~= nil and knockoutHandler(player)
+		-- (another player's doing comes first: the police don't get someone who was robbed)
+		local handled = (pvp ~= nil and pvp.down(player)) or (knockoutHandler ~= nil and knockoutHandler(player))
 		for _, extra in extraKnockoutHandlers do
 			if handled then
 				break

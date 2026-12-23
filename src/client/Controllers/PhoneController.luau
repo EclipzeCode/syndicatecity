@@ -391,6 +391,20 @@ local function contractCard(contract: Types.Contract, index: number)
 			Parent = card,
 		})
 	end
+	if contract.highRisk then
+		Theme.label({
+			Text = `<font color="#{C.Danger:ToHex()}"><b>HIGH RISK</b></font>  <font color="#{C.Cash:ToHex()}">+{math.round((Config.Pvp.HighRisk.PayScale - 1) * 100)}% pay</font> · other players can rob you`,
+			RichText = true,
+			TextSize = 12,
+			TextColor3 = C.TextDim,
+			TextTruncate = Enum.TextTruncate.None,
+			TextWrapped = true,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, 0, 0, 14),
+			LayoutOrder = 2,
+			Parent = card,
+		})
+	end
 	-- what the cargo's rule means, and the time to beat
 	local trait = RunRules.get(contract.trait)
 	local beat = if contract.targetSeconds and not contract.starter and Config.Runs.Bonuses
@@ -1152,7 +1166,7 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 	elseif status == "pickedUp" then
 		activeContract, activeStage = contract, "pickedUp"
 		fetchVehicle = nil
-		if details and details.finishing then
+		if details and (details.finishing or details.robbedFrom) then
 			activePasscode = details.passcode
 		end
 		activeCollector = if details and typeof(details.collector) == "string" then details.collector else nil
@@ -1164,6 +1178,8 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 		if details and details.finishing then
 			-- (taken over from a host who was arrested: PartnerService has said what's going on)
 			HudController.setObjective(`Finish {details.finishing}'s job: {contract.dropoffName}{who}`, "dropoff")
+		elseif details and details.robbedFrom then
+			HudController.notify("cash", "It's yours now", `{contract.syndicate} will pay {Theme.money(contract.payout or 0)} for {details.robbedFrom}'s load at {contract.dropoffName}{who}. They'll want it back.`, 8, true)
 		elseif paid and paid > 0 then
 			HudController.notify("cash", `+{Theme.money(paid)} upfront`, `Cargo loaded · deliver to {contract.dropoffName}. Lose it and you owe them.`, 6, true)
 		elseif contract.kind == "plane" then

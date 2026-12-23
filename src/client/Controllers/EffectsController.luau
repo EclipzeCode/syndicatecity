@@ -12,10 +12,29 @@ local ShotEffects = require(script.Parent.ShotEffects)
 local EffectsController = {}
 
 -- `car`: the car it hit, if it hit one.
-local function onShot(origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?, hitKind: string?, car: Model?)
+local function onShot(origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?, hitKind: string?, car: Model?, pellets: { { hit: Vector3, person: boolean, car: Model? } }?)
 	-- the gun end of it (already shown, if it's this player's own shot)
 	ShootingAnimation.shot(shooter, origin, hit)
 	local from = ShotEffects.muzzlePosition(shooter) or origin
+	if pellets then
+		-- a shotgun: every pellet's streak, but only a few of the hits (they land together)
+		local shown = 0
+		for _, pellet in pellets do
+			local flight = ShotEffects.tracer(from, pellet.hit)
+			shown += 1
+			local full = shown <= 3
+			task.delay(flight, function()
+				if pellet.person then
+					ShotEffects.hitCharacter(pellet.hit)
+				elseif full and pellet.car and pellet.car.Parent then
+					ShotEffects.hitCar(pellet.car, origin, pellet.hit)
+				elseif full then
+					ShotEffects.hitWorld(origin, pellet.hit)
+				end
+			end)
+		end
+		return
+	end
 	local flight = ShotEffects.tracer(from, hit)
 	task.delay(flight, function()
 		if hitCharacter then
@@ -57,6 +76,12 @@ end
 function EffectsController.init()
 	ShotEffects.init()
 	Remotes.event("ShotFired").OnClientEvent:Connect(onShot)
+	Remotes.event("Swung").OnClientEvent:Connect(function(who: Model?, hit: Vector3?)
+		ShootingAnimation.swung(who)
+		if hit then
+			ShotEffects.zap(hit)
+		end
+	end)
 
 	local sirenTimer = 0
 	RunService.Heartbeat:Connect(function(dt)

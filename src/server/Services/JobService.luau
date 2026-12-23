@@ -129,6 +129,10 @@ type ActiveJob = {
 	blamed: { [string]: boolean }?,
 	-- who has the handover panel open
 	openFor: { [Player]: boolean }?,
+	-- high-risk cargo (Config.Pvp): who's walked off with this job's load, while its runner can still
+	-- get it back; and on the robber's job, whose load it was
+	stolenBy: Player?,
+	stolenFrom: Player?,
 }
 -- How far along a player's job is, for PartnerService.
 export type Progress = { contract: Contract, loadedAt: number?, collector: string?, passcode: string, run: Types.RunView? }
@@ -182,6 +186,9 @@ local impostorOverride: { [Player]: boolean } = {}
 local impostorsPaused = false
 local runsPaused = false
 local stingsPaused = false
+local highRiskPaused = false
+-- see setRobbing
+local mayRob: ((robber: Player, holder: Player) -> (boolean, string?))? = nil
 -- see setLoads
 local loads: LoadHooks? = nil
 local stingHook: ((who: Player, holder: Player, place: BasePart, job: string) -> ())? = nil
@@ -472,6 +479,12 @@ local function generateContract(forceKind: string?): Contract?
 		end
 	end
 	remember(kind.Id, route.dropoff.Name)
+	-- some loads are worth robbing (Config.Pvp.HighRisk): they pay more, and say so
+	local RISKY = Config.Pvp.HighRisk
+	local highRisk = Config.Pvp.Enabled and not highRiskPaused and not sting and not scam and table.find(RISKY.Kinds, kind.Id) ~= nil and rng:NextNumber() < RISKY.Chance
+	if highRisk then
+		base = Payments.round(base * RISKY.PayScale)
+	end
 	local note = if sting and table.find(sting, "note")
 		then ContactLines.Notes.sting[rng:NextInteger(1, #ContactLines.Notes.sting)]
 		elseif table.find(tells, "note")
@@ -507,7 +520,8 @@ local function generateContract(forceKind: string?): Contract?
 		cargo = cargo,
 		trait = if trait then trait.Id else nil,
 		targetSeconds = RunRules.targetSeconds(kind.Id, route.seconds),
-		risk = JobKinds.risk(kind, tier.Risk) * syndicate.policePriority * (if trait then trait.RiskScale else 1),
+		risk = JobKinds.risk(kind, tier.Risk) * syndicate.policePriority * (if trait then trait.RiskScale else 1) * (if highRisk then RISKY.RiskScale else 1),
+		highRisk = if highRisk then true else nil,
 		routeSeconds = math.floor(route.seconds + 0.5),
 		minReputation = tier.MinReputation,
 		units = JobKinds.units(kind, rng:NextInteger(tier.Units[1], tier.Units[2])),
@@ -685,14 +699,14 @@ end
 
 -- Whether the job's cargo has been loaded and not delivered yet (in the car, or dropped).
 local function holdsCargo(job: ActiveJob): boolean
-	return job.hasCargo or job.dropped ~= nil
+	return job.hasCargo or job.dropped ~= nil or job.stolenBy ~= nil
 end
 
 -- Reputation lost when a job goes wrong after the cargo was loaded (the syndicate's goods are
 -- gone); a job dropped before the pickup costs nothing.
 local function repLoss(player: Player, job: ActiveJob, reason: Reputation.Loss): number
 	local syndicate = Syndicates.get(job.contract.syndicateId or "")
-	if not syndicate or not holdsCargo(job) or job.contract.starter then
+	if not syndicate or not holdsCargo(job) or job.contract.starter or job.contract.stolen then
 		return 0
 	end
 	return ReputationService.add(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason))
@@ -801,6 +815,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 		return
 	end
 	activeJobs[player] = nil
+	player:SetAttribute("TakeBackBy", nil)
 	showRun(player, nil)
 	Handoff.release(player)
 	Collectors.release(player)
@@ -824,7 +839,7 @@ local function failJob(player: Player, status: Types.JobStatus, impostor: boolea
 	if sting then
 		Analytics.event(owner, "Sting", thanks, { sting, table.concat(job.secret.sting or {}, "+") })
 	end
-	if sting ~= "walked" and holdsCargo(job) and not job.contract.starter and not job.owner then
+	if sting ~= "walked" and holdsCargo(job) and not job.contract.starter and not job.contract.stolen and not job.owner then
 		StreakService.lose(player, if status == "busted" then "busted" else "cargo")
 	end
 	if job.dropped then
@@ -858,6 +873,10 @@ local function onCancel(player: Player): (boolean, string?)
 	end
 	if job.dropping then
 		return false, "The crate's already on its way down"
+	end
+	if job.stolenBy then
+		failJob(player, "failed", nil, nil, job.stolenBy.DisplayName)
+		return true, nil
 	end
 	local sting: ("walked" | "dodged")? = if not job.secret.sting then nil elseif holdsCargo(job) then "walked" else "dodged"
 	failJob(player, "canceled", nil, nil, nil, sting)
@@ -1393,7 +1412,7 @@ end
 -- once. Both are checked again on every request.
 local function canPickUp(player: Player, contractId: string): boolean
 	local job = activeJobs[player]
-	return job ~= nil and job.contract.id == contractId and not job.hasCargo and not job.dropped
+	return job ~= nil and job.contract.id == contractId and not holdsCargo(job)
 end
 
 local function routeOf(contract: Contract): string
@@ -1667,6 +1686,11 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 	local settlePartner = if partners then partners.arrive(player, contract) else nil
 	activeJobs[holder] = nil
 	showRun(holder, nil)
+	-- a robbed load handed in: whoever it was taken from has no way to get it back now
+	local robbed = job.stolenFrom and activeJobs[job.stolenFrom]
+	if job.stolenFrom and robbed and robbed.stolenBy == holder then
+		failJob(job.stolenFrom, "failed", nil, nil, holder.DisplayName)
+	end
 	local car = carNear(holder, part.Position)
 	if car then
 		VehicleService.markUsed(car, contract.id)
@@ -1773,7 +1797,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		local streakAdded = 0
 		if noticed then
 			StreakService.lose(player, "skim")
-		elseif not contract.starter and not runsPaused and not job.owner then
+		elseif not contract.starter and not contract.stolen and not runsPaused and not job.owner then
 			streakAdded = StreakService.delivered(player, pay - cargoLost)
 		end
 		-- what the player owes this syndicate comes out of its payouts first
@@ -1851,7 +1875,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		local best: Types.BestView? = nil
 		if bestsHook then
 			local run = job.run
-			local counts = run ~= nil and run.arrivedAt ~= nil and not job.rerouted and not job.owner
+			local counts = run ~= nil and run.arrivedAt ~= nil and not job.rerouted and not job.owner and not contract.stolen
 			local ok, result = pcall(bestsHook, player, {
 				kind = JobKinds.of(contract.kind).Id,
 				pickup = contract.pickupName,
@@ -2076,6 +2100,117 @@ local function recoverCargo(player: Player, job: ActiveJob)
 	notice:FireClient(player, "cargoBack", `Back on track: deliver to {job.contract.dropoffName}.`)
 end
 
+-- The crate `holder` dropped is in `robber`'s hands: `job` was the holder's, and may itself have been
+-- robbed from someone (`from`), who gets it straight back if that's who took it. Anyone else can
+-- deliver it for a share of what it was worth, to somebody who doesn't ask, at the same dropoff:
+-- its runner knows where to look, and has a while to get it back.
+local function takeCargo(robber: Player, holder: Player, job: ActiveJob)
+	local crate = job.dropped
+	if not crate or activeJobs[holder] ~= job or not job.contract.highRisk then
+		return
+	end
+	local character = robber.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then
+		return
+	end
+	local from = job.stolenFrom
+	local theirs = from and activeJobs[from]
+	if from == robber and theirs and theirs.stolenBy == holder then
+		-- back where it belongs
+		theirs.stolenBy = nil
+		theirs.dropped = crate
+		job.dropped = nil
+		failJob(holder, "failed", nil, nil, robber.DisplayName)
+		robber:SetAttribute("TakeBackBy", nil)
+		recoverCargo(robber, theirs)
+		return
+	end
+	local ok, why = false, nil :: string?
+	if mayRob then
+		ok, why = mayRob(robber, holder)
+	end
+	if ok and (activeJobs[robber] or (partners and partners.refuse(robber))) then
+		ok, why = false, "You've got a job on already"
+	end
+	if not ok then
+		notice:FireClient(robber, "info", why or "Leave it")
+		return
+	end
+	local position = crate.Position
+	crate:Destroy()
+	job.dropped = nil
+	local old = job.contract
+	-- whoever buys it: one of the other syndicates
+	local buyers = {}
+	for _, syndicate in Syndicates.List do
+		if syndicate.id ~= old.syndicateId then
+			table.insert(buyers, syndicate)
+		end
+	end
+	local buyer = buyers[rng:NextInteger(1, #buyers)]
+	-- (a load robbed twice over is still worth what it was to begin with)
+	local pay = if old.stolen then old.payout else math.round(job.secret.base * Config.Pvp.StolenShare / 10) * 10
+	local contract = table.clone(old)
+	contract.id = HttpService:GenerateGUID(false)
+	contract.syndicate, contract.syndicateId, contract.syndicateColor = buyer.name, buyer.id, buyer.color
+	contract.terms, contract.payout, contract.note = "disclosed", pay, nil
+	contract.goodsName, contract.goodsCount = nil, nil
+	contract.trait, contract.targetSeconds = nil, nil
+	contract.stolen = true
+	local taken: ActiveJob = {
+		contract = contract,
+		secret = { base = pay, scam = false, tells = {} },
+		hasCargo = true,
+		paidUpfront = 0,
+		passcode = job.passcode,
+		loadedAt = os.clock(),
+		stolenFrom = from or holder,
+	}
+	if from then
+		-- robbed off a robber: they've lost it, and its runner's still after it
+		if theirs and theirs.stolenBy == holder then
+			theirs.stolenBy = robber
+		end
+		failJob(holder, "failed", nil, nil, robber.DisplayName)
+	else
+		job.stolenBy = robber
+		local seconds = Config.Pvp.TakeBackSeconds
+		holder:SetAttribute("TakeBackBy", workspace:GetServerTimeNow() + seconds)
+		notice:FireClient(holder, "cargoTaken", `{robber.DisplayName} has your load, on the way to {old.dropoffName}. You've got {math.ceil(seconds / 30) / 2} minutes to get it back.`)
+		task.delay(seconds, function()
+			if activeJobs[holder] == job and job.stolenBy then
+				failJob(holder, "failed", nil, nil, job.stolenBy.DisplayName)
+			end
+		end)
+	end
+	activeJobs[robber] = taken
+	lastSyndicate[robber] = buyer.id
+	setCargo(robber, true)
+	if VehicleService.nearestOwnVehicle(robber, position, Config.Jobs.CargoMoves.CarReach) then
+		robber:SetAttribute("CargoInBoot", true)
+	end
+	Collectors.expect(robber, contract.dropoffName, nil)
+	cargoSound(robber, "CargoLoad")
+	notify(robber, "pickedUp", contract, {
+		collector = Collectors.nameFor(contract.dropoffName),
+		passcode = taken.passcode,
+		robbedFrom = holder.DisplayName,
+	})
+	Analytics.event(robber, "CargoRobbed", pay, { old.tier or "", JobKinds.of(old.kind).Id })
+end
+
+-- Whether another player can walk off with a load someone's dropped, and why not (PvpService).
+function JobService.setRobbing(check: (robber: Player, holder: Player) -> (boolean, string?))
+	mayRob = check
+end
+
+-- Whether the player has a high-risk load on them (or in their car).
+function JobService.carriesHighRisk(player: Player): boolean
+	local job = activeJobs[player]
+	return job ~= nil and job.hasCargo and job.contract.highRisk == true
+end
+
 -- The player went down with the cargo: the crate falls where they were. They have
 -- Config.Evidence.RecoverSeconds to come back for it before the police take it.
 local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
@@ -2105,12 +2240,14 @@ local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
 	prompt.Triggered:Connect(function(who)
 		if who == player then
 			recoverCargo(player, job)
+		else
+			takeCargo(who, player, job)
 		end
 	end)
 	crate.Parent = workspace
 	job.dropped = crate
 
-	if not job.contract.starter and not job.owner then
+	if not job.contract.starter and not job.contract.stolen and not job.owner then
 		EvidenceService.record(player, "cargo", Config.Evidence.Strength.DroppedCargo, {
 			job = job.contract.id,
 			route = routeOf(job.contract),
@@ -2298,7 +2435,8 @@ local function watchCharacter(player: Player)
 		humanoid.Died:Connect(function()
 			local job = activeJobs[player]
 			-- wanted players who go down are arrested instead; PoliceService handles that
-			if job and job.hasCargo and not HeatService.isWanted(player) then
+			-- (unless it was another player: then they've been robbed, not arrested)
+			if job and job.hasCargo and (humanoid:GetAttribute("KnockedOutBy") or not HeatService.isWanted(player)) then
 				dropCargo(player, job, character:GetPivot().Position)
 			end
 		end)
@@ -2561,6 +2699,32 @@ function JobService.debugSetSting(player: Player, on: boolean)
 end
 
 -- Stops (or restarts) stings: none come up, and one already on the board is an honest job.
+-- No high-risk jobs dealt; the ones on the board become ordinary ones. Tests only.
+function JobService.debugPauseHighRisk(paused: boolean)
+	highRiskPaused = paused
+	if paused then
+		for _, contract in board do
+			contract.highRisk = nil
+		end
+	end
+end
+
+-- Makes the player's job a high-risk one. Tests only.
+function JobService.debugHighRisk(player: Player)
+	local job = activeJobs[player]
+	if job then
+		job.contract.highRisk = true
+	end
+end
+
+-- As if `robber` had picked up the load `holder` dropped. Tests only.
+function JobService.debugRob(robber: Player, holder: Player)
+	local job = activeJobs[holder]
+	if job then
+		takeCargo(robber, holder, job)
+	end
+end
+
 function JobService.debugPauseStings(paused: boolean)
 	stingsPaused = paused
 end

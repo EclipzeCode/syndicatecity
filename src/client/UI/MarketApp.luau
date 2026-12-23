@@ -30,7 +30,7 @@ local MarketApp = {}
 
 -- how often an open Market re-reads prices (they move with heat and other players' buying)
 local REFRESH_SECONDS = 3
-local KIND_TEXT = { keep = "KEEP", use = "SINGLE USE", upgrade = "CAR UPGRADE" }
+local KIND_TEXT = { keep = "KEEP", use = "SINGLE USE", upgrade = "CAR UPGRADE", gear = "GEAR" }
 
 type ItemView = {
 	id: string,
@@ -44,6 +44,7 @@ type ItemView = {
 	owned: number,
 	ordered: number,
 	maxOwned: number,
+	needsRank: string?,
 }
 
 type OrderView = { item: string, name: string, count: number, vendor: string, position: Vector3? }
@@ -139,6 +140,9 @@ local function paint(card: Card)
 			card.owned.Text = `Owned {item.owned}/{item.maxOwned}`
 			card.owned.TextColor3 = if item.owned > 0 then C.Text else C.TextDim
 		end
+	elseif item.kind == "gear" and item.owned > 0 then
+		card.owned.Text = if item.maxOwned > 1 then `{item.owned}/{item.maxOwned} in your backpack` else "In your backpack"
+		card.owned.TextColor3 = C.Cash
 	elseif item.owned > 0 then
 		card.owned.Text = if item.kind == "upgrade" then "Fitted to your car" else "Owned · always on"
 		card.owned.TextColor3 = C.Cash
@@ -147,8 +151,12 @@ local function paint(card: Card)
 		card.owned.TextColor3 = C.TextDim
 	end
 
-	local canBuy = not maxed and affordable and not busy
-	card.buy.Text = if maxed then (if item.maxOwned == 1 then "Owned" else "Full") elseif not affordable then "Can't afford" else "Buy"
+	if item.needsRank and item.owned == 0 then
+		card.owned.Text = `For {item.needsRank}s and up`
+		card.owned.TextColor3 = C.TextDim
+	end
+	local canBuy = not maxed and affordable and not busy and not item.needsRank
+	card.buy.Text = if item.needsRank then "Locked" elseif maxed then (if item.maxOwned == 1 then "Owned" else "Full") elseif not affordable then "Can't afford" else "Buy"
 	card.buy.BackgroundColor3 = if canBuy then P.Accent else P.Hairline
 	card.buy.TextColor3 = if canBuy then P.OnAccent else C.TextDim
 	card.buy.AutoButtonColor = canBuy
@@ -171,7 +179,7 @@ local function act(card: Card, action: "buy" | "use")
 		return
 	end
 	local item = card.item
-	if action == "buy" and (item.owned + (item.ordered or 0) >= item.maxOwned or cash() < item.price) then
+	if action == "buy" and (item.needsRank or item.owned + (item.ordered or 0) >= item.maxOwned or cash() < item.price) then
 		return
 	end
 	if action == "use" and item.owned < 1 then
@@ -199,6 +207,8 @@ local function act(card: Card, action: "buy" | "use")
 			HudController.notify("info", "Disguise on", item.blurb, 4)
 		elseif item.id == "jerrycan" then
 			HudController.notify("danger", "Car torched", "The evidence on it is gone. Get away from the fire.", 5)
+		elseif item.id == "vest" then
+			HudController.notify("info", "Vest on", item.blurb, 4)
 		elseif item.id == "burner" then
 			HudController.notify("info", "New burner", "Your old number is dead. Witnesses and contacts lose the trail.", 5)
 		end

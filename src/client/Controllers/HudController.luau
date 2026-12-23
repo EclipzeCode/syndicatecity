@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local player = Players.LocalPlayer
@@ -96,6 +97,10 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	-- (RetaliationService), and a bribe offered (PoliceService)
 	grudge = { kind = "danger", title = "Word from the street" },
 	rival = { kind = "cash", title = "A friend of a friend" },
+	-- other players (PvpService, and a load they took or got back: JobService)
+	pvpWin = { kind = "cash", title = "Knockout" },
+	stalled = { kind = "danger", title = "Engine's out" },
+	cargoTaken = { kind = "danger", title = "They took your load" },
 	squadLost = { kind = "info", title = "Lost them" },
 	rivalLost = { kind = "cash", title = "Nice driving" },
 	-- v0.4 M5: a Fixer's brokered job paying out (JobService)
@@ -305,6 +310,43 @@ function HudController.init()
 	Theme.caption("Bust", { Size = UDim2.new(0, 40, 0, 14), Position = UDim2.fromOffset(0, 28), Parent = wantedRow })
 	local _, bustFill = Theme.bar({ Size = UDim2.new(1, -44, 0, 8), Position = UDim2.fromOffset(44, 31), Parent = wantedRow }, C.Police)
 
+	-- other players: a load to get back, that they can come after you, and how much of a vest is left
+	-- (PvpService). Only there when there's something to say
+	local pvpRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 2, Visible = false, Parent = status })
+	local pvpChip = Theme.new("Frame", { BorderSizePixel = 0, Size = UDim2.fromOffset(92, 20), Parent = pvpRow }, { Theme.corner(10) })
+	local pvpText = Theme.label({ Font = F.Heavy, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = pvpChip })
+	local pvpNote = Theme.caption("", { Size = UDim2.new(1, -100, 0, 20), Position = UDim2.fromOffset(100, 0), Parent = pvpRow })
+	local function showPvp()
+		local fair, vest = player:GetAttribute("PvpFair"), player:GetAttribute("Vest") :: number?
+		local back = player:GetAttribute("TakeBackBy") :: number?
+		local left = if back then math.max(0, math.ceil(back - workspace:GetServerTimeNow())) else 0
+		pvpRow.Visible = fair ~= nil or vest ~= nil or left > 0
+		if left > 0 then
+			pvpText.Text, pvpChip.BackgroundColor3 = "ROBBED", C.Danger
+			pvpNote.Text = string.format("Get it back · %d:%02d", left // 60, left % 60)
+		elseif fair then
+			local safe = player:GetAttribute("PvpSafe") == true
+			pvpText.Text, pvpChip.BackgroundColor3 = if safe then "SAFE HERE" else "EXPOSED", if safe then C.HeatLow else C.Danger
+			local armor = if vest then ` · vest {vest}` else ""
+			pvpNote.Text = (if safe then "No fighting" else "Players can attack") .. armor
+		elseif vest then
+			pvpText.Text, pvpChip.BackgroundColor3 = "VEST", C.Police
+			pvpNote.Text = `{vest} left`
+		end
+	end
+	for _, name in { "PvpFair", "PvpSafe", "Vest", "TakeBackBy" } do
+		player:GetAttributeChangedSignal(name):Connect(showPvp)
+	end
+	showPvp()
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			if player:GetAttribute("TakeBackBy") then
+				showPvp()
+			end
+		end
+	end)
+
 	-- objective pill, top center (clear of the car's dashboard, which sits there only while driving)
 	objective = Theme.panel({
 		Name = "Objective",
@@ -348,7 +390,7 @@ function HudController.init()
 		Visible = false,
 		Parent = gui,
 	})
-	Theme.caption("Pistol", { Size = UDim2.new(1, -24, 0, 14), Position = UDim2.fromOffset(12, 8), Parent = ammo })
+	local ammoName = Theme.caption("Pistol", { Size = UDim2.new(1, -24, 0, 14), Position = UDim2.fromOffset(12, 8), Parent = ammo })
 	local ammoValue = Theme.label({ Font = F.Mono, TextSize = 18, Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 22), Parent = ammo })
 
 	local function refresh()
@@ -383,14 +425,17 @@ function HudController.init()
 
 	RunService.RenderStepped:Connect(function()
 		local character = player.Character
-		local tool = character and character:FindFirstChild("Pistol")
-		if tool then
+		local tool, weapon = Weapons.held(character)
+		if tool and weapon and weapon.Kind ~= "melee" then
 			ammo.Visible = true
+			ammoName.Text = string.upper(weapon.Name)
 			-- riding, the phone's open over its usual place: above the dashboard instead
 			local riding = SeatShooting.seatOf(player) ~= nil
 			ammo.AnchorPoint = Vector2.new(if riding then 0 else 1, 1)
 			ammo.Position = if riding then UDim2.new(0, 16, 1, -236) else UDim2.new(1, -16, 1, -84)
-			ammoValue.Text = if player:GetAttribute("Reloading") == true
+			ammoValue.Text = if weapon.Kind == "throw"
+				then `{tool:GetAttribute("Left") or 0} left`
+				elseif player:GetAttribute("Reloading") == true
 				then "reloading…"
 				else `{tool:GetAttribute("Ammo") or 0} / {tool:GetAttribute("MagazineSize") or 0}`
 		else

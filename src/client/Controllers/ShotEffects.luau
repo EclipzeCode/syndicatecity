@@ -5,7 +5,7 @@
 --   * cars: what happens depends on what it struck. Bodywork sparks and is left with a hole,
 --     windows shatter outward and crack, a police car's light bar bursts and shorts out, tires
 --     thud. The whole car flashes white so a hit is never in doubt
---   * police cars (and the syndicates') wear their damage (the ShotDamage attribute, 0 to 1): smoke from the hood, then
+--   * cars (the police's, the syndicates', and a player's who's fair game) wear their damage (the ShotDamage attribute, 0 to 1): smoke from the hood, then
 --     darker smoke and stray sparks, and a big finish when it breaks down (BrokenDown). Repaired,
 --     they're clean again
 
@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local CrashEffects = require(script.Parent.CrashEffects)
 
 local ShotEffects = {}
@@ -107,8 +108,8 @@ end
 ---------------------------------------------------------------------------------------------------
 
 -- Flash, smoke and bang from `at`, whose LookVector is the way the barrel points.
-local function bang(at: Attachment, flashSize: number)
-	Sounds.play("Gunshot", at, nil, 0.95 + rng:NextNumber() * 0.1)
+local function bang(at: Attachment, flashSize: number, pitch: number?)
+	Sounds.play("Gunshot", at, nil, (0.95 + rng:NextNumber() * 0.1) * (pitch or 1))
 	glow(at, FLAME, 14, 5, 0.09)
 	local s = flashSize
 	-- a spinning star with a hot middle, gone in a couple of frames
@@ -175,13 +176,17 @@ local function casing(port: Attachment, carried: Vector3)
 	Debris:AddItem(p, 0.9)
 end
 
--- A character's own pistol going off.
+-- How big each gun's flash is, and how deep it sounds.
+local FLASH: { [string]: number } = { Shotgun = 1.8 }
+local PITCH: { [string]: number } = { Shotgun = 0.72 }
+
+-- A character's own gun going off.
 function ShotEffects.muzzle(tool: Tool)
 	local at = attachmentOf(tool, "Muzzle")
 	if not at then
 		return
 	end
-	bang(at, 1)
+	bang(at, FLASH[tool.Name] or 1, PITCH[tool.Name])
 	local port = attachmentOf(tool, "Port")
 	local handle = port and port.Parent
 	if port and handle and handle:IsA("BasePart") and near(port.WorldPosition) then
@@ -199,9 +204,39 @@ end
 
 -- Where the end of this character's barrel is.
 function ShotEffects.muzzlePosition(shooter: Model?): Vector3?
-	local tool = shooter and shooter:FindFirstChild("Pistol")
+	local tool = Weapons.held(shooter)
 	local at = tool and attachmentOf(tool, "Muzzle")
 	return if at then at.WorldPosition else nil
+end
+
+-- A stun baton through the air, and (`hit`) crackling on somebody.
+function ShotEffects.swing(tool: Tool)
+	local handle = tool:FindFirstChild("Handle")
+	if handle then
+		Sounds.play("Swing", handle, nil, 0.92 + rng:NextNumber() * 0.16)
+	end
+end
+
+function ShotEffects.zap(position: Vector3)
+	Sounds.hit("BulletHitLights", position, nil, 1.25)
+	if not near(position) then
+		return
+	end
+	local blue = Color3.fromRGB(120, 200, 255)
+	local at = emitPoint(position, Vector3.new(0.01, 1, 0), 0.8)
+	glow(at, blue, 14, 6, 0.3)
+	burst(at, {
+		Texture = TEXTURES.sparks,
+		Color = ColorSequence.new(Color3.new(1, 1, 1), blue),
+		LightEmission = 1,
+		Brightness = 3,
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Lifetime = NumberRange.new(0.12, 0.35),
+		Speed = NumberRange.new(10, 26),
+		SpreadAngle = Vector2.new(180, 180),
+		Size = size(0.8, 0.1),
+	}, 26)
+	CrashEffects.flash(position, 1.6)
 end
 
 function ShotEffects.reload(tool: Tool)
@@ -654,7 +689,7 @@ local function wreck(car: Model)
 end
 
 local function watchCar(instance: Instance)
-	if not instance:IsA("Model") or (instance:GetAttribute("VehicleType") ~= "Police" and instance:GetAttribute("HitSquad") == nil) then
+	if not instance:IsA("Model") then
 		return
 	end
 	local car = instance :: Model

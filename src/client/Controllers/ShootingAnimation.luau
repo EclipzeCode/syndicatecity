@@ -1,8 +1,9 @@
 --!strict
--- How a character handles the pistol, for every character this client can see: held low in both
+-- How a character handles their weapon, for every character this client can see. A gun: held low in both
 -- hands when it's out, brought up at the target to fire with a kick that runs through the arms and
 -- shoulders, the slide snapping back on each shot (and staying back on an empty magazine), and a
--- reload: the old magazine drops, the left hand fetches a new one and works the slide.
+-- reload: the old magazine drops, the left hand fetches a new one and works the slide. A shotgun has
+-- the left hand on its pump, and is loaded a shell at a time. A baton is swung, smoke is thrown.
 --
 -- Poses are written to the joints each frame on top of the default animations (see
 -- ActionController, which calls update), so the legs keep walking. The local player's own shots
@@ -11,8 +12,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Rig = require(script.Parent.Rig)
 local ShotEffects = require(script.Parent.ShotEffects)
 
@@ -20,7 +21,6 @@ local ShootingAnimation = {}
 
 local rot, smooth = Rig.rot, Rig.smooth
 local player = Players.LocalPlayer
-local WEAPON = Config.Weapons.Pistol
 
 -- the gun stays up this long after a shot, then comes back down
 local AIM_SECONDS = 1.1
@@ -32,6 +32,10 @@ local FACE_SECONDS = 0.75
 -- how far the slide travels (studs), and how long it takes to go back and come home
 local SLIDE_TRAVEL = 0.42
 local SLIDE_BACK = 0.03
+-- a shotgun's pump: when it starts back, when it's home, and how far it goes
+local PUMP_FROM, PUMP_TO, PUMP_TRAVEL = 0.22, 0.6, 0.55
+-- a swing or a throw, start to finish
+local SWING_SECONDS = 0.42
 local SLIDE_HOME = 0.08
 -- a predicted shot the server never confirmed is forgotten after this long
 local PREDICT_SECONDS = 1
@@ -39,6 +43,7 @@ local PREDICT_SECONDS = 1
 type Gun = {
 	character: Model,
 	tool: Tool,
+	weapon: Weapons.Def,
 	motors: { [string]: Rig.Joint },
 	slide: Weld?,
 	slideHome: CFrame,
@@ -67,7 +72,32 @@ local READY: Rig.Pose = {
 	Waist = rot(-2, -4),
 }
 
--- the reload, over Config's ReloadSeconds (times are fractions of it)
+-- a long gun: across the body, the left hand out on the pump
+local READY_LONG: Rig.Pose = {
+	RightShoulder = rot(6, 8),
+	RightElbow = rot(64),
+	RightWrist = rot(-4),
+	LeftShoulder = rot(42, -50),
+	LeftElbow = rot(26),
+	Waist = rot(-2, -10),
+}
+-- a baton or a smoke can: up by the shoulder, in one hand
+local READY_ONE: Rig.Pose = {
+	RightShoulder = rot(22, 6),
+	RightElbow = rot(72),
+	RightWrist = rot(-6),
+}
+-- a swing: back over the shoulder, across and down, and home (seconds as fractions of SWING_SECONDS)
+local SWING: { { at: number, pose: Rig.Pose } } = {
+	{ at = 0.2, pose = { RightShoulder = rot(150, -24), RightElbow = rot(62), RightWrist = rot(-20), Waist = rot(4, -26), Neck = rot(-4, 18) } },
+	{ at = 0.5, pose = { RightShoulder = rot(62, 38), RightElbow = rot(12), RightWrist = rot(14), Waist = rot(-10, 26), Neck = rot(4, -18) } },
+}
+local THROW: { { at: number, pose: Rig.Pose } } = {
+	{ at = 0.25, pose = { RightShoulder = rot(168, -10), RightElbow = rot(74), LeftShoulder = rot(60, -10), Waist = rot(10, -22), Neck = rot(-6, 16) } },
+	{ at = 0.55, pose = { RightShoulder = rot(70, 14), RightElbow = rot(8), LeftShoulder = rot(10), Waist = rot(-14, 18), Neck = rot(6, -12) } },
+}
+
+-- the reload, over its ReloadSeconds (times are fractions of it)
 local RELOAD: { { at: number, pose: Rig.Pose } } = {
 	-- gun in to the chest, tipped over to see the grip
 	{
@@ -138,9 +168,9 @@ local MAG_OUT, MAG_IN = 0.2, 0.62
 local RACK_FROM, RACK_TO = 0.78, 0.88
 
 local function gunOf(character: Model): Gun?
-	local tool = character:FindFirstChild("Pistol")
+	local tool, weapon = Weapons.held(character)
 	local known = guns[character]
-	if not tool or not tool:IsA("Tool") then
+	if not tool or not weapon then
 		guns[character] = nil
 		return nil
 	end
@@ -157,6 +187,7 @@ local function gunOf(character: Model): Gun?
 	local gun: Gun = {
 		character = character,
 		tool = tool,
+		weapon = weapon,
 		motors = Rig.motorsOf(character),
 		slide = slide,
 		slideHome = if slide then slide.C0 else CFrame.identity,
@@ -195,7 +226,11 @@ local function fire(character: Model, target: Vector3)
 	gun.target = target
 	gun.roll = (math.random() - 0.5) * 2
 	gun.out = 1
-	ShotEffects.muzzle(gun.tool)
+	if gun.weapon.Kind == "gun" then
+		ShotEffects.muzzle(gun.tool)
+	else
+		ShotEffects.swing(gun.tool)
+	end
 end
 
 -- The local player pulled the trigger: shows it at once, if the server's going to allow it.
@@ -203,11 +238,18 @@ end
 function ShootingAnimation.predict(target: Vector3): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local tool = character and character:FindFirstChild("Pistol")
-	if not character or not humanoid or humanoid.Health <= 0 or not tool or (humanoid.SeatPart and not SeatShooting.seatOf(player)) then
+	local tool, weapon = Weapons.held(character)
+	if not character or not humanoid or humanoid.Health <= 0 or not tool or not weapon or (humanoid.SeatPart and not SeatShooting.seatOf(player)) then
 		return false
 	end
-	if player:GetAttribute("Reloading") == true or player:GetAttribute("Jailed") or ((tool:GetAttribute("Ammo") :: number?) or 0) <= 0 then
+	if player:GetAttribute("Jailed") then
+		return false
+	end
+	if weapon.Kind ~= "gun" then
+		fire(character, target)
+		return true
+	end
+	if player:GetAttribute("Reloading") == true or ((tool:GetAttribute("Ammo") :: number?) or 0) <= 0 then
 		return false
 	end
 	table.insert(predicted, os.clock())
@@ -243,6 +285,16 @@ function ShootingAnimation.shot(shooter: Model?, origin: Vector3, hit: Vector3)
 	end
 end
 
+-- A swing or a throw the server sent out (Swung). The local player's own is already shown.
+function ShootingAnimation.swung(who: Model?)
+	if who and who.Parent and who ~= player.Character then
+		local root = who:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			fire(who, root.Position + root.CFrame.LookVector * 8)
+		end
+	end
+end
+
 -- What this character is turning to shoot at, if it just has.
 function ShootingAnimation.facing(character: Model): Vector3?
 	local gun = guns[character]
@@ -268,6 +320,14 @@ local function leanPose(gun: Gun, root: BasePart, seat: BasePart, car: Model): C
 	return CFrame.new(out) * CFrame.Angles(0, yaw, 0)
 end
 
+-- How far back the pump is, 0 to 1, this long after a shot.
+local function pumpAt(age: number): number
+	if age < PUMP_FROM or age > PUMP_TO then
+		return 0
+	end
+	return math.sin((age - PUMP_FROM) / (PUMP_TO - PUMP_FROM) * math.pi)
+end
+
 local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number, turned: boolean): Rig.Pose
 	local pitch, yaw = 0, 0
 	local target = gun.target
@@ -281,6 +341,20 @@ local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number, t
 		end
 	end
 	local k = kickAt(age)
+	if gun.weapon.Id ~= "Pistol" then
+		k *= 1.5
+		local pump = pumpAt(age)
+		return {
+			-- the stock in the shoulder: the elbow back, the other arm out along the barrel
+			RightShoulder = rot(34 + pitch - k * 7, 10 - k * 2),
+			RightElbow = rot(56 + k * 16),
+			RightWrist = rot(k * 6, 0, gun.roll * k * 4),
+			LeftShoulder = rot(76 + pitch + k * 6 - pump * 14, -44),
+			LeftElbow = rot(14 + k * 8 + pump * 34),
+			Waist = rot(-4 + k * 8, yaw - 12 - k * 4),
+			Neck = rot(pitch * 0.5 + 2 - k * 4, 8),
+		}
+	end
 	return {
 		-- arms nearly straight with a little give in the elbows, which is where the kick goes
 		RightShoulder = rot(80 + pitch + k * 9, 12 - k * 2),
@@ -295,15 +369,16 @@ local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number, t
 	}
 end
 
-local function reloadPose(t: number): Rig.Pose
-	local from, to = { at = 0, pose = READY }, RELOAD[1]
-	for i, key in RELOAD do
+-- `t` of the way (0 to 1) through `keys`, from the `rest` pose and back to it.
+local function along(keys: { { at: number, pose: Rig.Pose } }, rest: Rig.Pose, t: number): Rig.Pose
+	local from, to = { at = 0, pose = rest }, keys[1]
+	for i, key in keys do
 		if t < key.at then
 			to = key
 			break
 		end
 		from = key
-		to = RELOAD[i + 1] or { at = 1, pose = READY }
+		to = keys[i + 1] or { at = 1, pose = rest }
 	end
 	local alpha = smooth(math.clamp((t - from.at) / (to.at - from.at), 0, 1))
 	local pose: Rig.Pose = {}
@@ -316,6 +391,29 @@ local function reloadPose(t: number): Rig.Pose
 		end
 	end
 	return pose
+end
+
+-- Shells from the belt into the shotgun, one at a time, then the pump.
+local SHELLS = 4
+local function shellPose(t: number): Rig.Pose
+	if t > RACK_FROM then
+		local pose = table.clone(READY_LONG)
+		local pull = math.sin(math.clamp((t - RACK_FROM) / (RACK_TO - RACK_FROM), 0, 1) * math.pi)
+		pose.LeftShoulder = rot(44 - pull * 14, -40)
+		pose.LeftElbow = rot(26 + pull * 34)
+		return pose
+	end
+	-- the hand between the belt (0) and the loading port (1)
+	local up = 0.5 - 0.5 * math.cos(t / RACK_FROM * SHELLS * 2 * math.pi)
+	return {
+		RightShoulder = rot(16, 22),
+		RightElbow = rot(66),
+		RightWrist = rot(-6, 0, 30),
+		LeftShoulder = rot(-14, 0):Lerp(rot(34, -44), up),
+		LeftElbow = rot(40):Lerp(rot(52), up),
+		Neck = rot(-16, -2),
+		Waist = rot(-4, -6),
+	}
 end
 
 local function setMag(gun: Gun, shown: boolean)
@@ -331,8 +429,11 @@ local function slideAt(gun: Gun, age: number, reload: number?): number
 			local pull = (reload - RACK_FROM) / (RACK_TO - RACK_FROM)
 			return if pull < 0.75 then smooth(math.min(1, pull / 0.75)) elseif pull < 1 then 1 - (pull - 0.75) / 0.25 else 0
 		end
-	elseif age < SLIDE_BACK then
+	elseif age < SLIDE_BACK and gun.weapon.Id ~= "Shotgun" then
 		return age / SLIDE_BACK
+	end
+	if gun.weapon.Id == "Shotgun" then
+		return pumpAt(age)
 	end
 	if gun.tool:GetAttribute("Ammo") == 0 then
 		return 1
@@ -370,7 +471,7 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 			gun.magDropped = false
 			ShotEffects.reload(gun.tool)
 		end
-		reload = math.min(1, (now - (started :: number)) / WEAPON.ReloadSeconds)
+		reload = math.min(1, (now - (started :: number)) / gun.weapon.ReloadSeconds)
 		if (reload :: number) >= MAG_OUT and not gun.magDropped then
 			gun.magDropped = true
 			if gun.mag then
@@ -384,7 +485,8 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 	end
 
 	if gun.slide then
-		gun.slide.C0 = gun.slideHome * CFrame.new(0, 0, SLIDE_TRAVEL * slideAt(gun, age, reload))
+		local travel = if gun.weapon.Id == "Shotgun" then PUMP_TRAVEL else SLIDE_TRAVEL
+		gun.slide.C0 = gun.slideHome * CFrame.new(0, 0, travel * slideAt(gun, age, reload))
 	end
 
 	-- sitting down, the hands are for the wheel; a partner in the passenger seat can lean out of the
@@ -396,11 +498,22 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 	if out <= 0 then
 		return
 	end
-	if reload then
-		blend(gun, reloadPose(reload), out)
+	if gun.weapon.Kind ~= "gun" then
+		if held then
+			if age < SWING_SECONDS then
+				blend(gun, along(if gun.weapon.Kind == "throw" then THROW else SWING, READY_ONE, age / SWING_SECONDS), out)
+			else
+				blend(gun, READY_ONE, out)
+			end
+		end
 		return
 	end
-	blend(gun, READY, out)
+	local long = gun.weapon.Id ~= "Pistol"
+	if reload then
+		blend(gun, if long then shellPose(reload) else along(RELOAD, READY, reload), out)
+		return
+	end
+	blend(gun, if long then READY_LONG else READY, out)
 	if age < AIM_SECONDS + AIM_OUT then
 		local up = math.clamp(0.45 + (now - gun.raisedAt) / AIM_IN, 0, 1) * (1 - smooth(math.clamp((age - AIM_SECONDS) / AIM_OUT, 0, 1)))
 		blend(gun, aimPose(gun, root, torso, age, seat ~= nil), up * out)
@@ -421,7 +534,7 @@ local function updateView(gun: Gun?)
 		return
 	end
 	local offset = Vector3.zero
-	if gun then
+	if gun and gun.weapon.Kind == "gun" then
 		local k = kickAt(os.clock() - gun.shotAt)
 		offset = Vector3.new(gun.roll * k * 0.06, k * 0.1, k * 0.22)
 	end

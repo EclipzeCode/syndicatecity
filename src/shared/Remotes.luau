@@ -83,7 +83,11 @@ local EVENTS = {
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)
 	"ReloadWeapon", -- client -> server: ()
-	"ShotFired", -- server -> all clients: (origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?, hitKind: "car"?, car: Model?)
+	-- server -> all clients: (origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?, hitKind: "car"?, car: Model?,
+	-- pellets: { { hit, person, car? } }?) for a shotgun, everywhere it went (the first is `hit`)
+	"ShotFired",
+	"Swung", -- server -> all clients: (who: Model, hit: Vector3?) a stun baton (and where it landed, if it did) or a throw
+	"PvpUpdate", -- server -> client: ("blocked", why) | ("hurt", from: Vector3, name) | ("hit", down: boolean) (PvpService)
 	"CharacterAction", -- server -> all clients: (character: Model, action: string, info: table) see ActionController
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights
 	"ContactDialogue", -- server -> client: ("open", { contact, line, options }) | ("close", reason: string?)

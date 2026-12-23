@@ -304,7 +304,8 @@ function VehicleController.init()
 		if tuning then
 			-- an empty tank: the engine's dead, so no gas and no reverse (it still rolls and steers)
 			local fuel = car:GetAttribute("Fuel")
-			local empty = typeof(fuel) == "number" and fuel <= 0
+			-- (or one shot to pieces by another player, until it starts again: PvpService)
+			local empty = (typeof(fuel) == "number" and fuel <= 0) or car:GetAttribute("BrokenDown") == true
 			VehiclePhysics.stepAny(car, chassis, tuning, {
 				throttle = if empty then 0 else seat.ThrottleFloat,
 				steer = seat.SteerFloat,

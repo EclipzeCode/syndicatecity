@@ -58,6 +58,8 @@ local EvidenceService = require(script.Parent.EvidenceService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
+local PvpService = require(script.Parent.PvpService)
 local SettingsService = require(script.Parent.SettingsService)
 local VehicleService = require(script.Parent.VehicleService)
 local WitnessService = require(script.Parent.WitnessService)
@@ -87,6 +89,8 @@ export type ItemView = {
 	-- paid for, waiting with a vendor
 	ordered: number,
 	maxOwned: number,
+	-- the rank it takes to buy it, if the player isn't there yet
+	needsRank: string?,
 }
 
 -- an order waiting to be collected: what, how many, and where (the vendor and their position)
@@ -421,6 +425,15 @@ local function goodsView(player: Player): { GoodsView }
 	return out
 end
 
+local function rankName(id: string): string
+	for _, rank in Config.Progression.Ranks do
+		if rank.Id == id then
+			return rank.Name
+		end
+	end
+	return id
+end
+
 function MarketService.view(player: Player): MarketView
 	local items = {}
 	for _, item in Items.List do
@@ -436,6 +449,7 @@ function MarketService.view(player: Player): MarketView
 			owned = owned(player, item.id),
 			ordered = ordered(player, item.id),
 			maxOwned = item.maxOwned,
+			needsRank = if item.rank and not ProgressionService.hasRank(player, item.rank) then rankName(item.rank) else nil,
 		})
 	end
 	local orders = {}
@@ -487,6 +501,9 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 	local item = Items.get(id)
 	if not item then
 		return false, "Unknown item"
+	end
+	if item.rank and not ProgressionService.hasRank(player, item.rank) then
+		return false, `They only sell that to a {rankName(item.rank)}`
 	end
 	local count = if quantity == nil then 1 else quantity
 	if not isWholeNumber(count, 1, MARKET.MaxQuantity) then
@@ -560,7 +577,7 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 		return false, "Unknown item"
 	end
 	if not Items.isUsable(item) then
-		return false, if item.kind == "upgrade" then "It's already fitted to your car" else "It's always on"
+		return false, if item.kind == "upgrade" then "It's already fitted to your car" elseif item.kind == "gear" then "It's in your backpack" else "It's always on"
 	end
 	local data = PlayerDataService.get(player)
 	if not data then
@@ -649,6 +666,11 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 		end
 		HeatService.add(player, cfg.Heat)
 		WitnessService.saw(player, "arson", position)
+	elseif item.id == "vest" then
+		local ok, why = PvpService.wearVest(player)
+		if not ok then
+			return false, why
+		end
 	elseif item.id == "burner" then
 		if JobService.isOnJob(player) then
 			return false, "Finish the job first"

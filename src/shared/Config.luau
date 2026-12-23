@@ -914,7 +914,76 @@ local Config = {
 		SprintSpeed = 26,
 	},
 
+	-- Players against players (server: PvpService, rules in Combat/PvpRules). A player can only be
+	-- hurt while they're fair game: carrying high-risk cargo, wanted, or for AggressorSeconds after
+	-- attacking someone. Rank opens gear and stakes; it never adds damage or health.
+	Pvp = {
+		Enabled = true,
+		-- below this rank nobody can attack or be attacked
+		MinRank = "runner",
+		AggressorSeconds = 60,
+		-- after waking up from a knockout nobody can touch them for this long
+		ProtectSeconds = 10,
+		-- a knockout takes CashShare of the dirty cash they carry, CashMax at most (never the bank,
+		-- cars or gear). Knocking out someone RankGap ranks below pays nothing, and each hit on
+		-- them brings BullyHeat; so does the same player again within RepeatSeconds
+		CashShare = 0.1,
+		CashMax = 2500,
+		RankGap = 2,
+		RepeatSeconds = 900,
+		BullyHeat = 8,
+		-- High-risk jobs: marked on the board, and the only ones other players can rob. They pay
+		-- PayScale times as much and the police look harder (RiskScale)
+		HighRisk = { Chance = 0.22, PayScale = 1.4, RiskScale = 1.25, Kinds = { "car", "van" } },
+		-- whoever takes the load can deliver it for StolenShare of what it was worth. Its runner has
+		-- TakeBackSeconds to get it off them before the job's lost
+		StolenShare = 0.5,
+		TakeBackSeconds = 150,
+		-- a fair-game player's car takes CarHealth hits before it stalls for StallSeconds (it's
+		-- mended after MendSeconds with none). Stopped or under SlowSpeed, shots get through to
+		-- whoever's in it, at ThroughShare of the damage
+		CarHealth = 10,
+		StallSeconds = 9,
+		MendSeconds = 20,
+		SlowSpeed = 12,
+		ThroughShare = 0.6,
+		-- no fighting within this many studs of a part with one of these tags
+		Safe = {
+			BankPoint = 45,
+			CrashPad = 45,
+			HideoutDoor = 35,
+			DealerCounter = 60,
+			CraftDealer = 45,
+			ChopShop = 35,
+			VendorSpot = 28,
+			CarKiosk = 30,
+			PoliceRelease = 50,
+			BailDesk = 70,
+			JailCell = 130,
+		},
+		-- and of where everyone wakes up
+		SafeSpawn = 85,
+	},
+
+	-- (what each can do is in Shared/Weapons)
 	Weapons = {
+		-- stops someone in their tracks, up close
+		Baton = { Damage = 18, FireInterval = 0.75, Range = 9, StunSeconds = 1.4, CarHits = 0 },
+		-- deadly close by, next to nothing at a distance: 7 pellets, full damage within Near
+		Shotgun = {
+			Damage = 8,
+			Pellets = 7,
+			Spread = 4.5,
+			Near = 18,
+			Range = 90,
+			FireInterval = 0.95,
+			MagazineSize = 5,
+			ReloadSeconds = 2.4,
+			CarHits = 3,
+			HeatPerShot = 7,
+		},
+		-- a cloud Radius studs wide for Seconds: hard to see into, and patrols mostly miss anyone in it
+		Smoke = { FireInterval = 1, Range = 110, Seconds = 11, Radius = 15, NpcAccuracy = 0.15 },
 		Pistol = {
 			Damage = 15,
 			FireInterval = 0.3,
@@ -1338,6 +1407,12 @@ local Config = {
 			-- one use: a fresh burner. Wipes what witnesses and contacts said about you and the
 			-- phone's trail of past runs. Not in the middle of a job
 			burner = { Price = 900, MaxOwned = 2 },
+			-- gear for fighting other players (Shared/Weapons, PvpService), each from a rank up
+			baton = { Price = 1200, MaxOwned = 1, Rank = "runner" },
+			smoke = { Price = 250, MaxOwned = 4, Rank = "runner" },
+			shotgun = { Price = 6500, MaxOwned = 1, Rank = "hauler" },
+			-- worn until it's stopped Armor's worth of damage
+			vest = { Price = 900, MaxOwned = 2, Rank = "hauler", Armor = 45 },
 		},
 		-- each unit bought on the server raises that item's price by DriftPerPurchase (a fraction
 		-- of the base price), up to MaxDrift; the rise halves every DriftHalfLifeSeconds

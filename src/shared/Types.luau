@@ -54,6 +54,10 @@ export type Contract = {
 	-- what its outside drivers say about it
 	outfit: string?,
 	rating: string?,
+	-- other players can rob this load, and it pays more for it (Config.Pvp); and one that's been
+	-- robbed, on its way to somebody else
+	highRisk: boolean?,
+	stolen: boolean?,
 }
 
 -- How the player's run is going (server -> client "RunUpdated"), from loading the cargo to the
@@ -144,6 +148,8 @@ export type ContractDetails = {
 	talkPaid: number?,
 	-- with "failed": the rival syndicate that took the cargo
 	robbedBy: string?,
+	-- picked up: the load was taken off this player
+	robbedFrom: string?,
 	-- with "rerouted" (the contract has the new dropoff): what the new address pays on top, or who
 	-- the load was sold to, and which syndicate that let down (`reputation` and `debt` are theirs)
 	extra: number?,

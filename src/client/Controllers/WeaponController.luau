@@ -1,15 +1,15 @@
 --!strict
--- Pistol input: click to fire at the mouse/touch point, R to reload. Works on foot, and from the
--- passenger seat of a partner's car (shared: SeatShooting). The server validates every shot;
+-- Weapon input: click to use what's in hand (Shared/Weapons) at the mouse/touch point, R to reload.
+-- Works on foot, and the pistol from the passenger seat of a partner's car (shared: SeatShooting). The server validates every shot;
 -- the client only aims and shows feedback.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local ShootingAnimation = require(script.Parent.ShootingAnimation)
 
 local player = Players.LocalPlayer
@@ -20,14 +20,13 @@ local reloadWeapon = Remotes.event("ReloadWeapon")
 
 local WeaponController = {}
 
-local lastShot = 0
+-- when each weapon was last used
+local lastShot: { [string]: number } = {}
 -- how far from the camera the pointer reaches, from a car
 local AIM_RANGE = 500
 
 local function equippedTool(): Tool?
-	local character = player.Character
-	local tool = character and character:FindFirstChild("Pistol")
-	return if tool and tool:IsA("Tool") then tool else nil
+	return (Weapons.held(player.Character))
 end
 
 -- What's under the pointer, looking past the car the player is in (and everyone in it).
@@ -42,13 +41,17 @@ local function pastCar(car: Model): Vector3
 end
 
 local function onActivated()
+	local _, weapon = Weapons.held(player.Character)
 	local now = os.clock()
-	if now - lastShot < Config.Weapons.Pistol.FireInterval then
+	if not weapon or now - (lastShot[weapon.Id] or -math.huge) < weapon.FireInterval then
 		return
 	end
-	lastShot = now
+	lastShot[weapon.Id] = now
 	local seat, car = SeatShooting.seatOf(player)
 	if seat and car then
+		if not weapon.FromSeat then
+			return
+		end
 		local target = pastCar(car)
 		ShootingAnimation.predict(target)
 		fireWeapon:FireServer(target, SeatShooting.origin(seat, car))
@@ -59,8 +62,12 @@ local function onActivated()
 	fireWeapon:FireServer(target)
 end
 
+-- (a tool goes back and forth between the backpack and the hand)
+local watched: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
 local function watchTool(tool: Instance)
-	if tool:IsA("Tool") and tool.Name == "Pistol" then
+	if tool:IsA("Tool") and Weapons.get(tool:GetAttribute("Weapon")) and not watched[tool] then
+		watched[tool] = true
 		tool.Activated:Connect(onActivated)
 	end
 end

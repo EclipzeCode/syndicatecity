@@ -7,12 +7,15 @@
 --   "use"      a count of single uses, spent from the phone (fake plates, disguise, jerry can,
 --              burner phone)
 --   "upgrade"  fitted to the player's car when bought, always working (hidden compartment)
+--   "gear"     carried in the backpack and used in hand (Shared/Weapons): a baton, smoke
+--
+-- Some need a rank before a vendor will sell them (`rank`).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
-export type Kind = "keep" | "use" | "upgrade"
+export type Kind = "keep" | "use" | "upgrade" | "gear"
 
 export type Item = {
 	id: string,
@@ -28,6 +31,8 @@ export type Item = {
 	-- Stolen goods the police look for (v0.2 M4: the fence). The market never sells hot items;
 	-- an item that can be hot says so here, and the fence decides which units are.
 	canBeHot: boolean,
+	-- the rank it takes to buy one (a Config.Progression.Ranks id)
+	rank: string?,
 }
 
 local MARKET = Config.Market.Items
@@ -100,6 +105,54 @@ Items.List = {
 		icon = "▯",
 		color = Color3.fromRGB(150, 210, 230),
 		canBeHot = false,
+	},
+	{
+		id = "vest",
+		name = "Vest",
+		blurb = `Stops {MARKET.vest.Armor} damage from other players, then it's done for.`,
+		kind = "use",
+		price = MARKET.vest.Price,
+		maxOwned = MARKET.vest.MaxOwned,
+		icon = "▼",
+		color = Color3.fromRGB(120, 168, 255),
+		canBeHot = false,
+		rank = MARKET.vest.Rank,
+	},
+	{
+		id = "baton",
+		name = "Stun baton",
+		blurb = "One touch slows them right down. You have to get close.",
+		kind = "gear",
+		price = MARKET.baton.Price,
+		maxOwned = MARKET.baton.MaxOwned,
+		icon = "ϟ",
+		color = Color3.fromRGB(120, 210, 255),
+		canBeHot = false,
+		rank = MARKET.baton.Rank,
+	},
+	{
+		id = "smoke",
+		name = "Smoke",
+		blurb = "Throw it and nobody can see in, patrols included.",
+		kind = "gear",
+		price = MARKET.smoke.Price,
+		maxOwned = MARKET.smoke.MaxOwned,
+		icon = "●",
+		color = Color3.fromRGB(196, 202, 212),
+		canBeHot = false,
+		rank = MARKET.smoke.Rank,
+	},
+	{
+		id = "shotgun",
+		name = "Shotgun",
+		blurb = "Nothing beats it up close. From across the street, anything does.",
+		kind = "gear",
+		price = MARKET.shotgun.Price,
+		maxOwned = MARKET.shotgun.MaxOwned,
+		icon = "≡",
+		color = Color3.fromRGB(255, 150, 90),
+		canBeHot = false,
+		rank = MARKET.shotgun.Rank,
 	},
 } :: { Item }
 
