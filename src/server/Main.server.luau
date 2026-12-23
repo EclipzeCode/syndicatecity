@@ -1,6 +1,7 @@
 --!strict
 -- Server entry point. Services are initialized in dependency order.
 
+local Remotes = require(game:GetService("ReplicatedStorage").Shared.Remotes)
 local Services = script.Parent.Services
 
 local PlayerDataService = require(Services.PlayerDataService)
@@ -86,6 +87,10 @@ BestsService.init()
 HeistService.init()
 EventService.init()
 AdminService.init()
+
+Remotes.event("ClientReady").OnServerEvent:Connect(function(player)
+	player:SetAttribute("ClientReady", true)
+end)
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a

@@ -37,6 +37,7 @@ local mark: Frame
 local act: TextButton
 local leave: TextButton
 local popup: TextLabel
+local popupHolder: Frame
 local context: InputContext
 
 type Work = { kind: string, reps: number, of: number }
@@ -92,7 +93,7 @@ local function refresh()
 	-- (down at the bottom on a phone, clear of the middle of the view)
 	local rise = if Theme.shortScreen() then 14 else 76
 	panel.Position = UDim2.new(0.5, 0, 1, -rise)
-	(popup.Parent :: Frame).Position = UDim2.new(0.5, 0, 1, -rise - 144)
+	popupHolder.Position = UDim2.new(0.5, 0, 1, -rise - 144)
 	context.Enabled = on
 	player:SetAttribute("YardBusy", if on then true else nil)
 	if w then
@@ -242,8 +243,8 @@ function YardController.init()
 	act = Theme.button({ Name = "Act", TextSize = 17, BackgroundColor3 = C.Accent, TextColor3 = C.OnAccent, Position = UDim2.fromOffset(0, 66), Size = UDim2.fromOffset(TRACK - 104, 42), Parent = panel })
 	leave = Theme.button({ Name = "Leave", TextSize = 15, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 66), Size = UDim2.fromOffset(94, 42), Parent = panel })
 	popup = Theme.label({ Font = F.Display, TextSize = 30, TextTruncate = Enum.TextTruncate.None, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -10), Size = UDim2.fromOffset(460, 34) })
-	local holder = Theme.new("Frame", { Name = "Popup", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -220), Size = UDim2.fromOffset(460, 4), Parent = gui })
-	popup.Parent = holder
+	popupHolder = Theme.new("Frame", { Name = "Popup", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -220), Size = UDim2.fromOffset(460, 4), Parent = gui })
+	popup.Parent = popupHolder
 
 	context = Instance.new("InputContext")
 	context.Name = "YardInput"

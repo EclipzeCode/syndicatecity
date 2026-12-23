@@ -99,6 +99,7 @@ local EVENTS = {
 	-- server -> client: ("ball", part?) | ("work", { kind, reps, of }?) | ("reward", { off, text, jailed }); client ->
 	-- server: ("aim", on) | ("shoot", power, look) | ("drop") | ("rep", onBeat) | ("stop") the jail's yard (YardService)
 	"Yard",
+	"ClientReady", -- client -> server: () every controller has started (the player's ClientReady attribute; the tests check it)
 	"JailUpdate", -- server -> client: (view: JailView?) in jail (with a breakout offer, when one's made), or out (nil)
 }
 

@@ -544,7 +544,7 @@ function Justice.build(map: Instance, kit)
 	station.Name = "CentralPrecinct"
 	-- paving round the building and the garage, the forecourt, and lawn elsewhere
 	-- (the whole block's paved, road to back fence, with a curb round it; the lot and lanes lie on it)
-	paved(station, STATION, "Plaza", Vector3.new(0, 0.26, -17.5), Vector2.new(330, 247), Palette.Sidewalk):SetAttribute("Curb", true)
+	paved(station, STATION, "Plaza", Vector3.new(0, 0.26, -18.75), Vector2.new(330, 249.5), Palette.Sidewalk):SetAttribute("Curb", true)
 	paved(station, STATION, "BackLane", Vector3.new(-13, 0.38, 42), Vector2.new(276, 28), Palette.Asphalt)
 	-- the station: three stories, white with a navy band, the front all glass between piers
 	local front = -100

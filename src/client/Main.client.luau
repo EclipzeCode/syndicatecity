@@ -1,6 +1,7 @@
 --!strict
 -- Client entry point.
 
+local Remotes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Remotes")) :: any
 local Controllers = script.Parent.Controllers
 
 local HudController = require(Controllers.HudController)
@@ -74,3 +75,5 @@ PartnerController.init()
 HeistController.init()
 EventController.init()
 RiderController.init()
+
+Remotes.event("ClientReady"):FireServer()
