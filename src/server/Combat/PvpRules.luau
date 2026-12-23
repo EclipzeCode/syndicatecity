@@ -13,7 +13,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local PvpRules = {}
 
-export type Why = "cargo" | "wanted" | "attacker"
+export type Why = "cargo" | "marked" | "wanted" | "attacker"
 
 export type Side = {
 	-- place in Config.Progression.Ranks, from 1
@@ -38,8 +38,9 @@ end
 
 PvpRules.rankIndex = rankIndex
 
-function PvpRules.fair(highRisk: boolean, wanted: boolean, attacker: boolean): Why?
-	return if highRisk then "cargo" elseif wanted then "wanted" elseif attacker then "attacker" else nil
+-- (`marked`: there's a price on their head)
+function PvpRules.fair(highRisk: boolean, wanted: boolean, attacker: boolean, marked: boolean?): Why?
+	return if highRisk then "cargo" elseif marked then "marked" elseif wanted then "wanted" elseif attacker then "attacker" else nil
 end
 
 -- Whether `attacker` can hurt `victim`, and if not, what to tell them.
@@ -70,6 +71,32 @@ end
 -- Whether a knockout pays: not for picking on someone well below, nor the same person again and again.
 function PvpRules.pays(attackerRank: number, victimRank: number, secondsSinceLast: number): boolean
 	return attackerRank - victimRank < Config.Pvp.RankGap and secondsSinceLast >= Config.Pvp.RepeatSeconds
+end
+
+-- The price on someone's head after they've done it again (0: there wasn't one).
+function PvpRules.price(before: number): number
+	local PRICE = Config.Pvp.Price
+	return if before <= 0 then PRICE.First else math.min(PRICE.Max, before + PRICE.More)
+end
+
+-- A second of a fight over turf: the score for each side, with that many of them in the ring.
+function PvpRules.ring(holders: number, rivals: number, scores: { holder: number, rival: number })
+	if holders > rivals then
+		scores.holder += 1
+	elseif rivals > holders then
+		scores.rival += 1
+	end
+end
+
+-- Whether that's settled it: whoever has enough, or is ahead when time's up (a draw keeps it).
+function PvpRules.settled(scores: { holder: number, rival: number }, timeUp: boolean): ("holder" | "rival")?
+	local of = Config.Pvp.Turf.Score
+	if scores.rival >= of or (timeUp and scores.rival > scores.holder) then
+		return "rival"
+	elseif scores.holder >= of or timeUp then
+		return "holder"
+	end
+	return nil
 end
 
 -- What a knockout takes from the dirty cash someone's carrying.

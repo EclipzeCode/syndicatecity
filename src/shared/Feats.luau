@@ -64,6 +64,10 @@ Feats.List = {
 	{ id = "robber", name = "Finders Keepers", text = "Deliver 5 loads taken off other players", goal = 5, group = "Players", reward = title("Highway Robber") },
 	{ id = "takeback", name = "I'll Have That Back", text = "Take back a load somebody robbed from you", goal = 1, group = "Players", reward = title("Repo") },
 	{ id = "knockouts", name = "Heavyweight", text = "Win 10 fair fights with other players", goal = 10, group = "Players", reward = title("Heavyweight") },
+	{ id = "marked", name = "Still Standing", text = "Outlast a price on your head 3 times", goal = 3, group = "Players", reward = title("Untouchable") },
+	{ id = "turf", name = "Local Authority", text = "Help your syndicate take 5 districts", goal = 5, group = "Players", reward = title("Block Captain") },
+	{ id = "escort", name = "Coming Through", text = "Escort 5 convoys all the way", goal = 5, group = "Players", reward = title("Right of Way") },
+	{ id = "arena", name = "Undisputed", text = "Win 10 arena matches", goal = 10, group = "Players", reward = title("Undisputed") },
 } :: { Feat }
 
 local byId: { [string]: Feat } = {}

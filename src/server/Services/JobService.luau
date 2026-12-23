@@ -1346,10 +1346,42 @@ function JobService.startHeist(player: Player, contract: Contract, car: Model?):
 	return true
 end
 
+-- A van load worth `scale` times an ordinary one, on its way for a player syndicate (ConvoyService).
+-- It's an ordinary high-risk job otherwise. Returns the contract, or nil and why not.
+function JobService.startConvoy(player: Player, name: string, color: Color3, scale: number): (Contract?, string?)
+	if player:GetAttribute("Jailed") or player:GetAttribute("Arena") then
+		return nil, "Not right now"
+	elseif activeJobs[player] then
+		return nil, "Finish the job you're on first"
+	elseif not PlayerDataService.get(player) then
+		return nil, "Still loading your save"
+	end
+	local riding = if partners then partners.refuse(player) else nil
+	if riding then
+		return nil, riding
+	end
+	local contract = generateContract("van")
+	if not contract then
+		return nil, "Nothing to move right now"
+	end
+	local secret = secrets[contract.id]
+	local base = Payments.round((if secret then secret.base else contract.payout) * scale / (if contract.highRisk then Config.Pvp.HighRisk.PayScale else 1))
+	secrets[contract.id] = { base = base, scam = false, tells = {} }
+	contract.syndicate, contract.syndicateId, contract.syndicateColor = name, nil, color
+	contract.terms, contract.payout, contract.note = "disclosed", base, nil
+	contract.goodsName, contract.goodsCount, contract.trait = nil, nil, nil
+	contract.minReputation = 0
+	contract.highRisk, contract.convoy = true, true
+	beginJob(player, contract)
+	return contract, nil
+end
+
 local function onAccept(player: Player, contractId: unknown, bypassReputation: boolean?): (boolean, string?)
 	-- nothing works from a cell (JailService)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
+	elseif player:GetAttribute("Arena") then
+		return false, "Not in the middle of a match"
 	end
 	if typeof(contractId) ~= "string" then
 		return false, "Bad request"
@@ -2158,7 +2190,7 @@ local function takeCargo(robber: Player, holder: Player, job: ActiveJob)
 	contract.terms, contract.payout, contract.note = "disclosed", pay, nil
 	contract.goodsName, contract.goodsCount = nil, nil
 	contract.trait, contract.targetSeconds = nil, nil
-	contract.stolen = true
+	contract.stolen, contract.convoy = true, nil
 	local taken: ActiveJob = {
 		contract = contract,
 		secret = { base = pay, scam = false, tells = {} },

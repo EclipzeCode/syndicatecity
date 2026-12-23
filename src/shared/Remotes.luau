@@ -68,6 +68,9 @@ local FUNCTIONS = {
 	-- the owner's controls (server: AdminService)
 	"GetAdmin", -- () -> { players: { AdminRow } }?  nil for anyone who isn't an admin
 	"AdminAction", -- ("rank", userId, rankId) | ("money", userId, amount, "clean" | "dirty") -> (ok: boolean, err: string?)
+	-- other players (server: RivalsService): prices, convoys, turf and the arena, for the phone
+	"GetRivals", -- () -> RivalsView
+	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
 	"GetFeats", -- -> FeatView? (FeatService: how far along each feat is, the title worn, the one pinned)
 	"WearTitle", -- (feat id, "" for none) -> ok, why not
 	"PinFeat", -- (feat id, "" for none) -> ok, why not
@@ -96,6 +99,9 @@ local EVENTS = {
 	"Swung", -- server -> all clients: (who: Model, hit: Vector3?) a stun baton (and where it landed, if it did) or a throw
 	"Horn", -- client -> server: () the driver sounds it; server -> client: (car) one nearby
 	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)
+	"HuntUpdate", -- server -> client: (hunt: HuntView) someone worth going after: a price on their head, or a convoy (HuntService)
+	"TurfUpdate", -- server -> client: ("map", { TurfZone }) | ("fight", TurfFight?) (TurfService)
+	"ArenaUpdate", -- server -> client: (match: ArenaView?) the match they're in (ArenaService)
 	"PvpUpdate", -- server -> client: ("blocked", why) | ("hurt", from: Vector3, name) | ("hit", down: boolean) (PvpService)
 	"CharacterAction", -- server -> all clients: (character: Model, action: string, info: table) see ActionController
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights

@@ -45,6 +45,7 @@ local OutfitApp = require(script.Parent.Parent.UI.OutfitApp)
 local AdminApp = require(script.Parent.Parent.UI.AdminApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local FeatsApp = require(script.Parent.Parent.UI.FeatsApp)
+local RivalsApp = require(script.Parent.Parent.UI.RivalsApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
 local SettingsApp = require(script.Parent.Parent.UI.SettingsApp)
@@ -804,6 +805,8 @@ function PhoneController.showApp(name: string)
 		OutfitApp.shown()
 	elseif name == "ranks" and isOpen then
 		RanksApp.shown()
+	elseif name == "rivals" and isOpen then
+		RivalsApp.shown()
 	elseif name == "feats" and isOpen then
 		FeatsApp.shown()
 	elseif name == "admin" and isOpen then
@@ -842,6 +845,8 @@ function PhoneController.open(app: string?)
 		OutfitApp.shown()
 	elseif currentApp == "ranks" then
 		RanksApp.shown()
+	elseif currentApp == "rivals" then
+		RivalsApp.shown()
 	elseif currentApp == "feats" then
 		FeatsApp.shown()
 	elseif currentApp == "admin" then
@@ -1668,6 +1673,7 @@ local HOME_APPS: { App } = {
 	{ id = "crew", name = "Crew", color = Color3.fromRGB(230, 120, 60) },
 	{ id = "hideouts", name = "Hideouts", color = Color3.fromRGB(120, 100, 84) },
 	{ id = "outfit", name = "Syndicate", color = Color3.fromRGB(190, 52, 62) },
+	{ id = "rivals", name = "Rivals", color = Color3.fromRGB(214, 86, 40) },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
 	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
 	{ id = "feats", name = "Feats", color = Color3.fromRGB(222, 160, 36) },
@@ -1991,6 +1997,7 @@ function PhoneController.init()
 	pages.hideouts = page("Hideouts")
 	pages.outfit = page("Outfit")
 	pages.ranks = page("Ranks")
+	pages.rivals = page("Rivals")
 	pages.feats = page("Feats")
 	pages.admin = page("Admin")
 	pages.settings = page("Settings")
@@ -2014,6 +2021,7 @@ function PhoneController.init()
 	RanksApp.build(pages.ranks, PhoneController.showApp, function()
 		return if activeContract then activeStage or "accepted" else nil
 	end)
+	RivalsApp.build(pages.rivals)
 	FeatsApp.build(pages.feats)
 	SettingsApp.build(pages.settings, applySettings)
 	GpsApp.build(pages.gps, FullMap.open)
@@ -2187,6 +2195,8 @@ function PhoneController.init()
 			OutfitApp.update(0.5)
 		elseif currentApp == "ranks" then
 			RanksApp.update(0.5)
+		elseif currentApp == "rivals" then
+			RivalsApp.update(0.5)
 		elseif currentApp == "feats" then
 			FeatsApp.update(0.5)
 		elseif currentApp == "admin" then

@@ -30,6 +30,8 @@ local EventController = {}
 local view: Types.EventView? = nil
 -- the player said they'd go
 local going = false
+-- the crackdown's district is on the map
+local zoned = false
 
 local function mine(v: Types.EventView): boolean
 	return v.carrierId == player.UserId
@@ -89,9 +91,10 @@ end
 local function refresh()
 	local v = view
 	if not v then
+		zoned = false
 		HudController.setEventLine(nil)
 		GpsApp.setMarks({}, "event")
-		GpsApp.setZone(nil)
+		GpsApp.setZones({}, "event")
 		GpsApp.setEventTarget(nil)
 		return
 	end
@@ -100,8 +103,9 @@ local function refresh()
 		for _, at in v.checkpoints or {} do
 			table.insert(marks, { position = at, color = C.Danger, label = "Checkpoint", size = 20 })
 		end
-		if not GpsApp.zone() then
-			GpsApp.setZone({ center = v.position, size = v.zone, color = C.Police })
+		if not zoned then
+			zoned = true
+			GpsApp.setZones({ { center = v.position, size = v.zone, color = C.Police } }, "event")
 		end
 	end
 	if v.event == "hotdrop" and v.position then

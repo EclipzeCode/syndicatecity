@@ -39,7 +39,7 @@ local zoomScale: UIScale
 local baseLayer: Frame
 local routeLayer: Frame
 local zoneLayer: Frame
-local zoneShown: GpsApp.Zone? = nil
+local zonesShown: { GpsApp.Zone }? = nil
 local pinLayer: Frame
 local mates: MateBlips.Layer
 local arrow: TextLabel
@@ -241,11 +241,11 @@ local function update(dt: number)
 		pinButton.Size = UDim2.fromOffset(24 / zoom, 24 / zoom)
 	end
 	mates.update(zoom, 0)
-	local area = GpsApp.zone()
-	if area ~= zoneShown then
-		zoneShown = area
+	local areas = GpsApp.zones()
+	if areas ~= zonesShown then
+		zonesShown = areas
 		zoneLayer:ClearAllChildren()
-		if area then
+		for _, area in areas do
 			GpsApp.drawZone(zoneLayer, area)
 		end
 	end

@@ -102,6 +102,14 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	stalled = { kind = "danger", title = "Engine's out" },
 	spiked = { kind = "danger", title = "Flat tires" },
 	gadgetHit = { kind = "info", title = "Got them" },
+	price = { kind = "danger", title = "A price on your head" },
+	priceWon = { kind = "cash", title = "Paid" },
+	priceOver = { kind = "info", title = "It's over" },
+	turf = { kind = "info", title = "Turf" },
+	turfPay = { kind = "cash", title = "Your turf" },
+	convoy = { kind = "info", title = "Convoy" },
+	convoyPaid = { kind = "cash", title = "Convoy" },
+	arena = { kind = "info", title = "Arena" },
 	cargoTaken = { kind = "danger", title = "They took your load" },
 	squadLost = { kind = "info", title = "Lost them" },
 	rivalLost = { kind = "cash", title = "Nice driving" },
@@ -236,8 +244,16 @@ function HudController.setObjective(text: string, kind: string?)
 	objectiveDot.BackgroundColor3 = if kind == "pickup" then C.Pickup elseif kind == "dropoff" then C.Dropoff else C.TextDim
 end
 
--- A server event's line in the same pill, until it's nil.
-function HudController.setEventLine(text: string?)
+-- A server event's line in the same pill, until it's nil. `group`: whose it is; a fight or a hunt
+-- comes before the server's own event.
+local EVENT_ORDER = { "turf", "hunt", "event" }
+local eventLines: { [string]: string } = {}
+function HudController.setEventLine(own: string?, group: string?)
+	eventLines[group or "event"] = own :: any
+	local text: string? = nil
+	for _, name in EVENT_ORDER do
+		text = text or eventLines[name]
+	end
 	if text == eventText then
 		return
 	end
@@ -341,21 +357,23 @@ function HudController.init()
 		local fair, vest = player:GetAttribute("PvpFair"), player:GetAttribute("Vest") :: number?
 		local back = player:GetAttribute("TakeBackBy") :: number?
 		local left = if back then math.max(0, math.ceil(back - workspace:GetServerTimeNow())) else 0
-		pvpRow.Visible = fair ~= nil or vest ~= nil or left > 0
+		-- (none of it counts in the arena)
+		pvpRow.Visible = (fair ~= nil or vest ~= nil or left > 0) and not player:GetAttribute("Arena")
 		if left > 0 then
 			pvpText.Text, pvpChip.BackgroundColor3 = "ROBBED", C.Danger
 			pvpNote.Text = string.format("Get it back · %d:%02d", left // 60, left % 60)
 		elseif fair then
 			local safe = player:GetAttribute("PvpSafe") == true
-			pvpText.Text, pvpChip.BackgroundColor3 = if safe then "SAFE HERE" else "EXPOSED", if safe then C.HeatLow else C.Danger
+			local price, lasts = player:GetAttribute("Price") :: number?, (player:GetAttribute("PriceLeft") :: number?) or 0
+			pvpText.Text, pvpChip.BackgroundColor3 = if safe then "SAFE HERE" elseif price then "HUNTED" else "EXPOSED", if safe then C.HeatLow else C.Danger
 			local armor = if vest then ` · vest {vest}` else ""
-			pvpNote.Text = (if safe then "No fighting" else "Players can attack") .. armor
+			pvpNote.Text = (if price then string.format("%s · %d:%02d%s", Theme.money(price), lasts // 60, lasts % 60, if safe then " paused" else "") elseif safe then "No fighting" else "Players can attack") .. armor
 		elseif vest then
 			pvpText.Text, pvpChip.BackgroundColor3 = "VEST", C.Police
 			pvpNote.Text = `{vest} left`
 		end
 	end
-	for _, name in { "PvpFair", "PvpSafe", "Vest", "TakeBackBy" } do
+	for _, name in { "PvpFair", "PvpSafe", "Vest", "TakeBackBy", "Price", "PriceLeft", "Arena" } do
 		player:GetAttributeChangedSignal(name):Connect(showPvp)
 	end
 	showPvp()

@@ -959,6 +959,72 @@ local Config = {
 			-- when it goes off stalls for StallSeconds
 			Emp = { ChargeSeconds = 1.8, Radius = 55, StallSeconds = 5, Police = 3 },
 		},
+		-- A price on somebody's head: put there when they rob a load, or knock out Knockouts players
+		-- in fair fights within KnockoutSeconds. It starts at First and goes up by More each time, to
+		-- Max at most. Whoever knocks them out gets it. Lasting Seconds, out where they can be got
+		-- at, pays them SurviveShare of it; it's dropped after LapseSeconds whatever happens. Hunters
+		-- are shown a circle of AreaRadius they're somewhere in, a new one every AreaSeconds
+		Price = {
+			First = 1500,
+			More = 1000,
+			Max = 6000,
+			Knockouts = 3,
+			KnockoutSeconds = 600,
+			Seconds = 300,
+			LapseSeconds = 720,
+			SurviveShare = 0.5,
+			AreaRadius = 260,
+			AreaSeconds = 20,
+			AtOnce = 3,
+		},
+		-- Turf: members' deliveries earn their syndicate Points in the districts at both ends (more
+		-- for bigger jobs). Need of them takes a district nobody has. One that's held goes to a
+		-- fight at Spot, if any of its holders are around: GatherSeconds to get there, then the side
+		-- with more people in the ring scores a point a second, up to Score. Members get PayShare on
+		-- top of jobs that start or end on their turf. It's kept for as long as the server runs
+		Turf = {
+			Points = { backpack = 6, car = 10, van = 14, boat = 14, plane = 18 },
+			Need = 40,
+			PayShare = 0.1,
+			GatherSeconds = 60,
+			FightSeconds = 150,
+			Score = 40,
+			Radius = 42,
+			-- `Districts` are RoadGraph node Districts; Spot is a pickup or dropoff point. `Map` is
+			-- off for the one that's all around the others
+			Districts = {
+				{ Id = "Downtown", Name = "Downtown", Districts = { "Downtown" }, Spot = "River Bend", Map = true },
+				{ Id = "Docks", Name = "The Docks", Districts = { "Industrial" }, Spot = "Container Yard", Map = true },
+				{ Id = "Pinehaven", Name = "Pinehaven", Districts = { "Pinehaven" }, Spot = "Pinehaven Gas", Map = true },
+				{ Id = "Joule", Name = "Joule Junction", Districts = { "Joule Junction" }, Spot = "Southwest Dunes", Map = true },
+				{ Id = "Country", Name = "The Countryside", Districts = { "Outskirts", "Highway" }, Spot = "Farm Stand", Map = false },
+			},
+		},
+		-- A convoy: one van load for a player syndicate, worth PayScale times an ordinary one, that
+		-- everybody else hears about once it's loaded. Members within EscortReach when it arrives
+		-- get EscortShare of the pay each, on top (Escorts of them at most)
+		Convoy = {
+			Members = 2,
+			PayScale = 2.2,
+			EscortShare = 0.35,
+			Escorts = 4,
+			EscortReach = 160,
+			CooldownSeconds = 20 * 60,
+			-- how often everyone after it is told where it is
+			TellSeconds = 6,
+		},
+		-- The arena: the same gear for everyone, nothing won or lost but the match
+		Arena = {
+			Modes = { { Id = "duel", Name = "1 on 1", Side = 1 }, { Id = "teams", Name = "2 on 2", Side = 2 } },
+			-- everyone fights with these, whatever they own (and the pistol)
+			Loadout = { shotgun = 1, rifle = 1, baton = 1 },
+			Rooms = 3,
+			Height = 2600,
+			CountSeconds = 4,
+			RoundSeconds = 75,
+			WinRounds = 3,
+			BreakSeconds = 3,
+		},
 		-- no fighting within this many studs of a part with one of these tags
 		Safe = {
 			BankPoint = 45,

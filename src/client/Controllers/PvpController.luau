@@ -24,9 +24,11 @@ local PvpController = {}
 local TAG_DISTANCE = 240
 local TAGS: { [string]: { text: string, color: Color3 } } = {
 	cargo = { text = "HIGH-RISK CARGO", color = C.Pickup },
+	marked = { text = "PRICE ON THEIR HEAD", color = C.Danger },
 	wanted = { text = "WANTED", color = C.Wanted },
 	attacker = { text = "ATTACKER", color = C.Danger },
 }
+local OPPONENT = { text = "OPPONENT", color = C.Danger }
 -- a hit's arrow stays this long
 local HURT_SECONDS = 1.6
 
@@ -99,9 +101,14 @@ local function updateTags()
 		end
 		local why = other:GetAttribute("PvpFair") :: string?
 		local def = why and TAGS[why]
+		-- (in the arena it's only about who's on the other side)
+		local arena = player:GetAttribute("Arena")
+		if arena or other:GetAttribute("Arena") then
+			def = if arena and other:GetAttribute("Arena") == arena and other:GetAttribute("ArenaSide") ~= player:GetAttribute("ArenaSide") then OPPONENT else nil
+		end
 		local head = other.Character and other.Character:FindFirstChild("Head")
 		local tag = tags[other]
-		if not able or not def or not head or withYou(other) or other:GetAttribute("PvpSafe") then
+		if not def or not head or (def ~= OPPONENT and (not able or withYou(other) or other:GetAttribute("PvpSafe"))) then
 			if tag then
 				tag.Enabled = false
 			end

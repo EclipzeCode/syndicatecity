@@ -420,7 +420,7 @@ return function(helpers)
 		local from = os.clock()
 		check("and has it in about four seconds", waitFor(6, function()
 			return drop.carrier == a
-		end) and os.clock() - from > CFG.TakeSeconds - 1.5, os.clock() - from)
+		end) and os.clock() - from > CFG.TakeSeconds - 1.5, `{os.clock() - from}, taking {drop.taking}, {describe(a, host)}`)
 		check("nothing's left on the one who lost it", host:GetAttribute("HotCrate") == nil and host.Character:FindFirstChild("HotCrate") == nil and host:GetAttribute("CrateLosing") == nil and a:GetAttribute("CrateTaking") == nil)
 
 		-- driving off stops it

@@ -50,6 +50,12 @@ local PublicStatsService = require(Services.PublicStatsService)
 local BestsService = require(Services.BestsService)
 local HeistService = require(Services.HeistService)
 local EventService = require(Services.EventService)
+local HuntService = require(Services.HuntService)
+local PriceService = require(Services.PriceService)
+local TurfService = require(Services.TurfService)
+local ConvoyService = require(Services.ConvoyService)
+local ArenaService = require(Services.ArenaService)
+local RivalsService = require(Services.RivalsService)
 local AdminService = require(Services.AdminService)
 
 PlayerDataService.init()
@@ -98,6 +104,11 @@ PublicStatsService.init()
 BestsService.init()
 HeistService.init()
 EventService.init()
+PriceService.init()
+TurfService.init()
+ConvoyService.init()
+ArenaService.init()
+RivalsService.init()
 AdminService.init()
 
 Remotes.event("ClientReady").OnServerEvent:Connect(function(player)
@@ -176,6 +187,12 @@ if game:GetService("RunService"):IsStudio() then
 				BestsService = BestsService,
 				HeistService = HeistService,
 				EventService = EventService,
+				HuntService = HuntService,
+				PriceService = PriceService,
+				TurfService = TurfService,
+				ConvoyService = ConvoyService,
+				ArenaService = ArenaService,
+				RivalsService = RivalsService,
 				AdminService = AdminService,
 			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" elseif command == "outfit tests" then "outfits" elseif command == "yard tests" then "yard" elseif command == "pvp tests" then "pvp" elseif command == "feat tests" then "feats" else command)
 		end

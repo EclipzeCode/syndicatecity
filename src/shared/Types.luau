@@ -58,6 +58,8 @@ export type Contract = {
 	-- robbed, on its way to somebody else
 	highRisk: boolean?,
 	stolen: boolean?,
+	-- a player syndicate's convoy (ConvoyService): everyone's been told about it
+	convoy: boolean?,
 }
 
 -- How the player's run is going (server -> client "RunUpdated"), from loading the cargo to the
@@ -221,6 +223,53 @@ export type HeistUpdate = {
 	alarm: boolean?,
 	-- the van, once it's left the docks with the goods
 	buyer: string?,
+}
+
+-- Someone other players can go after (HuntService), for those who could.
+export type HuntView = {
+	id: string,
+	kind: "price" | "convoy",
+	-- gone: with what became of it
+	over: boolean?,
+	text: string?,
+	name: string?,
+	userId: number?,
+	amount: number?,
+	-- where they are, or with a radius, a circle they're somewhere in
+	position: Vector3?,
+	radius: number?,
+	color: Color3?,
+	-- server time it runs out
+	endsAt: number?,
+}
+-- A district somebody holds, for the map; and a fight over one, for the two sides.
+export type TurfZone = { center: Vector3, size: Vector2, color: Color3, name: string, holder: string }
+export type TurfFight = {
+	district: string,
+	place: string,
+	position: Vector3,
+	radius: number,
+	stage: "gather" | "fight" | "over",
+	defending: boolean,
+	rival: string,
+	mine: number,
+	theirs: number,
+	of: number,
+	endsAt: number,
+	text: string?,
+}
+export type ArenaView = {
+	stage: "count" | "fight" | "break" | "over",
+	mode: string,
+	side: number,
+	mine: number,
+	theirs: number,
+	of: number,
+	endsAt: number,
+	mates: { string },
+	foes: { string },
+	text: string?,
+	won: boolean?,
 }
 
 -- What a server event is up to (EventService), for everyone who has events on.

@@ -53,6 +53,17 @@ local downedBy: { [Player]: Player } = {}
 local cars: { [Model]: { hits: number, lastHit: number, stalledUntil: number? } } = {}
 local clouds: { { position: Vector3, untilTime: number } } = {}
 local safeSpots: { { position: Vector3, radius: number } } = {}
+-- Places with rules of their own (a fight over turf, the arena). `allow`: whether one can hurt the
+-- other there (nil: the usual rules). `friendly`: nothing's at stake, so a vest doesn't count and
+-- nobody becomes an attacker; `down` is told instead of anyone being knocked out.
+export type Ground = {
+	allow: (attacker: Player, victim: Player) -> boolean?,
+	friendly: boolean?,
+	down: ((attacker: Player, victim: Player) -> ())?,
+	-- a count of a market item to go by instead of what they own (nil: what they own)
+	count: ((player: Player, item: string) -> number?)?,
+}
+local grounds: { Ground } = {}
 -- told about every knockout: (attacker, victim, how much was taken, whether it paid)
 local downListeners: { (Player, Player, number, boolean) -> () } = {}
 
@@ -91,7 +102,9 @@ function PvpService.fair(player: Player): PvpRules.Why?
 		-- (a hot drop's crate counts too: Events/HotDrop)
 		player:GetAttribute("HotCrate") == true or JobService.carriesHighRisk(player) or (host ~= nil and JobService.carriesHighRisk(host)),
 		HeatService.isWanted(player),
-		(attackerUntil[player] or 0) > os.clock()
+		(attackerUntil[player] or 0) > os.clock(),
+		-- (PriceService)
+		player:GetAttribute("Price") ~= nil
 	)
 end
 
@@ -106,10 +119,29 @@ local function sideOf(player: Player): PvpRules.Side
 	}
 end
 
+function PvpService.addGround(ground: Ground)
+	table.insert(grounds, ground)
+end
+
+-- The place whose rules go for these two, and what it says.
+local function groundOf(attacker: Player, victim: Player): (Ground?, boolean?)
+	for _, ground in grounds do
+		local allowed = ground.allow(attacker, victim)
+		if allowed ~= nil then
+			return ground, allowed
+		end
+	end
+	return nil, nil
+end
+
 -- Whether the attacker can hurt the victim right now, and if not, why.
 function PvpService.canHurt(attacker: Player, victim: Player): (boolean, string?)
 	if attacker == victim then
 		return false, nil
+	end
+	local _, allowed = groundOf(attacker, victim)
+	if allowed ~= nil then
+		return allowed, nil
 	end
 	return PvpRules.canHurt(sideOf(attacker), sideOf(victim), PvpService.allies(attacker, victim))
 end
@@ -168,8 +200,26 @@ function PvpService.hurt(attacker: Player, victim: Player, damage: number, weapo
 	if not humanoid or humanoid.Health <= 0 then
 		return false
 	end
-	markAttacker(attacker, victim)
-	if rankOf(attacker) - rankOf(victim) >= CFG.RankGap then
+	local ground = groundOf(attacker, victim)
+	if ground and ground.friendly then
+		local over = humanoid.Health - damage <= 0
+		if weapon.StunSeconds > 0 then
+			stun(humanoid, weapon.StunSeconds)
+		end
+		local at = rootOf(attacker)
+		update:FireClient(victim, "hurt", if at then at.Position else nil, attacker.DisplayName)
+		update:FireClient(attacker, "hit", over)
+		if not over then
+			humanoid:TakeDamage(damage)
+		elseif ground.down then
+			ground.down(attacker, victim)
+		end
+		return true
+	end
+	if not ground then
+		markAttacker(attacker, victim)
+	end
+	if not ground and rankOf(attacker) - rankOf(victim) >= CFG.RankGap then
 		HeatService.add(attacker, CFG.BullyHeat)
 	end
 	local vest = vestOf(victim)
@@ -365,6 +415,9 @@ function PvpService.wearVest(player: Player): (boolean, string?)
 	if vestOf(player) >= full then
 		return false, "You've got one on"
 	end
+	if player:GetAttribute("Arena") then
+		return false, "Not in the arena"
+	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local torso = character and character:FindFirstChild("UpperTorso") :: BasePart?
@@ -526,6 +579,12 @@ function PvpService.init()
 		cover = PvpService.cover,
 		down = onDown,
 		count = function(player, item)
+			for _, ground in grounds do
+				local count = if ground.count then ground.count(player, item) else nil
+				if count then
+					return count
+				end
+			end
 			local data = PlayerDataService.get(player)
 			return if data then data.inventory[item] or 0 else 0
 		end,
@@ -562,6 +621,12 @@ function PvpService.init()
 			tick()
 		end
 	end)
+end
+
+-- Nobody can touch them for a moment (back from the arena).
+function PvpService.protect(player: Player)
+	protectedUntil[player] = os.clock() + CFG.ProtectSeconds
+	player:SetAttribute("ProtectedUntil", workspace:GetServerTimeNow() + CFG.ProtectSeconds)
 end
 
 -- No more waking-up protection, being an attacker, or knockouts remembered. Tests only.

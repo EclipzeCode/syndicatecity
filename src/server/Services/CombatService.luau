@@ -144,6 +144,10 @@ end
 
 -- Heat from shooting, for the player and whoever they're working with.
 local function addHeat(player: Player, amount: number)
+	-- (nobody hears about the arena)
+	if player:GetAttribute("Arena") then
+		return
+	end
 	HeatService.add(player, amount)
 	for _, mate in if heatMate then heatMate(player) else {} do
 		HeatService.add(mate, amount)
@@ -290,7 +294,7 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 	local main = shots[1]
 	shotFired:FireAllClients(origin, main.hit, main.person, character, if main.car then "car" else nil, main.car, if #shots > 1 then shots else nil)
 	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
-	if round == 1 then
+	if round == 1 and not player:GetAttribute("Arena") then
 		for _, listener in shotListeners do
 			task.spawn(listener, player, origin, first)
 		end
@@ -471,6 +475,22 @@ function CombatService.refreshGear(player: Player)
 			tool:SetAttribute("Left", count)
 		end
 	end
+end
+
+-- Every gun they have is loaded again (the arena, between rounds).
+function CombatService.refill(player: Player)
+	if not states[player] then
+		return
+	end
+	states[player] = {}
+	player:SetAttribute("Reloading", false)
+	for _, weapon in Weapons.List do
+		local tool = toolNamed(player, weapon.Id)
+		if tool and weapon.Kind == "gun" then
+			tool:SetAttribute("Ammo", weapon.MagazineSize)
+		end
+	end
+	CombatService.refreshGear(player)
 end
 
 -- The player looks through their scope, or stops. Everyone sees the glint (the Scoped attribute).

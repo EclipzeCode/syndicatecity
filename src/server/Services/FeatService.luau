@@ -196,6 +196,22 @@ local EVENTS: { [string]: (Player, number, { string }) -> () } = {
 			letOff[player] = os.clock()
 		end
 	end,
+	PriceOver = function(player, _, fields)
+		if fields[1] == "survived" then
+			FeatService.count(player, "marked")
+		end
+	end,
+	TurfTaken = function(player)
+		FeatService.count(player, "turf")
+	end,
+	ConvoyEscort = function(player)
+		FeatService.count(player, "escort")
+	end,
+	ArenaMatch = function(player, _, fields)
+		if fields[2] == "won" then
+			FeatService.count(player, "arena")
+		end
+	end,
 	HideoutBought = catchUp,
 	CarBought = catchUp,
 	promoted = catchUp,

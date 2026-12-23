@@ -157,9 +157,11 @@ local marks: { Mark } = {}
 local markGroups: { [string]: { Mark } } = {}
 local markDots: { Frame } = {}
 -- a district the police are all over (EventController), and its rectangle
-export type Zone = { center: Vector3, size: Vector2, color: Color3 }
-local zone: Zone? = nil
-local zoneFrame: Frame? = nil
+-- (`round`: a circle; `faint`: barely there)
+export type Zone = { center: Vector3, size: Vector2, color: Color3, round: boolean?, faint: boolean? }
+-- by whose they are (a server event's, turf, a hunt), and a new list each time they change
+local zoneGroups: { [string]: { Zone } } = {}
+local zones: { Zone } = {}
 local zoneLayer: Frame
 local lastScan = -math.huge
 local scannerChip: TextLabel
@@ -575,8 +577,16 @@ function GpsApp.setDestination(position: Vector3?, name: string?, color: Color3?
 end
 
 -- Where a server event is taking the player, ahead of the job (nil: nowhere). A place they picked
--- still comes first.
-function GpsApp.setEventTarget(position: Vector3?, name: string?, color: Color3?)
+-- still comes first. `group`: whose it is (another's stays until that lets go of it).
+local eventGroup = ""
+function GpsApp.setEventTarget(position: Vector3?, name: string?, color: Color3?, group: string?)
+	local from = group or "event"
+	if from ~= eventGroup then
+		if not position then
+			return
+		end
+		eventGroup = from
+	end
 	local before = eventTarget
 	if not before and not position then
 		return
@@ -774,38 +784,45 @@ function GpsApp.setMarks(own: { Mark }, group: string?)
 	end
 end
 
--- A tinted rectangle over `size` studs of the map around `center`, on `layer`.
+-- A tinted rectangle (or circle) over `size` studs of the map around `center`, on `layer`.
 function GpsApp.drawZone(layer: Instance, area: Zone): Frame
 	return Theme.new("Frame", {
 		Name = "Zone",
 		BackgroundColor3 = area.color,
-		BackgroundTransparency = 0.72,
+		BackgroundTransparency = if area.faint then 0.86 else 0.72,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = toMap(area.center),
 		Size = UDim2.fromOffset(area.size.X * SCALE, area.size.Y * SCALE),
 		Parent = layer,
-	}, { Theme.corner(20), Theme.new("UIStroke", { Color = area.color, Thickness = 5 }) })
+	}, {
+		if area.round then Theme.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) else Theme.corner(20),
+		Theme.new("UIStroke", { Color = area.color, Thickness = if area.faint then 3 else 5, Transparency = if area.faint then 0.4 else 0 }),
+	})
 end
 
-local function drawZone()
-	if zoneFrame then
-		zoneFrame:Destroy()
-		zoneFrame = nil
+local function drawZones()
+	if not zoneLayer then
+		return
 	end
-	if zone and zoneLayer then
-		zoneFrame = GpsApp.drawZone(zoneLayer, zone)
+	zoneLayer:ClearAllChildren()
+	for _, area in zones do
+		GpsApp.drawZone(zoneLayer, area)
 	end
 end
 
--- Marks a whole district (nil: none).
-function GpsApp.setZone(area: Zone?)
-	zone = area
-	drawZone()
+-- Marks whole areas of the map, in place of that group's last ones.
+function GpsApp.setZones(areas: { Zone }, group: string)
+	zoneGroups[group] = areas
+	zones = {}
+	for _, members in zoneGroups do
+		table.move(members, 1, #members, #zones + 1, zones)
+	end
+	drawZones()
 end
 
-function GpsApp.zone(): Zone?
-	return zone
+function GpsApp.zones(): { Zone }
+	return zones
 end
 
 function GpsApp.marks(): { Mark }
@@ -858,7 +875,7 @@ function GpsApp.build(page: Frame, openFullMap: (() -> ())?)
 	world = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = pivot })
 	roadLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	zoneLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
-	drawZone()
+	drawZones()
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	placeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	patrolLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })

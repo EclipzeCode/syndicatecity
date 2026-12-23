@@ -34,7 +34,7 @@ local had: { [Player]: boolean } = {}
 function MatesService.matesOf(player: Player): { Mate }
 	local list, seen = {}, { [player] = true }
 	local function add(other: Player, color: Color3)
-		if seen[other] or not SettingsService.enabled(other, "shareMap") then
+		if seen[other] or other:GetAttribute("Arena") or not SettingsService.enabled(other, "shareMap") then
 			return
 		end
 		local character = other.Character
