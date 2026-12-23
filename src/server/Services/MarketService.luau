@@ -577,7 +577,7 @@ function MarketService.use(player: Player, id: unknown): (boolean, string?)
 		return false, "Unknown item"
 	end
 	if not Items.isUsable(item) then
-		return false, if item.kind == "upgrade" then "It's already fitted to your car" elseif item.kind == "gear" then "It's in your backpack" else "It's always on"
+		return false, if item.kind == "upgrade" then "It's already fitted to your car" elseif item.kind == "gear" then "It's in your backpack" elseif item.kind == "gadget" then "Use it at the wheel of a car" else "It's always on"
 	end
 	local data = PlayerDataService.get(player)
 	if not data then

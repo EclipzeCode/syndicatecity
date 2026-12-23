@@ -947,6 +947,18 @@ local Config = {
 		MendSeconds = 20,
 		SlowSpeed = 12,
 		ThroughShare = 0.6,
+		-- what a driver can let go from the wheel. They only catch the police after them, and players
+		-- they could shoot at
+		Gadgets = {
+			Cooldown = 4,
+			-- a strip across the lane behind, there for Seconds or until it's caught Catches cars.
+			-- Flat tires hold a car to SpeedFactor of its top speed, and GripFactor of its grip,
+			-- for FlatSeconds. Off-road tires roll straight over it
+			Spikes = { Width = 15, Seconds = 30, Catches = 2, FlatSeconds = 9, SpeedFactor = 0.45, GripFactor = 0.5 },
+			-- charges for ChargeSeconds with a ring everyone can see: whoever's still within Radius
+			-- when it goes off stalls for StallSeconds
+			Emp = { ChargeSeconds = 1.8, Radius = 55, StallSeconds = 5, Police = 3 },
+		},
 		-- no fighting within this many studs of a part with one of these tags
 		Safe = {
 			BankPoint = 45,
@@ -981,6 +993,35 @@ local Config = {
 			ReloadSeconds = 2.4,
 			CarHits = 3,
 			HeatPerShot = 7,
+		},
+		-- three rounds a click: Burst of them, Gap apart, going off by up to Spread degrees
+		Rifle = {
+			Damage = 11,
+			Burst = 3,
+			Gap = 0.075,
+			Spread = 1.3,
+			FireInterval = 0.62,
+			Range = 280,
+			MagazineSize = 24,
+			ReloadSeconds = 2.2,
+			CarHits = 0.6,
+			HeatPerShot = 7,
+		},
+		-- a long way off, slowly. Only straight once it's been up to the eye for SteadySeconds, which
+		-- everyone can see the glint of; otherwise it goes off by up to HipSpread degrees. Nobody runs
+		-- with one (Heavy)
+		Marksman = {
+			Damage = 52,
+			FireInterval = 1.7,
+			Range = 650,
+			MagazineSize = 4,
+			ReloadSeconds = 3,
+			CarHits = 3,
+			HeatPerShot = 10,
+			SteadySeconds = 0.5,
+			HipSpread = 6,
+			Heavy = true,
+			ScopeFov = 24,
 		},
 		-- a cloud Radius studs wide for Seconds: hard to see into, and patrols mostly miss anyone in it
 		Smoke = { FireInterval = 1, Range = 110, Seconds = 11, Radius = 15, NpcAccuracy = 0.15 },
@@ -1411,6 +1452,11 @@ local Config = {
 			baton = { Price = 1200, MaxOwned = 1, Rank = "runner" },
 			smoke = { Price = 250, MaxOwned = 4, Rank = "runner" },
 			shotgun = { Price = 6500, MaxOwned = 1, Rank = "hauler" },
+			rifle = { Price = 14000, MaxOwned = 1, Rank = "captain" },
+			marksman = { Price = 30000, MaxOwned = 1, Rank = "kingpin" },
+			-- let go from the wheel (GadgetService, Pvp.Gadgets)
+			spikes = { Price = 500, MaxOwned = 4, Rank = "captain" },
+			emp = { Price = 1500, MaxOwned = 2, Rank = "kingpin" },
 			-- worn until it's stopped Armor's worth of damage
 			vest = { Price = 900, MaxOwned = 2, Rank = "hauler", Armor = 45 },
 		},

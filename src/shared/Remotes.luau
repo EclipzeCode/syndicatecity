@@ -88,6 +88,8 @@ local EVENTS = {
 	"Notice", -- server -> client: (kind: string, text: string) big center-screen banner
 	"FireWeapon", -- client -> server: (target: Vector3)
 	"ReloadWeapon", -- client -> server: ()
+	"Scope", -- client -> server: (on: boolean) looking through a marksman rifle's scope, or not
+	"Gadget", -- client -> server: ("spikes" | "emp") the driver lets one go; server -> client: ("flat" | "stalled", car) (GadgetService)
 	-- server -> all clients: (origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?, hitKind: "car"?, car: Model?,
 	-- pellets: { { hit, person, car? } }?) for a shotgun, everywhere it went (the first is `hit`)
 	"ShotFired",

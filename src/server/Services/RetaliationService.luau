@@ -605,6 +605,20 @@ local function tick()
 	end
 end
 
+-- Puts the car hunting any of `players` out of action, if it's within `reach` of `position`
+-- (GadgetService: spikes, an EMP). Returns whether one was.
+function RetaliationService.disable(players: { Player }, position: Vector3, reach: number): boolean
+	for _, squad in squads do
+		local chassis = squad.car.PrimaryPart
+		if squad.health > 0 and chassis and table.find(players, squad.player) and (chassis.Position - position).Magnitude <= reach then
+			squad.health = 0
+			squad.car:SetAttribute("ShotDamage", 1)
+			return true
+		end
+	end
+	return false
+end
+
 function RetaliationService.init()
 	CombatService.onCarHit(function(car, _shooter)
 		for _, squad in squads do

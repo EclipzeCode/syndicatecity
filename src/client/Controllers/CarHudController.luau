@@ -31,13 +31,19 @@ local function topOf(car: Model, boost: boolean): number
 	return math.ceil(max * 1.05 / 10) * 10
 end
 
-local function hintsFor(driver: boolean, boost: boolean, shooter: boolean, boat: boolean): { Dash.Hint }
+local function hintsFor(driver: boolean, boost: boolean, shooter: boolean, boat: boolean, spikes: number, emps: number): { Dash.Hint }
 	local list: { Dash.Hint } = {}
 	if driver then
 		table.insert(list, { key = "W A S D", pad = "L stick", text = if boat then "Steer the boat" else "Drive" })
 		table.insert(list, { key = "Space", pad = "X", text = if boat then "Slow down" else "Handbrake" })
 		if boost then
 			table.insert(list, { key = "B", pad = "LB", text = "Boost" })
+		end
+		if spikes > 0 then
+			table.insert(list, { key = "Q", pad = "RB", text = `Spikes ({spikes})` })
+		end
+		if emps > 0 then
+			table.insert(list, { key = "V", pad = "B", text = `EMP ({emps})` })
 		end
 		table.insert(list, { key = "L", pad = "D-pad ↑", text = "Lights" })
 		table.insert(list, { key = "H", pad = "LS", text = "Horn" })
@@ -49,7 +55,7 @@ local function hintsFor(driver: boolean, boost: boolean, shooter: boolean, boat:
 	return list
 end
 
-local function buttonsFor(driver: boolean, boost: boolean): { Dash.Press }
+local function buttonsFor(driver: boolean, boost: boolean, spikes: number, emps: number): { Dash.Press }
 	local list: { Dash.Press } = {}
 	local function once(run: () -> ()): (boolean) -> ()
 		return function(down)
@@ -62,6 +68,16 @@ local function buttonsFor(driver: boolean, boost: boolean): { Dash.Press }
 		table.insert(list, { icon = "brake", text = "Brake", big = true, press = VehicleController.setHandbrake })
 		if boost then
 			table.insert(list, { icon = "bolt", text = "Boost", big = true, press = once(VehicleController.boost) })
+		end
+		if spikes > 0 then
+			table.insert(list, { icon = "spikes", text = "Spikes", press = once(function()
+				VehicleController.gadget("spikes")
+			end) })
+		end
+		if emps > 0 then
+			table.insert(list, { icon = "emp", text = "EMP", press = once(function()
+				VehicleController.gadget("emp")
+			end) })
 		end
 		table.insert(list, { icon = "lamp", text = "Lights", press = once(VehicleController.lights) })
 		table.insert(list, { icon = "horn", text = "Horn", press = once(VehicleController.horn) })
@@ -114,10 +130,12 @@ function CarHudController.init()
 			shownIn = car
 			hints.clear()
 		end
-		local id = `{kind}{state.isDriver}{hasBoost}{shooter}`
-		hints.set(id, hintsFor(state.isDriver, hasBoost, shooter, boat))
+		local spikes = if boat then 0 else (player:GetAttribute("Spikes") :: number?) or 0
+		local emps = if boat then 0 else (player:GetAttribute("Emps") :: number?) or 0
+		local id = `{kind}{state.isDriver}{hasBoost}{shooter}{spikes}/{emps}`
+		hints.set(id, hintsFor(state.isDriver, hasBoost, shooter, boat, spikes, emps))
 		hints.update(dt)
-		buttons.set(id, buttonsFor(state.isDriver, hasBoost))
+		buttons.set(id, buttonsFor(state.isDriver, hasBoost, spikes, emps))
 
 		-- horizontal only: a parked car's suspension jitters up and down a little
 		local velocity = chassis.AssemblyLinearVelocity

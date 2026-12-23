@@ -240,8 +240,22 @@ end
 
 local function stall(car: Model, seconds: number)
 	local state = cars[car]
+	if not state then
+		state = { hits = 0, lastHit = 0 }
+		cars[car] = state
+	end
 	state.stalledUntil = os.clock() + seconds
 	car:SetAttribute("BrokenDown", true)
+end
+
+-- Stops a car's engine for a while (GadgetService).
+function PvpService.stall(car: Model, seconds: number)
+	stall(car, seconds)
+end
+
+-- The attacker has it in for the victim: they can be hit back.
+function PvpService.provoke(attacker: Player, victim: Player)
+	markAttacker(attacker, victim)
 end
 
 -- A shot at a car with someone fair game in it: it wears the car down until it stalls, and once the

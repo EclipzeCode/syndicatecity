@@ -27,6 +27,7 @@ local WitnessService = require(Services.WitnessService)
 local CameraService = require(Services.CameraService)
 local WorldService = require(Services.WorldService)
 local PvpService = require(Services.PvpService)
+local GadgetService = require(Services.GadgetService)
 local FeatService = require(Services.FeatService)
 local LooksService = require(Services.LooksService)
 local MarketService = require(Services.MarketService)
@@ -88,6 +89,7 @@ SurpriseService.init()
 PartnerService.init()
 OutfitService.init()
 PvpService.init()
+GadgetService.init()
 FeatService.init()
 LooksService.init()
 BailService.init()
@@ -160,6 +162,7 @@ if game:GetService("RunService"):IsStudio() then
 				BailService = BailService,
 				MatesService = MatesService,
 				PvpService = PvpService,
+				GadgetService = GadgetService,
 				FeatService = FeatService,
 				LooksService = LooksService,
 				RobberyService = RobberyService,
@@ -208,6 +211,7 @@ if game:GetService("RunService"):IsStudio() then
 				local data = PlayerDataService.get(player)
 				if data then
 					data.inventory.baton, data.inventory.shotgun, data.inventory.smoke = 1, 1, 4
+					data.inventory.rifle, data.inventory.marksman, data.inventory.spikes, data.inventory.emp = 1, 1, 4, 2
 					PvpService.wearVest(player)
 					CombatService.refreshGear(player)
 				end

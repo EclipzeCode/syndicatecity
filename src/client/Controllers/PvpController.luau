@@ -204,6 +204,8 @@ function PvpController.init()
 	Remotes.event("PvpUpdate").OnClientEvent:Connect(function(kind: string, value: any)
 		if kind == "blocked" then
 			HudController.notify("info", "Can't attack them", value, 3)
+		elseif kind == "gadget" then
+			HudController.notify("info", "Not now", value, 2.5)
 		elseif kind == "hurt" then
 			showHurt(value)
 		elseif kind == "hit" then

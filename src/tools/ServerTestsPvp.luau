@@ -51,7 +51,7 @@ return function(helpers)
 
 		-- the weapons: none of them ends a fight in one go from any distance
 		for _, weapon in Weapons.List do
-			local atOnce = weapon.Damage * weapon.Pellets
+			local atOnce = weapon.Damage * weapon.Pellets * weapon.Burst
 			check(`{weapon.Name} doesn't end it in one hit`, atOnce < 60, atOnce)
 			check(`{weapon.Name} belongs to the market, or everyone`, weapon.Item == nil or (Config.Market.Items :: any)[weapon.Item] ~= nil)
 		end
@@ -61,6 +61,21 @@ return function(helpers)
 		end
 		check("a shotgun beats a pistol up close", each(shotgun, 10) > each(pistol, 10), `{each(shotgun, 10)} against {each(pistol, 10)}`)
 		check("and loses at range, before the pellets spread", each(shotgun, 85) < each(pistol, 85))
+		local rifle, marksman = Weapons.get("Rifle"), Weapons.get("Marksman")
+		check("a burst rifle beats a pistol, but not by a mile", each(rifle, 80) * rifle.Burst > each(pistol, 80) and each(rifle, 80) * rifle.Burst < each(pistol, 80) * 1.5, each(rifle, 80) * rifle.Burst)
+		check("a marksman rifle loses to one up close", each(marksman, 20) < each(pistol, 20))
+		check("but reaches further than anything", marksman.Range > rifle.Range * 2 and marksman.Scoped and marksman.Heavy)
+
+		-- spikes: what counts as driving over them
+		local crosses = require(ServerScriptService.Server.Services.GadgetService).crosses
+		local strip = CFrame.new(100, 0, 100)
+		check("a car that drives over a strip crosses it", crosses(strip, 15, Vector3.new(100, 2, 120), Vector3.new(100, 2, 80), 7))
+		check("even between two looks at speed", crosses(strip, 15, Vector3.new(104, 2, 116), Vector3.new(104, 2, 86), 7))
+		check("round the end of it doesn't", not crosses(strip, 15, Vector3.new(115, 2, 120), Vector3.new(115, 2, 80), 7))
+		check("nor stopping short", not crosses(strip, 15, Vector3.new(100, 2, 140), Vector3.new(100, 2, 112), 7))
+		check("nor on a bridge above", not crosses(strip, 15, Vector3.new(100, 30, 120), Vector3.new(100, 30, 80), 7))
+		local EMP = CFG.Gadgets.Emp
+		check("an EMP leaves time to drive clear", EMP.Radius / EMP.ChargeSeconds < Config.Vehicles.Types.Sedan.MaxSpeed)
 	end
 
 	local function setUp(services, player)
@@ -153,6 +168,74 @@ return function(helpers)
 		ok = Market.use(player, "vest")
 		check("not two at once", not ok and data.inventory.vest == 1)
 		humanoid:UnequipTools()
+
+		-- the burst rifle and the marksman rifle
+		data.inventory.rifle, data.inventory.marksman = 1, 1
+		Combat.refreshGear(player)
+		humanoid:EquipTool(backpack.Rifle)
+		task.wait(0.3)
+		local rifle = player.Character:FindFirstChild("Rifle")
+		at = player.Character:GetPivot().Position
+		Combat.debugFire(player, at + Vector3.new(0, 80, 1))
+		check("a burst starts with one round", rifle ~= nil and rifle:GetAttribute("Ammo") == Config.Weapons.Rifle.MagazineSize - 1)
+		task.wait(0.35)
+		check("and is three", rifle:GetAttribute("Ammo") == Config.Weapons.Rifle.MagazineSize - 3, rifle:GetAttribute("Ammo"))
+		Combat.debugScope(player, true)
+		check("it has no scope to look through", player:GetAttribute("Scoped") == nil)
+		humanoid:EquipTool(backpack.Marksman)
+		task.wait(0.3)
+		Combat.debugScope(player, true)
+		check("a marksman rifle has, and it gives them away", player:GetAttribute("Scoped") == true)
+		humanoid:UnequipTools()
+		task.wait(0.1)
+		check("until it's put away", player:GetAttribute("Scoped") == nil)
+
+		-- car gadgets, somewhere they're allowed
+		local Gadgets, Vehicles = services.GadgetService, services.VehicleService
+		Gadgets.debugReset(player)
+		data.inventory.spikes, data.inventory.emp = 2, 1
+		check("no gadgets on foot", not Gadgets.use(player, "spikes") and data.inventory.spikes == 2)
+		local pad = Instance.new("Part")
+		pad.Name = "TestPad"
+		pad.Anchored = true
+		pad.Size = Vector3.new(80, 2, 80)
+		pad.Position = Vector3.new(0, 700, 0)
+		pad.Parent = workspace
+		teleport(player, Vector3.new(0, 705, 0))
+		local car = Vehicles.debugGive(player, "Sedan", CFrame.new(12, 705, 0))
+		task.wait(1)
+		car.DriverSeat:Sit(humanoid)
+		task.wait(0.6)
+		ok, why = Gadgets.use(player, "spikes")
+		local strip = Gadgets.debugStrips()[1]
+		check("a driver can drop spikes", ok and data.inventory.spikes == 1 and strip ~= nil, why)
+		check("behind the car, on the ground", strip ~= nil and car.PrimaryPart.CFrame:PointToObjectSpace(strip.at.Position).Z > 6 and math.abs(strip.at.Position.Y - 701) < 0.5, strip and strip.at.Position)
+		check("not two at once", not Gadgets.use(player, "spikes"))
+		check("the strip isn't for their own car", car:GetAttribute("Flat") == nil)
+		check("spikes take the tires", Gadgets.flatten(car) and car:GetAttribute("Flat") == true)
+		local tuning = Config.Vehicles.Types.Sedan
+		local flat = require(ReplicatedStorage.Shared.VehiclePhysics).withParts(car, tuning)
+		check("which slows it down", flat.MaxSpeed < tuning.MaxSpeed * 0.6 and flat.Grip < tuning.Grip)
+		waitFor(CFG.Gadgets.Spikes.FlatSeconds + 2, function()
+			return car:GetAttribute("Flat") == nil
+		end)
+		check("for a while", car:GetAttribute("Flat") == nil)
+		local tires = car:GetAttribute("Tires")
+		car:SetAttribute("Tires", "offroad")
+		check("off-road tires don't mind them", not Gadgets.flatten(car) and car:GetAttribute("Flat") == nil)
+		car:SetAttribute("Tires", tires)
+		Gadgets.debugReset(player)
+		ok, why = Gadgets.use(player, "emp")
+		check("an EMP charges first", ok and data.inventory.emp == nil and car:GetAttribute("EmpAt") ~= nil, why)
+		task.wait(CFG.Gadgets.Emp.ChargeSeconds + 0.4)
+		check("then goes off, leaving their own car running", car:GetAttribute("EmpAt") == nil and car:GetAttribute("BrokenDown") ~= true)
+		check("with none left, nothing happens", not Gadgets.use(player, "emp"))
+		Gadgets.debugReset()
+		humanoid.Sit = false
+		task.wait(0.4)
+		teleport(player, workspace:FindFirstChildWhichIsA("SpawnLocation", true).Position + Vector3.new(0, 4, 0))
+		car:Destroy()
+		pad:Destroy()
 
 		-- high-risk jobs on the board
 		local found, tries, marked = 0, 0, true

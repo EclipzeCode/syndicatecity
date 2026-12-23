@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local ScopeController = require(script.Parent.ScopeController)
 local ShootingAnimation = require(script.Parent.ShootingAnimation)
 
 local player = Players.LocalPlayer
@@ -57,7 +58,7 @@ local function onActivated()
 		fireWeapon:FireServer(target, SeatShooting.origin(seat, car))
 		return
 	end
-	local target = mouse.Hit.Position
+	local target = ScopeController.aim() or mouse.Hit.Position
 	ShootingAnimation.predict(target)
 	fireWeapon:FireServer(target)
 end

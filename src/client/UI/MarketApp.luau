@@ -143,6 +143,9 @@ local function paint(card: Card)
 	elseif item.kind == "gear" and item.owned > 0 then
 		card.owned.Text = if item.maxOwned > 1 then `{item.owned}/{item.maxOwned} in your backpack` else "In your backpack"
 		card.owned.TextColor3 = C.Cash
+	elseif item.kind == "gadget" then
+		card.owned.Text = `Owned {item.owned}/{item.maxOwned}`
+		card.owned.TextColor3 = if item.owned > 0 then C.Cash else C.TextDim
 	elseif item.owned > 0 then
 		card.owned.Text = if item.kind == "upgrade" then "Fitted to your car" else "Owned · always on"
 		card.owned.TextColor3 = C.Cash

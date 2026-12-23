@@ -8,6 +8,7 @@
 --              burner phone)
 --   "upgrade"  fitted to the player's car when bought, always working (hidden compartment)
 --   "gear"     carried in the backpack and used in hand (Shared/Weapons): a baton, smoke
+--   "gadget"   let go from the wheel of a car (GadgetService): spikes, an EMP
 --
 -- Some need a rank before a vendor will sell them (`rank`).
 
@@ -15,7 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
-export type Kind = "keep" | "use" | "upgrade" | "gear"
+export type Kind = "keep" | "use" | "upgrade" | "gear" | "gadget"
 
 export type Item = {
 	id: string,
@@ -153,6 +154,54 @@ Items.List = {
 		color = Color3.fromRGB(255, 150, 90),
 		canBeHot = false,
 		rank = MARKET.shotgun.Rank,
+	},
+	{
+		id = "rifle",
+		name = "Burst rifle",
+		blurb = "Three rounds a click. Good at any range, useless against a wall.",
+		kind = "gear",
+		price = MARKET.rifle.Price,
+		maxOwned = MARKET.rifle.MaxOwned,
+		icon = "≣",
+		color = Color3.fromRGB(150, 200, 120),
+		canBeHot = false,
+		rank = MARKET.rifle.Rank,
+	},
+	{
+		id = "marksman",
+		name = "Marksman rifle",
+		blurb = "Hits from blocks away. Slow, heavy, and the scope's glint gives you away.",
+		kind = "gear",
+		price = MARKET.marksman.Price,
+		maxOwned = MARKET.marksman.MaxOwned,
+		icon = "⊕",
+		color = Color3.fromRGB(214, 180, 120),
+		canBeHot = false,
+		rank = MARKET.marksman.Rank,
+	},
+	{
+		id = "spikes",
+		name = "Spike strip",
+		blurb = "Drop it behind you at the wheel: flat tires for whoever's chasing. Off-road tires shrug it off.",
+		kind = "gadget",
+		price = MARKET.spikes.Price,
+		maxOwned = MARKET.spikes.MaxOwned,
+		icon = "▲",
+		color = Color3.fromRGB(255, 176, 60),
+		canBeHot = false,
+		rank = MARKET.spikes.Rank,
+	},
+	{
+		id = "emp",
+		name = "EMP",
+		blurb = "Set it off at the wheel: cars close by stall. They get a moment to drive clear.",
+		kind = "gadget",
+		price = MARKET.emp.Price,
+		maxOwned = MARKET.emp.MaxOwned,
+		icon = "◎",
+		color = Color3.fromRGB(120, 200, 255),
+		canBeHot = false,
+		rank = MARKET.emp.Rank,
 	},
 } :: { Item }
 

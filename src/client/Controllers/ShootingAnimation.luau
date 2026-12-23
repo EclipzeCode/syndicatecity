@@ -343,7 +343,7 @@ local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number, t
 	local k = kickAt(age)
 	if gun.weapon.Id ~= "Pistol" then
 		k *= 1.5
-		local pump = pumpAt(age)
+		local pump = if gun.weapon.Pump then pumpAt(age) else 0
 		return {
 			-- the stock in the shoulder: the elbow back, the other arm out along the barrel
 			RightShoulder = rot(34 + pitch - k * 7, 10 - k * 2),
@@ -429,10 +429,10 @@ local function slideAt(gun: Gun, age: number, reload: number?): number
 			local pull = (reload - RACK_FROM) / (RACK_TO - RACK_FROM)
 			return if pull < 0.75 then smooth(math.min(1, pull / 0.75)) elseif pull < 1 then 1 - (pull - 0.75) / 0.25 else 0
 		end
-	elseif age < SLIDE_BACK and gun.weapon.Id ~= "Shotgun" then
+	elseif age < SLIDE_BACK and not gun.weapon.Pump then
 		return age / SLIDE_BACK
 	end
-	if gun.weapon.Id == "Shotgun" then
+	if gun.weapon.Pump then
 		return pumpAt(age)
 	end
 	if gun.tool:GetAttribute("Ammo") == 0 then
@@ -485,7 +485,7 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 	end
 
 	if gun.slide then
-		local travel = if gun.weapon.Id == "Shotgun" then PUMP_TRAVEL else SLIDE_TRAVEL
+		local travel = if gun.weapon.Pump then PUMP_TRAVEL else SLIDE_TRAVEL
 		gun.slide.C0 = gun.slideHome * CFrame.new(0, 0, travel * slideAt(gun, age, reload))
 	end
 
@@ -510,7 +510,7 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 	end
 	local long = gun.weapon.Id ~= "Pistol"
 	if reload then
-		blend(gun, if long then shellPose(reload) else along(RELOAD, READY, reload), out)
+		blend(gun, if gun.weapon.Id == "Shotgun" then shellPose(reload) else along(RELOAD, if long then READY_LONG else READY, reload), out)
 		return
 	end
 	blend(gun, if long then READY_LONG else READY, out)

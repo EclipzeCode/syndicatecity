@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 
 local player = Players.LocalPlayer
 
@@ -20,6 +21,12 @@ local SPRINT = Config.Movement.SprintSpeed
 
 local sprintHeld = false
 
+-- Holding something too heavy to run with.
+local function weighedDown(): boolean
+	local _, weapon = Weapons.held(player.Character)
+	return weapon ~= nil and weapon.Heavy
+end
+
 local function apply()
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -29,7 +36,7 @@ local function apply()
 	if humanoid.WalkSpeed ~= WALK and humanoid.WalkSpeed ~= SPRINT then
 		return
 	end
-	humanoid.WalkSpeed = if sprintHeld then SPRINT else WALK
+	humanoid.WalkSpeed = if sprintHeld and not weighedDown() then SPRINT else WALK
 end
 
 local gameSettings = UserSettings():GetService("UserGameSettings")
@@ -66,8 +73,18 @@ local function onCharacter(character: Model)
 	humanoid.WalkSpeed = WALK
 	-- the bust freeze sets WalkSpeed to 0 and back to walk speed; re-apply a held sprint then
 	humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-		if humanoid.WalkSpeed == WALK and sprintHeld then
+		if humanoid.WalkSpeed == WALK and sprintHeld and not weighedDown() then
 			humanoid.WalkSpeed = SPRINT
+		end
+	end)
+	character.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then
+			apply()
+		end
+	end)
+	character.ChildRemoved:Connect(function(child)
+		if child:IsA("Tool") then
+			apply()
 		end
 	end)
 end

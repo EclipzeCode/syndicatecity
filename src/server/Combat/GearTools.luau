@@ -119,6 +119,62 @@ local function buildShotgun(tool: Tool)
 	point(handle, "Port", Vector3.new(0.3, 0.16, 0))
 end
 
+-- Short and boxy: a straight magazine ahead of the grip, a handle over the top.
+local function buildRifle(tool: Tool)
+	tool.Grip = CFrame.new(0, -0.45, 0.5)
+	local green = Color3.fromRGB(84, 98, 78)
+	local handle = newHandle(tool, Vector3.new(0.46, 0.56, 2.1), green)
+	local rake = CFrame.Angles(math.rad(-16), 0, 0)
+	gunPart(tool, handle, "Grip", Vector3.new(0.36, 0.95, 0.46), CFrame.new(0, -0.66, 0.6) * rake, DARK)
+	gunPart(tool, handle, "Mag", Vector3.new(0.3, 1.05, 0.62), CFrame.new(0, -0.72, -0.45) * CFrame.Angles(math.rad(10), 0, 0), DARK)
+	gunPart(tool, handle, "Guard", Vector3.new(0.14, 0.1, 0.5), CFrame.new(0, -0.5, 0.18), DARK)
+	gunPart(tool, handle, "Stock", Vector3.new(0.34, 0.3, 1.1), CFrame.new(0, 0, 1.55), DARK)
+	gunPart(tool, handle, "Butt", Vector3.new(0.42, 0.9, 0.24), CFrame.new(0, -0.14, 2.18), green)
+	gunPart(tool, handle, "Fore", Vector3.new(0.42, 0.44, 1.3), CFrame.new(0, 0.02, -1.68), DARK)
+	for i = -1, 1 do
+		gunPart(tool, handle, "Vent", Vector3.new(0.46, 0.12, 0.2), CFrame.new(0, 0.06, -1.68 + i * 0.36), METAL)
+	end
+	gunPart(tool, handle, "Barrel", Vector3.new(0.18, 0.18, 0.9), CFrame.new(0, 0.06, -2.76), METAL)
+	gunPart(tool, handle, "Brake", Vector3.new(0.28, 0.28, 0.32), CFrame.new(0, 0.06, -3.2), DARK)
+	gunPart(tool, handle, "Stripe", Vector3.new(0.48, 0.12, 1.1), CFrame.new(0, 0.1, 0.3), AMBER)
+	for _, z in { -0.55, 0.45 } do
+		gunPart(tool, handle, "Post", Vector3.new(0.16, 0.24, 0.16), CFrame.new(0, 0.4, z), DARK)
+	end
+	gunPart(tool, handle, "Carry", Vector3.new(0.2, 0.14, 1.3), CFrame.new(0, 0.58, -0.05), DARK)
+	gunPart(tool, handle, "Slide", Vector3.new(0.14, 0.14, 0.34), CFrame.new(0.3, 0.12, -0.5), METAL, true)
+	point(handle, "Muzzle", Vector3.new(0, 0.06, -3.4))
+	point(handle, "Port", Vector3.new(0.3, 0.14, -0.2))
+end
+
+-- Long, wooden, with a big scope and a bolt that's worked after each shot.
+local function buildMarksman(tool: Tool)
+	tool.Grip = CFrame.new(0, -0.4, 0.55)
+	local wood = Color3.fromRGB(122, 78, 48)
+	local handle = newHandle(tool, Vector3.new(0.4, 0.46, 2), METAL)
+	local rake = CFrame.Angles(math.rad(-20), 0, 0)
+	gunPart(tool, handle, "Grip", Vector3.new(0.36, 0.9, 0.48), CFrame.new(0, -0.55, 0.75) * rake, wood)
+	gunPart(tool, handle, "Stock", Vector3.new(0.34, 0.56, 1.6), CFrame.new(0, -0.18, 1.72) * CFrame.Angles(math.rad(-6), 0, 0), wood)
+	gunPart(tool, handle, "Cheek", Vector3.new(0.3, 0.2, 0.8), CFrame.new(0, 0.2, 1.7), DARK)
+	gunPart(tool, handle, "Butt", Vector3.new(0.38, 0.78, 0.14), CFrame.new(0, -0.28, 2.56) * CFrame.Angles(math.rad(-6), 0, 0), DARK)
+	gunPart(tool, handle, "Fore", Vector3.new(0.38, 0.32, 1.9), CFrame.new(0, -0.12, -1.9), wood)
+	gunPart(tool, handle, "Barrel", Vector3.new(0.2, 0.2, 3.4), CFrame.new(0, 0.12, -2.7), DARK)
+	gunPart(tool, handle, "Brake", Vector3.new(0.3, 0.3, 0.44), CFrame.new(0, 0.12, -4.5), METAL)
+	gunPart(tool, handle, "Mag", Vector3.new(0.28, 0.4, 0.62), CFrame.new(0, -0.4, -0.35), DARK)
+	gunPart(tool, handle, "Guard", Vector3.new(0.14, 0.1, 0.5), CFrame.new(0, -0.46, 0.25), DARK)
+	gunPart(tool, handle, "Stripe", Vector3.new(0.42, 0.1, 1), CFrame.new(0, 0.06, -0.3), AMBER)
+	for _, z in { -0.45, 0.35 } do
+		gunPart(tool, handle, "Mount", Vector3.new(0.2, 0.26, 0.18), CFrame.new(0, 0.34, z), DARK)
+	end
+	gunPart(tool, handle, "Scope", Vector3.new(0.32, 0.32, 1.5), CFrame.new(0, 0.6, -0.05), DARK)
+	gunPart(tool, handle, "Bell", Vector3.new(0.46, 0.46, 0.42), CFrame.new(0, 0.6, -0.98), DARK)
+	gunPart(tool, handle, "Lens", Vector3.new(0.34, 0.34, 0.04), CFrame.new(0, 0.6, -1.21), Color3.fromRGB(120, 200, 255))
+	gunPart(tool, handle, "Slide", Vector3.new(0.42, 0.14, 0.16), CFrame.new(0.36, 0.14, 0.45), Color3.fromRGB(206, 210, 220), true)
+	point(handle, "Muzzle", Vector3.new(0, 0.12, -4.76))
+	point(handle, "Port", Vector3.new(0.26, 0.16, 0))
+	-- where the glint is (PvpController)
+	point(handle, "Glint", Vector3.new(0, 0.6, -1.26))
+end
+
 -- A ribbed grip and two prongs with something blue between them.
 local function buildBaton(tool: Tool)
 	tool.Grip = CFrame.new(0, 0, 0.1) * CFrame.Angles(math.rad(-80), 0, 0)
@@ -151,6 +207,8 @@ end
 local BUILD: { [string]: (Tool) -> () } = {
 	Pistol = buildPistol,
 	Shotgun = buildShotgun,
+	Rifle = buildRifle,
+	Marksman = buildMarksman,
 	Baton = buildBaton,
 	Smoke = buildSmoke,
 }

@@ -19,6 +19,7 @@ local PlanePhysics = require(script.Parent.PlanePhysics)
 
 local OFFROAD = Config.Vehicles.Offroad
 local PARTS = Config.Dealership.Parts
+local SPIKES = Config.Pvp.Gadgets.Spikes
 
 type Tuning = Types.VehicleTuning
 
@@ -212,7 +213,9 @@ function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
 	-- v0.10 a supercar's engine tune and aero kit
 	local tune = car:GetAttribute("Tune") == true
 	local aero = car:GetAttribute("Aero") == true
-	if tires ~= "offroad" and tires ~= "sports" and not brakes and not tune and not aero then
+	-- it's been over some spikes (GadgetService)
+	local flat = car:GetAttribute("Flat") == true
+	if tires ~= "offroad" and tires ~= "sports" and not brakes and not tune and not aero and not flat then
 		return tuning
 	end
 	local fitted = table.clone(tuning)
@@ -235,6 +238,10 @@ function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
 	if aero then
 		fitted.Grip *= PARTS.aero.Grip
 		fitted.TurnRate *= PARTS.aero.TurnRate
+	end
+	if flat then
+		fitted.MaxSpeed *= SPIKES.SpeedFactor
+		fitted.Grip *= SPIKES.GripFactor
 	end
 	return fitted
 end

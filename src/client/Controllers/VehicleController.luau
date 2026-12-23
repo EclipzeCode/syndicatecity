@@ -3,6 +3,7 @@
 -- so impulses applied here move the car for everyone) and owns the in-car controls:
 --   Space  handbrake (driver)      L  headlights (driver)      F  get out (any seat)
 --   B      boost (driver, with the boost mod fitted)
+--   Q      drop spikes      V  set off an EMP (driver, with one bought)
 -- In a plane (v0.4) W/S move the throttle (S from a standstill backs up), A/D bank, Space or E
 -- climbs, Shift or Q dives and G
 -- drops the cargo over the drop zone; boats drive like cars.
@@ -28,6 +29,7 @@ local player = Players.LocalPlayer
 local toggleHeadlights = Remotes.event("ToggleHeadlights")
 local boostEvent = Remotes.event("Boost")
 local dropEvent = Remotes.event("DropCargo")
+local gadgetEvent = Remotes.event("Gadget")
 local BOOST = Config.Dealership.Boost
 
 local VehicleController = {}
@@ -108,6 +110,13 @@ function VehicleController.horn()
 	end
 end
 
+-- Lets a gadget go, if they've got one (GadgetService decides).
+function VehicleController.gadget(kind: "spikes" | "emp")
+	if currentSeat and (player:GetAttribute(if kind == "spikes" then "Spikes" else "Emps") or 0) :: number > 0 then
+		gadgetEvent:FireServer(kind)
+	end
+end
+
 function VehicleController.setClimb(held: boolean)
 	climbHeld = held and currentSeat ~= nil
 end
@@ -156,6 +165,14 @@ local function bindCarControls(isDriver: boolean, vehicleType: string?)
 		ContextActionService:BindActionAtPriority("CarHandbrake", holdKey(VehicleController.setHandbrake), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.ButtonX)
 		ContextActionService:BindActionAtPriority("CarHeadlights", onPress(VehicleController.lights), false, PRIORITY, Enum.KeyCode.L, Enum.KeyCode.DPadUp)
 		ContextActionService:BindActionAtPriority("CarBoost", onPress(VehicleController.boost), false, PRIORITY, Enum.KeyCode.B, Enum.KeyCode.ButtonL1)
+		if vehicleType ~= "Boat" then
+			ContextActionService:BindActionAtPriority("CarSpikes", onPress(function()
+				VehicleController.gadget("spikes")
+			end), false, PRIORITY, Enum.KeyCode.Q, Enum.KeyCode.ButtonR1)
+			ContextActionService:BindActionAtPriority("CarEmp", onPress(function()
+				VehicleController.gadget("emp")
+			end), false, PRIORITY, Enum.KeyCode.V, Enum.KeyCode.ButtonB)
+		end
 		ContextActionService:BindActionAtPriority("CarHorn", function(_: string, state: Enum.UserInputState)
 			if state == Enum.UserInputState.Begin then
 				VehicleController.horn()
@@ -169,7 +186,7 @@ local function bindCarControls(isDriver: boolean, vehicleType: string?)
 end
 
 local function unbindCarControls()
-	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost", "CarHorn", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
+	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost", "CarHorn", "CarSpikes", "CarEmp", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
 		ContextActionService:UnbindAction(name)
 	end
 	handbrakeHeld = false

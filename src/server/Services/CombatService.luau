@@ -26,6 +26,8 @@ type GunState = {
 local CombatService = {}
 
 local states: { [Player]: { [string]: GunState } } = {}
+-- when each player put their eye to a scope (os.clock)
+local scopedAt: { [Player]: number } = {}
 local copHitListeners: { (car: Model, shooter: Player) -> () } = {}
 -- every shot a player fires: where from, and what it hit (witnesses, security cameras)
 local shotListeners: { (player: Player, origin: Vector3, result: RaycastResult?) -> () } = {}
@@ -169,8 +171,15 @@ local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, d
 end
 
 -- One shot's effect on a car, however many pellets of it hit.
-local function strikeCar(player: Player, weapon: Weapons.Def, car: Model, damage: number)
+local function strikeCar(player: Player, weapon: Weapons.Def, car: Model, damage: number, first: boolean)
 	if weapon.CarHits <= 0 then
+		return
+	end
+	-- (a burst counts once with the police and the syndicates)
+	if not first then
+		if pvp then
+			pvp.hitCar(player, car, damage, weapon)
+		end
 		return
 	end
 	-- (seats and wheels belong to the car model)
@@ -220,6 +229,79 @@ local function swing(player: Player, weapon: Weapons.Def, character: Model, targ
 	swungEvent:FireAllClients(character, if best and hit then best.Position else nil)
 end
 
+-- Sends one round on its way (the first of a burst, or a later one) and settles what it hits.
+-- Returns whether it went off.
+local function discharge(player: Player, weapon: Weapons.Def, state: GunState, character: Model, handle: BasePart, target: Vector3, from: unknown, round: number): boolean
+	local seat, seatCar = SeatShooting.seatOf(player)
+	local muzzle = handle:FindFirstChild("Muzzle") :: Attachment?
+	local origin = if muzzle then muzzle.WorldPosition else handle.Position
+	local direction = target - origin
+	local ignore: { Instance } = { character }
+	if seat and seatCar and typeof(from) == "Vector3" then
+		origin = SeatShooting.origin(seat, seatCar)
+		direction = target - from
+		ignore = SeatShooting.ignored(character, seatCar)
+	end
+	setAmmo(player, weapon, state, state.ammo - 1)
+	-- (also false for a direction that isn't a number)
+	if not (direction.Magnitude >= 0.1 and direction.Magnitude < math.huge) then
+		return false
+	end
+	direction = direction.Unit * weapon.Range
+	if seat then
+		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude), rng)
+	elseif weapon.Scoped and os.clock() - (scopedAt[player] or math.huge) < weapon.SteadySeconds then
+		direction = SeatShooting.scatter(direction, weapon.HipSpread, rng)
+	elseif round > 1 then
+		direction = SeatShooting.scatter(direction, weapon.Spread, rng)
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	-- where each pellet went, for the clients: position, whether it hit someone, the car it hit
+	local first: RaycastResult?
+	local shots: { { hit: Vector3, person: boolean, car: Model? } } = {}
+	local cars: { [Model]: number } = {}
+	for i = 1, weapon.Pellets do
+		local way = if i == 1 then direction else SeatShooting.scatter(direction, weapon.Spread, rng)
+		local result = workspace:Raycast(origin, way, params)
+		local person, car = false, nil :: Model?
+		if result then
+			local damage = Weapons.damageAt(weapon, result.Distance)
+			person, car = strike(player, weapon, result.Instance, damage)
+			if car then
+				cars[car] = (cars[car] or 0) + damage
+			end
+		end
+		if i == 1 then
+			first = result
+		end
+		table.insert(shots, { hit = if result then result.Position else origin + way, person = person, car = car })
+	end
+	for car, damage in cars do
+		strikeCar(player, weapon, car, damage, round == 1)
+	end
+
+	-- (a burst is one noise)
+	if round == 1 then
+		addHeat(player, if isNearPolice(origin) then PISTOL.HeatPerShotNearPolice elseif seat then PISTOL.Seat.HeatPerShot else weapon.HeatPerShot)
+	end
+	local main = shots[1]
+	shotFired:FireAllClients(origin, main.hit, main.person, character, if main.car then "car" else nil, main.car, if #shots > 1 then shots else nil)
+	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
+	if round == 1 then
+		for _, listener in shotListeners do
+			task.spawn(listener, player, origin, first)
+		end
+	end
+
+	if state.ammo <= 0 then
+		reload(player)
+	end
+	return true
+end
+
 -- `from`: from a car seat, where the shot left from on the player's own screen. Only the way from
 -- there to `target` counts: at speed, the car has moved on by the time this gets here.
 local function onFire(player: Player, target: unknown, from: unknown)
@@ -237,7 +319,7 @@ local function onFire(player: Player, target: unknown, from: unknown)
 	if not state then
 		return
 	end
-	local seat, seatCar = SeatShooting.seatOf(player)
+	local seat = SeatShooting.seatOf(player)
 	if humanoid.SeatPart ~= nil and (not seat or not weapon.FromSeat or typeof(from) ~= "Vector3" or from ~= from) then
 		return
 	end
@@ -265,63 +347,16 @@ local function onFire(player: Player, target: unknown, from: unknown)
 		return
 	end
 	state.lastShot = now
-	setAmmo(player, weapon, state, state.ammo - 1)
-
-	local muzzle = handle:FindFirstChild("Muzzle") :: Attachment?
-	local origin = if muzzle then muzzle.WorldPosition else handle.Position
-	local direction = (target :: Vector3) - origin
-	local ignore: { Instance } = { character }
-	if seat and seatCar then
-		origin = SeatShooting.origin(seat, seatCar)
-		direction = (target :: Vector3) - (from :: Vector3)
-		ignore = SeatShooting.ignored(character, seatCar)
-	end
-	-- (also false for a direction that isn't a number)
-	if not (direction.Magnitude >= 0.1 and direction.Magnitude < math.huge) then
+	if not discharge(player, weapon, state, character, handle, target, from, 1) then
 		return
 	end
-	direction = direction.Unit * weapon.Range
-	if seat then
-		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude), rng)
-	end
-
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = ignore
-	-- where each pellet went, for the clients: position, whether it hit someone, the car it hit
-	local first: RaycastResult?
-	local shots: { { hit: Vector3, person: boolean, car: Model? } } = {}
-	local cars: { [Model]: number } = {}
-	for i = 1, weapon.Pellets do
-		local way = if i == 1 then direction else SeatShooting.scatter(direction, weapon.Spread, rng)
-		local result = workspace:Raycast(origin, way, params)
-		local person, car = false, nil :: Model?
-		if result then
-			local damage = Weapons.damageAt(weapon, result.Distance)
-			person, car = strike(player, weapon, result.Instance, damage)
-			if car then
-				cars[car] = (cars[car] or 0) + damage
+	-- the rest of a burst, as long as it's still in hand
+	for round = 2, weapon.Burst do
+		task.delay(weapon.Gap * (round - 1), function()
+			if states[player] and states[player][weapon.Id] == state and state.ammo > 0 and not state.reloading and tool.Parent == character and humanoid.Health > 0 then
+				discharge(player, weapon, state, character, handle, target, from, round)
 			end
-		end
-		if i == 1 then
-			first = result
-		end
-		table.insert(shots, { hit = if result then result.Position else origin + way, person = person, car = car })
-	end
-	for car, damage in cars do
-		strikeCar(player, weapon, car, damage)
-	end
-
-	addHeat(player, if isNearPolice(origin) then PISTOL.HeatPerShotNearPolice elseif seat then PISTOL.Seat.HeatPerShot else weapon.HeatPerShot)
-	local main = shots[1]
-	shotFired:FireAllClients(origin, main.hit, main.person, character, if main.car then "car" else nil, main.car, if #shots > 1 then shots else nil)
-	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
-	for _, listener in shotListeners do
-		task.spawn(listener, player, origin, first)
-	end
-
-	if state.ammo <= 0 then
-		reload(player)
+		end)
 	end
 end
 
@@ -438,16 +473,33 @@ function CombatService.refreshGear(player: Player)
 	end
 end
 
+-- The player looks through their scope, or stops. Everyone sees the glint (the Scoped attribute).
+local function onScope(player: Player, on: unknown)
+	local _, weapon = Weapons.held(player.Character)
+	local looking = on == true and weapon ~= nil and weapon.Scoped and not player:GetAttribute("Jailed")
+	if looking ~= (scopedAt[player] ~= nil) then
+		scopedAt[player] = if looking then os.clock() else nil
+		player:SetAttribute("Scoped", if looking then true else nil)
+	end
+end
+
+-- As if the player had. Tests only.
+function CombatService.debugScope(player: Player, on: boolean)
+	onScope(player, on)
+end
+
 local function onCharacter(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	states[player] = {}
 	player:SetAttribute("Reloading", false)
+	onScope(player, false)
 	player:WaitForChild("Backpack")
 	CombatService.refreshGear(player)
 	character.ChildRemoved:Connect(function(child)
 		local weapon = Weapons.get(child:GetAttribute("Weapon"))
 		if weapon then
 			stopReload(player, weapon)
+			onScope(player, false)
 		end
 	end)
 	humanoid.Died:Connect(function()
@@ -468,6 +520,7 @@ end
 function CombatService.init()
 	Remotes.event("FireWeapon").OnServerEvent:Connect(onFire)
 	Remotes.event("ReloadWeapon").OnServerEvent:Connect(reload)
+	Remotes.event("Scope").OnServerEvent:Connect(onScope)
 
 	local function onPlayer(player: Player)
 		player.CharacterAdded:Connect(function(character)
@@ -483,6 +536,7 @@ function CombatService.init()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		states[player] = nil
+		scopedAt[player] = nil
 	end)
 end
 

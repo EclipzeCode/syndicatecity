@@ -100,6 +100,8 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	-- other players (PvpService, and a load they took or got back: JobService)
 	pvpWin = { kind = "cash", title = "Knockout" },
 	stalled = { kind = "danger", title = "Engine's out" },
+	spiked = { kind = "danger", title = "Flat tires" },
+	gadgetHit = { kind = "info", title = "Got them" },
 	cargoTaken = { kind = "danger", title = "They took your load" },
 	squadLost = { kind = "info", title = "Lost them" },
 	rivalLost = { kind = "cash", title = "Nice driving" },

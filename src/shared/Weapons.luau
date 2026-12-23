@@ -37,6 +37,18 @@ export type Def = {
 	FromSeat: boolean,
 	-- melee: how long whoever's hit is slowed
 	StunSeconds: number,
+	-- how many rounds a click sends off (each does Damage and uses one up), and the time between them
+	Burst: number,
+	Gap: number,
+	-- worked by hand after each shot (a pump, a bolt), rather than a slide that snaps back
+	Pump: boolean,
+	-- looked through, with a glint that gives it away: how long until it's steady, and how far shots
+	-- go off before that
+	Scoped: boolean,
+	SteadySeconds: number,
+	HipSpread: number,
+	-- too heavy to run with
+	Heavy: boolean,
 }
 
 local Weapons = {}
@@ -60,6 +72,13 @@ local function def(id: string, name: string, kind: Kind, item: string?): Def
 		HeatPerShot = cfg.HeatPerShot or 0,
 		FromSeat = cfg.Seat ~= nil,
 		StunSeconds = cfg.StunSeconds or 0,
+		Burst = cfg.Burst or 1,
+		Gap = cfg.Gap or 0,
+		Pump = id == "Shotgun" or id == "Marksman",
+		Scoped = cfg.ScopeFov ~= nil,
+		SteadySeconds = cfg.SteadySeconds or 0,
+		HipSpread = cfg.HipSpread or 0,
+		Heavy = cfg.Heavy == true,
 	}
 end
 
@@ -68,6 +87,8 @@ Weapons.List = {
 	def("Pistol", "Pistol", "gun"),
 	def("Baton", "Stun baton", "melee", "baton"),
 	def("Shotgun", "Shotgun", "gun", "shotgun"),
+	def("Rifle", "Burst rifle", "gun", "rifle"),
+	def("Marksman", "Marksman rifle", "gun", "marksman"),
 	def("Smoke", "Smoke", "throw", "smoke"),
 } :: { Def }
 
