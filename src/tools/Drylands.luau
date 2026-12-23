@@ -39,10 +39,10 @@ local TOWNS = { { -3956, 1349, -2968, 2350 }, { -2840, 1751, -2090, 2290 } }
 
 local BANDS = {
 	{ slot = 52, from = 0.06, color = rgb(146, 194, 90) },
-	{ slot = 53, from = 0.2, color = rgb(172, 194, 90) },
-	{ slot = 54, from = 0.33, color = rgb(194, 190, 104) },
-	{ slot = 55, from = 0.47, color = rgb(212, 192, 124) },
-	{ slot = 56, from = 0.62, color = rgb(222, 202, 142) },
+	{ slot = 53, from = 0.2, color = rgb(168, 192, 100) },
+	{ slot = 54, from = 0.33, color = rgb(190, 188, 120) },
+	{ slot = 55, from = 0.47, color = rgb(208, 192, 138) },
+	{ slot = 56, from = 0.62, color = rgb(222, 204, 150) },
 	{ slot = 57, from = 0.78, color = Palette.Sand },
 }
 
@@ -444,7 +444,15 @@ function Drylands.build(map: Instance, kit): string
 			-- (it's the sand's color, so only where the ground is too)
 			if dryness(at.X, at.Z) > 0.8 and rng:NextNumber() < 0.75 and not crowded(at.X, at.Z, 4) and kit.offRoads(at, 1) then
 				local tilt = CFrame.fromMatrix(Vector3.new(at.X, surface(at.X, at.Z) or 0, at.Z), along, Vector3.yAxis)
-				Meshes.place(folder, "SandDrift", tilt * CFrame.Angles(0, rng:NextNumber(-0.12, 0.12), 0), { scale = Vector3.new(s, rng:NextNumber(0.8, 1.6), s * 0.9) })
+				local turn, high = rng:NextNumber(-0.12, 0.12), rng:NextNumber(0.8, 1.6)
+				-- (clear of the junctions, where the curbs curve out, and of any other road)
+				local clear = offset == 0 or math.min(d, long - d) > 36
+				for _, tip in { -9 * s, 9 * s } do
+					clear = clear and kit.offRoads(at + along * tip, 2)
+				end
+				if clear then
+					Meshes.place(folder, "SandDrift", tilt * CFrame.Angles(0, turn, 0), { scale = Vector3.new(s, high, s * 0.9) })
+				end
 			end
 		end
 	end
