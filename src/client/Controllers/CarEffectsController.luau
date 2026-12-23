@@ -2,6 +2,7 @@
 -- Local-only car effects for every car near the camera:
 --   * wheels roll with the car's speed and the front ones steer into turns (CarFactory hangs the
 --     wheels on Motor6Ds named WheelMotor; this sets their Transform)
+--   * at speed the spokes blur: a see-through disc over each rim, thicker the faster it turns
 --   * boat and plane propellers (on Motor6Ds named PropellerMotor) spin up while someone is at
 --     the controls, faster with speed
 --   * a trail behind the rear wheels that depends on the ground: dust and tire tracks on dirt,
@@ -20,6 +21,7 @@ local Looks = require(ReplicatedStorage.Shared.Looks)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
 local BoostFx = require(script.Parent.BoostFx)
+local SpeedController = require(script.Parent.SpeedController)
 
 local CarEffectsController = {}
 
@@ -50,12 +52,18 @@ local LOOKS: { [string]: SurfaceLook } = {
 	sand = { dust = Color3.fromRGB(240, 222, 176), track = Color3.fromRGB(176, 150, 104), rate = 32, size = 4 },
 }
 
+-- the spokes start to blur at the first of these speeds and are nearly gone by the second; only close by
+local BLUR_FROM, BLUR_TO = 45, 120
+local BLUR_RANGE = 110
+
 type Wheel = { motor: Motor6D, front: boolean, radius: number, spin: number }
 type CarFx = {
 	car: Model,
 	chassis: BasePart,
 	wheels: { Wheel },
 	propellers: { Motor6D },
+	-- the discs over its rims, once it's gone fast enough near enough to need them
+	blurs: { BasePart }?,
 	-- a motorcycle's, and how far it's leaning
 	leanMotor: Motor6D?,
 	lean: number,
@@ -193,6 +201,50 @@ local function paintLooks(fx: CarFx, eye: Vector3)
 	end
 end
 
+-- A disc just outside each rim, in the rim's color, that turns with the tire.
+local function buildBlurs(fx: CarFx): { BasePart }
+	local list = {}
+	for _, corner in { "FL", "FR", "RL", "RR" } do
+		local tire = fx.car:FindFirstChild("Wheel" .. corner)
+		local rim = fx.car:FindFirstChild("Hubcap" .. corner)
+		if not (tire and rim and tire:IsA("BasePart") and rim:IsA("BasePart")) then
+			continue
+		end
+		local side = if string.sub(corner, 2) == "L" then -1 else 1
+		local worn = fx.car:FindFirstChild("RimPart") :: BasePart?
+		local disc = Instance.new("Part")
+		disc.Name = "WheelBlur"
+		disc.Shape = Enum.PartType.Cylinder
+		disc.Size = Vector3.new(0.05, tire.Size.Y * 0.72, tire.Size.Y * 0.72)
+		disc.Color = ((worn or rim) :: BasePart).Color:Lerp(Color3.fromRGB(40, 40, 46), 0.45)
+		disc.Material = Enum.Material.SmoothPlastic
+		disc.Transparency = 1
+		disc.CastShadow = false
+		disc.Massless = true
+		disc.CanCollide, disc.CanTouch, disc.CanQuery = false, false, false
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1 = tire, disc
+		weld.C0 = CFrame.new(side * (tire.Size.X / 2 - 0.04), 0, 0)
+		weld.Parent = disc
+		disc.Parent = fx.car
+		table.insert(list, disc)
+	end
+	return list
+end
+
+local function blurWheels(fx: CarFx, speed: number, near: boolean)
+	local amount = if near and SpeedController.mode() < 3 then math.clamp((speed - BLUR_FROM) / (BLUR_TO - BLUR_FROM), 0, 1) else 0
+	if not fx.blurs then
+		if amount <= 0 or fx.car:GetAttribute("VehicleType") == "Motorcycle" then
+			return
+		end
+		fx.blurs = buildBlurs(fx)
+	end
+	for _, disc in fx.blurs :: { BasePart } do
+		disc.Transparency = if amount <= 0 then 1 else 0.85 - 0.6 * amount
+	end
+end
+
 local function track(car: Instance)
 	if not car:IsA("Model") or cars[car] then
 		return
@@ -287,6 +339,7 @@ local function update(dt: number)
 			wheel.motor.Transform = steer * CFrame.Angles(wheel.spin, 0, 0)
 		end
 
+		blurWheels(fx, math.abs(forwardSpeed), (chassis.Position - eye).Magnitude < BLUR_RANGE)
 		BoostFx.update(car, chassis)
 
 		if fx.leanMotor then

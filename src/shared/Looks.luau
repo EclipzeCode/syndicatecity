@@ -156,8 +156,29 @@ function Looks.modeled(slot: string, car: Instance?, rims: Instance?): boolean
 	return true
 end
 
+-- Draws a car template's rims in behind the tires' outer walls, wherever they stand out past them (the
+-- cars modeled before December 2026: the ones since sit right already, and aren't touched).
+function Looks.tuck(template: Instance)
+	for _, corner in { "FL", "FR", "RL", "RR" } do
+		local tire, rim = template:FindFirstChild("Wheel" .. corner), template:FindFirstChild("Hubcap" .. corner)
+		if not (tire and rim and tire:IsA("BasePart") and rim:IsA("BasePart")) then
+			continue
+		end
+		local side = math.sign(tire.Position.X)
+		local over = (side * rim.Position.X + rim.Size.X / 2) - (side * tire.Position.X + tire.Size.X / 2 - 0.1)
+		if over > 0 then
+			for _, name in { "Hubcap" .. corner, "HubcapNut" .. corner } do
+				local p = template:FindFirstChild(name)
+				if p and p:IsA("BasePart") then
+					p.CFrame += Vector3.new(-side * over, 0, 0)
+				end
+			end
+		end
+	end
+end
+
 -- Swaps the four rims for a kind out of `rims` (nil: back to its own). They're modeled facing right,
--- for a tire 3 studs across, 0.4 in from its outer edge.
+-- for a tire 3 studs across, 0.3 in from its outer edge.
 local function fitWheels(model: Model, kind: string?, rims: Instance?)
 	for _, p in model:GetChildren() do
 		if p.Name == "RimPart" then
@@ -186,7 +207,7 @@ local function fitWheels(model: Model, kind: string?, rims: Instance?)
 		end
 		local left = string.sub(corner, 2) == "L"
 		local scale = tire.Size.Y / 3
-		local out = tire.Size.X / 2 - 0.4 * scale
+		local out = tire.Size.X / 2 - 0.3 * scale
 		for _, source in sources do
 			local rim = source:Clone()
 			rim.Name = "RimPart"

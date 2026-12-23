@@ -12,6 +12,17 @@ local BoostFx = {}
 type Fx = { flames: { ParticleEmitter }, trails: { Trail }, sparks: { ParticleEmitter }, smoke: { ParticleEmitter }, light: PointLight?, on: boolean, plane: boolean }
 local built: { [BasePart]: Fx } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Where each car's exhausts end, from the middle of its chassis (one side; the other's mirrored). The
+-- Voltaic has none: its back end crackles blue instead.
+local PIPES: { [string]: { at: { Vector3 }, electric: boolean? } } = {
+	Sedan = { at = { Vector3.new(2, -1.36, 7.6), Vector3.new(-2, -1.36, 7.6) } },
+	Police = { at = { Vector3.new(2, -1.36, 7.85), Vector3.new(-2, -1.36, 7.85) } },
+	Van = { at = { Vector3.new(2.6, -1.6, 8.6) } },
+	Kestrel = { at = { Vector3.new(0.42, -0.6, 7.95), Vector3.new(-0.42, -0.6, 7.95) } },
+	Seraph = { at = { Vector3.new(1.75, -0.68, 8.3), Vector3.new(-1.75, -0.68, 8.3) } },
+	Voltaic = { at = { Vector3.new(1.4, -0.5, 8.2), Vector3.new(-1.4, -0.5, 8.2) }, electric = true },
+}
+
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local FIRE = "rbxasset://textures/particles/fire_main.dds"
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
@@ -73,8 +84,11 @@ local function build(car: Model, chassis: BasePart): Fx
 		end
 		return fx
 	end
-	for _, x in if kind == "Motorcycle" then { 0.35 } else { -0.24, 0.24 } do
-		local pipe = attach(chassis, "ExhaustAt", Vector3.new(x * size.X, -half.Y + 0.35, half.Z + 0.35))
+	local pipes = PIPES[kind]
+	local electric = pipes ~= nil and pipes.electric == true
+	-- (anything else, the motorcycle: one, low on the right)
+	for _, at in if pipes then pipes.at else { Vector3.new(0.35 * size.X, -half.Y + 0.35, half.Z + 0.35) } do
+		local pipe = attach(chassis, "ExhaustAt", at)
 		-- (Back of an attachment is +Z: out behind the car)
 		local flame = Instance.new("ParticleEmitter")
 		flame.Name = "BoostFlame"
@@ -84,6 +98,9 @@ local function build(car: Model, chassis: BasePart): Fx
 			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 90)),
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 96, 40)),
 		})
+		if electric then
+			flame.Color = ColorSequence.new(Color3.fromRGB(190, 240, 255), Color3.fromRGB(60, 120, 255))
+		end
 		flame.LightEmission = 1
 		flame.LightInfluence = 0
 		flame.Size = sequence(0, 1.5, 0.4, 1.2, 1, 0)
@@ -100,7 +117,7 @@ local function build(car: Model, chassis: BasePart): Fx
 		local spark = Instance.new("ParticleEmitter")
 		spark.Name = "BoostSparks"
 		spark.Texture = SPARK
-		spark.Color = ColorSequence.new(Color3.fromRGB(255, 214, 130))
+		spark.Color = ColorSequence.new(if electric then Color3.fromRGB(150, 220, 255) else Color3.fromRGB(255, 214, 130))
 		spark.LightEmission = 1
 		spark.Size = sequence(0, 0.45, 1, 0)
 		spark.Lifetime = NumberRange.new(0.25, 0.5)
@@ -145,7 +162,7 @@ local function build(car: Model, chassis: BasePart): Fx
 		end
 	end
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 160, 80)
+	light.Color = if electric then Color3.fromRGB(110, 170, 255) else Color3.fromRGB(255, 160, 80)
 	light.Range = 10
 	light.Brightness = 0
 	light.Parent = attach(chassis, "FlameLight", Vector3.new(0, 0, half.Z + 4))

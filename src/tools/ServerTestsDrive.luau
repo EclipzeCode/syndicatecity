@@ -110,6 +110,21 @@ return function(helpers)
 		end)
 		check("you get what you can pay for", why == "broke" and got == 12 and data.dirtyCash == 0, `{got} {why} {data.dirtyCash}`)
 
+		-- the rims stay inside the tires, whichever models are in
+		local proud: string? = nil
+		for _, corner in { "FL", "FR", "RL", "RR" } do
+			local tire = car:FindFirstChild("Wheel" .. corner) :: BasePart?
+			local rim = car:FindFirstChild("Hubcap" .. corner) :: BasePart?
+			if tire and rim then
+				local side = if string.sub(corner, 2) == "L" then -1 else 1
+				local out = tire.CFrame:PointToObjectSpace(rim.Position).X * side + rim.Size.X / 2
+				if out > tire.Size.X / 2 then
+					proud = `{corner} by {out - tire.Size.X / 2}`
+				end
+			end
+		end
+		check("no rim stands out past its tire", proud == nil, proud)
+
 		humanoid.Sit = false
 		task.wait(0.5)
 		car:Destroy()

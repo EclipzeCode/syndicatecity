@@ -113,17 +113,16 @@ def sedan(name="Sedan", length=15.0, paint=style.CAR_COLORS[0], police=False):
     c.body(d, top=[(-hy, 0.95), (-hy + 0.9, 1.08), (-hy + 2.6, 1.24), (-3.6, 1.38), (0, 1.42), (4.2, 1.42), (hy - 1.2, 1.4), (hy, 1.32)],
            half=[(-hy, 3.25), (-hy + 1.2, 3.52), (-hy + 3, 3.62), (0, 3.68), (hy - 3, 3.62), (hy - 1, 3.5), (hy, 3.3)],
            bottom=[(-hy, -1.35), (-hy + 1.6, -1.6), (0, -1.65), (hy - 1.6, -1.6), (hy, -1.25)],
-           square=4.6, tuck=0.06, tumble=0.07, bow=(0.6, 0.45), fillet=0.28, hump=(0.05, 0.05), swell=(0.16, 0.18),
-           crease=(0.55, 0.07), crown=0.16)
-    c.greenhouse(d, front=[(0.8, -4.35), (1.35, -3.9), (3.0, -2.55), (4.4, -1.55)], rear=[(0.8, 5.0), (1.35, 4.75), (3.0, 3.95), (4.4, 2.95)],
-                 half=[(0.8, 3.36), (1.4, 3.32), (4.4, 2.75)], roof=4.42, bow=(0.7, 0.5), fillet=0.42)
+           crease=[(-hy, 0.4), (0, 0.56), (hy, 0.7)], lean=(0.06, 0.12), bow=(0.42, 0.28), hump=(0.03, 0.03), swell=(0.12, 0.14))
+    c.greenhouse(d, front=[(0.8, -4.4), (2.6, -3.1), (4.4, -1.8)], rear=[(0.8, 5.05), (2.6, 4.2), (4.4, 3.2)],
+                 half=[(0.8, 3.42), (4.4, 2.78)], roof=4.42)
     zl, zh = 1.72, 3.95
     pl = d.cabin_offset
     c.windows(d, sides=[
-        c.rounded([(-2.85, zl), (pl - 0.12, zl), (pl - 0.12, zh), (-1.4, zh)], 0.16),
-        c.rounded([(pl + 0.28, zl), (3.75, zl), (2.85, zh), (pl + 0.28, zh)], 0.16),
-    ], front=c.rounded([(-2.7, 1.7), (2.7, 1.7), (2.28, 4.02), (-2.28, 4.02)], 0.22),
-        rear=c.rounded([(-2.6, 1.82), (2.6, 1.82), (2.2, 3.98), (-2.2, 3.98)], 0.22))
+        c.rounded([(-2.72, zl), (pl - 0.12, zl), (pl - 0.12, zh), (-1.12, zh)], 0.1),
+        c.rounded([(pl + 0.28, zl), (3.85, zl), (2.72, zh), (pl + 0.28, zh)], 0.1),
+    ], front=c.rounded([(-2.84, 1.74), (2.84, 1.74), (2.42, 4.0), (-2.42, 4.0)], 0.12),
+        rear=c.rounded([(-2.76, 1.84), (2.76, 1.84), (2.38, 3.96), (-2.38, 3.96)], 0.12))
     c.tub(d, -0.75, -2.9, 3.9)
     c.arches(d)
     c.cockpit(d, -2.6, 1.15, rear=2.25, rear_wide=4.6, color=c.DARK if police else c.CREAM)
@@ -132,7 +131,7 @@ def sedan(name="Sedan", length=15.0, paint=style.CAR_COLORS[0], police=False):
     c.patch(d, "Grille", "Dark", c.rounded([(-1.65, 0.12), (1.65, 0.12), (1.8, 0.68), (-1.8, 0.68)], 0.14), "front", h=0.04, color=c.DARK)
     for k in range(3):
         c.ribbon(d, "Slat", "Chrome", [(-1.62, 0.26 + k * 0.14), (1.62, 0.26 + k * 0.14)], 0.055, "front", h=0.085, color=c.CHROME)
-    c.patch(d, "Badge", "Chrome", c.ellipse(0, 0.4, 0.2, 0.2), "front", h=0.14, color=c.CHROME, step=0.08)
+    c.badge(d, 0.4, 0.26)
     lamp_pair(d, "front", c.rounded([(1.95, 0.2), (2.95, 0.26), (3.0, 0.64), (2.02, 0.64)], 0.12), "Headlight", "Headlight")
     c.patch(d, "Intake", "Dark", c.rounded([(-2.0, -1.0), (2.0, -1.0), (1.8, -0.62), (-1.8, -0.62)], 0.14), "front", h=0.035, color=c.DARK)
     lamp_pair(d, "front", c.ellipse(2.42, -0.8, 0.2, 0.14), "Fog", "Plate", keep=False, housing=0.12, h=0.08)
@@ -141,7 +140,7 @@ def sedan(name="Sedan", length=15.0, paint=style.CAR_COLORS[0], police=False):
     c.ribbon(d, "TailBar", "Chrome", [(-1.42, 0.8), (1.42, 0.8)], 0.1, "rear", h=0.06, color=c.CHROME)
     c.patch(d, "Valance", "Dark", c.rounded([(-2.5, -1.12), (2.5, -1.12), (2.3, -0.62), (-2.3, -0.62)], 0.16), "rear", h=0.035, color=c.DARK)
     c.plates(d, -0.24, 0.26, front=not police)
-    c.exhausts(d, [(-2.0, -1.12), (2.0, -1.12)], radius=0.17, y=hy - 0.32)
+    c.exhausts(d, [(-2.0, -1.36), (2.0, -1.36)], radius=0.17, y=hy - 0.16)
 
     clear = d.wheel_y - d.arch - 0.3
     both(d, lambda s, view, sx: c.field(d, "Sill", "Cladding", [(-clear, -1.5), (clear, -1.5)], [(-clear, -1.16), (clear, -1.16)], view,
@@ -193,16 +192,16 @@ def van():
     c.body(d, top=[(-hy, 1.1), (-hy + 0.8, 1.32), (-hy + 2.2, 1.55), (-5.0, 1.75), (-3, 1.8), (hy - 0.6, 1.8), (hy, 1.75)],
            half=[(-hy, 3.75), (-hy + 1.2, 4.02), (-4, 4.14), (hy - 1, 4.14), (hy, 4.02)],
            bottom=[(-hy, -1.55), (-hy + 1.4, -1.85), (0, -1.9), (hy - 1.2, -1.85), (hy, -1.6)],
-           square=6.0, tuck=0.04, tumble=0.02, bow=(1.0, 0.12), fillet=0.4, swell=(0.12, 0.12), crease=(0.75, 0.06), crown=0.08)
-    c.greenhouse(d, front=[(1.0, -6.3), (1.6, -5.8), (3.6, -4.45), (6.0, -3.2)], rear=[(1.0, 8.42), (6.0, 8.3)],
-                 half=[(1.0, 4.02), (1.8, 3.98), (6.0, 3.62)], roof=6.0, square=11.0, bow=(0.9, 0.1), fillet=0.42, crown=0.12)
+           crease=[(-hy, 0.7), (hy, 0.9)], lean=(0.05, 0.05), shoulder=(0.18, 0.3), bow=(0.7, 0.08), fillet=0.26, swell=(0.08, 0.08), crown=0.04)
+    c.greenhouse(d, front=[(1.0, -6.3), (3.5, -4.85), (6.0, -3.5)], rear=[(1.0, 8.42), (6.0, 8.3)],
+                 half=[(1.0, 4.04), (6.0, 3.7)], roof=6.0, bow=(0.45, 0.06), fillet=0.34, crown=0.1, corner=0.32)
     zl, zh = 2.2, 4.75
-    c.windows(d, sides=[c.rounded([(-4.35, zl), (-1.55, zl), (-1.55, zh), (-3.1, zh)], 0.2)],
-              front=c.rounded([(-3.3, 2.0), (3.3, 2.0), (3.0, 5.0), (-3.0, 5.0)], 0.28),
-              rear=[c.rounded([(0.35, 2.7), (2.85, 2.7), (2.75, 4.95), (0.35, 4.95)], 0.22),
-                    c.rounded([(-2.85, 2.7), (-0.35, 2.7), (-0.35, 4.95), (-2.75, 4.95)], 0.22)])
+    c.windows(d, sides=[c.rounded([(-4.4, zl), (-1.55, zl), (-1.55, zh), (-2.98, zh)], 0.12)],
+              front=c.rounded([(-3.46, 2.0), (3.46, 2.0), (3.22, 5.0), (-3.22, 5.0)], 0.16),
+              rear=[c.rounded([(0.35, 2.7), (2.85, 2.7), (2.75, 4.95), (0.35, 4.95)], 0.12),
+                    c.rounded([(-2.85, 2.7), (-0.35, 2.7), (-0.35, 4.95), (-2.75, 4.95)], 0.12)])
     c.tub(d, -0.95, -4.9, 7.9, color=rgb(74, 74, 82))
-    c.arches(d, mat="Cladding", color=c.CLADDING, lip=0.34, rise=0.12)
+    c.arches(d, mat="Cladding", color=c.CLADDING, lip=0.3, rise=0.09)
     c.cockpit(d, -4.2, 1.65, rear=None, color=c.CLOTH)
     for x in (1.1, -1.1):  # the two seats behind (CarFactory's RearSeats)
         c.bucket(d, x, d.cabin_offset + 2.1, hz - 1.1, c.CLOTH)
@@ -210,7 +209,7 @@ def van():
     c.patch(d, "Grille", "Dark", c.rounded([(-2.1, 0.02), (2.1, 0.02), (2.3, 0.78), (-2.3, 0.78)], 0.18), "front", h=0.05, color=c.DARK)
     for k in range(4):
         c.ribbon(d, "Slat", "Chrome", [(-2.05, 0.15 + k * 0.165), (2.05, 0.15 + k * 0.165)], 0.06, "front", h=0.095, color=c.CHROME)
-    c.patch(d, "Badge", "Chrome", c.ellipse(0, 0.4, 0.27, 0.27), "front", h=0.15, color=c.CHROME, step=0.08)
+    c.badge(d, 0.4, 0.34)
     lamp_pair(d, "front", c.rounded([(2.5, 0.0), (3.55, 0.05), (3.6, 0.82), (2.62, 0.8)], 0.2), "Headlight", "Headlight")
     lamp_pair(d, "front", c.rounded([(2.6, -0.28), (3.5, -0.26), (3.5, -0.12), (2.6, -0.12)], 0.06), "Blinker", "Amber", keep=False, housing=0,
               color=c.AMBER, h=0.06)
@@ -221,7 +220,7 @@ def van():
     for sx in (1, -1):
         c.patch(d, f"Taillight{'L' if sx > 0 else 'R'}", "Taillight", [V((sx * p[0], p[1])) for p in c.rounded([(3.3, -0.35), (3.78, -0.35), (3.78, 1.3), (3.3, 1.3)], 0.16)],
                 "rear", h=0.1, keep=True, dome=0.03)
-    c.plates(d, -0.98, 0.15)
+    c.plates(d, -0.98, 0.15, out=0.19)
     c.exhausts(d, [(-2.6, -1.6)], radius=0.18, y=hy - 0.2)
     clear = d.wheel_y - d.arch - 0.4
     both(d, lambda s, view, sx: c.field(d, "Sill", "Cladding", [(-clear, -1.72), (clear, -1.72)], [(-clear, -1.2), (clear, -1.2)], view,
@@ -311,15 +310,14 @@ def kestrel():
     c.body(d, top=[(-hy, 0.0), (-hy + 0.8, 0.42), (-hy + 2.4, 0.82), (-3.9, 1.05), (-2.2, 1.14), (2.5, 1.2), (5, 1.26), (hy - 0.9, 1.3), (hy, 1.22)],
            half=[(-hy, 3.15), (-hy + 0.8, 3.6), (-hy + 2, 3.72), (-4, 3.7), (-0.5, 3.52), (3, 3.78), (hy - 1.2, 3.76), (hy, 3.5)],
            bottom=[(-hy, -0.95), (-hy + 1.2, -1.14), (0, -1.18), (hy - 1.6, -1.12), (hy, -0.72)],
-           square=5.0, waist=0.42, tuck=0.08, tumble=0.07, bow=(0.75, 0.45), fillet=0.24, hump=(0.5, 0.32), swell=(0.26, 0.26),
-           crease=(0.3, 0.12), crown=0.12)
-    c.greenhouse(d, front=[(0.6, -4.3), (1.1, -3.75), (2.0, -2.3), (3.1, -1.05)], rear=[(0.6, 4.6), (1.1, 3.9), (2.0, 2.7), (3.1, 1.3)],
-                 half=[(0.6, 3.1), (1.2, 3.0), (3.1, 2.15)], roof=3.12, square=5.0, bow=(1.1, 0.4), fillet=0.36, crown=0.1)
-    c.windows(d, sides=[c.rounded([(-2.55, 1.42), (1.45, 1.42), (0.85, 2.72), (-0.95, 2.72)], 0.14)],
-              front=c.rounded([(-2.3, 1.32), (2.3, 1.32), (1.62, 2.76), (-1.62, 2.76)], 0.2),
-              rear=c.rounded([(-1.7, 1.75), (1.7, 1.75), (1.45, 2.72), (-1.45, 2.72)], 0.16))
-    c.tub(d, -0.8, -2.7, 1.7)
-    c.arches(d, lip=0.2, rise=0.07)
+           crease=[(-hy, -0.2), (0, 0.18), (hy, 0.55)], lean=(0.1, 0.24), shoulder=(0.22, 0.5), bow=(0.7, 0.34), hump=(0.44, 0.24), swell=(0.2, 0.22), crown=0.04)
+    c.greenhouse(d, front=[(0.6, -4.5), (1.85, -2.9), (3.1, -1.4)], rear=[(0.6, 5.0), (1.85, 3.5), (3.1, 1.75)],
+                 half=[(0.6, 3.1), (3.1, 2.3)], roof=3.12, bow=(0.5, 0.2), fillet=0.24, crown=0.07, corner=0.24)
+    c.windows(d, sides=[c.rounded([(-2.42, 1.42), (2.3, 1.42), (1.05, 2.74), (-0.85, 2.74)], 0.08)],
+              front=c.rounded([(-2.44, 1.34), (2.44, 1.34), (2.02, 2.8), (-2.02, 2.8)], 0.12),
+              rear=c.rounded([(-2.0, 1.75), (2.0, 1.75), (1.8, 2.74), (-1.8, 2.74)], 0.1))
+    c.tub(d, -1.06, -2.7, 1.7)
+    c.arches(d, lip=0.15, rise=0.05)
     clear = super_common(d, c.DARK, (-2.2, 0.72))
     # blade lamps on the nose, a split intake with a body-color bridge
     for sx in (1, -1):
@@ -333,7 +331,7 @@ def kestrel():
         view = "left" if sx > 0 else "right"
         c.patch(d, "Scoop", "Carbon", c.rounded([(1.1, -0.35), (2.75, -0.35), (3.05, 0.75), (2.2, 0.8)], 0.16), view, h=0.03, color=c.CARBON)
         c.ribbon(d, "ScoopBlade", "Paint", [(1.0, -0.4), (2.15, 0.86)], 0.2, view, h=0.16, color=d.paint)
-        c.ribbon(d, "Taillight" + s, "Taillight", [(sx * 0.35, 0.72), (sx * 3.1, 0.72)], 0.13, "rear", h=0.09, keep=True)
+        c.ribbon(d, "Taillight" + s, "Taillight", [(sx * 0.35, 0.72), (sx * 3.1, 0.72)], 0.15, "rear", h=0.12, sink=-0.035, keep=True)
         c.ribbon(d, "TailUnder", "Carbon", [(sx * 0.3, 0.72), (sx * 3.2, 0.72)], 0.4, "rear", h=0.03, color=c.CARBON)
     for k in range(5):  # louvres over the engine
         y = 4.75 + k * 0.48
@@ -363,16 +361,15 @@ def seraph():
     c.body(d, top=[(-hy, 0.55), (-hy + 0.7, 0.82), (-hy + 2.2, 1.08), (-4, 1.25), (-1.5, 1.32), (3, 1.32), (6, 1.3), (hy - 0.7, 1.24), (hy, 1.12)],
            half=[(-hy, 3.1), (-hy + 0.8, 3.55), (-hy + 2.2, 3.72), (-1, 3.52), (4, 3.74), (hy - 1.4, 3.74), (hy, 3.35)],
            bottom=[(-hy, -0.95), (-hy + 1.2, -1.18), (0, -1.22), (hy - 1.4, -1.18), (hy, -0.8)],
-           square=4.4, waist=0.44, tuck=0.08, tumble=0.08, bow=(0.75, 0.6), fillet=0.26, hump=(0.38, 0.28), swell=(0.24, 0.3),
-           crease=(0.35, 0.09), crown=0.18)
-    c.greenhouse(d, front=[(0.6, -2.9), (1.2, -2.25), (2.2, -0.95), (3.2, 0.15)], rear=[(0.6, 7.0), (1.2, 6.3), (2.2, 4.6), (3.2, 2.9)],
-                 half=[(0.6, 3.05), (1.3, 2.95), (3.2, 2.2)], roof=3.28, square=4.2, bow=(1.0, 0.8), fillet=0.36, crown=0.12)
-    c.windows(d, sides=[c.rounded([(-0.95, 1.52), (2.55, 1.52), (2.35, 2.85), (0.45, 2.85)], 0.16),
-                        c.rounded([(2.85, 1.52), (4.1, 1.58), (3.0, 2.62), (2.7, 2.68)], 0.2)],
-              front=c.rounded([(-2.15, 1.45), (2.15, 1.45), (1.5, 2.88), (-1.5, 2.88)], 0.22),
-              rear=c.rounded([(-1.75, 1.6), (1.75, 1.6), (1.25, 2.82), (-1.25, 2.82)], 0.22))
-    c.tub(d, -0.85, -1.3, 3.5)
-    c.arches(d, lip=0.22, rise=0.08)
+           crease=[(-hy, 0.15), (0, 0.35), (hy, 0.5)], lean=(0.09, 0.18), shoulder=(0.24, 0.52), bow=(0.6, 0.45), fillet=0.24, hump=(0.3, 0.24), swell=(0.18, 0.24), crown=0.07)
+    c.greenhouse(d, front=[(0.6, -3.0), (1.9, -1.5), (3.2, -0.1)], rear=[(0.6, 7.1), (1.9, 5.25), (3.2, 3.1)],
+                 half=[(0.6, 3.08), (3.2, 2.32)], roof=3.28, bow=(0.45, 0.35), fillet=0.26, crown=0.08)
+    c.windows(d, sides=[c.rounded([(-0.85, 1.52), (2.55, 1.52), (2.35, 2.87), (0.55, 2.87)], 0.09),
+                        c.rounded([(2.85, 1.52), (4.65, 1.56), (3.05, 2.72), (2.68, 2.78)], 0.1)],
+              front=c.rounded([(-2.42, 1.45), (2.42, 1.45), (2.0, 2.92), (-2.0, 2.92)], 0.12),
+              rear=c.rounded([(-2.2, 1.6), (2.2, 1.6), (1.85, 2.86), (-1.85, 2.86)], 0.12))
+    c.tub(d, -1.1, -1.3, 3.5)
+    c.arches(d, lip=0.15, rise=0.05)
     clear = super_common(d, c.LEATHER, (-0.75, 0.82))
     grille = c.ellipse(0, -0.16, 1.6, 0.4, 36, 2.6)
     c.patch(d, "GrilleRim", "Chrome", c.grow(grille, 0.09), "front", h=0.05, color=c.CHROME)
@@ -418,25 +415,24 @@ def voltaic():
     d = c.start("Voltaic", 8.0, 1.9, 16.0, 1.85, 1.15, 1.45, 0.34, -0.03, 0.75, paint=style.CAR_COLORS[4])
     d.arch = d.wheel_radius + 0.2
     hy, hz = d.hy, d.hz
-    c.body(d, top=[(-hy, 0.12), (-hy + 0.7, 0.42), (-hy + 2.2, 0.68), (-4.2, 0.85), (-2, 0.95), (2, 1.02), (5, 1.02), (hy - 0.8, 1.02), (hy, 0.85)],
+    c.body(d, top=[(-hy, 0.12), (-hy + 0.7, 0.46), (-hy + 2.2, 0.8), (-4.2, 0.9), (-2, 0.95), (2, 1.02), (5, 1.02), (hy - 0.8, 1.02), (hy, 0.85)],
            half=[(-hy, 3.3), (-hy + 0.8, 3.7), (-5.3, 3.82), (-1.5, 3.4), (1, 3.42), (4, 3.82), (hy - 1.0, 3.78), (hy, 3.5)],
            bottom=[(-hy, -0.92), (-hy + 1.0, -1.1), (0, -1.14), (hy - 1.8, -1.08), (hy, -0.5)],
-           square=5.0, waist=0.42, tuck=0.1, tumble=0.07, bow=(0.8, 0.5), fillet=0.24, hump=(0.72, 0.6), swell=(0.26, 0.26),
-           crease=(0.15, 0.16), crown=0.1)
-    c.greenhouse(d, front=[(0.5, -4.7), (1.0, -4.1), (1.9, -2.6), (3.0, -1.15)], rear=[(0.5, 6.0), (1.0, 5.1), (1.9, 3.3), (3.0, 1.6)],
-                 half=[(0.5, 2.75), (1.1, 2.68), (3.0, 1.85)], roof=3.0, square=3.2, bow=(1.5, 1.4), fillet=0.4, crown=0.1)
-    c.windows(d, sides=[c.rounded([(-2.1, 1.35), (2.3, 1.35), (1.25, 2.5), (-0.75, 2.5)], 0.24)],
-              front=c.rounded([(-1.95, 1.22), (1.95, 1.22), (1.2, 2.6), (-1.2, 2.6)], 0.3),
-              rear=c.rounded([(-1.35, 1.5), (1.35, 1.5), (1.0, 2.5), (-1.0, 2.5)], 0.24))
-    c.tub(d, -0.75, -2.8, 1.9, margin=0.35)
-    c.arches(d, lip=0.2, rise=0.07)
+           crease=[(-hy, -0.15), (0, 0.05), (hy, 0.4)], lean=(0.12, 0.26), shoulder=(0.24, 0.55), bow=(0.75, 0.42), fillet=0.22, hump=(0.58, 0.46), swell=(0.2, 0.22), crown=0.04, fender=1.3)
+    c.greenhouse(d, front=[(0.5, -4.8), (1.75, -3.1), (3.0, -1.4)], rear=[(0.5, 6.1), (1.75, 4.1), (3.0, 1.9)],
+                 half=[(0.5, 2.82), (3.0, 2.05)], roof=3.0, bow=(0.8, 0.7), fillet=0.24, crown=0.08, corner=0.34)
+    c.windows(d, sides=[c.rounded([(-2.2, 1.35), (2.6, 1.35), (1.1, 2.6), (-0.55, 2.6)], 0.1)],
+              front=c.rounded([(-2.12, 1.24), (2.12, 1.24), (1.72, 2.66), (-1.72, 2.66)], 0.16),
+              rear=c.rounded([(-1.8, 1.5), (1.8, 1.5), (1.5, 2.6), (-1.5, 2.6)], 0.14))
+    c.tub(d, -1.02, -2.8, 1.9, margin=0.35)
+    c.arches(d, lip=0.15, rise=0.05, depth=1.55)
     clear = super_common(d, rgb(226, 228, 232), (-2.3, 0.62))
     c.field(d, "Mask", "Carbon", [(-2.85, -0.36), (2.85, -0.36)], [(-2.85, -0.02), (2.85, -0.02)], "front", h=0.03, color=c.CARBON)
     for sx in (1, -1):
         s = "L" if sx > 0 else "R"
         view = "left" if sx > 0 else "right"
         c.ribbon(d, f"Headlight{s}", "Headlight", [(sx * 0.1, -0.2), (sx * 2.2, -0.2), (sx * 2.75, -0.12)], 0.11, "front", h=0.08, keep=True)
-        c.ribbon(d, f"Taillight{s}", "Taillight", [(sx * 0.05, 0.55), (sx * 2.6, 0.55), (sx * 3.2, 0.68)], 0.12, "rear", h=0.1, keep=True)
+        c.ribbon(d, f"Taillight{s}", "Taillight", [(sx * 0.05, 0.55), (sx * 2.6, 0.55), (sx * 3.2, 0.68)], 0.14, "rear", h=0.13, sink=-0.035, keep=True)
         c.patch(d, "Intake", "Carbon", c.rounded([(sx * 0.35, -0.84), (sx * 2.6, -0.8), (sx * 2.75, -0.5), (sx * 0.35, -0.5)], 0.1), "front", h=0.03, color=c.CARBON)
         c.patch(d, "Scoop", "Carbon", c.rounded([(0.6, -0.5), (2.9, -0.5), (3.15, 0.42), (1.8, 0.5)], 0.2), view, h=0.03, color=c.CARBON)
         c.ribbon(d, "Blade", "Rim", [(-2.4, -0.72), (0.4, -0.62), (1.9, 0.6)], 0.12, view, h=0.1, color=c.GOLD)
@@ -529,7 +525,7 @@ def manifest(root):
 
 
 def previews(roots, out, shots, livery=None):
-    views = {"front": ((-14, 7, -19), 1.0), "rear": ((15, 8, 19), 1.0), "side": ((-30, 3, 0), 1.3), "top": ((-9, 14, -9), 1.0), "close": ((-9, 3.4, -11), 1.0)}
+    views = {"front": ((-14, 7, -19), 1.0), "rear": ((15, 8, 19), 1.0), "low": ((-17, 2.2, -10), 1.0), "back": ((3, 4, 22), 1.0), "nose": ((-3, 3.4, -21), 1.0), "side": ((-30, 3, 0), 1.3), "top": ((-9, 14, -9), 1.0), "close": ((-9, 3.4, -11), 1.0)}
     for mat in bpy.data.materials:
         if mat.name.startswith("Glass"):
             next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Alpha"].default_value = 0.55

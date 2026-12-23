@@ -4,9 +4,11 @@
 -- (imported by Tools.MeshImporter) when there is one; otherwise graybox parts stand in.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Looks = require(ReplicatedStorage.Shared.Looks)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 
 local CarFactory = {}
@@ -821,6 +823,15 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 	CarFactory.setHeadlights(model, false)
 
 	return model
+end
+
+-- (before anything clones one: the older models' rims stand out past their tires)
+if RunService:IsRunning() then
+	local assets = ServerStorage:FindFirstChild("Assets")
+	local vehicles = assets and assets:FindFirstChild("Vehicles")
+	for _, template in if vehicles then vehicles:GetChildren() else {} do
+		Looks.tuck(template)
+	end
 end
 
 return CarFactory

@@ -125,6 +125,7 @@ def start(name, width, height, length, cabin_height, ride_height, wheel_radius, 
     d.root = bpy.data.objects.new(name, None)
     d.coll.objects.link(d.root)
     d.arch = wheel_radius + 0.3
+    d.wheel_x -= 0.22  # (tucked in, flush with the body's sides)
     d.keep = set()
 
     def part(part_name, bm, mat, color=None, smooth=False, keep=False):
@@ -193,46 +194,66 @@ def solid(bm):
     return bm
 
 
-def body(d, top, half, bottom, square=4.5, belly=7.0, waist=0.45, tuck=0.0, tumble=0.05, bow=(0.9, 0.6),
-         fillet=0.45, hump=(0.0, 0.0), swell=(0.2, 0.2), crease=(0.0, 0.0), crown=0.1, stations=64):
-    """The lower body. `top`, `half`, `bottom`: the center line's height, half the width and the
-    underside, each [(y, value), ...]. `hump` raises the fenders over the front and rear wheels, `swell`
-    widens them, `crease` = (height, depth) is the line along the side, `bow` curves the nose and tail
-    in plan."""
+def creased(points, corner=3):
+    """A path through (x, z, radius, points along the straight up to it): each corner a small, even bend
+    and everything between them straight, so panels read as panels."""
+    n = len(points)
+    P = [Vector(p[:2]) for p in points]
+    out = [P[0]]
+    last = P[0]
+    for i in range(1, n):
+        p, r, along = P[i], points[i][2], points[i][3]
+        if i < n - 1:
+            da, db = P[i - 1] - p, P[i + 1] - p
+            k = min(r, da.length * 0.45, db.length * 0.45)
+            s, e = p + da.normalized() * k, p + db.normalized() * k
+        else:
+            s = e = p
+        out.extend(last.lerp(s, j / along) for j in range(1, along))
+        if i < n - 1:
+            out.extend(s * (1 - t) ** 2 + p * 2 * t * (1 - t) + e * t * t for t in (j / corner for j in range(corner + 1)))
+        else:
+            out.append(p)
+        last = e
+    return out
+
+
+def body(d, top, half, bottom, crease=0.3, lean=(0.05, 0.09), shoulder=(0.2, 0.42), bow=(0.45, 0.3), fillet=0.2,
+         hump=(0.0, 0.0), swell=(0.1, 0.12), crown=0.05, edge=0.14, stations=56, fender=0.75):
+    """The lower body, as panels. `top`, `half`, `bottom`: the center line's height, half the width and
+    the underside, each [(y, value), ...]. `crease`: the height of the line along the side, where it's
+    widest (a number or [(y, z), ...]); `lean`: how far the side draws in below and above it.
+    `shoulder` = (drop, inset): the bevel between the side and the hood. `hump` raises the fenders over
+    the front and rear wheels, `swell` widens them, `fender` is how broad they are, `bow` curves the nose and tail in plan."""
     top, half, bottom = curve(top), curve(half), curve(bottom)
+    line = curve(crease) if isinstance(crease, list) else (lambda y: crease)
     y0, y1 = -d.hy, d.hy
-    count = 34  # points up each side
     d.top, d.half, d.bottom = top, half, bottom
 
     def section(y, inset, y_at):
-        w0 = half(y) + swell[0] * bell(y, -d.wheel_y, 1.9) + swell[1] * bell(y, d.wheel_y, 1.9)
+        front, rear = bell(y, -d.wheel_y, 2.0), bell(y, d.wheel_y, 2.1)
+        w = half(y) + swell[0] * front + swell[1] * rear
         zt, zb = top(y), bottom(y)
-        zc = zb + (zt - zb) * waist
-        ring = []
-        for side in (1, -1):
-            for k in range(count):
-                a = -math.pi / 2 + math.pi * (k + 0.5) / count
-                n = square if a > 0 else belly
-                x = spow(math.cos(a), 2 / n)
-                s = spow(math.sin(a), 2 / n)
-                z = zc + s * ((zt - zc) if a > 0 else (zc - zb))
-                h = (z - zb) / max(zt - zb, 0.01)
-                w = w0 * (1 - tumble * max(0.0, h - 0.4) / 0.6 - tuck * max(0.0, 0.4 - h) / 0.4)
-                w -= crease[1] * max(0.0, 1 - abs(z - crease[0]) / 0.55)
-                px = max(0.0, x * w)
-                f = px / max(w0, 0.01)
-                if a > 0:
-                    z -= crown * f * f * max(0.0, s)
-                    z += (hump[0] * bell(y, -d.wheel_y, 2.0) + hump[1] * bell(y, d.wheel_y, 2.2)) * bell(f, 0.82, 0.3) * max(0.0, s)
-                # the ends' rounding: everything draws in toward the middle
-                px = max(0.0, px - inset * min(1.0, px))
-                z += (zc - z) * min(1.0, inset / max(abs(zc - z), 0.05)) if inset else 0
-                # the nose and tail curve back toward the corners
-                bend = bow[0] * f**2.4 * max(0.0, 1 - (y_at - y0) / 5) ** 2 - bow[1] * f**2.4 * max(0.0, 1 - (y1 - y_at) / 5) ** 2
-                ring.append(((px * side), y_at + bend, z, k))
-        right = [r[:3] for r in ring[:count]]
-        left = [r[:3] for r in ring[count:]]
-        return right + list(reversed(left))
+        zc = min(max(line(y), zb + 0.4), zt - shoulder[0] - 0.12)
+        up = hump[0] * front + hump[1] * rear
+        zs = zt - shoulder[0] + up
+        ws = w - lean[1] * (zs - zc)
+        path = creased([
+            (0, zb, 0, 1), (w - 0.5, zb, 0.12, 3), (w - lean[0] * 2 - 0.06, zb + 0.24, 0.14, 2), (w, zc, 0.1, 4),
+            (ws, zs, edge, 4), (ws - shoulder[1], zt + up * 0.96, edge, 3),
+            (max(ws - shoulder[1] - fender, 0.6), zt + up * 0.25 + crown * 0.4, 0.3, 3), (0, zt + crown, 0, 4)])
+        mid = (zt + zb) / 2
+        right, left = [], []
+        for q in path:
+            x, z = q.x, q.y
+            f = x / max(w, 0.01)
+            if inset:  # (the ends' rounding: everything draws in toward the middle)
+                x = max(0.0, x - inset * min(1.0, x))
+                z += (mid - z) * min(1.0, inset / max(abs(mid - z), 0.05))
+            bend = bow[0] * f**2.2 * max(0.0, 1 - (y_at - y0) / 5) ** 2 - bow[1] * f**2.2 * max(0.0, 1 - (y1 - y_at) / 5) ** 2
+            right.append((x, y_at + bend, z))
+            left.append((-x, y_at + bend, z))
+        return right + list(reversed(left[1:-1]))
 
     rings = []
     turn = 5
@@ -251,38 +272,39 @@ def body(d, top, half, bottom, square=4.5, belly=7.0, waist=0.45, tuck=0.0, tumb
     return d.hull
 
 
-def greenhouse(d, front, rear, half, roof, square=7.0, bow=(0.7, 0.4), fillet=0.4, crown=0.16, wall=0.17, levels=12):
+def greenhouse(d, front, rear, half, roof, bow=(0.3, 0.2), fillet=0.26, crown=0.1, wall=0.17, levels=7, corner=0.26):
     """The cabin: `front` and `rear` [(z, y), ...] are the windshield's and the back window's lines and
-    `half` [(z, half width), ...] the sides, up to `roof`. Hollow, and open underneath."""
+    `half` [(z, half width), ...] the sides, up to `roof`. Four faces, the sides flat and the front and
+    back bowed only a little (`bow`), meeting in tight corners: the pillars. Hollow, open underneath."""
     front, rear, half = curve(front), curve(rear), curve(half)
     z0 = min(d.top(front(d.hz)), d.top(rear(d.hz)), d.hz) - 0.45
-    n = 60
-
-    angles = []
+    along, turn = 9, 4
 
     def ring(z, inset, level):
         yf, yr, w = front(z) + inset, rear(z) - inset, half(z) - inset
-        ym, ry = (yf + yr) / 2, (yr - yf) / 2
-        out = []
-        for a in angles:
-            x = spow(math.cos(a), 2 / square) * w
-            sy = spow(math.sin(a), 2 / square)
-            f = abs(x) / w
-            y = ym + sy * ry
-            b = min(1.0, ry / 2.4)  # (a short roof can't curve as much)
-            y += b * bow[0] * f**2.2 * max(0.0, -sy) ** 2 - b * bow[1] * f**2.2 * max(0.0, sy) ** 2
-            out.append(Vector((x, y, level)))
-        return out
+        r = max(0.05, min(corner - inset * 0.4, (yr - yf) * 0.2))
 
-    # the points' angles, spread evenly along the ring halfway up; every ring uses the same ones, so
-    # the skin's lines run straight up it
-    fine = [k / 1440 * math.tau for k in range(1440)]
-    angles.extend(fine)
-    trial = ring((z0 + roof) / 2, 0.0, 0.0)
-    run = [0.0]
-    for i in range(len(trial)):
-        run.append(run[-1] + (trial[(i + 1) % len(trial)] - trial[i]).length)
-    angles[:] = [fine[min(bisect.bisect_left(run, run[-1] * k / n), 1439)] for k in range(n)]
+        def end(y, b, s):
+            """Across the front (s = 1, from -x to +x) or the back (s = -1)."""
+            at = lambda x: y + s * b * (x / w) ** 2  # noqa: E731
+            pts = [Vector((x * s, at(x))) for x in (-(w - r) + 2 * (w - r) * i / along for i in range(along + 1))]
+            a, c, e = pts[-1], Vector((w * s, at(w))), Vector((w * s, at(w) + s * r))
+            return pts + [a * (1 - t) ** 2 + c * 2 * t * (1 - t) + e * t * t for t in (i / turn for i in range(1, turn + 1))]
+
+        first, last = end(yf, bow[0], 1), end(yr, bow[1], -1)
+
+        def lead(y, s):
+            """The corner a side runs into: the back one at +x (s = 1), the front one at -x (s = -1)."""
+            a, c, e = Vector((w * s, y(w) - s * r)), Vector((w * s, y(w))), Vector(((w - r) * s, y(w - r)))
+            return [a * (1 - t) ** 2 + c * 2 * t * (1 - t) + e * t * t for t in (i / turn for i in range(turn))]
+
+        back = lead(lambda x: yr - bow[1] * (x / w) ** 2, 1)
+        fore = lead(lambda x: yf + bow[0] * (x / w) ** 2, -1)
+        out = first + [first[-1].lerp(back[0], i / along) for i in range(1, along)] + back + last
+        out += [last[-1].lerp(fore[0], i / along) for i in range(1, along)] + fore
+        return [Vector((p.x, p.y, level)) for p in out]
+
+    n = len(ring((z0 + roof) / 2, 0.0, 0.0))
 
     def shell(shrink, height):
         rings = [ring(z0 + (height - fillet - z0) * i / levels, shrink, z0 + (height - fillet - z0) * i / levels)
@@ -293,7 +315,7 @@ def greenhouse(d, front, rear, half, roof, square=7.0, bow=(0.7, 0.4), fillet=0.
             rings.append(ring(z, shrink + fillet * (1 - math.cos(a)), z))
         edge = rings[-1]
         mid = sum(edge, Vector()) / n
-        for k in (0.8, 0.55, 0.28):
+        for k in (0.9, 0.6, 0.3):
             rings.append([mid.lerp(p, k) + Vector((0, 0, crown * (1 - k * k))) for p in edge])
         return rings, mid + Vector((0, 0, crown))
 
@@ -579,7 +601,7 @@ def grow(outline, by):
     return out
 
 
-def windows(d, sides, front, rear, gasket=0.13, glass_in=0.06):
+def windows(d, sides, front, rear, gasket=0.1, glass_in=0.05):
     """Cuts the openings and sets the glass in them. `sides`: outlines (y, z), one per pane, for both
     sides; `front` and `rear`: outlines (x, z), or None."""
     cutters, panes = [], []
@@ -648,7 +670,7 @@ def tub(d, floor, front, back, margin=0.45, color=CLOTH, steps=10):
 
 # ---- wheels and their arches --------------------------------------------------------------------
 
-def arches(d, lip=0.24, rise=0.1, mat="Paint", color=None, depth=1.95, reach=None, spread=1.0):
+def arches(d, lip=0.17, rise=0.06, mat="Paint", color=None, depth=1.95, reach=None, spread=1.0):
     """Cuts the four wheel wells, lines them, and puts a rolled lip round each."""
     r = d.arch
     cutters = []
@@ -691,7 +713,7 @@ def arches(d, lip=0.24, rise=0.1, mat="Paint", color=None, depth=1.95, reach=Non
                 path = [Vector((wy + math.cos(a) * (r + lip * 0.42), d.wheel_z + math.sin(a) * (r + lip * 0.42)))
                         for a in (start_a + (end_a - start_a) * k / 30 for k in range(31))]
                 ribbon(d, "ArchLip", mat, path, lip, view, h=rise, sink=0.06, color=color or d.paint, step=0.2,
-                       across=((-1, 0.0), (-0.95, 0.75), (-0.6, 1.0), (0.0, 0.8), (0.6, 0.35), (1, 0.0)))
+                       across=((-1, 0.0), (-0.92, 1.0), (0.3, 1.0), (0.75, 0.6), (1, 0.0)))
     cut(d.hull, cutters)
 
 
@@ -812,7 +834,7 @@ def rim(kind):
         cap_r = 0.18
     elif kind == "turbine":  # a jet engine's fan
         star(18, [(0.12 * R, 0.02, 0.12, 0.1), (0.4 * R, -0.02, 0.2, 0.08), (0.69 * R, 0.0, 0.25, 0.1)], lean=0.7)
-        merge(metal, lathe([(-0.02, 0.24 * R), (0.08, 0.2 * R), (0.17, 0.12 * R), (0.22, 0.02 * R)], 1))
+        merge(metal, lathe([(-0.02, 0.24 * R), (0.08, 0.2 * R), (0.13, 0.12 * R), (0.17, 0.02 * R)], 1))
         cap_r = 0.0
     elif kind == "vault":  # a bank vault's door: a bolted plate and a three-armed handwheel
         merge(metal, lathe([(-0.04, 0.665 * R), (-0.03, 0.6 * R), (-0.03, 0.55 * R), (-0.1, 0.53 * R), (-0.1, 0.02 * R)], 1))
@@ -855,14 +877,19 @@ def torus(path, radius, segments=8):
 
 
 def tire(r, width, out):
+    """Solid right through: a rounded sidewall, a bead the rim sits in, the barrel behind it and a closed
+    back, so there's nothing to see through between the spokes."""
     w = width / 2
     s = r / 1.5
-    profile = [(-w * 0.9, 0.66 * r), (-w, 0.74 * r), (-w, 0.86 * r), (-w * 0.93, 0.95 * r), (-w * 0.76, r),
-               (-0.24 * s, r), (-0.22 * s, r - 0.05), (-0.14 * s, r - 0.05), (-0.12 * s, r),
-               (0.12 * s, r), (0.14 * s, r - 0.05), (0.22 * s, r - 0.05), (0.24 * s, r),
-               (w * 0.76, r), (w * 0.93, 0.95 * r), (w, 0.86 * r), (w, 0.74 * r), (w * 0.9, 0.66 * r)]
-    bm = lathe(profile, out)
-    return bm
+    side = [(w - 0.26 * s, 0.745 * r), (w * 0.95, 0.75 * r), (w, 0.79 * r), (w, 0.86 * r), (w * 0.95, 0.94 * r), (w * 0.8, r)]
+    tread = [(0.24 * s, r), (0.22 * s, r - 0.05), (0.14 * s, r - 0.05), (0.12 * s, r),
+             (-0.12 * s, r), (-0.14 * s, r - 0.05), (-0.22 * s, r - 0.05), (-0.24 * s, r)]
+    profile = [(-w * 0.55, 0.69 * r), *side, *tread, *[(-x, y) for x, y in reversed(side)], (-w * 0.78, 0.02 * r)]
+    return lathe(list(reversed(profile)), out)
+
+
+# how far inside the tire's outer wall a rim's face sits, so nothing on it stands out past the rubber
+RIM_IN = 0.2
 
 
 def wheels(d, kind, color, width=1.5):
@@ -878,7 +905,7 @@ def wheels(d, kind, color, width=1.5):
             metal, dark = rim(kind)
             for name, bm, mat, tint in ((f"Hubcap{fname}{sname}", metal, "Hubcap", color), (f"HubcapNut{fname}{sname}", dark, "Dark", DARK)):
                 # turned to face out, not mirrored, so leaning spokes keep their winding
-                m = Matrix.Translation((sx * width / 2, 0, 0)) @ (Matrix.Rotation(math.pi, 4, "Z") if sx < 0 else Matrix()) @ Matrix.Scale(k, 4)
+                m = Matrix.Translation((sx * (width / 2 - RIM_IN * k), 0, 0)) @ (Matrix.Rotation(math.pi, 4, "Z") if sx < 0 else Matrix()) @ Matrix.Scale(k, 4)
                 bm.transform(m)
                 obj = d.part(name, bm, mat, color=tint, keep=True, smooth=True)
                 obj.location = center
@@ -899,7 +926,8 @@ def sharpen(obj, angle):
 
 def bucket(d, x, y, seat_top, color, tall=2.35, lean=14, wide=1.5):
     """A shaped seat: cushion, side bolsters, back and headrest."""
-    box(d, "Seat", "Seats", (wide, 1.7, 0.42), (x, y, seat_top - 0.21), color=color, width=0.16, segments=3)
+    deep = min(0.42, seat_top - d.floor)  # (a low car's seats rest on its floor, not through it)
+    box(d, "Seat", "Seats", (wide, 1.7, deep), (x, y, seat_top - deep / 2), color=color, width=min(0.16, deep * 0.4), segments=3)
     tilt = math.radians(lean)
 
     def up(h, back=0.0):
@@ -922,7 +950,8 @@ def cockpit(d, dash_y, dash_z, seat_x=1.1, seat_y=None, color=CLOTH, rear=None, 
     box(d, "Dash", "Interior", (w, 1.0, 0.55), (0, dash_y, dash_z), color=DARK, width=0.18, segments=3)
     box(d, "DashTop", "Interior", (1.4, 0.7, 0.24), (seat_x, dash_y + 0.1, dash_z + 0.32), color=DARK, width=0.1, segments=3)
     box(d, "Screen", "Screen", (1.0, 0.08, 0.5), (0, dash_y + 0.54, dash_z + 0.16), color=rgb(60, 92, 120), width=0.03)
-    box(d, "Console", "Interior", (0.56, 2.7, 0.5), (0, y - 0.3, seat_top - 0.1), color=DARK, width=0.12, segments=3)
+    box(d, "Console", "Interior", (0.56, 2.7, seat_top + 0.15 - max(d.floor, seat_top - 0.35)),
+        (0, y - 0.3, (seat_top + 0.15 + max(d.floor, seat_top - 0.35)) / 2), color=DARK, width=0.1, segments=3)
     for x in (seat_x, -seat_x):
         bucket(d, x, y, seat_top, color)
     if rear is not None:
@@ -970,13 +999,25 @@ def mirrors(d, y, z, reach=0.5, size=(0.62, 0.42, 0.46), color=None):
         del shell, glass
 
 
-def plates(d, front_z, rear_z, front=True):
-    for view, z in (("front", front_z), ("rear", rear_z)):
+def plates(d, front_z, rear_z, front=True, out=0.0):
+    """Flat plates in a frame, standing just clear of the skin behind them (`out`:
+    and of a bumper on it, in front)."""
+    for view, z, s in (("front", front_z, -1), ("rear", rear_z, 1)):
         if view == "front" and not front:
             continue
-        o = [(-0.95, z - 0.27), (0.95, z - 0.27), (0.95, z + 0.27), (-0.95, z + 0.27)]
-        patch(d, "PlateFrame", "Dark", rounded(o, 0.08), view, h=0.05, color=DARK)
-        patch(d, "Plate", "Plate", rounded(grow(o, -0.07), 0.05), view, h=0.085)
+        at = onto(d, view)
+        ys = [at(x, zz, (0, z))[0].y * s for x in (-0.9, 0, 0.9) for zz in (z - 0.22, z + 0.22)]
+        y = (max(ys) + (out if view == "front" else 0)) * s
+        box(d, "PlateFrame", "Dark", (1.94, 0.2, 0.58), (0, y - s * 0.04, z), color=DARK, width=0.04)
+        box(d, "Plate", "Plate", (1.76, 0.06, 0.42), (0, y + s * 0.065, z), width=0.02)
+
+
+def badge(d, z, radius, view="front", color=CHROME):
+    """A flat round badge, proud of whatever's behind it."""
+    s = -1 if view == "front" else 1
+    y = onto(d, view)(0, z, (0, z + 0.1))[0].y
+    style.polish(d.part("Badge", style.cylinder_y(radius, 0.24, (0, y + s * 0.04, z), 28), "Chrome", color=color), width=0.03, segments=2)
+    style.polish(d.part("BadgeFace", style.cylinder_y(radius * 0.68, 0.08, (0, y + s * 0.16, z), 24), "Dark", color=DARK), width=0.015, segments=1)
 
 
 def exhausts(d, spots, radius=0.2, y=None):
