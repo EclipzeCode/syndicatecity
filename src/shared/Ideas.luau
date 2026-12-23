@@ -220,8 +220,8 @@ function Ideas.list(state: State): { Idea }
 			id = "story",
 			title = if state.story.held then `Get back to {state.story.name}` else `See {state.story.who}`,
 			body = if state.story.held then "It's on hold, right where you left it." else `There's work going: {state.story.name}.`,
-			button = "Open Crew",
-			app = "crew",
+			button = "Open Tales",
+			app = "tales",
 			weight = 64,
 		})
 	end

@@ -1,11 +1,10 @@
 --!strict
--- The Crew app's cards for the story, the hands you've hired and the lucky ducks (server: StoryService,
--- HandService, DuckService). CrewApp lends its own card, text and button.
+-- The Crew app's cards for the hands you've hired and the lucky ducks (server: HandService,
+-- DuckService). CrewApp lends its own card, text and button.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
-local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
 
 local C = Theme.Colors
@@ -31,45 +30,6 @@ end
 
 local function minutes(seconds: number): string
 	return if seconds > 90 then `{math.ceil(seconds / 60)} min` else `{math.ceil(seconds)} s`
-end
-
-local function storyCard(kit: Kit, v: any)
-	local card = kit.card(-3)
-	caption(card, `The story · {v.done} of {v.of}`)
-	local function offer(order: number, m: any)
-		kit.text(card, order, m.name, 16, C.Text, F.Bold)
-		if m.rank then
-			kit.text(card, order + 1, `{m.who} will have this for you once you're a {m.rank}.`, 12, C.TextDim)
-			return
-		end
-		kit.text(card, order + 1, `{m.about} Talk to {m.who} at {m.place}.`, 12, C.TextDim)
-		kit.button(card, order + 2, "Set the GPS", true, function()
-			GpsApp.choosePlace({ name = m.who, kind = "hangout", position = m.at } :: any)
-			kit.status(`{m.who} is on your GPS`, C.Cash)
-		end)
-	end
-	if v.on then
-		kit.text(card, 2, v.on.name, 16, C.Text, F.Bold)
-		kit.text(card, 3, v.on.line, 12, C.TextDim)
-		kit.button(card, 4, "Put it on hold", true, function()
-			kit.act("StoryAction", "Putting it down…", "pause")
-		end)
-	elseif v.held then
-		kit.text(card, 2, v.held.name, 16, C.Text, F.Bold)
-		kit.text(card, 3, `On hold. {v.held.about}`, 12, C.TextDim)
-		kit.button(card, 4, "Pick it up again", true, function()
-			kit.act("StoryAction", "Getting back to it…", "resume")
-		end)
-	elseif v.following then
-		offer(2, v.following)
-	else
-		kit.text(card, 2, "All done. Mags saved you some cake.", 12, C.TextDim)
-	end
-	if not v.on and not v.held then
-		for i, m in v.extra do
-			offer(i * 5 + 5, m)
-		end
-	end
 end
 
 local function handsCard(kit: Kit, hands: { any })
@@ -113,9 +73,6 @@ function StoryCards.fetch(): any
 end
 
 function StoryCards.paint(kit: Kit, view: any)
-	if view.story then
-		storyCard(kit, view.story)
-	end
 	handsCard(kit, view.hands)
 	ducksCard(kit, view.ducks)
 end

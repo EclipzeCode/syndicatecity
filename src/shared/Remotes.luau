@@ -73,9 +73,9 @@ local FUNCTIONS = {
 	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
 	"GetIdeas", -- () -> { Idea }  good things to do next, best first (IdeasService)
 	"Patrol", -- ("end" or "view") -> on a shift?  signing off with the police (PatrolService)
-	"GetStory", -- () -> { story, hands, ducks }  for the Crew app (StoryService)
+	"GetStory", -- () -> { story, hands, ducks, book }  for the Tales app and the Crew app (StoryService, TaleBook)
 	"StoryAnswer", -- (index) -> what they say next, or false  answers whoever you're talking to (0: walks off)
-	"StoryAction", -- ("resume" | "pause") -> ok, why?
+	"StoryAction", -- ("resume", mission id?) | ("pause") | ("track", tale id or "") -> ok, why?
 	"HandAction", -- ("call") | ("pick", who) -> ok, why?  the hands you've hired (HandService)
 	"SideAnswer", -- (id, accept, alt?) -> taken?  a yes-or-no card from SideService
 	"SideAction", -- ("route", id) | ("prep", id) -> ok, why?  from the phone (RouteService, CasinoService)
@@ -131,6 +131,9 @@ local EVENTS = {
 	"Meet", -- server -> client: (the vote that's on?); client -> server: (userId) a vote (MeetService)
 	"RaceUpdate",
 	"StoryUpdate", -- server -> client: (view?) what the mission wants now, and where; nil when it's over or on hold (StoryService)
+	"TaleCall", -- server -> client: ({ tale, name, color, line, at, who }) somebody rings about a story (TaleBook)
+	"TalesChanged", -- server -> client: () something's moved on in a tale
+	"TaleClue", -- server -> client: ({ tale, clue }) a clue found
 	"SideUpdate", -- server -> client: (group, view?) what to do now for the train, the casino or somebody at the roadside (SideService)
 	"SideAsk", -- server -> client: (id, ask?) a yes-or-no card (SideService)
 	"RouteRide", -- server -> client: ({ name, line, color, seconds }) going through a smuggling route (RouteService)

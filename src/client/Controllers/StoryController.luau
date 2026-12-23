@@ -48,6 +48,14 @@ local function show(v: View?)
 	end
 end
 
+-- Where the mission wants them, and its color.
+function StoryController.target(): (Vector3?, Color3?)
+	if view then
+		return view.target, view.color
+	end
+	return nil, nil
+end
+
 local answering = Remotes.func("StoryAnswer")
 
 local function talk(said: any)

@@ -1,7 +1,7 @@
 --!strict
 -- Runs the story (Shared/Missions): who's standing where, what they say, and each step of whatever
 -- mission a player's on. A mission's a player's own (friends can come along and help fight), and it can
--- be put down at any step and picked up again: by going back to whoever gave it, or in the Crew app.
+-- be put down at any step and picked up again: by going back to whoever gave it, or in the Tales app. The tales' chapters (Shared/Tales, TaleBook) run here too.
 -- Taking a job, a shift or a trip to jail puts it down by itself.
 --
 -- For the client (StoryController): "StoryUpdate" says what to do now and where; "StoryTalk" opens a
@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Goals = require(ReplicatedStorage.Shared.Goals)
 local Missions = require(ReplicatedStorage.Shared.Missions)
+local Tales = require(ReplicatedStorage.Shared.Tales)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Analytics = require(script.Parent.Parent.Analytics)
 local Fighters = require(script.Parent.Parent.Combat.Fighters)
@@ -36,6 +37,7 @@ local JobService = require(script.Parent.JobService)
 local PartnerService = require(script.Parent.PartnerService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
+local TaleBook = require(script.Parent.TaleBook)
 local VehicleService = require(script.Parent.VehicleService)
 local WorldService = require(script.Parent.WorldService)
 
@@ -290,6 +292,7 @@ local function begin(player: Player, run: Run)
 	local state = stateOf(player)
 	if state and step.at ~= "car" then
 		state.mission, state.step = run.mission.id, run.index
+		state.holds[run.mission.id] = run.index
 	end
 	if step.kind == "talk" and step.at == "car" then
 		local at = run.carAt or placeAt("layby")
@@ -320,10 +323,15 @@ local function finish(player: Player, run: Run)
 	if not state then
 		return
 	end
-	state.mission, state.step = "", 0
+	state.holds[mission.id] = nil
+	-- (back to anything else that was put down)
+	local other = next(state.holds)
+	state.mission, state.step = other or "", if other then state.holds[other] else 0
 	local after = sideDone[mission.id]
 	if after then
 		after(player)
+	elseif mission.tale then
+		TaleBook.finished(player, mission)
 	elseif mission.hand then
 		state.extra[mission.id] = true
 		FeatService.count(player, "handstories")
@@ -347,6 +355,7 @@ local function finish(player: Player, run: Run)
 	local npc = people[mission.who]
 	local root = rootOf(player)
 	sayEvent:FireClient(player, if npc and root and (npc:GetPivot().Position - root.Position).Magnitude < 60 then npc else nil, mission.outro, person(mission.who).name)
+	TaleBook.changed(player)
 end
 
 local function nextStep(player: Player, run: Run)
@@ -724,6 +733,15 @@ local function rankIndex(player: Player): number
 	return Goals.index(ProgressionService.rank(player).Id)
 end
 
+-- Everything they could start now: Mags' work, the hands' own, and the tales.
+local function openTo(player: Player, state: Missions.State): { Missions.Mission }
+	local list = Missions.open(state, rankIndex(player), Goals.index)
+	for _, mission in TaleBook.open(player) do
+		table.insert(list, mission)
+	end
+	return list
+end
+
 function StoryService.isOn(player: Player): boolean
 	return runs[player] ~= nil
 end
@@ -759,12 +777,13 @@ function StoryService.start(player: Player, id: unknown): (boolean, string?)
 	local ok, why = mayStart(player)
 	if not ok then
 		return false, why
-	elseif not table.find(Missions.open(state, rankIndex(player), Goals.index), mission) then
+	elseif not table.find(openTo(player, state), mission) then
 		return false, "Not yet"
 	end
 	Analytics.event(player, "MissionStart", 1, { mission.id })
 	notice:FireClient(player, "info", `Mission: {mission.name}`)
-	run(player, mission, 1)
+	run(player, mission, state.holds[mission.id] or 1)
+	TaleBook.changed(player)
 	return true, nil
 end
 
@@ -775,14 +794,12 @@ function StoryService.special(player: Player, id: string): (boolean, string?)
 		return false, "Bad request"
 	elseif runs[player] then
 		return false, "One thing at a time"
-	elseif state.mission ~= "" and state.mission ~= id then
-		return false, "You've got a mission on hold. See the Crew app."
 	end
 	local ok, why = mayStart(player)
 	if not ok then
 		return false, why
 	end
-	run(player, mission, if state.mission == id then state.step else 1)
+	run(player, mission, state.holds[id] or 1)
 	return true, nil
 end
 
@@ -791,18 +808,22 @@ function StoryService.onSpecial(id: string, done: (Player) -> ())
 	sideDone[id] = done
 end
 
--- Picks up the one that was put down, at the step it was on.
-function StoryService.resume(player: Player): (boolean, string?)
+-- Picks up one that was put down (the last, unless it says), at the step it was on.
+function StoryService.resume(player: Player, id: unknown): (boolean, string?)
 	local state = stateOf(player)
-	local mission = state and Missions.get(state.mission)
-	if not state or not mission or runs[player] then
+	local mission = state and Missions.get(if id == nil then state.mission else id)
+	local index = state and mission and state.holds[mission.id]
+	if runs[player] then
+		return false, "Put down the one you're on first"
+	elseif not state or not mission or not index then
 		return false, "There's nothing on hold"
 	end
 	local ok, why = mayStart(player)
 	if not ok then
 		return false, why
 	end
-	run(player, mission, state.step)
+	run(player, mission, index)
+	TaleBook.changed(player)
 	return true, nil
 end
 
@@ -816,8 +837,9 @@ function StoryService.pause(player: Player, quiet: boolean?)
 	if player.Parent then
 		updateEvent:FireClient(player, nil)
 		if not quiet then
-			notice:FireClient(player, "info", `{r.mission.name} is on hold. Pick it up again in the Crew app.`)
+			notice:FireClient(player, "info", `{r.mission.name} is on hold. Pick it up again in the Tales app.`)
 		end
+		TaleBook.changed(player)
 	end
 end
 
@@ -923,19 +945,19 @@ function StoryService.talkTo(player: Player, who: string)
 			return
 		end
 	else
-		local held = Missions.get(state.mission)
-		if held and held.who == who then
-			open(player, who, npc, { { `Ready to get back to it? {held.about}`, "" } }, { "Let's go", "Not now" }, function(index)
-				if index == 1 then
-					local ok, why = StoryService.resume(player)
-					return if ok then nil else `{why}.`
-				end
-				return nil
-			end)
-			return
-		end
-		for _, mission in if held then {} else Missions.open(state, rankIndex(player), Goals.index) do
-			if mission.who == who then
+		for _, mission in openTo(player, state) do
+			if mission.who ~= who then
+				continue
+			elseif state.holds[mission.id] then
+				open(player, who, npc, { { `Ready to get back to it? {mission.about}`, "" } }, { "Let's go", "Not now" }, function(index)
+					if index == 1 then
+						local ok, why = StoryService.resume(player, mission.id)
+						return if ok then nil else `{why}.`
+					end
+					return nil
+				end)
+				return
+			else
 				open(player, who, npc, mission.intro, { "I'm in", "Not now" }, function(index)
 					if index == 1 then
 						local ok, why = StoryService.start(player, mission.id)
@@ -947,7 +969,7 @@ function StoryService.talkTo(player: Player, who: string)
 			end
 		end
 		local following = Missions.nextMain(state)
-		if following and following.who == who and not held then
+		if following and following.who == who then
 			for _, rank in Config.Progression.Ranks do
 				if rank.Id == following.rank and Goals.index(rank.Id) > rankIndex(player) then
 					sayEvent:FireClient(player, npc, `I'll have something for you once you're a {rank.Name}.`, info.name)
@@ -1006,7 +1028,7 @@ function StoryService.idea(player: Player): { name: string, who: string, held: b
 		return nil
 	end
 	local held = Missions.get(state.mission)
-	local mission = held or Missions.open(state, rankIndex(player), Goals.index)[1]
+	local mission = held or openTo(player, state)[1]
 	return if mission then { name = mission.name, who = person(mission.who).name, held = held ~= nil } else nil
 end
 
@@ -1050,18 +1072,31 @@ function StoryService.init()
 			StoryService.pause(player)
 		end
 	end)
+	PlayerDataService.onLoaded(function(_, data)
+		-- (from when only one could be on hold)
+		local story = data.story
+		if story.mission ~= "" and not story.holds[story.mission] then
+			story.holds[story.mission] = story.step
+		end
+	end)
 	PlayerDataService.onLeft(function(player)
 		StoryService.pause(player, true)
 		talks[player] = nil
 	end)
 
 	Remotes.func("GetStory").OnServerInvoke = function(player: Player)
-		return { story = StoryService.view(player), hands = HandService.view(player), ducks = DuckService.view(player) }
+		local r = runs[player]
+		return { book = TaleBook.view(player, if r then r.mission.id else nil, if r then stepOf(r).text else nil), story = StoryService.view(player), hands = HandService.view(player), ducks = DuckService.view(player) }
 	end
 	Remotes.func("StoryAnswer").OnServerInvoke = StoryService.answer
-	Remotes.func("StoryAction").OnServerInvoke = function(player: Player, action: unknown)
+	TaleBook.init(function(player)
+		return runs[player] ~= nil or talks[player] ~= nil
+	end)
+	Remotes.func("StoryAction").OnServerInvoke = function(player: Player, action: unknown, id: unknown)
 		if action == "resume" then
-			return StoryService.resume(player)
+			return StoryService.resume(player, id)
+		elseif action == "track" then
+			return TaleBook.track(player, id)
 		elseif action == "pause" then
 			StoryService.pause(player, true)
 			return true

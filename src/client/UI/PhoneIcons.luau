@@ -142,6 +142,15 @@ local DRAW: { [string]: Draw } = {
 		shape(h, ink, 4.5, 18, 7, 5.5, 3)
 		shape(h, ink, 16, 16, 7, 5.5, 3)
 	end,
+	-- an open book
+	tales = function(h, ink, hole)
+		shape(h, ink, 2.5, 6, 11, 16, 2)
+		shape(h, ink, 14.5, 6, 11, 16, 2)
+		for i = 0, 2 do
+			shape(h, hole, 5, 9.5 + i * 3.6, 6, 1.6, 0.8)
+			shape(h, hole, 17, 9.5 + i * 3.6, 6, 1.6, 0.8)
+		end
+	end,
 	-- a trophy cup
 	feats = function(h, ink, hole)
 		shape(h, ink, 3, 5, 22, 9, 4)

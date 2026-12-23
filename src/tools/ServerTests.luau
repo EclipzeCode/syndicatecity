@@ -3980,6 +3980,7 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
 	places = require(script.Parent.ServerTestsPlaces)({ check = check, teleport = teleport, waitFor = waitFor }),
+	tale = require(script.Parent.ServerTestsTales)({ check = check, teleport = teleport, waitFor = waitFor }),
 	drive = require(script.Parent.ServerTestsDrive)({ check = check, teleport = teleport, waitFor = waitFor }),
 	side = require(script.Parent.ServerTestsSide)({ check = check, teleport = teleport, waitFor = waitFor }),
 	hangout = require(script.Parent.ServerTestsHangout)({ check = check, teleport = teleport, waitFor = waitFor }),

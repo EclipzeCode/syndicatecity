@@ -45,6 +45,7 @@ local OutfitApp = require(script.Parent.Parent.UI.OutfitApp)
 local AdminApp = require(script.Parent.Parent.UI.AdminApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local FeatsApp = require(script.Parent.Parent.UI.FeatsApp)
+local TalesApp = require(script.Parent.Parent.UI.TalesApp)
 local StreetApp = require(script.Parent.Parent.UI.StreetApp)
 local HangoutApp = require(script.Parent.Parent.UI.HangoutApp)
 local EmoteController = require(script.Parent.EmoteController)
@@ -814,6 +815,8 @@ function PhoneController.showApp(name: string)
 		RivalsApp.shown()
 	elseif name == "feats" and isOpen then
 		FeatsApp.shown()
+	elseif name == "tales" and isOpen then
+		TalesApp.shown()
 	elseif name == "hangout" and isOpen then
 		HangoutApp.shown()
 	elseif name == "street" and isOpen then
@@ -858,6 +861,8 @@ function PhoneController.open(app: string?)
 		RivalsApp.shown()
 	elseif currentApp == "feats" then
 		FeatsApp.shown()
+	elseif currentApp == "tales" then
+		TalesApp.shown()
 	elseif currentApp == "hangout" then
 		HangoutApp.shown()
 	elseif currentApp == "street" then
@@ -1714,7 +1719,7 @@ local HOME_APPS: { App } = {
 	{ id = "rivals", name = "Rivals", color = Color3.fromRGB(214, 86, 40) },
 	{ id = "insider", name = "Inside", color = Color3.fromRGB(70, 110, 210) },
 	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
-	{ id = "feats", name = "Feats", color = Color3.fromRGB(222, 160, 36) },
+	{ id = "tales", name = "Tales", color = Color3.fromRGB(222, 160, 36) },
 	{ id = "street", name = "Street", color = Color3.fromRGB(56, 62, 78) },
 	{ id = "hangout", name = "Hangout", color = Color3.fromRGB(236, 92, 140) },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
@@ -2040,6 +2045,7 @@ function PhoneController.init()
 	pages.ranks = page("Ranks")
 	pages.rivals = page("Rivals")
 	pages.feats = page("Feats")
+	pages.tales = page("Tales")
 	pages.street = page("Street")
 	pages.hangout = page("Hangout")
 	pages.admin = page("Admin")
@@ -2066,6 +2072,7 @@ function PhoneController.init()
 	end)
 	RivalsApp.build(pages.rivals)
 	FeatsApp.build(pages.feats)
+	TalesApp.build(pages.tales)
 	StreetApp.build(pages.street)
 	StreetApp.onGo(function()
 		PhoneController.open("gps")
@@ -2261,6 +2268,8 @@ function PhoneController.init()
 			RivalsApp.update(0.5)
 		elseif currentApp == "feats" then
 			FeatsApp.update(0.5)
+		elseif currentApp == "tales" then
+			TalesApp.update(0.5)
 		elseif currentApp == "hangout" then
 			HangoutApp.update(0.5)
 		elseif currentApp == "street" then

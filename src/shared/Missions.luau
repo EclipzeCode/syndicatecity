@@ -62,6 +62,9 @@ export type Mission = {
 	steps: { Step },
 	-- not part of the story: groundwork for something else (StoryService.special)
 	side: boolean?,
+	-- a chapter of a tale (Shared/Tales), which gives it its name
+	tale: string?,
+	chapter: number?,
 	-- what the giver says once it's done
 	outro: string,
 }
@@ -461,6 +464,8 @@ export type State = {
 	-- the one they're on, and which step ("" for none)
 	mission: string,
 	step: number,
+	-- every one that's been put down partway, and at which step
+	holds: { [string]: number },
 	-- what they told Lou
 	choice: string,
 	hands: { [string]: Hand },
@@ -470,7 +475,7 @@ export type State = {
 }
 
 function Missions.new(): State
-	return { done = 0, extra = {}, mission = "", step = 0, choice = "", hands = {}, along = "", ducks = {} }
+	return { done = 0, extra = {}, mission = "", step = 0, holds = {}, choice = "", hands = {}, along = "", ducks = {} }
 end
 
 local byId: { [string]: Mission } = {}
@@ -488,6 +493,11 @@ end
 
 function Missions.get(id: unknown): Mission?
 	return if typeof(id) == "string" then byId[id] else nil
+end
+
+-- Another mission, from somewhere else (Shared/Tales).
+function Missions.register(mission: Mission)
+	byId[mission.id] = mission
 end
 
 -- The next main mission, whatever their rank.

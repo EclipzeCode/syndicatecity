@@ -16,6 +16,7 @@ local Feats = require(ReplicatedStorage.Shared.Feats)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
 local Casino = require(ReplicatedStorage.Shared.Casino)
 local Missions = require(ReplicatedStorage.Shared.Missions)
+local Tales = require(ReplicatedStorage.Shared.Tales)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 local Fronts = require(script.Parent.Parent.Jobs.Fronts)
@@ -163,6 +164,8 @@ export type Data = {
 	front: Fronts.Front,
 	-- the story, the hands they've hired and the ducks they've found (StoryService, HandService, DuckService)
 	story: Missions.State,
+	-- the tales: how far along each is, and what they've found in it (StoryService)
+	tales: Tales.State,
 	-- trips left on each smuggling route they've paid for (RouteService), and how far along they are with
 	-- the casino (CasinoService)
 	routes: { [string]: number },
@@ -232,6 +235,7 @@ local TEMPLATE: Data = {
 	outfit = { id = "", spawn = true },
 	front = Fronts.new(),
 	story = Missions.new(),
+	tales = Tales.new(),
 	routes = {},
 	casino = Casino.new(),
 	perks = {},

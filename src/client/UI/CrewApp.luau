@@ -2,7 +2,7 @@
 -- The phone's Crew app (v0.4 M5, server: CrewService): your crash pad (rent it in clean or dirty
 -- cash, see the stash and how likely a raid is), your perks and how close the next ones are, and
 -- lieutenant positions syndicates offer you. The server decides everything; this only shows
--- what it says. The story, the hands you've hired and the ducks have cards here too (StoryCards). PhoneController builds it into a page and calls shown() / update().
+-- what it says. The hands you've hired and the ducks have cards here too (StoryCards). PhoneController builds it into a page and calls shown() / update().
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
