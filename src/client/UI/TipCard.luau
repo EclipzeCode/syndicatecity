@@ -71,6 +71,16 @@ function TipCard.show(title: string, body: string, seconds: number, ring: boolea
 	line(3, if link then `Tap to open {link}` else "Tap to close", 12, C.TextDim, F.Bold)
 	local scale = Theme.new("UIScale", { Scale = 0.85, Parent = card })
 	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	-- (a touch screen's driving display makes room for it: UI/Dash)
+	local me = Players.LocalPlayer
+	me:SetAttribute("TipUp", true)
+	card.Destroying:Connect(function()
+		-- (unless another tip took its place)
+		local now = screen:FindFirstChild("Card")
+		if not now or now == card then
+			me:SetAttribute("TipUp", nil)
+		end
+	end)
 	card.Activated:Connect(function()
 		card:Destroy()
 		if open then

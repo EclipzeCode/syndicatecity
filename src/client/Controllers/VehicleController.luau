@@ -74,6 +74,45 @@ function VehicleController.getState(): State?
 	}
 end
 
+-- What the keys do, for a touch screen's buttons too (UI/Dash.buttons).
+function VehicleController.getOut()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if carSeat and humanoid then
+		humanoid.Sit = false
+	end
+end
+
+function VehicleController.setHandbrake(held: boolean)
+	handbrakeHeld = held and currentSeat ~= nil
+end
+
+function VehicleController.lights()
+	if currentSeat then
+		toggleHeadlights:FireServer()
+	end
+end
+
+-- (the server decides whether the boost goes off: the mod, fuel, a rest since the last)
+function VehicleController.boost()
+	if currentSeat then
+		boostEvent:FireServer()
+	end
+end
+
+function VehicleController.setClimb(held: boolean)
+	climbHeld = held and currentSeat ~= nil
+end
+
+function VehicleController.setDive(held: boolean)
+	diveHeld = held and currentSeat ~= nil
+end
+
+function VehicleController.dropCargo()
+	if currentSeat then
+		dropEvent:FireServer()
+	end
+end
+
 local function sink(_: string, _: Enum.UserInputState, _: InputObject): Enum.ContextActionResult
 	return Enum.ContextActionResult.Sink
 end
@@ -89,51 +128,25 @@ local function holdKey(set: (boolean) -> ())
 	end
 end
 
-local function bindCarControls(isDriver: boolean, vehicleType: string?)
-	ContextActionService:BindActionAtPriority("CarExit", function(_, state)
+local function onPress(run: () -> ())
+	return function(_: string, state: Enum.UserInputState, _: InputObject): Enum.ContextActionResult
 		if state == Enum.UserInputState.Begin then
-			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if humanoid then
-				humanoid.Sit = false
-			end
+			run()
 		end
 		return Enum.ContextActionResult.Sink
-	end, false, PRIORITY, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
+	end
+end
+
+local function bindCarControls(isDriver: boolean, vehicleType: string?)
+	ContextActionService:BindActionAtPriority("CarExit", onPress(VehicleController.getOut), false, PRIORITY, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
 	if isDriver and vehicleType == "Plane" then
-		ContextActionService:BindActionAtPriority("PlaneClimb", holdKey(function(held)
-			climbHeld = held
-		end), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.E, Enum.KeyCode.ButtonR2)
-		ContextActionService:BindActionAtPriority("PlaneDive", holdKey(function(held)
-			diveHeld = held
-		end), false, PRIORITY, Enum.KeyCode.LeftShift, Enum.KeyCode.Q, Enum.KeyCode.ButtonL2)
-		ContextActionService:BindActionAtPriority("PlaneDrop", function(_, state)
-			if state == Enum.UserInputState.Begin then
-				dropEvent:FireServer()
-			end
-			return Enum.ContextActionResult.Sink
-		end, false, PRIORITY, Enum.KeyCode.G, Enum.KeyCode.ButtonX)
+		ContextActionService:BindActionAtPriority("PlaneClimb", holdKey(VehicleController.setClimb), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.E, Enum.KeyCode.ButtonR2)
+		ContextActionService:BindActionAtPriority("PlaneDive", holdKey(VehicleController.setDive), false, PRIORITY, Enum.KeyCode.LeftShift, Enum.KeyCode.Q, Enum.KeyCode.ButtonL2)
+		ContextActionService:BindActionAtPriority("PlaneDrop", onPress(VehicleController.dropCargo), false, PRIORITY, Enum.KeyCode.G, Enum.KeyCode.ButtonX)
 	elseif isDriver then
-		ContextActionService:BindActionAtPriority("CarHandbrake", function(_, state)
-			if state == Enum.UserInputState.Begin then
-				handbrakeHeld = true
-			elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-				handbrakeHeld = false
-			end
-			return Enum.ContextActionResult.Sink
-		end, false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.ButtonX)
-		ContextActionService:BindActionAtPriority("CarHeadlights", function(_, state)
-			if state == Enum.UserInputState.Begin then
-				toggleHeadlights:FireServer()
-			end
-			return Enum.ContextActionResult.Sink
-		end, false, PRIORITY, Enum.KeyCode.L, Enum.KeyCode.DPadUp)
-		-- the server decides whether the boost goes off (the mod, fuel, a rest since the last)
-		ContextActionService:BindActionAtPriority("CarBoost", function(_, state)
-			if state == Enum.UserInputState.Begin then
-				boostEvent:FireServer()
-			end
-			return Enum.ContextActionResult.Sink
-		end, false, PRIORITY, Enum.KeyCode.B, Enum.KeyCode.ButtonL1)
+		ContextActionService:BindActionAtPriority("CarHandbrake", holdKey(VehicleController.setHandbrake), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.ButtonX)
+		ContextActionService:BindActionAtPriority("CarHeadlights", onPress(VehicleController.lights), false, PRIORITY, Enum.KeyCode.L, Enum.KeyCode.DPadUp)
+		ContextActionService:BindActionAtPriority("CarBoost", onPress(VehicleController.boost), false, PRIORITY, Enum.KeyCode.B, Enum.KeyCode.ButtonL1)
 	else
 		-- passengers can't drive, but Space still shouldn't throw them out of the car
 		ContextActionService:BindActionAtPriority("CarHandbrake", sink, false, PRIORITY, Enum.KeyCode.Space)

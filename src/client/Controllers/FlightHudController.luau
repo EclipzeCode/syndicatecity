@@ -2,10 +2,11 @@
 -- v0.6 the flight display, shown instead of the car HUD while the local player sits in a plane:
 --   * all in one panel, bottom left (the top of the screen is the job's: who to meet, the clock)
 --   * a heading tape, with a marker for where the GPS (or the drop zone) is
---   * under it: airspeed, height over the ground and climb rate; an airspeed bar with the
---     stall zone and the takeoff speed marked; the throttle; the fuel; where the target is (an arrow
---     turned to it and how far); one status line (taxiing, cruising, landing help, stall, pull
---     up, or the drop window); and the pilot's controls.
+--   * under it: airspeed in a ring like a car's (UI/Dash), red where it stalls, with height over the
+--     ground and climb rate; the throttle; the fuel; where the target is (an arrow turned to it
+--     and how far); and one status line (taxiing, cruising, landing help, stall, pull up, or the
+--     drop window)
+--   * the pilot's keys beside it for a few seconds, or buttons on a touch screen
 -- Heights are over whatever is straight below (PlanePhysics.heightAboveGround), so they read the
 -- same over a hill as over the runway. Distances use Theme.distance (studs as meters).
 
@@ -15,6 +16,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local PlanePhysics = require(ReplicatedStorage.Shared.PlanePhysics)
+local Dash = require(script.Parent.Parent.UI.Dash)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local GpsApp = require(script.Parent.Parent.UI.GpsApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
@@ -31,6 +33,8 @@ local FlightHudController = {}
 
 local TAPE_WIDTH = 306
 local PX_PER_DEG = 3
+local SCALE = 0.78
+local TOP_MPH = math.ceil(TUNING.MaxSpeed * MPH * 1.05 / 10) * 10
 local HEADINGS = { [0] = "N", [45] = "NE", [90] = "E", [135] = "SE", [180] = "S", [225] = "SW", [270] = "W", [315] = "NW" }
 -- throttle open but standing still this long (seconds): something's in the way
 local STUCK_AFTER = 1
@@ -47,15 +51,16 @@ local function turn(a: number, b: number): number
 	return (a - b + 540) % 360 - 180
 end
 
+-- A number under a caption (height, climb).
 local function readout(parent: Instance, caption: string, order: number): (TextLabel, TextLabel)
 	local box = Theme.new("Frame", {
 		BackgroundColor3 = C.Track,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1 / 3, -6, 1, 0),
+		Size = UDim2.new(1, 0, 0.5, -4),
 		LayoutOrder = order,
 		Parent = parent,
-	}, { Theme.corner(8) })
-	Theme.caption(caption, { Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 5), TextXAlignment = Enum.TextXAlignment.Center, Parent = box })
+	}, { Theme.corner(10) })
+	Theme.caption(caption, { Size = UDim2.new(1, 0, 0, 12), Position = UDim2.fromOffset(0, 6), TextXAlignment = Enum.TextXAlignment.Center, Parent = box })
 	local value = Theme.label({
 		Font = F.Heavy,
 		TextSize = 26,
@@ -69,80 +74,44 @@ local function readout(parent: Instance, caption: string, order: number): (TextL
 		TextColor3 = C.TextDim,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 12),
-		Position = UDim2.fromOffset(0, 46),
+		Position = UDim2.fromOffset(0, 47),
 		Parent = box,
 	})
 	return value, unit
 end
 
--- A labeled bar: caption on the left, a track that fills, the value on the right.
-local function barRow(parent: Instance, caption: string, order: number): (Frame, Frame, TextLabel)
-	local row = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = order, Parent = parent })
-	Theme.caption(caption, { Size = UDim2.fromOffset(62, 16), Parent = row })
-	local track = Theme.new("Frame", {
-		BackgroundColor3 = C.Track,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, -112, 0, 10),
-		Position = UDim2.fromOffset(64, 3),
-		ClipsDescendants = true,
-		Parent = row,
-	}, { Theme.corner(5) })
-	local fill = Theme.new("Frame", { BackgroundColor3 = C.Cash, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), ZIndex = 2, Parent = track }, { Theme.corner(5) })
-	local text = Theme.label({
-		Font = F.Bold,
-		TextSize = 13,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.fromOffset(44, 16),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Parent = row,
-	})
-	return track, fill, text
-end
+local HINTS: { Dash.Hint } = {
+	{ key = "W S", pad = "L stick ↕", text = "Throttle" },
+	{ key = "A D", pad = "L stick ↔", text = "Bank" },
+	{ key = "Space", pad = "RT", text = "Climb" },
+	{ key = "Shift", pad = "LT", text = "Dive" },
+	{ key = "G", pad = "X", text = "Drop the cargo" },
+	{ key = "F", pad = "Y", text = "Get out" },
+}
+local RIDER_HINTS: { Dash.Hint } = { { key = "F", pad = "Y", text = "Get out" } }
 
-local function control(parent: Instance, key: string, action: string, order: number)
-	local row = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = order, Parent = parent })
-	Theme.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), Parent = row })
-	local chip = Theme.label({
-		Text = key,
-		Font = F.Mono,
-		TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		BackgroundColor3 = C.PanelRaised,
-		BackgroundTransparency = 0,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 18),
-		Parent = row,
-	})
-	Theme.corner(4).Parent = chip
-	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = chip })
-	Theme.label({ Text = action, TextSize = 12, TextColor3 = C.TextDim, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), Parent = row })
+local function once(run: () -> ()): (boolean) -> ()
+	return function(down)
+		if down then
+			run()
+		end
+	end
 end
+local GET_OUT: Dash.Press = { icon = "door", text = "Get out", press = once(VehicleController.getOut) }
+local BUTTONS: { Dash.Press } = {
+	{ icon = "down", text = "Dive", big = true, press = VehicleController.setDive },
+	{ icon = "up", text = "Climb", big = true, press = VehicleController.setClimb },
+	GET_OUT,
+	{ icon = "crate", text = "Drop", press = once(VehicleController.dropCargo) },
+}
 
 -- What the display shows on its status line, and in what color.
 type Status = { text: string, color: Color3, flash: boolean? }
 
 function FlightHudController.init()
-	local gui = Theme.new("ScreenGui", {
-		Name = "FlightHud",
-		ResetOnSpawn = false,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		Enabled = false,
-		Parent = player:WaitForChild("PlayerGui"),
-	})
-
-	-- the instrument panel
-	local panel = Theme.panel({
-		Name = "Instruments",
-		Size = UDim2.fromOffset(330, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 16, 1, -16),
-		Parent = gui,
-	})
-	Theme.padding(12).Parent = panel
-	Theme.new("UIScale", { Scale = 0.8, Parent = panel })
-	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = panel })
+	local gui, panel = Dash.panel("FlightHud", TAPE_WIDTH + 28, SCALE)
+	local hints = Dash.hints(gui, 16 + (TAPE_WIDTH + 28) * SCALE + 14, 0.9)
+	local buttons = Dash.buttons(gui)
 
 	-- the heading tape
 	local tape = Theme.new("Frame", {
@@ -200,35 +169,22 @@ function FlightHudController.init()
 		Parent = tape,
 	})
 
-	local readouts = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 62), LayoutOrder = 1, Parent = panel })
-	Theme.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = readouts })
-	local speedValue, speedUnit = readout(readouts, "Airspeed", 1)
-	local altValue, altUnit = readout(readouts, "Height", 2)
-	local climbValue, climbUnit = readout(readouts, "Climb", 3)
-	speedUnit.Text = "mph"
-
-	local speedTrack, speedFill, speedText = barRow(panel, "Speed", 2)
-	local maxSpeed = TUNING.MaxSpeed
-	-- the stall zone (red) and the takeoff speed (a tick)
-	Theme.new("Frame", {
-		BackgroundColor3 = C.Wanted,
-		BackgroundTransparency = 0.55,
-		BorderSizePixel = 0,
-		Size = UDim2.fromScale((TUNING.StallSpeed or 60) / maxSpeed, 1),
-		ZIndex = 3,
-		Parent = speedTrack,
+	-- airspeed in the ring (red where it stalls), height and climb beside it
+	local top = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 148), LayoutOrder = 1, Parent = panel })
+	local gauge = Dash.gauge(top, 148)
+	gauge.letter.Visible = false
+	local readouts = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(1, -164, 1, 0),
+		Parent = top,
 	})
-	Theme.new("Frame", {
-		BackgroundColor3 = C.Text,
-		BorderSizePixel = 0,
-		Size = UDim2.new(0, 2, 1, 0),
-		Position = UDim2.fromScale((TUNING.TakeoffSpeed or 85) / maxSpeed, 0),
-		ZIndex = 3,
-		Parent = speedTrack,
-	})
-	local _, throttleFill, throttleText = barRow(panel, "Throttle", 3)
-	throttleFill.BackgroundColor3 = C.Pickup
-	local _, fuelFill, fuelText = barRow(panel, "Fuel", 4)
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = readouts })
+	local altValue, altUnit = readout(readouts, "Height", 1)
+	local climbValue, climbUnit = readout(readouts, "Climb", 2)
+	local throttleBar = Dash.bar(panel, "throttle", 3)
+	local fuelBar = Dash.bar(panel, "fuel", 4)
 
 	-- where to: an arrow turned toward the target, its name and distance
 	local targetRow = Theme.new("Frame", {
@@ -284,16 +240,9 @@ function FlightHudController.init()
 	})
 	Theme.corner(6).Parent = status
 
-	local controls = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 7, Parent = panel })
-	Theme.new("UIGridLayout", { CellSize = UDim2.new(0.5, -4, 0, 20), CellPadding = UDim2.fromOffset(8, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = controls })
-	for i, pair in { { "W S", "Throttle" }, { "A D", "Bank" }, { "Space", "Climb" }, { "Shift", "Dive" }, { "G", "Drop cargo" }, { "F", "Get out" } } do
-		control(controls, pair[1], pair[2], i)
-	end
-
 	local lookParams = RaycastParams.new()
 	lookParams.FilterType = Enum.RaycastFilterType.Exclude
 	lookParams.IgnoreWater = true
-	local shownSpeed = 0
 	local clock = 0
 	local stuckFor = 0
 
@@ -303,42 +252,41 @@ function FlightHudController.init()
 		local plane = state and state.car
 		local chassis = plane and plane.PrimaryPart
 		if not state or not plane or not chassis or plane:GetAttribute("VehicleType") ~= "Plane" then
-			gui.Enabled = false
+			if gui.Enabled then
+				gui.Enabled = false
+				hints.clear()
+				buttons.clear()
+			end
 			return
 		end
 		gui.Enabled = true
-		controls.Visible = state.isDriver
+		hints.set(tostring(state.isDriver), if state.isDriver then HINTS else RIDER_HINTS)
+		hints.update(dt)
+		buttons.set(tostring(state.isDriver), if state.isDriver then BUTTONS else { GET_OUT })
 
 		local velocity = chassis.AssemblyLinearVelocity
 		local flat = Vector3.new(velocity.X, 0, velocity.Z)
 		local look = chassis.CFrame.LookVector
 		local heading = bearing(Vector3.new(look.X, 0, look.Z))
 		local speed = flat.Magnitude
-		shownSpeed += (speed - shownSpeed) * math.min(1, dt * 8)
+		gauge.set(if speed < 0.4 then 0 else speed * MPH, dt)
 		local height = PlanePhysics.heightAboveGround(plane, chassis, TUNING)
 		local airborne = height == nil or height > 1.5
+		-- (nothing's stalling on the ground)
+		gauge.scale(TOP_MPH, nil, if airborne then (TUNING.StallSpeed or 60) * MPH else 0)
 
 		-- readouts
-		speedValue.Text = tostring(math.floor(shownSpeed * MPH + 0.5))
 		altValue.Text = if height then tostring(math.floor(height + 0.5)) else "—"
 		altUnit.Text = `m · sea {math.max(0, math.floor(chassis.Position.Y - Config.Vehicles.Water.SurfaceY))}`
 		local climb = velocity.Y
 		climbValue.Text = (if climb > 0.5 then "▲" elseif climb < -0.5 then "▼" else "") .. tostring(math.floor(math.abs(climb) + 0.5))
 		climbValue.TextColor3 = if climb < -25 then C.Wanted else C.Text
 		climbUnit.Text = "m/s"
-		speedFill.Size = UDim2.fromScale(math.clamp(shownSpeed / maxSpeed, 0, 1), 1)
-		speedFill.BackgroundColor3 = if airborne and speed < (TUNING.StallSpeed or 60) then C.Wanted else C.Cash
-		speedText.Text = tostring(math.floor(shownSpeed * MPH + 0.5))
 		local throttle = PlanePhysics.throttle(plane)
-		throttleFill.Size = UDim2.fromScale(throttle, 1)
-		throttleText.Text = `{math.floor(throttle * 100 + 0.5)}%`
+		throttleBar.set(throttle, `{math.floor(throttle * 100 + 0.5)}%`, C.Pickup)
 		local fuel = plane:GetAttribute("Fuel")
 		local tank = if typeof(fuel) == "number" then fuel else 100
-		local low = tank <= Config.Vehicles.Fuel.LowAt
-		fuelFill.Size = UDim2.fromScale(math.clamp(tank / 100, 0, 1), 1)
-		fuelFill.BackgroundColor3 = if low then C.Wanted else C.Cash
-		fuelText.Text = `{math.floor(tank)}%`
-		fuelText.TextColor3 = if low then C.Wanted else C.Text
+		fuelBar.set(tank / 100, `{math.floor(tank)}%`, if tank <= Config.Vehicles.Fuel.LowAt then C.Wanted else C.Cash)
 		stuckFor = if state.isDriver and not airborne and throttle > 0.1 and speed < 2 then stuckFor + dt else 0
 
 		-- the target: the drop zone once the crate's aboard, else wherever the GPS is going
@@ -359,7 +307,7 @@ function FlightHudController.init()
 			local above = chassis.Position.Y - target.Y
 			if zone then
 				inWindow = distance <= DROP.Radius and above <= DROP.MaxHeight
-				targetSub.Text = if inWindow then "In range: press G"
+				targetSub.Text = if inWindow then `In range: {Dash.key("press G", "press X", "tap Drop")}`
 					elseif above > DROP.MaxHeight and distance <= DROP.Radius * 2 then `Too high: below {DROP.MaxHeight}m over it`
 					else `Within {DROP.Radius}m, below {DROP.MaxHeight}m up`
 			else
@@ -392,22 +340,22 @@ function FlightHudController.init()
 		local flare = TUNING.FlareHeight or 0
 		-- something steep in the way (a hillside, a building); flat ground ahead is just a landing
 		if ahead and ahead.Normal.Y < 0.7 then
-			s = { text = "PULL UP · SPACE", color = C.Wanted, flash = true }
+			s = { text = `PULL UP · {Dash.key("SPACE", "RT", "CLIMB")}`, color = C.Wanted, flash = true }
 		elseif tank <= 0 then
 			s = { text = if airborne then "OUT OF FUEL · GLIDE DOWN" else "OUT OF FUEL", color = C.Wanted }
 		elseif stuckFor > STUCK_AFTER then
-			s = { text = "BLOCKED · HOLD S TO BACK UP", color = C.Pickup }
+			s = { text = `BLOCKED · {Dash.key("HOLD S", "PULL BACK", "PULL BACK")} TO BACK UP`, color = C.Pickup }
 		elseif airborne and speed < (TUNING.StallSpeed or 60) and (height == nil or height > flare) then
-			s = { text = "STALL · THROTTLE UP (W)", color = C.Wanted, flash = true }
+			s = { text = `STALL · THROTTLE UP{Dash.key(" (W)", "", "")}`, color = C.Wanted, flash = true }
 		elseif inWindow then
-			s = { text = "DROP NOW · PRESS G", color = Color3.fromRGB(255, 150, 70), flash = true }
+			s = { text = `DROP NOW · {Dash.key("PRESS G", "PRESS X", "TAP DROP")}`, color = Color3.fromRGB(255, 150, 70), flash = true }
 		elseif not airborne then
 			s = if speed < 3
-				then { text = "ON THE GROUND · W FOR THROTTLE", color = C.PanelRaised }
-				elseif speed >= (TUNING.TakeoffSpeed or 85) then { text = "ROTATE · SPACE TO LIFT OFF", color = C.Cash }
+				then { text = `ON THE GROUND · {Dash.key("W", "PUSH UP", "PUSH UP")} FOR THROTTLE`, color = C.PanelRaised }
+				elseif speed >= (TUNING.TakeoffSpeed or 85) then { text = `{Dash.key("SPACE", "RT", "CLIMB")} TO LIFT OFF`, color = C.Cash }
 				else { text = `TAXI · TAKEOFF AT {math.floor((TUNING.TakeoffSpeed or 85) * MPH)} MPH`, color = C.PanelRaised }
 		elseif height and height < flare then
-			s = { text = "LANDING HELP ON · EASE THROTTLE (S)", color = C.Police }
+			s = { text = "LANDING HELP ON · EASE THE THROTTLE", color = C.Police }
 		else
 			s = { text = "CRUISE", color = C.PanelRaised }
 		end

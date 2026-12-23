@@ -803,6 +803,8 @@ function PhoneController.open(app: string?)
 		return
 	end
 	isOpen = true
+	-- (how much of the screen it takes, for a touch screen's driving buttons: UI/Dash)
+	player:SetAttribute("PhoneWidth", PHONE_SIZE.X * fit.Scale + 16)
 	peeking = false
 	peekTap.Visible = false
 	phone.Visible = true
@@ -844,6 +846,7 @@ function PhoneController.close()
 		return
 	end
 	isOpen = false
+	player:SetAttribute("PhoneWidth", nil)
 	slideAway()
 end
 
@@ -1834,7 +1837,7 @@ function PhoneController.init()
 		Position = UDim2.new(1, -16, 1, -16),
 		Parent = gui,
 	}, { Theme.corner(), Theme.ink() })
-	Theme.label({ Text = "Phone", Font = F.Bold, Size = UDim2.new(1, -56, 1, 0), Position = UDim2.fromOffset(16, 0), Parent = button })
+	local buttonText = Theme.label({ Text = "Phone", Font = F.Bold, Size = UDim2.new(1, -56, 1, 0), Position = UDim2.fromOffset(16, 0), Parent = button })
 	local key = Theme.new("Frame", {
 		BackgroundColor3 = C.PanelRaised,
 		BorderSizePixel = 0,
@@ -1846,6 +1849,16 @@ function PhoneController.init()
 	Theme.label({ Text = "P", Font = F.Mono, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = key })
 	button.Activated:Connect(PhoneController.toggle)
 	phoneButton = button
+	-- on a touch screen the corner's the jump button's, and there's no key to name
+	local function placeButton()
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		button.Position = UDim2.new(1, if touch then -128 else -16, 1, -16)
+		button.Size = UDim2.fromOffset(if touch then 92 else 140, 48)
+		key.Visible = not touch
+		buttonText.Size = UDim2.new(1, if touch then -28 else -56, 1, 0)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(placeButton)
+	placeButton()
 
 	-- the device: the case (its color from Settings), a thin black bezel, then the screen
 	phone = Theme.new("Frame", {
