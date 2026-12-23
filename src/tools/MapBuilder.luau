@@ -3555,7 +3555,7 @@ local VENDOR_SPOTS = {
 	{ name = "Alley off Sixth", position = Vector3.new(GRID_X[6] + 21, 0, -244), facing = Vector3.new(-1, 0, 0) },
 	{ name = "Fish market", position = Vector3.new(IND_X[4] + WIDE_WIDTH / 2 + 12, 0, -150), facing = Vector3.new(-1, 0, 0) },
 	{ name = "Scrapyard gate", position = Vector3.new(IND_X[1] + WIDE_WIDTH / 2 + 8, 0, -470), facing = Vector3.new(-1, 0, 0) },
-	{ name = "Old Mill lay-by", position = Vector3.new(-1650, 0, -384), facing = Vector3.new(0, 0, -1) },
+	{ name = "Old Mill lay-by", position = Vector3.new(-1573, 0, -364), facing = Vector3.new(0.316, 0, -0.949) },
 }
 
 local function fuelPump(parent: Instance, position: Vector3, facing: Vector3, hidden: boolean?)
@@ -4228,23 +4228,23 @@ local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number
 	})
 	lot:SetAttribute("Surface", "paved")
 	for _, dx in { -18, 18 } do
-		fuelPump(parent, Vector3.new(cx + dx, SIDEWALK_TOP + 0.2, cz - 10), Vector3.new(0, 0, -1))
+		fuelPump(parent, Vector3.new(cx + dx, SIDEWALK_TOP + 0.2, cz + 10), Vector3.new(0, 0, -1))
 	end
 	part(parent, {
 		Name = "Canopy",
 		Size = Vector3.new(56, 1.6, 26),
-		Position = Vector3.new(cx, SIDEWALK_TOP + 16, cz - 10),
+		Position = Vector3.new(cx, SIDEWALK_TOP + 16, cz + 10),
 		Color = Palette.PoliceWhite,
 	})
 	for _, dx in { -24, 24 } do
 		part(parent, {
 			Name = "Pillar",
 			Size = Vector3.new(1.6, 15, 1.6),
-			Position = Vector3.new(cx + dx, SIDEWALK_TOP + 7.5, cz - 10),
+			Position = Vector3.new(cx + dx, SIDEWALK_TOP + 7.5, cz + 10),
 			Color = Palette.Sidewalk,
 		})
 	end
-	canopyGlow(parent, CFrame.new(cx, SIDEWALK_TOP + 15.2, cz - 10), Vector2.new(56, 26), true)
+	canopyGlow(parent, CFrame.new(cx, SIDEWALK_TOP + 15.2, cz + 10), Vector2.new(56, 26), true)
 	local shop = building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 19), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 34))
 	nightWindows(shop, true)
 	darkShop(shop)
@@ -4960,6 +4960,38 @@ function MapBuilder.clearRoads(): number
 	return count
 end
 
+-- (v0.6) Rounds the block corners the curves cut across, and lists what else is on one. (v0.11) So
+-- too the small corners of every join of streets at right angles, whose curb is round (RoadJoins).
+function MapBuilder.roundCorners(map: Instance)
+	local JOIN = 10 -- RoadJoins' corner radius for streets
+	local curves = {}
+	for _, n in nodes do
+		local joint = jointOf(n)
+		if joint.style == "curve" then
+			table.insert(curves, { center = n.position + (joint.dirs[1] + joint.dirs[2]) * CURVE_RADIUS, u = joint.dirs[1], v = joint.dirs[2] })
+		elseif joint.style == "patch" and joint.plan then
+			for i, a in joint.mouths :: { RoadJoins.Mouth } do
+				for j, b in joint.mouths :: { RoadJoins.Mouth } do
+					if j > i and a.kind == "street" and b.kind == "street" and math.abs(a.dir:Dot(b.dir)) < 1e-3 then
+						local center = n.position + (a.dir + b.dir) * (STREET_WIDTH / 2 + JOIN)
+						table.insert(curves, { center = center, u = a.dir, v = b.dir, inner = JOIN, outer = JOIN * 1.4 })
+					end
+				end
+			end
+		end
+	end
+	local roots = {}
+	for _, c in map:GetChildren() do
+		if c.Name ~= "Roads" and c.Name ~= "Ground" then
+			table.insert(roots, c)
+		end
+	end
+	for _, line in RoadFit.roundCorners(roots, curves, CURVE_RADIUS - STREET_WIDTH / 2, CURVE_RADIUS + STREET_WIDTH / 2) do
+		print(`RoadFit: {line}`)
+	end
+	print(`RoadFit: {RoadFit.tuckLamps(roots, curves, CURVE_RADIUS - STREET_WIDTH / 2)} lamps brought in off the corners`)
+end
+
 function MapBuilder.build()
 	local old = workspace:FindFirstChild("Map")
 	if old then
@@ -4997,23 +5029,7 @@ function MapBuilder.build()
 	Landscape.build(map, kit)
 	Farmstead.paint(kit.grassSlot)
 	buildDriveways(map)
-	-- (v0.6) round the block corners the curves cut across, and list what else is on one
-	local curves = {}
-	for _, n in nodes do
-		local joint = jointOf(n)
-		if joint.style == "curve" then
-			table.insert(curves, { center = n.position + (joint.dirs[1] + joint.dirs[2]) * CURVE_RADIUS, u = joint.dirs[1], v = joint.dirs[2] })
-		end
-	end
-	local roots = {}
-	for _, c in map:GetChildren() do
-		if c.Name ~= "Roads" and c.Name ~= "Ground" then
-			table.insert(roots, c)
-		end
-	end
-	for _, line in RoadFit.roundCorners(roots, curves, CURVE_RADIUS - STREET_WIDTH / 2, CURVE_RADIUS + STREET_WIDTH / 2) do
-		print(`RoadFit: {line}`)
-	end
+	MapBuilder.roundCorners(map)
 	buildJobPoints(map)
 	buildGpsAreas(map)
 	CarKiosks.build(map)

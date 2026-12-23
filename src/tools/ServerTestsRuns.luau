@@ -385,7 +385,16 @@ return function(helpers)
 		Jobs.debugHandOver(player, contract.units - 1, true)
 		putBack()
 		check("a caught one empties it", is(0, 0), state())
-		check("and nothing's left over", next(data.goods) == next(goods))
+		-- (every count compared: which key comes first in a table isn't fixed)
+		local left = {}
+		for _, list in { data.goods, goods } do
+			for key in list do
+				if (data.goods[key] or 0) ~= (goods[key] or 0) then
+					left[key] = `{key} {data.goods[key] or 0} for {goods[key] or 0}`
+				end
+			end
+		end
+		check("and nothing's left over", next(left) == nil, select(2, next(left)))
 		data.grudges[contract.syndicateId] = nil
 
 		-- leaving

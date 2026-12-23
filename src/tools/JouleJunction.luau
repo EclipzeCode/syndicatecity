@@ -1000,10 +1000,9 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 		end
 		local nw, ne = Vector3.new(WALL_W, 0, WALL_N), Vector3.new(WALL_E, 0, WALL_N)
 		local sw, se = Vector3.new(WALL_W, 0, WALL_S), Vector3.new(WALL_E, 0, WALL_S)
-		-- the north wall, with the gate (32 wide) and the walk-through west of it
-		wall(nw, Vector3.new(GATE_X - 22, 0, WALL_N))
-		wall(Vector3.new(GATE_X - 17, 0, WALL_N), Vector3.new(GATE_X - 16, 0, WALL_N))
-		wall(Vector3.new(GATE_X + 16, 0, WALL_N), ne)
+		-- the north wall, up to the middle of the arch's legs (21 to 29 either side of the road)
+		wall(nw, Vector3.new(GATE_X - 25, 0, WALL_N))
+		wall(Vector3.new(GATE_X + 25, 0, WALL_N), ne)
 		wall(nw, sw)
 		wall(ne, se)
 		-- the south wall, open at the ends of the cul-de-sacs for the paths down to the sand
@@ -1015,33 +1014,36 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 			path:SetAttribute("Surface", "paved")
 		end
 		wall(Vector3.new(from, 0, WALL_S), se)
-		-- the gate's leaves, a hair inside the wall so they slide behind it
+		-- the gate's leaves run along a track inside the wall, clear of the arch's legs (4 deep), the
+		-- lamp posts and the wall, so they slide past them all; on foot you can walk round their ends
+		local GATE_Z = WALL_N + 5.4
+		box(town, CFrame.new(GATE_X, 0, GATE_Z), "GateTrack", Vector3.new(0, 0, 0), Vector3.new(64, 0.55, 0.5), rgb(70, 74, 82), { CanCollide = false, CastShadow = false })
 		local iron = rgb(40, 42, 48)
 		for _, side in { -1, 1 } do
-			local leaf = box(town, CFrame.new(GATE_X + side * 8, 0, WALL_N + 1.6), "GateLeaf", Vector3.new(0, 0.3, 0), Vector3.new(16, 7, 0.6), iron, { Material = Enum.Material.DiamondPlate })
+			local leaf = box(town, CFrame.new(GATE_X + side * 8, 0, GATE_Z), "GateLeaf", Vector3.new(0, 0.6, 0), Vector3.new(16, 7, 0.6), iron, { Material = Enum.Material.DiamondPlate })
 			leaf:SetAttribute("Open", Vector3.new(side * 15.5, 0, 0))
 			CollectionService:AddTag(leaf, Config.Tags.AutoGate or "AutoGate")
-			local rail = box(town, CFrame.new(GATE_X + side * 8, 0, WALL_N + 1.6), "GateRail", Vector3.new(0, 7.3, 0), Vector3.new(16, 0.5, 0.8), GOLD, DECOR)
+			local rail = box(town, CFrame.new(GATE_X + side * 8, 0, GATE_Z), "GateRail", Vector3.new(0, 7.6, 0), Vector3.new(16, 0.5, 0.8), GOLD, DECOR)
 			local weld = Instance.new("WeldConstraint")
 			weld.Part0, weld.Part1 = leaf, rail
 			weld.Parent = leaf
 			rail.Anchored = false
 			for k = -3, 3 do
-				local bar = box(town, CFrame.new(GATE_X + side * 8 + k * 2.2, 0, WALL_N + 1.2), "GateBar", Vector3.new(0, 0.3, 0), Vector3.new(0.3, 7, 0.3), GOLD, DECOR)
+				local bar = box(town, CFrame.new(GATE_X + side * 8 + k * 2.2, 0, GATE_Z - 0.4), "GateBar", Vector3.new(0, 0.6, 0), Vector3.new(0.3, 7, 0.3), GOLD, DECOR)
 				local w = Instance.new("WeldConstraint")
 				w.Part0, w.Part1 = leaf, bar
 				w.Parent = leaf
 				bar.Anchored = false
 			end
 		end
-		-- the gatehouse just inside, east of the gate
-		local house = CFrame.new(GATE_X + 26, 0, WALL_N + 10)
+		-- the gatehouse just inside, east of the gate and clear of its open leaf
+		local house = CFrame.new(GATE_X + 42, 0, WALL_N + 11)
 		box(town, house, "Gatehouse", Vector3.new(0, 0.2, 0), Vector3.new(10, 9, 10), MARBLE)
 		box(town, house, "GatehouseRoof", Vector3.new(0, 9.2, 0), Vector3.new(13, 0.8, 13), NAVY)
 		box(town, house, "GatehouseGlass", Vector3.new(-5.1, 3.5, 0), Vector3.new(0.3, 3.6, 7), GLASS, PANE)
 		box(town, house, "GatehouseGlass", Vector3.new(0, 3.5, -5.1), Vector3.new(7, 3.6, 0.3), GLASS, PANE)
-		Meshes.place(town, "GatePost", CFrame.new(GATE_X - 17.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
-		Meshes.place(town, "GatePost", CFrame.new(GATE_X + 17.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
+		Meshes.place(town, "GatePost", CFrame.new(GATE_X - 19.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
+		Meshes.place(town, "GatePost", CFrame.new(GATE_X + 19.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
 		-- palms inside the wall, all round
 		for x = WALL_W + 30, WALL_E - 30, 60 do
 			palm(town, Vector3.new(x, 0, WALL_S - 12), 18 + (x % 3))

@@ -450,7 +450,8 @@ function Justice.build(map: Instance, kit)
 		end
 	end
 	-- the drive out to the road
-	paved(station, STATION, "Drive", Vector3.new(80, 0.29, front - 25), Vector2.new(30, 30), Palette.Asphalt)
+	-- (from the lot's edge, 98 out, to just under the road's own edge, 160 less half a street)
+	paved(station, STATION, "Drive", Vector3.new(80, 0.38, -(97.5 + 143) / 2), Vector2.new(30, 143 - 97.5), Palette.Asphalt)
 
 	-- the helipad, behind the lot
 	local pad = Vector3.new(85, 0.3, 75)

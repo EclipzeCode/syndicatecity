@@ -14,7 +14,8 @@
 
 local RoadFit = {}
 
-export type Curve = { center: Vector3, u: Vector3, v: Vector3 }
+-- (`inner` and `outer`: this one's own radii, for a join's small corner)
+export type Curve = { center: Vector3, u: Vector3, v: Vector3, inner: number?, outer: number? }
 
 -- a slab: a flat block part whose top is at sidewalk height
 local function isSlab(p: Instance): boolean
@@ -114,14 +115,14 @@ function RoadFit.roundCorners(roots: { Instance }, curves: { Curve }, inner: num
 	end
 	local function near(p: BasePart, curve: Curve): boolean
 		local flat = Vector3.new(p.Position.X - curve.center.X, 0, p.Position.Z - curve.center.Z)
-		return flat.Magnitude < outer + math.max(p.Size.X, p.Size.Z)
+		return flat.Magnitude < (curve.outer or outer) + math.max(p.Size.X, p.Size.Z)
 	end
 	local rounded = 0
 	while #queue > 0 do
 		local p = table.remove(queue) :: Part
 		for _, curve in curves do
 			if near(p, curve) then
-				local pieces = round(p, curve, inner)
+				local pieces = round(p, curve, curve.inner or inner)
 				if pieces then
 					rounded += 1
 					for _, made in pieces do
@@ -141,6 +142,7 @@ function RoadFit.roundCorners(roots: { Instance }, curves: { Curve }, inner: num
 		for _, curve in curves do
 			if near(p, curve) then
 				local worst = 0
+				local inner, outer = curve.inner or inner, curve.outer or outer
 				for i = -5, 5 do
 					for j = -5, 5 do
 						local w = p.CFrame:PointToWorldSpace(Vector3.new(i / 10 * p.Size.X, 0, j / 10 * p.Size.Z))
@@ -160,6 +162,57 @@ function RoadFit.roundCorners(roots: { Instance }, curves: { Curve }, inner: num
 	end
 	table.insert(report, 1, `{rounded} corners rounded`)
 	return report
+end
+
+-- Brings the street lamps that stood in the corners cut off by roundCorners back onto the sidewalk:
+-- a pole with its arm and lamp (MapBuilder's streetLight), or a JouleLamp model. Returns how many.
+function RoadFit.tuckLamps(roots: { Instance }, curves: { Curve }, inner: number): number
+	local EDGE = 2.5 -- from the curb to the middle of the post
+	local function shiftFor(at: Vector3): Vector3?
+		for _, curve in curves do
+			local r = curve.inner or inner
+			local rel = Vector3.new(at.X - curve.center.X, 0, at.Z - curve.center.Z)
+			local s, t, d = -rel:Dot(curve.u), -rel:Dot(curve.v), rel.Magnitude
+			if s > 0 and t > 0 and s < r + 1 and t < r + 1 and d > r - EDGE + 0.1 then
+				return rel.Unit * (r - EDGE - d)
+			end
+		end
+		return nil
+	end
+	local moved = 0
+	for _, root in roots do
+		for _, d in root:GetDescendants() do
+			if d:IsA("Model") and d.Name == "JouleLamp" then
+				local shift = shiftFor(d:GetPivot().Position)
+				if shift then
+					d:PivotTo(d:GetPivot() + shift)
+					moved += 1
+				end
+			elseif d:IsA("Part") and d.Name == "Pole" and d.Size.Y == 18 then
+				local shift = shiftFor(d.Position)
+				if shift then
+					local at = d.Position
+					for _, name in { "Arm", "Lamp" } do
+						local best, nearest = nil, 6
+						for _, p in (d.Parent :: Instance):GetChildren() do
+							if p.Name == name and p:IsA("BasePart") then
+								local gap = Vector3.new(p.Position.X - at.X, 0, p.Position.Z - at.Z).Magnitude
+								if gap < nearest then
+									best, nearest = p, gap
+								end
+							end
+						end
+						if best then
+							(best :: BasePart).Position += shift
+						end
+					end
+					d.Position += shift
+					moved += 1
+				end
+			end
+		end
+	end
+	return moved
 end
 
 export type Hill = { center: Vector3, radius: number, height: number }

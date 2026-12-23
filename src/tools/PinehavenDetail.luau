@@ -2,7 +2,7 @@
 -- v0.10 What makes Pinehaven itself rather than a few blocks of the city: every shop in the
 -- town's blocks gets its own sign and striped awning on its street side (a hardware store, a
 -- bakery, a barber, a bait shop...), the chapel with its steeple stands on the grounds behind the
--- sheriff's office where the old jail was, Pine Diner sits by the road out east with its own lot,
+-- sheriff's office where the old jail was, Pine Diner stands beside the gas station,
 -- and the streets get benches, mailboxes, fire hydrants and power lines on wooden poles.
 --
 -- Each has a Blender model (art/blender/pinehaven.py, imported as the PinehavenBuildings and
@@ -24,8 +24,9 @@ local WOOD = rgb(120, 86, 58)
 local CREAM = rgb(246, 238, 220)
 local PINE = rgb(52, 92, 64)
 
--- the diner's spot, east of the town by the road out; { x0, z0, x1, z1 } is kept clear of woods
-local DINER = Vector3.new(-2300, 0, 10)
+-- the diner's spot: the north half of the gas station's block, on its asphalt (top 1.4). GROUND,
+-- { x0, z0, x1, z1 }, is kept clear of woods (the diner used to stand there)
+local DINER = Vector3.new(-2440, 1.25, 112)
 PinehavenDetail.GROUND = { -2360, -60, -2260, 80 }
 
 local SHOPS = {
@@ -282,10 +283,10 @@ function PinehavenDetail.build(map: Instance, kit)
 	chapel()
 
 	-----------------------------------------------------------------------------------------------
-	-- Pine Diner, by the road out east (its front to the west, toward the town's east street)
+	-- Pine Diner, beside the gas station (its front to the north, on the street)
 	-----------------------------------------------------------------------------------------------
 	local function diner()
-		local frame = CFrame.lookAt(DINER, DINER - Vector3.xAxis)
+		local frame = CFrame.lookAt(DINER, DINER - Vector3.zAxis)
 		local chrome, red, mint = rgb(206, 210, 216), rgb(196, 48, 52), rgb(170, 220, 200)
 		box(frame, "DinerPad", Vector3.new(0, 0, 6), Vector3.new(64, 0.3, 30), Palette.Sidewalk, { CastShadow = false })
 		local body = Vector3.new(0, 0.3, 10)
@@ -318,21 +319,19 @@ function PinehavenDetail.build(map: Instance, kit)
 				box(frame, "Stool", body + Vector3.new(k * 4, 0, -6), Vector3.new(1.4, 2.6, 1.4), red, DECOR)
 			end
 		end
-		-- its lot, between it and the street (big enough for a car kiosk)
-		local lot = box(frame, "Lot", Vector3.new(0, 0.05, -26), Vector3.new(70, 0.3, 46), Palette.Asphalt, { CastShadow = false })
-		lot:SetAttribute("Surface", "paved")
-		for k = -5, 5 do
-			box(frame, "BayLine", Vector3.new(k * 6.2, 0.36, -16), Vector3.new(0.4, 0.05, 12), Palette.LineWhite, DECOR)
+		-- bays out front, on the station's asphalt (HideoutLots parks the old car in the first)
+		for k = -3, 2 do
+			box(frame, "BayLine", Vector3.new(k * 9, 0.13, -18), Vector3.new(0.4, 0.06, 17), Palette.LineWhite, DECOR)
 		end
 		-- a pole sign by the road
 		-- (turned so its two faces look up and down the road)
-		local road = mesh("DinerRoadSign", frame:PointToWorldSpace(Vector3.new(29, 0.3, -44)), frame.RightVector)
+		local road = mesh("DinerRoadSign", frame:PointToWorldSpace(Vector3.new(27, 0.15, -28)), frame.RightVector)
 		if road then
 			face(road, "EAT", red, true)
 			return
 		end
-		box(frame, "PoleSign", Vector3.new(30, 0.3, -46), Vector3.new(0.8, 16, 0.8), chrome)
-		local pole = box(frame, "PoleSignBoard", Vector3.new(30, 16, -46), Vector3.new(10, 5, 0.6), mint)
+		box(frame, "PoleSign", Vector3.new(27, 0.15, -28), Vector3.new(0.8, 16, 0.8), chrome)
+		local pole = box(frame, "PoleSignBoard", Vector3.new(27, 16, -28), Vector3.new(10, 5, 0.6), mint)
 		label(pole, "EAT", red)
 		label(pole, "EAT", red, Enum.NormalId.Back)
 	end

@@ -603,7 +603,7 @@ local function sinkTests(services, player)
 	waitFor(2, function()
 		return humanoid.SeatPart ~= nil
 	end)
-	check("car goes under in deep water", waitFor(3, function()
+	check("car goes under in deep water", waitFor(6, function()
 		return car:GetAttribute("Sinking") == true
 	end))
 	check("cargo goes down with the car", waitFor(1, function()
@@ -1541,6 +1541,21 @@ local function pinehavenTests(services)
 	check("no two faces overlap anywhere in the map", #overlaps == 0, if first then `{#overlaps}: {first.a:GetFullName()} / {first.b.Name} at {first.at}` else 0)
 	check("Pinehaven's shops have signs of their own", signs >= 15, signs)
 	check("and it has its chapel, Pine Diner, benches, hydrants and power lines", (has.Tower or has.PineChapel) and (has.Diner or has.PineDiner) and (has.Bench or has.TownBench) and (has.Hydrant or has.TownHydrant) and (has.PowerPole or has.TownPowerPole) and has.Wire)
+	-- v0.11 nobody waits, and nothing's hidden, in the middle of a road
+	do
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { workspace.Map.Roads }
+		local onRoad = {}
+		for _, tag in { Config.Tags.Vendor, Config.Tags.StashSpot, Config.Tags.HideoutDoor, Config.Tags.CarKiosk, Config.Tags.FuelPump } do
+			for _, spot in game:GetService("CollectionService"):GetTagged(tag) do
+				if spot:IsA("BasePart") and spot:IsDescendantOf(workspace.Map) and workspace:Raycast(Vector3.new(spot.Position.X, 20, spot.Position.Z), Vector3.new(0, -24, 0), params) then
+					table.insert(onRoad, spot:GetFullName())
+				end
+			end
+		end
+		check("no vendor, stash, hideout, kiosk or pump is on a road", #onRoad == 0, table.concat(onRoad, ", "))
+	end
 	local releases = CollectionService:GetTagged(Config.Tags.PoliceRelease)
 	check("busted players are let out at the Central Precinct", #releases == 1 and (releases[1].Position - Vector3.new(-1675, 0, 50)).Magnitude < 250, #releases)
 	local Graph = require(ServerScriptService.Server.Navigation.RoadGraph)

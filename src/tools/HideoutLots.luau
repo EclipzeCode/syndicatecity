@@ -58,7 +58,8 @@ local CABINS = {
 	{ at = Vector3.new(673, 0, 1425), name = "Cabin 8, south woods" },
 }
 
--- small stashes, near these points (each is fitted to the closest clear ground)
+-- small stashes, near these points (each is fitted to the closest clear ground), or just `at` one
+-- (Pinehaven's old car stands in the first bay at Pine Diner)
 local SPOTS = {
 	{ id = "locker1", kind = "locker", near = Vector3.new(90, 0, -406), name = "Downtown lockers" },
 	{ id = "locker2", kind = "locker", near = Vector3.new(-2662, 0, -42), name = "Pinehaven lockers" },
@@ -75,7 +76,7 @@ local SPOTS = {
 	{ id = "trunk1", kind = "trunk", near = Vector3.new(410, 0, -406), name = "Old car, Downtown" },
 	{ id = "trunk2", kind = "trunk", near = Vector3.new(2239, 0, -950), name = "Old car, the Docks" },
 	{ id = "trunk3", kind = "trunk", near = Vector3.new(2461, 0, -2), name = "Old car, south Docks" },
-	{ id = "trunk4", kind = "trunk", near = Vector3.new(-2332, 0, 0), name = "Old car, Pinehaven" },
+	{ id = "trunk4", kind = "trunk", at = Vector3.new(-2462.5, 0, 94), name = "Old car, Pinehaven" },
 }
 
 -- the room each kind needs (across, up, deep), its front facing -Z
@@ -365,7 +366,7 @@ function HideoutLots.build(): string
 	end
 	local missing = {}
 	for _, def in SPOTS do
-		local cf = fit(def.near, def.kind)
+		local cf = if def.at then CFrame.new(def.at.X, ground(def.at.X, def.at.Z), def.at.Z) else fit(def.near, def.kind)
 		if not cf then
 			table.insert(missing, def.id)
 			continue
