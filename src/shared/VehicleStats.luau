@@ -47,6 +47,7 @@ function VehicleStats.of(vehicleType: string, mods: Mods?): { Stat }
 	local fitted: Mods = mods or {}
 	local speed, accel, brake, turn, grip = tuning.MaxSpeed, tuning.Acceleration, tuning.Brake, tuning.TurnRate, tuning.Grip
 	local offroad = Config.Vehicles.Offroad.SpeedFactor
+	local offroadScale, burn = 1, 1
 	for id in fitted do
 		local part = if fitted[id] then PARTS[id] else nil
 		if part then
@@ -56,9 +57,15 @@ function VehicleStats.of(vehicleType: string, mods: Mods?): { Stat }
 			turn *= part.TurnRate or 1
 			grip *= part.Grip or 1
 			offroad = part.OffroadSpeed or offroad
+			offroadScale *= part.OffroadScale or 1
+			burn *= part.Fuel or 1
 		end
 	end
+	if offroadScale ~= 1 then
+		offroad = math.min(0.9, offroad * offroadScale)
+	end
 	local range = (Config.Vehicles.Fuel.TankStuds :: any)[vehicleType] or Config.Vehicles.Fuel.TankStuds.Sedan
+	range /= burn
 
 	local stats: { Stat } = {}
 	local function add(id: string, name: string, value: number, text: string)
@@ -79,13 +86,30 @@ function VehicleStats.of(vehicleType: string, mods: Mods?): { Stat }
 	return stats
 end
 
--- What fitting `mod` would leave on a car that has `mods` (one set of tires at a time).
+-- The parts that can't be on a car along with `mod` (they go in the same place).
+function VehicleStats.rivals(mod: string): { string }
+	for _, slot in Config.Dealership.Slots do
+		if slot.Id ~= "extras" and table.find(slot.Parts, mod) then
+			local others = table.clone(slot.Parts)
+			table.remove(others, table.find(others, mod))
+			return others
+		end
+	end
+	return {}
+end
+
+-- What fitting `mod` would leave on a car that has `mods` (or taking it off, if it's on). A part
+-- that's owned but not on the car is false.
 function VehicleStats.with(mods: Mods?, mod: string): Mods
 	local after = table.clone(mods or {})
-	if mod == "offroad" then
-		after.sports = nil
-	elseif mod == "sports" then
-		after.offroad = nil
+	if after[mod] then
+		after[mod] = false
+		return after
+	end
+	for _, other in VehicleStats.rivals(mod) do
+		if after[other] then
+			after[other] = false
+		end
 	end
 	after[mod] = true
 	return after

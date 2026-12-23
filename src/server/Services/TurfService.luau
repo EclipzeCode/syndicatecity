@@ -134,6 +134,9 @@ local function take(district: District, side: Side)
 	endFight(district)
 	table.clear(district.points)
 	tell(side.id, `{district.name} is yours. Jobs there pay {math.round(CFG.PayShare * 100)}% more.`)
+	if side.id ~= ROOKS.Id then
+		OutfitService.tally(side.id, "turf", 1)
+	end
 	if before and before.id ~= side.id then
 		tell(before.id, `{side.name} took {district.name} from you.`)
 	end

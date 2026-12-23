@@ -1447,6 +1447,24 @@ local Config = {
 			SellShare = 0.5,
 			RaidWarning = 15 * 60,
 			RaidShare = 0.6,
+			-- what the treasury can add to it (HqRooms builds each one inside)
+			Upgrades = {
+				{ Id = "lounge", Name = "Lounge", Price = 25000, Text = "Sofas, a rug and a radio. Somewhere to wait." },
+				{ Id = "trophies", Name = "Trophy room", Price = 40000, Text = "A cup for everything you've done together." },
+				{ Id = "lookout", Name = "Lookout", Price = 45000, Text = "Twice the warning before a raid, and they get half as much." },
+				{ Id = "vault", Name = "Bigger vault", Price = 50000, Text = "Half as much room again." },
+				{ Id = "garage", Name = "Garage", Price = 60000, Text = "Shows off members' cars, and takes one out for you." },
+				{ Id = "workshop", Name = "Workshop", Price = 70000, Text = "Car parts cost every member less.", Discount = 0.2 },
+			},
+			VaultRoom = 1.5,
+			-- cups, for what members have done since they started counting: bronze, silver and gold
+			Trophies = {
+				{ Id = "loads", Name = "Loads delivered", Goals = { 10, 50, 200 } },
+				{ Id = "sweeps", Name = "Big jobs swept", Goals = { 1, 5, 20 } },
+				{ Id = "earned", Name = "Earned", Goals = { 100000, 750000, 3000000 }, Money = true },
+				{ Id = "turf", Name = "Districts taken", Goals = { 1, 5, 20 } },
+				{ Id = "members", Name = "Members", Goals = { 3, 6, 12 } },
+			},
 		},
 	},
 
@@ -1572,8 +1590,28 @@ local Config = {
 			brakes = { Name = "Improved brakes", Price = 2000, Brake = 1.6 },
 			-- v0.10 for supercars only (Vehicles.Types Class "supercar"): an engine tune (top
 			-- speed and acceleration multiplied) and an aero kit (a rear wing: grip and turning)
-			tune = { Name = "Engine tune", Price = 7500, MaxSpeed = 1.08, Acceleration = 1.18, Class = "supercar" },
+			tune = { Name = "Engine tune", Price = 7500, MaxSpeed = 1.08, Acceleration = 1.18, Fuel = 1.25, Class = "supercar" },
 			aero = { Name = "Aero kit", Price = 6000, Grip = 1.25, TurnRate = 1.1, Class = "supercar" },
+			-- v0.13 one of each Slot at a time, and every one costs something: Fuel is how much more
+			-- it burns, Ride how much higher it sits (studs), OffroadScale what's left of its speed
+			-- on grass and sand, CarHealth how many shots it takes. NotBike: not for motorcycles.
+			-- What's taken off is kept, and goes back on for nothing.
+			race = { Name = "Race engine", Price = 6000, MaxSpeed = 1.07, Acceleration = 1.12, Fuel = 1.4 },
+			torque = { Name = "Torque engine", Price = 4500, Acceleration = 1.3, MaxSpeed = 0.94 },
+			runflat = { Name = "Run-flat tires", Price = 4000, Grip = 0.9, MaxSpeed = 0.97, SpikeProof = true },
+			low = { Name = "Lowered", Price = 4000, Grip = 1.2, TurnRate = 1.08, Ride = -0.4, OffroadScale = 0.6, NotBike = true },
+			high = { Name = "Lifted", Price = 4000, Grip = 0.88, Ride = 0.8, OffroadScale = 1.35, NotBike = true },
+			plates = { Name = "Armor plates", Price = 8000, CarHealth = 1.7, Acceleration = 0.86, MaxSpeed = 0.95, NotBike = true },
+			light = { Name = "Light shell", Price = 5000, CarHealth = 0.6, Acceleration = 1.1, TurnRate = 1.06, NotBike = true },
+		},
+		-- which parts share a place on the car, and the order the garage lists them in
+		Slots = {
+			{ Id = "engine", Name = "Engine", Parts = { "race", "torque", "tune" } },
+			{ Id = "tires", Name = "Tires", Parts = { "offroad", "sports", "runflat" } },
+			{ Id = "suspension", Name = "Ride", Parts = { "low", "high" } },
+			{ Id = "armor", Name = "Armor", Parts = { "plates", "light" } },
+			-- (these don't share: any of them together)
+			{ Id = "extras", Name = "Extras", Parts = { "boost", "brakes", "aero" } },
 		},
 	},
 
@@ -1738,6 +1776,121 @@ local Config = {
 		DecideSeconds = 90,
 		-- the interview rooms under the downtown station (MapBuilder.buildInterview)
 		Rooms = 4,
+	},
+
+	-- Front businesses (server: Jobs/Fronts, Services/FrontService; the phone's Hideouts app). A player
+	-- owns one at most, and in every server it's put up on one of Lots. Dirty cash goes in its till at the
+	-- door and comes out as clean money; its customers leave a little of their own. While its owner's
+	-- on, anyone who isn't on their side can break into the till.
+	Fronts = {
+		Enabled = true,
+		Order = { "wash", "diner", "arcade" },
+		-- Till: the most dirty cash it holds. PerMinute: what it runs through. Takings: what customers
+		-- leave, clean, a minute. Names: what the sign can say
+		Kinds = {
+			wash = {
+				Name = "Car wash", Price = 80_000, Till = 40_000, PerMinute = 450, Takings = 40,
+				Text = "Cheap to buy, and nobody asks why it's always busy.",
+				Names = { "Suds & Sons", "The Clean Getaway", "Bubble Trouble", "Spotless", "Wash Your Hands" },
+			},
+			diner = {
+				Name = "Diner", Price = 180_000, Till = 90_000, PerMinute = 850, Takings = 75,
+				Text = "Pie, coffee, and a very generous tip jar.",
+				Names = { "The Greasy Spoon", "Second Helpings", "Mama's Books", "The Late Plate", "Cook the Books" },
+			},
+			arcade = {
+				Name = "Arcade", Price = 340_000, Till = 180_000, PerMinute = 1500, Takings = 120,
+				Text = "All those quarters. Who's counting?",
+				Names = { "Lucky Tokens", "Insert Coin", "Extra Life", "High Score", "Game Over Easy" },
+			},
+		},
+		-- Share: of PerMinute. Notice: added for each $1,000, out of 100
+		Paces = {
+			steady = { Name = "Steady", Share = 1, Cut = 0.1, Notice = 0 },
+			hard = { Name = "Flat out", Share = 1.8, Cut = 0.15, Notice = 1.3 },
+		},
+		NoticeFadePerHour = 20,
+		-- at 100 the tax inspector calls: shut this long, and this much of the till gone
+		AuditSeconds = 600,
+		AuditShare = 0.25,
+		-- customers stop leaving money once this many minutes' worth is waiting to be picked up
+		TakingsMinutes = 40,
+		-- while the owner's away it runs at this share, for this long
+		OfflineShare = 0.25,
+		OfflineHours = 8,
+		-- each point of style (Decor) brings this much more through, on both counts
+		StyleEach = 0.03,
+		-- prices are shares of the business's own
+		Upgrades = {
+			{ Id = "safe", Name = "Floor safe", Share = 0.2, Text = "Takes longer to break into, and they only get half as much." },
+			{ Id = "doorman", Name = "Doorman", Share = 0.25, Text = "Comes out to meet anyone who tries." },
+			{ Id = "staff", Name = "More staff", Share = 0.3, Text = "Runs a third more through the till.", Speed = 1.35 },
+		},
+		Decor = {
+			{ Id = "planters", Name = "Planters", Price = 2_000, Style = 1 },
+			{ Id = "lights", Name = "String lights", Price = 4_000, Style = 1 },
+			{ Id = "tables", Name = "Tables outside", Price = 5_000, Style = 1 },
+			{ Id = "tubeman", Name = "Wobbly man", Price = 8_000, Style = 2 },
+			{ Id = "star", Name = "Roof star", Price = 12_000, Style = 2 },
+			{ Id = "statue", Name = "Golden fish", Price = 20_000, Style = 3 },
+			{ Id = "fountain", Name = "Fountain", Price = 30_000, Style = 3 },
+		},
+		-- a new coat of paint or sign color
+		PaintPrice = 1_000,
+		Colors = {
+			Color3.fromRGB(240, 108, 96), Color3.fromRGB(66, 176, 172), Color3.fromRGB(248, 196, 84),
+			Color3.fromRGB(112, 134, 206), Color3.fromRGB(150, 196, 120), Color3.fromRGB(226, 138, 178),
+		},
+		SellShare = 0.6,
+		MinDrop = 100,
+		Amounts = { 1000, 10_000 },
+		-- how close to the door
+		Reach = 16,
+		-- Breaking into a till. The owner has been here OwnerSeconds, with at least MinTill in it and
+		-- nobody at it for Again; Reach is how close the thief has to stay, and AwaySeconds how long
+		-- they can be off before it's called off
+		Break = {
+			MinTill = 2_000,
+			Rank = "runner",
+			OwnerSeconds = 180,
+			Again = 15 * 60,
+			ThiefAgain = 8 * 60,
+			Seconds = 22,
+			SafeSeconds = 38,
+			Reach = 16,
+			AwaySeconds = 5,
+			Share = 0.3,
+			SafeShare = 0.15,
+			Most = 15_000,
+			Heat = 25,
+			Doorman = { Health = 110, Accuracy = 0.3, Damage = 12 },
+		},
+		-- in a quiet server (Rooks.QuietPlayers) The Rooks come round for a cut instead
+		Shakedown = {
+			Every = { 14 * 60, 24 * 60 },
+			MinTill = 6_000,
+			Seconds = 170,
+			Crew = 2,
+			Share = 0.15,
+			Most = 8_000,
+			Reward = 700,
+		},
+		-- the middle of each lot and which way it faces: toward its road, Out studs from the lot's edge
+		LotSize = Vector3.new(64, 0, 44),
+		Out = 14,
+		Lots = {
+			{ At = Vector3.new(236, 0, 484), Face = Vector3.new(0, 0, -1), Name = "South Highway" },
+			{ At = Vector3.new(-444, 0, 484), Face = Vector3.new(0, 0, -1), Name = "Highway West" },
+			{ At = Vector3.new(1014, 0, 41), Face = Vector3.new(-1, 0, 0), Name = "East Road" },
+			{ At = Vector3.new(-1014, 0, 41), Face = Vector3.new(1, 0, 0), Name = "West Road" },
+			{ At = Vector3.new(1940, 0, -12), Face = Vector3.new(1, 0, 0), Name = "Docks Road" },
+			{ At = Vector3.new(2488, 0, 310), Face = Vector3.new(0, 0, -1), Name = "South Docks" },
+			{ At = Vector3.new(-2086, 0, 573), Face = Vector3.new(-1, 0, 0), Name = "Pinehaven South" },
+			{ At = Vector3.new(-2701, 0, 900), Face = Vector3.new(0, 0, -1), Name = "Pinehaven Cutoff" },
+			{ At = Vector3.new(-3239, 0, 1234), Face = Vector3.new(0, 0, -1), Name = "Joule Road" },
+			{ At = Vector3.new(561, 0, -1334), Face = Vector3.new(0, 0, 1), Name = "North Road" },
+		},
+		TickSeconds = 5,
 	},
 
 	-- Ironhold Penitentiary, halfway between the city and Pinehaven (Tools/Justice; server: JailService, rules in Police/Jail). A sentence

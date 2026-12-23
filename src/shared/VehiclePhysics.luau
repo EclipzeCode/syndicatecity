@@ -263,42 +263,64 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 	return grounded
 end
 
--- The tuning a car drives with once its garage parts are counted (v0.6): the car's Tires
--- attribute ("offroad" or "sports") and Brakes (true); v0.10 Tune and Aero (true, supercars). The same table when it has none.
+-- The parts fitted to a car that change how it drives, off its attributes: Tires, Engine, Suspension
+-- and Armor (part ids), and Brakes, Tune and Aero (true).
+function VehiclePhysics.partsOn(car: Model): { any }
+	local list = {}
+	for _, slot in { "Tires", "Engine", "Suspension", "Armor" } do
+		local id = car:GetAttribute(slot)
+		local part = if typeof(id) == "string" then (PARTS :: any)[id] else nil
+		if part then
+			table.insert(list, part)
+		end
+	end
+	if car:GetAttribute("Brakes") == true then
+		table.insert(list, PARTS.brakes)
+	end
+	if car:GetAttribute("Tune") == true then
+		table.insert(list, PARTS.tune)
+	end
+	if car:GetAttribute("Aero") == true then
+		table.insert(list, PARTS.aero)
+	end
+	return list
+end
+
+-- What a car's parts multiply something by (Fuel, CarHealth).
+function VehiclePhysics.factor(car: Model, key: string): number
+	local all = 1
+	for _, part in VehiclePhysics.partsOn(car) do
+		all *= part[key] or 1
+	end
+	return all
+end
+
+-- The tuning a car drives with once its garage parts are counted. The same table when it has none.
 function VehiclePhysics.withParts(car: Model, tuning: Tuning): Tuning
 	if tuning.Kind then
 		return tuning
 	end
-	local tires = car:GetAttribute("Tires")
-	local brakes = car:GetAttribute("Brakes") == true
-	-- v0.10 a supercar's engine tune and aero kit
-	local tune = car:GetAttribute("Tune") == true
-	local aero = car:GetAttribute("Aero") == true
+	local parts = VehiclePhysics.partsOn(car)
 	-- it's been over some spikes (GadgetService)
 	local flat = car:GetAttribute("Flat") == true
-	if tires ~= "offroad" and tires ~= "sports" and not brakes and not tune and not aero and not flat then
+	if #parts == 0 and not flat then
 		return tuning
 	end
 	local fitted = table.clone(tuning)
-	if tires == "offroad" then
-		fitted.OffroadSpeedFactor = PARTS.offroad.OffroadSpeed
-		fitted.OffroadAccelFactor = PARTS.offroad.OffroadAccel
-		fitted.MaxSpeed *= PARTS.offroad.RoadSpeed
-	elseif tires == "sports" then
-		fitted.TurnRate *= PARTS.sports.TurnRate
-		fitted.Grip *= PARTS.sports.Grip
-		fitted.OffroadSpeedFactor = PARTS.sports.OffroadSpeed
+	local offroad = 1
+	for _, part in parts do
+		fitted.MaxSpeed *= (part.MaxSpeed or 1) * (part.RoadSpeed or 1)
+		fitted.Acceleration *= part.Acceleration or 1
+		fitted.Brake *= part.Brake or 1
+		fitted.TurnRate *= part.TurnRate or 1
+		fitted.Grip *= part.Grip or 1
+		fitted.RideHeight += part.Ride or 0
+		fitted.OffroadSpeedFactor = part.OffroadSpeed or fitted.OffroadSpeedFactor
+		fitted.OffroadAccelFactor = part.OffroadAccel or fitted.OffroadAccelFactor
+		offroad *= part.OffroadScale or 1
 	end
-	if brakes then
-		fitted.Brake *= PARTS.brakes.Brake
-	end
-	if tune then
-		fitted.MaxSpeed *= PARTS.tune.MaxSpeed
-		fitted.Acceleration *= PARTS.tune.Acceleration
-	end
-	if aero then
-		fitted.Grip *= PARTS.aero.Grip
-		fitted.TurnRate *= PARTS.aero.TurnRate
+	if offroad ~= 1 then
+		fitted.OffroadSpeedFactor = math.min(0.9, (fitted.OffroadSpeedFactor or OFFROAD.SpeedFactor) * offroad)
 	end
 	if flat then
 		fitted.MaxSpeed *= SPIKES.SpeedFactor

@@ -99,6 +99,10 @@ export type Outfit = {
 	hq: string,
 	vault: { [string]: number },
 	raidAt: number,
+	-- what's been added to the headquarters (Config.Outfits.HQ.Upgrades), and what the trophies count
+	-- (older saves have neither until they're next settled)
+	hqUp: { [string]: boolean },
+	stats: { [string]: number },
 	rating: { up: number, down: number },
 	gone: boolean?,
 }
@@ -139,6 +143,8 @@ function Outfits.new(id: string, name: string, color: number, founder: string, n
 		hq = "",
 		vault = {},
 		raidAt = 0,
+		hqUp = {},
+		stats = {},
 		rating = { up = 0, down = 0 },
 	}
 end
@@ -434,9 +440,9 @@ local function carryOut(outfit: Outfit, request: Pending, now: number, second: s
 		if not place then
 			return false, "There's nothing to sell"
 		end
-		local back = math.floor(place.Price * CFG.HQ.SellShare)
+		local back = Outfits.hqWorth(outfit)
 		outfit.treasury += back
-		outfit.hq, outfit.raidAt = "", 0
+		outfit.hq, outfit.raidAt, outfit.hqUp = "", 0, {}
 		Outfits.note(outfit, now, `The headquarters was sold for {money(back)}.`)
 	end
 	return true, nil
@@ -848,6 +854,7 @@ local function finishOp(outfit: Outfit, now: number)
 	end
 	outfit.op = nil
 	if done == #op.loads then
+		Outfits.tally(outfit, "sweeps", 1)
 		local bonus = math.round(value * CFG.SweepBonus / 10) * 10
 		outfit.treasury += bonus
 		Outfits.note(outfit, now, `{op.org} got every load. They added {money(bonus)}.`)
@@ -873,6 +880,8 @@ function Outfits.delivered(outfit: Outfit, uid: string, loadId: string, riders: 
 	local cost = math.floor((load.pay or 0) * (if load.stiff then CFG.StiffShare else 1))
 	local income = Outfits.income(outfit, load.value, cost)
 	outfit.treasury += income
+	Outfits.tally(outfit, "loads", 1)
+	Outfits.tally(outfit, "earned", income)
 	local member = outfit.members[uid]
 	if member then
 		member.loads += 1
@@ -896,7 +905,7 @@ function Outfits.delivered(outfit: Outfit, uid: string, loadId: string, riders: 
 	Outfits.note(outfit, now, `{if member then `<@{uid}>` else "An outside driver"} delivered a load: {money(income)}{if caught then ". It came up light" else ""}.`)
 	local raid = false
 	if outfit.hq ~= "" and outfit.raidAt == 0 and next(outfit.vault) and roll < (Outfits.tier(outfit)).Raids then
-		outfit.raidAt = now + CFG.HQ.RaidWarning
+		outfit.raidAt = now + Outfits.raidWarning(outfit)
 		Outfits.note(outfit, now, "Word is the police are coming for the headquarters. Clear the vault.")
 		raid = true
 	end
@@ -1178,6 +1187,74 @@ function Outfits.buyHq(outfit: Outfit, uid: string, kind: string, now: number): 
 	return true, nil
 end
 
+function Outfits.hqUpgrade(id: unknown): any
+	for _, upgrade in CFG.HQ.Upgrades do
+		if upgrade.Id == id then
+			return upgrade
+		end
+	end
+	return nil
+end
+
+-- Adds something to the headquarters, out of the treasury.
+function Outfits.upgradeHq(outfit: Outfit, uid: string, id: string, now: number): (boolean, string?)
+	local upgrade = Outfits.hqUpgrade(id)
+	if not Outfits.isLeader(outfit, uid) then
+		return false, "That's for the leaders"
+	elseif not upgrade or outfit.hq == "" then
+		return false, "Bad request"
+	elseif outfit.hqUp[id] then
+		return false, "You have that"
+	elseif not pay(outfit, upgrade.Price) then
+		return false, "The treasury can't cover that"
+	end
+	outfit.hqUp[id] = true
+	Outfits.note(outfit, now, `<@{uid}> added to the headquarters: {string.lower(upgrade.Name)}.`)
+	return true, nil
+end
+
+-- What selling it brings in.
+function Outfits.hqWorth(outfit: Outfit): number
+	local place = (CFG.HQ :: any)[outfit.hq]
+	local paid = if place then place.Price else 0
+	for id in outfit.hqUp do
+		local upgrade = Outfits.hqUpgrade(id)
+		paid += if upgrade then upgrade.Price else 0
+	end
+	return math.floor(paid * CFG.HQ.SellShare)
+end
+
+function Outfits.raidWarning(outfit: Outfit): number
+	return CFG.HQ.RaidWarning * (if outfit.hqUp.lookout then 2 else 1)
+end
+
+-- How many goods the vault holds.
+function Outfits.slots(outfit: Outfit): number
+	local place = (CFG.HQ :: any)[outfit.hq]
+	return if place then math.floor(place.Slots * (if outfit.hqUp.vault then CFG.HQ.VaultRoom else 1)) else 0
+end
+
+-- Counts something toward the trophies.
+function Outfits.tally(outfit: Outfit, stat: string, amount: number)
+	outfit.stats[stat] = (outfit.stats[stat] or 0) + math.max(0, amount)
+end
+
+export type Trophy = { id: string, name: string, have: number, goal: number, tier: number, money: boolean }
+
+-- The trophies: how far along each is, and its cup (0 for none yet, 1 bronze, 2 silver, 3 gold).
+function Outfits.trophies(outfit: Outfit): { Trophy }
+	local list = {}
+	for _, def in CFG.HQ.Trophies do
+		local have = if def.Id == "members" then Outfits.count(outfit) else outfit.stats[def.Id] or 0
+		local tier = 0
+		for i, goal in def.Goals do
+			tier = if have >= goal then i else tier
+		end
+		table.insert(list, { id = def.Id, name = def.Name, have = have, goal = def.Goals[math.min(tier + 1, #def.Goals)], tier = tier, money = (def :: any).Money == true })
+	end
+	return list
+end
+
 function Outfits.vaultCount(outfit: Outfit): number
 	local n = 0
 	for _, count in outfit.vault do
@@ -1192,7 +1269,7 @@ function Outfits.store(outfit: Outfit, uid: string, goods: { [string]: number },
 	if not place or not Outfits.can(outfit, uid, "vault") then
 		return false, "Your role can't use the vault"
 	end
-	local room = place.Slots - Outfits.vaultCount(outfit)
+	local room = Outfits.slots(outfit) - Outfits.vaultCount(outfit)
 	local stored, back = 0, {}
 	for key, count in goods do
 		local fits = math.clamp(count, 0, room)
@@ -1232,7 +1309,7 @@ local function raid(outfit: Outfit, now: number)
 	outfit.raidAt = 0
 	local gone = 0
 	for key, count in table.clone(outfit.vault) do
-		local taken = math.ceil(count * CFG.HQ.RaidShare)
+		local taken = math.ceil(count * CFG.HQ.RaidShare * (if outfit.hqUp.lookout then 0.5 else 1))
 		gone += taken
 		outfit.vault[key] = if count > taken then count - taken else nil
 	end
@@ -1243,6 +1320,7 @@ end
 
 -- Brings an outfit up to date: everything that happens by itself. Run before every change.
 function Outfits.settle(outfit: Outfit, now: number, rng: Random)
+	outfit.hqUp, outfit.stats = outfit.hqUp or {}, outfit.stats or {}
 	local hours = math.max(0, now - outfit.at) / 3600
 	outfit.notoriety = math.max(0, outfit.notoriety - hours * NOTORIETY.FadePerHour)
 	outfit.at = math.max(outfit.at, now)

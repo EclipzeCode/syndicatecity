@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local AppKit = require(script.Parent.AppKit)
+local FrontCard = require(script.Parent.FrontCard)
 local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
 
@@ -19,6 +20,7 @@ local FRONT = Config.Hideouts.Front
 
 local getHideouts = Remotes.func("GetHideouts")
 local hideoutAction = Remotes.func("HideoutAction")
+local getFront = Remotes.func("GetFront")
 
 local ABOUT: { [string]: string } = {
 	cabin = "Out in the woods. Hard to notice, but now and then a hiker helps themselves.",
@@ -155,7 +157,11 @@ app = AppKit.new({
 	idle = "Somewhere to keep it",
 	seconds = 5,
 	fetch = function()
-		return getHideouts:InvokeServer()
+		local view = getHideouts:InvokeServer()
+		if typeof(view) == "table" then
+			view.front = getFront:InvokeServer()
+		end
+		return view
 	end,
 	paint = function(view)
 		-- what's owned comes first
@@ -165,6 +171,7 @@ app = AppKit.new({
 				paintFront(i * 10 + 1, place)
 			end
 		end
+		FrontCard.paint(app, view.front, 1)
 		paintCaches(100, view)
 	end,
 })

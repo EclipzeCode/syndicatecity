@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Analytics = require(script.Parent.Parent.Analytics)
 local PvpRules = require(script.Parent.Parent.Combat.PvpRules)
@@ -343,11 +344,12 @@ function PvpService.hitCar(attacker: Player, car: Model, damage: number, weapon:
 	state.hits += weapon.CarHits
 	state.lastHit = os.clock()
 	-- clients show the damage (ShotEffects)
-	car:SetAttribute("ShotDamage", math.min(1, state.hits / CFG.CarHealth))
+	local health = CFG.CarHealth * VehiclePhysics.factor(car, "CarHealth")
+	car:SetAttribute("ShotDamage", math.min(1, state.hits / health))
 	local root = rootOf(attacker)
 	update:FireClient(target, "hurt", if root then root.Position else nil, attacker.DisplayName)
 	update:FireClient(attacker, "hit", false)
-	if state.hits >= CFG.CarHealth then
+	if state.hits >= health then
 		stall(car, CFG.StallSeconds)
 		notice:FireClient(target, "stalled", "They've shot your engine out. Get out, or hold them off until it starts.")
 	end

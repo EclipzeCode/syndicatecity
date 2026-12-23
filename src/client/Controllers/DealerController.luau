@@ -78,6 +78,7 @@ type DealerView = {
 	paint: number,
 	paintPrice: number,
 	boostPrice: number,
+	discount: number?,
 	color: Color3,
 	clean: number,
 	dirty: number,
@@ -100,21 +101,31 @@ local ACCENT: { [string]: Color3 } = {
 
 -- What the garage fits, in the order it lists them, and what each does in a line.
 local PARTS = Config.Dealership.Parts
-local GARAGE_MODS: { { id: string, name: string, blurb: string } } = {
-	{
-		id = "boost",
-		name = "Boost",
-		blurb = `Press B at the wheel for {math.floor(Config.Dealership.Boost.SpeedMultiplier * 100 - 100)}% more top speed, {Config.Dealership.Boost.Seconds} seconds at a time.`,
-	},
-	{ id = "offroad", name = PARTS.offroad.Name, blurb = "Much faster on grass and sand, a little slower on the road." },
-	{ id = "sports", name = PARTS.sports.Name, blurb = "Sharper turns and more grip, but they bog down off-road." },
-	{ id = "brakes", name = PARTS.brakes.Name, blurb = "Stops in much less distance." },
-	-- v0.10 supercars only (the part's Class)
-	{ id = "tune", name = PARTS.tune.Name, blurb = "More top speed and much harder acceleration." },
-	{ id = "aero", name = PARTS.aero.Name, blurb = "A rear wing: more grip and sharper turns at speed." },
+local BLURBS: { [string]: string } = {
+	boost = `Press B at the wheel for {math.floor(Config.Dealership.Boost.SpeedMultiplier * 100 - 100)}% more top speed, {Config.Dealership.Boost.Seconds} seconds at a time.`,
+	offroad = "Much faster on grass and sand, a little slower on the road.",
+	sports = "Sharper turns and more grip, but they bog down off-road.",
+	runflat = "Spikes can't stop them. A little less grip and speed.",
+	brakes = "Stops in much less distance.",
+	tune = "More top speed and much harder acceleration, for more fuel.",
+	aero = "A rear wing: more grip and sharper turns at speed.",
+	race = "Quicker, with a higher top speed. It drinks fuel.",
+	torque = "Pulls away hard, but gives up some top speed.",
+	low = "Sits low and holds the road. Hates grass and sand.",
+	high = "Sits high and shrugs off rough ground. Rolls more in turns.",
+	plates = "Takes far more shots to stop. Heavy, so it's slower.",
+	light = "Quicker and nimbler, and much easier to shoot up.",
 }
+local GARAGE_MODS: { { id: string, name: string, blurb: string, slot: string } } = {}
+for _, slot in Config.Dealership.Slots do
+	for _, id in slot.Parts do
+		table.insert(GARAGE_MODS, { id = id, name = if id == "boost" then "Boost" else (PARTS :: any)[id].Name, blurb = BLURBS[id], slot = slot.Id })
+	end
+end
+-- what's taken off at the syndicate's workshop, if it has one
+local discount = 0
 local function modPrice(id: string): number
-	return if id == "boost" then Config.Dealership.Boost.Price else (PARTS :: any)[id].Price
+	return math.floor((if id == "boost" then Config.Dealership.Boost.Price else (PARTS :: any)[id].Price) * (1 - discount))
 end
 
 -- the panel's own size: everything's laid out in it, and it's scaled to the screen
@@ -405,66 +416,108 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 	end
 end
 
--- The garage's parts, two to a row. The one tapped shows in the bars; the big button fits it.
+-- The garage's parts: a tab for each place on the car, and what goes there. The one tapped shows in
+-- the bars; the big button fits it, or takes it off.
+local garageTab = "engine"
 local function paintMods(view: DealerView, item: Item)
 	local car = item.car :: CarView
+	discount = view.discount or 0
+	local function fits(id: string): boolean
+		local part = (PARTS :: any)[id]
+		return not part or ((not part.Class or part.Class == car.class) and not (part.NotBike and car.class == "bike"))
+	end
+	local tabs = {}
+	for _, slot in Config.Dealership.Slots do
+		for _, id in slot.Parts do
+			if fits(id) then
+				table.insert(tabs, slot)
+				break
+			end
+		end
+	end
+	local found = false
+	for _, slot in tabs do
+		found = found or slot.Id == garageTab
+	end
+	if not found then
+		garageTab = tabs[1].Id
+	end
+	local wide = (INNER - (#tabs - 1) * 4) / #tabs
+	for i, slot in tabs do
+		local on = slot.Id == garageTab
+		local button = Theme.button({
+			Name = `Tab_{slot.Id}`,
+			Text = slot.Name,
+			TextSize = 12,
+			Size = UDim2.fromOffset(wide, 28),
+			Position = UDim2.fromOffset((i - 1) * (wide + 4), 0),
+			BackgroundColor3 = if on then C.Accent else C.PanelRaised,
+			TextColor3 = if on then C.OnAccent else C.Text,
+			Parent = extras,
+		})
+		button.Activated:Connect(function()
+			garageTab, tryMod = slot.Id, nil
+			setStatus("")
+			paint()
+		end)
+	end
 	local i = 0
 	local cell = (INNER - 8) / 2
+	local pick
 	for _, mod in GARAGE_MODS do
-		local only = (PARTS :: any)[mod.id]
-		if only and only.Class and only.Class ~= car.class then
+		if mod.slot ~= garageTab or not fits(mod.id) then
 			continue
 		end
-		local has = item.mods[mod.id] == true
+		local has, kept = item.mods[mod.id] == true, item.mods[mod.id] == false
 		local chosen = tryMod == mod.id
+		pick = if chosen then mod else pick
 		local tile = Theme.button({
 			Name = `Mod_{mod.id}`,
 			Text = "",
-			Size = UDim2.fromOffset(cell, 34),
-			Position = UDim2.fromOffset((i % 2) * (cell + 8), (i // 2) * 41),
+			Size = UDim2.fromOffset(cell, 36),
+			Position = UDim2.fromOffset((i % 2) * (cell + 8), 36 + (i // 2) * 42),
 			BackgroundColor3 = if chosen then C.Accent else C.PanelRaised,
 			Parent = extras,
 		})
 		i += 1
 		Theme.label({ Text = mod.name, TextSize = 13, TextColor3 = if chosen then C.OnAccent else C.Text, Size = UDim2.new(1, -62, 1, 0), Position = UDim2.fromOffset(10, 0), Parent = tile })
 		Theme.label({
-			Text = if has then "Fitted" else Theme.money(modPrice(mod.id)),
+			Text = if has then "Fitted" elseif kept then "Yours" else Theme.money(modPrice(mod.id)),
 			TextSize = 12,
-			TextColor3 = if chosen then C.OnAccent elseif has then C.Cash else C.TextDim,
+			TextColor3 = if chosen then C.OnAccent elseif has or kept then C.Cash else C.TextDim,
 			TextXAlignment = Enum.TextXAlignment.Right,
-			Size = UDim2.fromOffset(56, 34),
+			Size = UDim2.fromOffset(56, 36),
 			Position = UDim2.new(1, -64, 0, 0),
 			Parent = tile,
 		})
 		tile.Activated:Connect(function()
-			tryMod = if has or chosen then nil else mod.id
-			setStatus(if has then `Your {item.type} has it already` else "")
+			tryMod = if chosen then nil else mod.id
+			setStatus("")
 			paint()
 		end)
 	end
-	local pick
-	for _, mod in GARAGE_MODS do
-		pick = if mod.id == tryMod then mod else pick
-	end
 	if not pick then
-		setAction("Pick something to fit", false)
+		blurbLabel.Text = if discount > 0 then `Your syndicate's workshop takes {math.floor(discount * 100 + 0.5)}% off parts.` else "Every part gives something up. The bars show what."
+		setAction("Pick a part", false)
 		return
 	end
 	local id, name = pick.id, pick.name
+	local on, kept = item.mods[id] == true, item.mods[id] == false
 	blurbLabel.Text = pick.blurb
 	local price = modPrice(id)
-	local swap = (id == "offroad" and item.mods.sports == true) or (id == "sports" and item.mods.offroad == true)
-	if view.dirty < price then
+	if not on and not kept and view.dirty < price then
 		setAction(`Costs {Theme.money(price)} dirty`, false)
 		return
 	end
-	setAction(`{if swap then "Swap tires" else "Fit it"} · {Theme.money(price)}`, true, function()
+	setAction(if on then "Take it off" elseif kept then "Put it back on" else `Fit it · {Theme.money(price)}`, true, function()
 		attempt(function()
 			return buyMod:InvokeServer(item.type, id)
 		end, function()
 			tryMod = nil
-			HudController.notify("cash", `{name} fitted to your {item.type}`, `-{Theme.money(price)} dirty. Your {item.type} has it from now on.`, 6)
-			return `{name} fitted`
+			if not on and not kept then
+				HudController.notify("cash", `{name} fitted to your {item.type}`, `-{Theme.money(price)} dirty. It's yours to swap from now on.`, 6)
+			end
+			return if on then `{name} off. It's here when you want it.` else `{name} fitted`
 		end)
 	end)
 end
@@ -568,7 +621,9 @@ local function listItems(view: DealerView): { Item }
 		local shown = if mode == "dealer" then (car.shop or Config.Dealership.DefaultShop) == here else car.owned
 		if shown then
 			local mods = table.clone(car.mods or {})
-			mods.boost = car.boost or mods.boost or nil
+			if car.boost then
+				mods.boost = true
+			end
 			local fitted = fittedLine(mods)
 			table.insert(list, {
 				type = car.type,
@@ -620,7 +675,7 @@ paint = function()
 	else
 		paintBuying(view, item)
 	end
-	ShowroomStage.dress(carColor(view, item), item.mods.aero == true or tryMod == "aero", if item.car then wornNow(item) else nil)
+	ShowroomStage.dress(carColor(view, item), (if tryMod == "aero" then item.mods.aero ~= true else item.mods.aero == true), if item.car then wornNow(item) else nil)
 end
 
 local function show(at: number, from: number)

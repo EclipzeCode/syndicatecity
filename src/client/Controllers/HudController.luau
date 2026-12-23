@@ -76,6 +76,9 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	helicopter = { kind = "police", title = "Helicopter" },
 	helicopterLost = { kind = "info", title = "Helicopter" },
 	hideout = { kind = "danger", title = "Your stash" },
+	frontPay = { kind = "cash", title = "Your business" },
+	frontLoot = { kind = "cash", title = "The till's open" },
+	frontAudit = { kind = "danger", title = "Tax inspector" },
 	-- money from another player (BankService), and what the owner does (AdminService)
 	wire = { kind = "cash", title = "Wire received" },
 	admin = { kind = "cash", title = "From the owner" },
@@ -278,7 +281,7 @@ end
 
 -- A server event's line in the same pill, until it's nil. `group`: whose it is; a fight or a hunt
 -- comes before the server's own event.
-local EVENT_ORDER = { "patrol", "race", "turf", "hunt", "stunt", "event" }
+local EVENT_ORDER = { "patrol", "race", "till", "turf", "hunt", "stunt", "event" }
 local eventLines: { [string]: string } = {}
 function HudController.setEventLine(own: string?, group: string?)
 	eventLines[group or "event"] = own :: any

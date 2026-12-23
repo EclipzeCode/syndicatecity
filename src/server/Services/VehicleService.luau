@@ -344,19 +344,32 @@ end
 
 local function fitParts(player: Player, car: Model, vehicleType: string)
 	car:SetAttribute("Boost", if DealershipService.hasMod(player, vehicleType, "boost") then true else nil)
-	car:SetAttribute(
-		"Tires",
-		if DealershipService.hasMod(player, vehicleType, "offroad")
-			then "offroad"
-			elseif DealershipService.hasMod(player, vehicleType, "sports") then "sports"
-			else nil
-	)
+	for slot, ids in { Tires = { "offroad", "sports", "runflat" }, Engine = { "race", "torque" }, Suspension = { "low", "high" }, Armor = { "plates", "light" } } do
+		local on: string? = nil
+		for _, id in ids do
+			on = if DealershipService.hasMod(player, vehicleType, id) then id else on
+		end
+		car:SetAttribute(slot, on)
+	end
 	car:SetAttribute("Brakes", if DealershipService.hasMod(player, vehicleType, "brakes") then true else nil)
 	-- v0.10 a supercar's engine tune and aero kit (whose wing shows)
 	car:SetAttribute("Tune", if DealershipService.hasMod(player, vehicleType, "tune") then true else nil)
 	local aero = DealershipService.hasMod(player, vehicleType, "aero")
 	car:SetAttribute("Aero", if aero then true else nil)
 	CarFactory.setAero(car, aero)
+	-- (its springs hold it higher or lower: the wheels stay on the road)
+	local suspension = car:GetAttribute("Suspension")
+	local ride = if typeof(suspension) == "string" then (Config.Dealership.Parts :: any)[suspension].Ride else 0
+	for _, motor in car:GetDescendants() do
+		if motor:IsA("Motor6D") and motor.Name == "WheelMotor" then
+			local base = motor:GetAttribute("Stock")
+			if not base then
+				base = motor.C0
+				motor:SetAttribute("Stock", base)
+			end
+			motor.C0 = CFrame.new(0, -ride, 0) * (base :: CFrame)
+		end
+	end
 	if fitted then
 		fitted(player, car, vehicleType)
 	end
@@ -591,6 +604,13 @@ function VehicleService.kioskAt(player: Player): BasePart?
 	return nil
 end
 
+-- A kiosk put up while the game runs (a headquarters' garage: HqService): `out` is told when somebody
+-- takes a car out at it.
+local insideOut: ((Player, BasePart, Model) -> ())? = nil
+function VehicleService.onInsideOut(out: (Player, BasePart, Model) -> ())
+	insideOut = out
+end
+
 -- v0.10 Takes a car the player owns out at the parking lot's kiosk they're standing at, onto
 -- one of its bays nobody else's vehicle is on (their own car there doesn't count: it's put away).
 function VehicleService.takeOutAtKiosk(player: Player, vehicleType: unknown): (boolean, string?)
@@ -615,7 +635,12 @@ function VehicleService.takeOutAtKiosk(player: Player, vehicleType: unknown): (b
 			end
 		end
 		if not taken then
-			return takeOut(player, vehicleType, pad)
+			local ok, why = takeOut(player, vehicleType, pad)
+			local car = slotFor(vehicleType)[player]
+			if ok and car and insideOut and screen:GetAttribute("Inside") then
+				task.spawn(insideOut, player, screen, car)
+			end
+			return ok, why
 		end
 	end
 	return false, "Every bay is taken. Wait for one to clear."
@@ -630,6 +655,10 @@ local function onKiosk(screen: BasePart)
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = screen
+end
+
+function VehicleService.addKiosk(screen: BasePart)
+	onKiosk(screen)
 end
 
 local function onSpawnPad(pad: BasePart)
@@ -688,7 +717,7 @@ local function burnFuel(car: Model, chassis: BasePart)
 	local moved = Vector3.new(position.X - last.X, 0, position.Z - last.Z).Magnitude
 	local tank = FUEL.TankStuds[(car:GetAttribute("VehicleType") :: string?) or ""] or FUEL.TankStuds.Sedan
 	if moved > 0.05 and moved < 60 and (fuelLeft[car] or 100) > 0 then
-		setFuel(car, VehicleService.getFuel(car) - moved / tank * 100)
+		setFuel(car, VehicleService.getFuel(car) - moved / tank * 100 * VehiclePhysics.factor(car, "Fuel"))
 	end
 end
 

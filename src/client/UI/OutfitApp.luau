@@ -308,8 +308,21 @@ local function paintMoney(o: any)
 		app.button(base, if hq.spawn then "You spawn here · stop" else "Spawn here", true, function()
 			act("Sorting out a bed…", "spawn")
 		end, true)
+		app.text(base, "Members can go in at the door.", 12, C.TextDim)
+		for _, upgrade in (CFG.HQ :: any).Upgrades do
+			if hq.up[upgrade.Id] then
+				app.text(base, `<b>{upgrade.Name}</b>  {hex(C.Cash, "Built")}`, 12)
+			else
+				app.text(base, `<b>{upgrade.Name}</b> · {upgrade.Text}`, 12, C.TextDim)
+				if o.leader then
+					app.button(base, `Build it · {Theme.money(upgrade.Price)}`, o.treasury >= upgrade.Price, function()
+						act("Getting the builders in…", "upgradeHq", upgrade.Id)
+					end)
+				end
+			end
+		end
 		if o.leader then
-			app.confirm(base, "sellHq", "Sell it", "Sure? Tap again to sell", hq.goods == 0, function()
+			app.confirm(base, "sellHq", `Sell it for {Theme.money(hq.worth)}`, "Sure? Tap again to sell", hq.goods == 0, function()
 				act("Finding a buyer…", "sellHq")
 			end)
 		end

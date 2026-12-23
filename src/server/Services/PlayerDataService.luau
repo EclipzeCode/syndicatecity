@@ -16,6 +16,7 @@ local Feats = require(ReplicatedStorage.Shared.Feats)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
+local Fronts = require(script.Parent.Parent.Jobs.Fronts)
 local Progression = require(script.Parent.Parent.Jobs.Progression)
 local Tips = require(script.Parent.Parent.Tips)
 
@@ -156,6 +157,8 @@ export type Data = {
 	-- the player syndicate they're in (OutfitService; "" for none), and whether they spawn at its
 	-- headquarters. The syndicate itself is saved on its own (OutfitStore) and has the last word
 	outfit: { id: string, spawn: boolean },
+	-- the business they own, if any (FrontService)
+	front: Fronts.Front,
 	-- perk id -> true for the perks the player has earned (v0.4 M5), and the syndicate they've
 	-- sworn to as a lieutenant ("" for none)
 	perks: { [string]: boolean },
@@ -219,6 +222,7 @@ local TEMPLATE: Data = {
 	crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } },
 	hideouts = { owned = {}, home = "", caches = {}, at = 0, alibiAt = 0 },
 	outfit = { id = "", spawn = true },
+	front = Fronts.new(),
 	perks = {},
 	lieutenant = "",
 	vendorTrust = {},

@@ -62,6 +62,9 @@ function OutfitStore.read(id: string): Outfits.Outfit?
 	else
 		value = (store():GetAsync(id))
 	end
+	if value then
+		value.hqUp, value.stats = value.hqUp or {}, value.stats or {}
+	end
 	return if value and not value.gone then value else nil
 end
 

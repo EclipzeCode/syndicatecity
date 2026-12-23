@@ -65,7 +65,7 @@ local function paint(view: any)
 				Theme.new("Frame", { BackgroundColor3 = Theme.Phone.Hairline, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = #card:GetChildren(), Parent = card })
 			end
 			app.text(card, feat.name .. (if done then ` <font color="#{C.Cash:ToHex()}">· Done</font>` else ""), 14, C.Text, F.Bold)
-			app.text(card, `{feat.text}{if done or feat.goal == 1 then "" else ` · {have}/{feat.goal}`}`, 12, C.TextDim)
+			app.text(card, `{feat.text}{if done or feat.goal == 1 then "" else (if feat.goal >= 10000 then ` · {Theme.money(have)} of {Theme.money(feat.goal)}` else ` · {have}/{feat.goal}`)}`, 12, C.TextDim)
 			app.text(card, `{if feat.reward.title then "Title" else "Look"}: {feat.reward.name}`, 12, GOLD)
 			if done then
 				if feat.reward.title and view.title ~= feat.reward.title then

@@ -422,7 +422,7 @@ local function onJob(player: Player, status: string, contract: Types.Contract?, 
 			return Outfits.delivered(o, uid, job.load, riders, kept, caught, os.time(), rng:NextNumber())
 		end)
 		if ok and raid then
-			tell(job.outfit, `The police will be at the headquarters in {CFG.HQ.RaidWarning // 60} minutes. Clear the vault!`)
+			tell(job.outfit, `The police will be at the headquarters in {(if known[job.outfit] then Outfits.raidWarning(known[job.outfit]) else CFG.HQ.RaidWarning) // 60} minutes. Clear the vault!`)
 		end
 		if ok and not job.member then
 			mayRate[player] = { outfit = job.outfit, name = contract.syndicate }
@@ -490,7 +490,32 @@ local function home(player: Player): CFrame?
 	return CFrame.lookAt(at, at + out)
 end
 
+-- whether a player's inside their headquarters (HqService)
+local insideHq: ((Player) -> boolean)? = nil
+function OutfitService.setInside(check: (Player) -> boolean)
+	insideHq = check
+end
+
+-- The door of the player's headquarters, if their syndicate has one.
+function OutfitService.hqDoor(player: Player): BasePart?
+	local outfit = OutfitService.of(player)
+	return if outfit and outfit.hq ~= "" then hqDoor(outfit) else nil
+end
+
+-- Counts something toward a syndicate's trophies (TurfService).
+function OutfitService.tally(id: string, stat: string, amount: number)
+	if known[id] then
+		task.spawn(change, id, function(o)
+			Outfits.tally(o, stat, amount)
+			return true
+		end, true)
+	end
+end
+
 local function atHq(player: Player, outfit: Outfit): boolean
+	if insideHq and insideHq(player) then
+		return true
+	end
 	local door = hqDoor(outfit)
 	local character = player.Character
 	return door ~= nil and character ~= nil and (character:GetPivot().Position - door.Position).Magnitude <= VAULT_REACH
@@ -839,6 +864,9 @@ function OutfitService.act(player: Player, action: unknown, a: any, b: any): (bo
 		buyHq = function(o)
 			return Outfits.buyHq(o, uid, target, now)
 		end,
+		upgradeHq = function(o)
+			return Outfits.upgradeHq(o, uid, target, now)
+		end,
 		editRole = function(o)
 			return Outfits.editRole(o, uid, target, if typeof(b) == "string" then b else "")
 		end,
@@ -1069,7 +1097,10 @@ function OutfitService.view(player: Player): any
 			position = if door then door.Position else nil,
 			near = atHq(player, outfit),
 			goods = Outfits.vaultCount(outfit),
-			slots = (CFG.HQ :: any)[outfit.hq].Slots,
+			slots = Outfits.slots(outfit),
+			up = outfit.hqUp,
+			trophies = Outfits.trophies(outfit),
+			worth = Outfits.hqWorth(outfit),
 			raidIn = if outfit.raidAt > 0 then math.max(0, outfit.raidAt - now) else nil,
 			spawn = data ~= nil and data.outfit.spawn,
 		}

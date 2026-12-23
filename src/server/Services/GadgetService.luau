@@ -200,9 +200,10 @@ local function layStrip(player: Player, car: Model): (boolean, string?)
 	return true, nil
 end
 
--- Bursts a car's tires, unless they're off-road ones. Returns whether they went.
+-- Bursts a car's tires, unless they're off-road or run-flat ones. Returns whether they went.
 function GadgetService.flatten(car: Model): boolean
-	if car:GetAttribute("Tires") == "offroad" then
+	local tires = car:GetAttribute("Tires")
+	if tires == "offroad" or tires == "runflat" then
 		return false
 	end
 	flats[car] = os.clock() + CFG.Spikes.FlatSeconds

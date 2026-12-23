@@ -29,6 +29,8 @@ export type State = {
 	-- the next car and hideout up from what they have, and what each costs
 	car: { name: string, price: number, shop: string }?,
 	hideout: { name: string, price: number }?,
+	-- the cheapest business they could buy, if they haven't one
+	front: { name: string, price: number }?,
 	-- a street race they haven't won yet
 	race: string?,
 	-- there's a place on a police shift
@@ -145,6 +147,16 @@ function Ideas.list(state: State): { Idea }
 			button = "Open Hideouts",
 			app = "hideouts",
 			weight = 62,
+		})
+	end
+	if state.front and state.cleanCash >= state.front.price then
+		add({
+			id = "front",
+			title = `Open a {string.lower(state.front.name)}`,
+			body = `A business of your own cleans your cash and brings in customers. It's {money(state.front.price)}.`,
+			button = "Open Hideouts",
+			app = "hideouts",
+			weight = 61,
 		})
 	end
 	if state.crackdown and runner then

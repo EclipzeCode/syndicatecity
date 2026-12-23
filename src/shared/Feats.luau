@@ -63,6 +63,7 @@ Feats.List = {
 
 	{ id = "supercars", name = "Full Garage", text = "Own all three supercars", goal = 3, group = "Money", reward = look("finish.pearl", "Pearl finish") },
 	{ id = "hideouts", name = "Property Ladder", text = "Own all three hideouts", goal = 3, group = "Money", reward = title("Landlord") },
+	{ id = "laundered", name = "Family Business", text = "Put $250,000 through a business of your own", goal = 250000, group = "Money", reward = title("Pillar of the Community") },
 	{ id = "kingpin", name = "Top of the Tree", text = "Reach Kingpin", goal = 1, group = "Money", reward = look("wheels.crown", "Crown wheels") },
 
 	{ id = "risky", name = "Worth the Trouble", text = "Deliver 10 high-risk loads", goal = 10, group = "Players", reward = title("Daredevil") },
@@ -71,6 +72,8 @@ Feats.List = {
 	{ id = "knockouts", name = "Heavyweight", text = "Win 10 fair fights with other players", goal = 10, group = "Players", reward = title("Heavyweight") },
 	{ id = "marked", name = "Still Standing", text = "Outlast a price on your head 3 times", goal = 3, group = "Players", reward = title("Untouchable") },
 	{ id = "turf", name = "Local Authority", text = "Help your syndicate take 5 districts", goal = 5, group = "Players", reward = title("Block Captain") },
+	{ id = "shakedown", name = "Light Fingers", text = "Get into 5 other players' tills", goal = 5, group = "Players", reward = title("Light Fingers") },
+	{ id = "doorstep", name = "Get Off My Porch", text = "See off 5 raids on your business", goal = 5, group = "Players", reward = title("Doorkeeper") },
 	{ id = "escort", name = "Coming Through", text = "Escort 5 convoys all the way", goal = 5, group = "Players", reward = title("Right of Way") },
 	{ id = "arena", name = "Undisputed", text = "Win 10 arena matches", goal = 10, group = "Players", reward = title("Undisputed") },
 

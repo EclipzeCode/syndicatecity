@@ -1610,7 +1610,9 @@ local function dealerAndBoostTests(services, player)
 	check("only real mods", not Dealer.buyMod(player, "Sedan", "rockets"))
 	check("the boost is fitted for dirty cash", (Dealer.buyMod(player, "Sedan", "boost")) and Dealer.hasMod(player, "Sedan", "boost") and data.dirtyCash == 100)
 	Dealer.debugReset(player)
-	check("once is enough", not Dealer.buyMod(player, "Sedan", "boost"))
+	check("it comes off again, and goes back on for nothing", (Dealer.buyMod(player, "Sedan", "boost")) and not Dealer.hasMod(player, "Sedan", "boost"))
+	Dealer.debugReset(player)
+	check("(back on)", (Dealer.buyMod(player, "Sedan", "boost")) and Dealer.hasMod(player, "Sedan", "boost") and data.dirtyCash == 100)
 	local view = Dealer.view(player)
 	check("the garage shows what's fitted", view.cars[1].boost == true and view.boostPrice == B.Price)
 
@@ -3978,6 +3980,7 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
 	hangout = require(script.Parent.ServerTestsHangout)({ check = check, teleport = teleport, waitFor = waitFor }),
+	front = require(script.Parent.ServerTestsFronts)({ check = check, teleport = teleport, waitFor = waitFor }),
 	law = require(script.Parent.ServerTestsLaw)({ check = check, teleport = teleport, waitFor = waitFor }),
 	weather = require(script.Parent.ServerTestsWeather)({ check = check, teleport = teleport, waitFor = waitFor }),
 	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),

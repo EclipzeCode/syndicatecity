@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local VehicleStats = require(ReplicatedStorage.Shared.VehicleStats)
 local Analytics = require(script.Parent.Parent.Analytics)
 local EconomyService = require(script.Parent.EconomyService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -67,6 +68,7 @@ export type DealerView = {
 	paint: number,
 	paintPrice: number,
 	boostPrice: number,
+	discount: number,
 	-- what their cars are painted now
 	color: Color3,
 	clean: number,
@@ -254,6 +256,8 @@ function DealershipService.view(player: Player): DealerView
 		paint = if data then data.paint else 0,
 		paintPrice = DEALER.PaintPrice,
 		boostPrice = DEALER.Boost.Price,
+		-- the share a workshop at their syndicate's headquarters takes off parts
+		discount = if discount then discount(player) else 0,
 		color = DealershipService.colorFor(player),
 		clean = EconomyService.balance(player, "clean"),
 		dirty = EconomyService.balance(player, "dirty"),
@@ -376,6 +380,16 @@ function DealershipService.modPrice(mod: unknown): number?
 	return if part then part.Price else nil
 end
 
+-- What it costs this player (their headquarters may have a workshop: HqService).
+local discount: ((Player) -> number)? = nil
+function DealershipService.setDiscount(share: (Player) -> number)
+	discount = share
+end
+function DealershipService.priceFor(player: Player, mod: string): number?
+	local price = DealershipService.modPrice(mod)
+	return if price then math.floor(price * (1 - (if discount then discount(player) else 0))) else nil
+end
+
 -- Called with (player, car type) when the garage fits something (VehicleService puts it on the
 -- car that's out).
 local modsListener: ((Player, string) -> ())? = nil
@@ -383,14 +397,14 @@ function DealershipService.onModsChanged(listener: (Player, string) -> ())
 	modsListener = listener
 end
 
--- Fits a mod (the boost, or a part: offroad or sports tires, brakes) to the player's cars of a
--- type they own, at the back-lot garage, for dirty cash. New tires replace the other set. Their
--- car out now and every one after has it.
+-- Fits a mod (the boost, or a part) to the player's cars of a type they own, at the back-lot garage,
+-- for dirty cash, or takes off one that's on. It replaces whatever's in the same place, which they
+-- keep. Their car out now and every one after has it.
 function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown): (boolean, string?)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
 	end
-	local price = DealershipService.modPrice(mod)
+	local price = if typeof(mod) == "string" then DealershipService.priceFor(player, mod) else nil
 	if typeof(carType) ~= "string" or typeof(mod) ~= "string" or not price then
 		return false, "Bad request"
 	end
@@ -400,32 +414,28 @@ function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown
 	if not DealershipService.owns(player, carType) then
 		return false, `You don't own a {carType}`
 	end
-	if DealershipService.hasMod(player, carType, mod) then
-		return false, "It's already fitted"
-	end
 	-- (v0.10 the tune and the aero kit are made for supercars)
 	local part = (DEALER.Parts :: any)[mod]
 	local tuning = Config.Vehicles.Types[carType]
 	if part and part.Class and (not tuning or tuning.Class ~= part.Class) then
 		return false, `That's only fitted to {part.Class}s`
+	elseif part and part.NotBike and tuning and tuning.Class == "bike" then
+		return false, "Not on a motorcycle"
 	end
+	local data = PlayerDataService.get(player)
 	local err = ready(player)
-	if err then
+	if err or not data then
 		return false, err
 	end
-	if not EconomyService.spend(player, "dirty", price, "chopShop") then
-		return false, "Not enough dirty cash"
-	end
-	local data = PlayerDataService.get(player) :: PlayerDataService.Data
 	local fitted = data.mods[carType] or {}
-	data.mods[carType] = fitted
-	-- one set of tires on a car
-	if mod == "offroad" then
-		fitted.sports = nil
-	elseif mod == "sports" then
-		fitted.offroad = nil
+	-- (one that's been taken off is false: it's theirs, and goes back on for nothing)
+	if fitted[mod] == nil then
+		if not EconomyService.spend(player, "dirty", price, "chopShop") then
+			return false, "Not enough dirty cash"
+		end
+		Analytics.event(player, "CarPart", price, { carType, mod })
 	end
-	fitted[mod] = true
+	data.mods[carType] = VehicleStats.with(fitted, mod)
 	if modsListener then
 		modsListener(player, carType)
 	end
