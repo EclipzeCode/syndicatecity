@@ -3809,7 +3809,7 @@ local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleTy
 				p.CanQuery = true
 				p.CanTouch = false
 				-- (v0.10 a supercar's aero kit is a garage upgrade: shown stock)
-				if string.sub(p.Name, 1, 8) == "AeroWing" then
+				if string.sub(p.Name, 1, 8) == "AeroWing" or string.sub(p.Name, 1, 6) == "Livery" then
 					p:Destroy()
 				end
 			end

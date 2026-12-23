@@ -97,6 +97,10 @@ SURFACES = {
     "NavGreen": (0.3, 0.0, 2.0),
     "Interior": (0.8, 0.0, 0.0),
     "Plate": (0.5, 0.0, 0.0),
+    # v0.11 coach.py
+    "Dark": (0.7, 0.0, 0.0),
+    "Seats": (0.7, 0.0, 0.0),
+    "Livery": (0.35, 0.0, 0.0),
 }
 
 BEVEL = 0.12  # studs; keeps silhouettes soft without adding many faces

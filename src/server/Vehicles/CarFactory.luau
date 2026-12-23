@@ -506,6 +506,19 @@ function CarFactory.display(vehicleType: string): Model
 end
 
 -- v0.10 Shows or hides a supercar's rear wing (parts named AeroWing...), for the aero kit.
+-- Shows one livery (LiveryStripes, LiveryTwoTone...) of those modeled on the car, or none for nil.
+function CarFactory.setLivery(model: Model, livery: string?, color: Color3?)
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and string.sub(p.Name, 1, 6) == "Livery" then
+			p.Transparency = if livery and p.Name == "Livery" .. livery then 0 else 1
+			p.CastShadow = false
+			if color then
+				p.Color = color
+			end
+		end
+	end
+end
+
 function CarFactory.setAero(model: Model, fitted: boolean)
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") and string.sub(p.Name, 1, 8) == "AeroWing" then
@@ -722,6 +735,7 @@ function CarFactory.build(vehicleType: string, color: Color3, cframe: CFrame): M
 	end
 	-- v0.10 a supercar's rear wing only shows once the garage has fitted the aero kit
 	CarFactory.setAero(model, false)
+	CarFactory.setLivery(model, nil)
 	-- lights start off: players switch theirs with L, and WorldService turns AI cars' on at night
 	CarFactory.setHeadlights(model, false)
 

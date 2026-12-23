@@ -19,10 +19,12 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import coach  # noqa: E402
 import style  # noqa: E402
 
 importlib.reload(style)
@@ -117,8 +119,88 @@ def airfoil(chord, thick, le_y, z, camber=0.03, count=12):
 
 # ---- parts -----------------------------------------------------------------------------
 
+def solid_between(y0, y1, th0, th1, r0, r1, ny=10, nth=14):
+    """A block of the cabin wall: from r0 to r1 of the way out from the middle of the fuselage."""
+    rings = []
+    for i in range(ny):
+        y = y0 + (y1 - y0) * i / (ny - 1)
+        arc = [th0 + (th1 - th0) * k / (nth - 1) for k in range(nth)]
+        zc = params(y)[2]
+
+        def out(t, r):
+            x, yy, z = skin(y, t)
+            return (x * r, yy, zc + (z - zc) * r)
+
+        rings.append([out(t, r0) for t in arc] + [out(t, r1) for t in reversed(arc)])
+    bm = style.loft(rings)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    if bm.calc_volume(signed=True) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    return bm
+
+
+WINDSCREEN = (-10.65, -8.25, 0.64, math.pi - 0.64)
+SIDE_WINDOWS = ((-7.75, -4.65), (-4.15, -0.85))
+
+
+def open_cabin(part, body):
+    """Hollows out the cabin and cuts its windows through, so the cockpit shows."""
+    room = style.loft([[(p[0] * 0.93, p[1], params(y)[2] + (p[2] - params(y)[2]) * 0.93) for p in
+                        (skin(y, k / RING * math.tau) for k in range(RING))] for y in [-10.4 + 10.2 * i / 14 for i in range(15)]])
+    bmesh.ops.triangulate(room, faces=room.faces)
+    if room.calc_volume(signed=True) < 0:
+        bmesh.ops.reverse_faces(room, faces=room.faces)
+    cutters = [part("Cutter", room, "Trim")]
+    y0, y1, a, b = WINDSCREEN
+    cutters.append(part("Cutter", solid_between(y0 + 0.1, y1 - 0.1, a + 0.03, b - 0.03, 0.85, 1.1, nth=22), "Trim"))
+    for y0, y1 in SIDE_WINDOWS:
+        cutters.append(part("Cutter", solid_between(y0 + 0.08, y1 - 0.08, 0.15, 0.71, 0.85, 1.1), "Trim"))
+        cutters.append(part("Cutter", solid_between(y0 + 0.08, y1 - 0.08, math.pi - 0.71, math.pi - 0.15, 0.85, 1.1), "Trim"))
+    coach.cut(body, cutters)
+
+
+def build_details(part, paint):
+    """Flaps, panel lines, aerials, steps and the pitot."""
+    def le(x):
+        return -7.0 + (8.0 - (8.0 if abs(x) < 9 else 8.0 - 1.8 * (abs(x) - 9) / 14)) * 0.3
+
+    for side in (1, -1):
+        # flap seam inboard of the aileron, with its two hinges
+        x, z = side * 7.4, 3.95 + 7.4 * 0.035
+        style.polish(part("Flap", style.box((8.0, 0.07, 0.04), (x, le(7.4) + 8.0 * 0.74, z + 0.395)), "Trim"), width=0.01)
+        for dx in (-2.8, 2.8):
+            hinge = part("Hinge", style.box((0.16, 1.5, 0.26), (x + dx, le(7.4) + 8.0 * 0.76, z - 0.12)), "HullWhite")
+            style.polish(hinge, width=0.07, segments=2)
+        # a step on the gear leg and a grab handle by the door
+        style.polish(part("Step", style.box((0.7, 0.5, 0.1), (side * 2.9, -4.4, -2.15)), "Trim"), width=0.03)
+        part("StepArm", style.tube([(side * 2.2, -4.4, -1.6), (side * 2.9, -4.4, -2.12)], 0.06, 8), "Trim")
+        # the cowl's fasteners and side louvers
+        for k in range(4):
+            y = -12.6 - k * 0.42
+            x_, _, z_ = skin(y, 0.12 if side > 0 else math.pi - 0.12, 0.02)
+            style.polish(part("Louver", style.box((0.12, 0.26, 0.7), (x_, y, z_)), "Engine"), width=0.04)
+    part("Pitot", style.tube([(-12.5, le(12.5) + 0.8, 4.0), (-12.5, le(12.5) + 0.8, 3.7), (-12.5, le(12.5) - 0.7, 3.7)], 0.05, 8), "Chrome")
+    part("Mast", style.tube([(0, 2.5, 3.7), (0, 3.2, 5.1)], 0.05, 8), "Chrome")
+    blade = part("BladeAerial", style.box((0.08, 0.8, 0.9), (0, 5.2, 3.6)), "HullWhite")
+    style.polish(blade, width=0.03)
+    # the fin's fillet, running forward onto the fuselage
+    rings = []
+    for i in range(8):
+        u = i / 7
+        y, top = 5.4 + 5.4 * u, 0.1 + 0.75 * u ** 1.6
+        base = params(y)[2] + params(y)[1] / 2 - 0.25
+        w = 0.1 + 0.14 * u
+        rings.append([(-w, y, base), (w, y, base), (w * 0.4, y, base + 0.2 + top), (-w * 0.4, y, base + 0.2 + top)])
+    style.polish(part("FinFillet", style.loft(rings), "Paint", color=paint), width=0.04, segments=2)
+
+
 def build_fuselage(part, paint):
-    body = part("FuselageSkin", style.loft(fuselage_rings(COWL_END, 15.5, 60)), "HullWhite")
+    skin_ = style.loft(fuselage_rings(COWL_END, 15.5, 60))
+    bmesh.ops.triangulate(skin_, faces=skin_.faces)
+    if skin_.calc_volume(signed=True) < 0:
+        bmesh.ops.reverse_faces(skin_, faces=skin_.faces)
+    body = part("FuselageSkin", skin_, "HullWhite")
+    open_cabin(part, body)
     cowl = part("Cowl", style.loft(fuselage_rings(-17.6, COWL_END, 20)), "Paint", color=paint)
     for obj in (body, cowl):
         style.polish(obj, width=0.06, segments=2, angle=40)
@@ -138,10 +220,10 @@ def build_fuselage(part, paint):
         part("Pinstripe", patch(-11.0, 12.0, p0, p1, ny=24, nth=2), "Paint", color=paint)
 
     # windows: windshield across the sloping nose, two side windows a side split by the door post
-    part("Windscreen", patch(-10.7, -8.2, 0.62, math.pi - 0.62, ny=10, nth=16), "Glass")
-    for y0, y1 in ((-7.8, -4.6), (-4.2, -0.8)):
-        part("SideWindow", patch(y0, y1, 0.12, 0.74, ny=6, nth=6), "Glass")
-        part("SideWindow", patch(y0, y1, math.pi - 0.74, math.pi - 0.12, ny=6, nth=6), "Glass")
+    part("Windscreen", patch(*WINDSCREEN, out=-0.05, ny=10, nth=16), "Glass")
+    for y0, y1 in SIDE_WINDOWS:
+        part("SideWindow", patch(y0, y1, 0.13, 0.73, out=-0.05, ny=6, nth=6), "Glass")
+        part("SideWindow", patch(y0, y1, math.pi - 0.73, math.pi - 0.13, out=-0.05, ny=6, nth=6), "Glass")
     # door seams and handle (the cabin door is the front window bay)
     for y in (-8.0, -4.4):
         for a, b in ((-0.55, 0.85), (math.pi - 0.85, math.pi + 0.55)):
@@ -203,7 +285,7 @@ def build_wing(part, paint):
         part("WingTip", style.loft(rings), "Paint", color=paint)
         # aileron seam on the upper surface
         style.polish(part("Aileron", style.box((8.5, 0.07, 0.04), (side * 16.5, le(16.5) + chord(16.5) * 0.74,
-                                                                    z(16.5) + 0.42)), "Trim"), width=0.01)
+                                                                    z(16.5) + 0.35)), "Trim"), width=0.01)
         # nav light on the tip's leading edge: red to port (+X), green to starboard
         mat = "NavRed" if side > 0 else "NavGreen"
         style.polish(part(mat, style.box((0.25, 0.5, 0.25), (side * 23.0, le(23) + 0.35, z(23) + 0.2)), mat), width=0.06)
@@ -252,10 +334,18 @@ def build_nose(part):
         p.use_smooth = True
 
     blades = []
-    for k in range(2):
-        b = part("Blade", style.box((0.7, 0.16, 3.3), (0, 0, 2.35)), "Trim")  # 4-stud radius clears the ground
-        b.rotation_euler = (0, math.radians(k * 180), 0)
-        b.rotation_euler.rotate_axis("Z", math.radians(22))
+    for k in range(3):
+        rings = []  # (4-stud radius clears the ground)
+        for i in range(10):
+            u = i / 9
+            z = 0.7 + 3.3 * u
+            w = (0.3 + 0.42 * math.sin(math.pi * min(1.0, u * 0.85 + 0.12))) * (1 if u < 0.93 else 0.75)
+            a = math.radians(48 - 32 * u)
+            c, s = math.cos(a), math.sin(a)
+            t = 0.13 - 0.07 * u
+            rings.append([(x * c - y * s, x * s + y * c, z) for x, y in ((-w, 0), (0, -t), (w, 0), (0, t))])
+        b = part("Blade", style.loft(rings), "Trim")
+        b.rotation_euler = (0, math.radians(k * 120), 0)
         style.polish(b, width=0.06, segments=2)
         blades.append(b)
     return blades
@@ -292,8 +382,9 @@ def build_gear(part, paint):
     return wheels
 
 
-def build(paint=style.CAR_COLORS[0]):
-    style.reset_scene()
+def build(paint=style.CAR_COLORS[0], fresh=True):
+    if fresh:
+        style.reset_scene()
     coll = style.collection("Plane")
     root = bpy.data.objects.new("Plane", None)
     root.empty_display_type = "ARROWS"
@@ -306,11 +397,12 @@ def build(paint=style.CAR_COLORS[0]):
     build_interior(part)
     build_wing(part, paint)
     build_tail(part, paint)
+    build_details(part, paint)
     blades = build_nose(part)
     wheels = build_gear(part, paint)
 
     style.apply_modifiers([o for o in coll.objects if o.type == "MESH"])
-    # the two blades become one Propeller with its origin on the shaft
+    # the blades become one Propeller with its origin on the shaft
     bpy.ops.object.select_all(action="DESELECT")
     for b in blades:
         b.select_set(True)

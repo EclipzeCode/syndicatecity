@@ -23,7 +23,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local MeshImporter = {}
 
-MeshImporter.Vehicles = { "Sedan", "Police", "Van", "Boat", "Plane", "Kestrel", "Seraph", "Voltaic" }
+MeshImporter.Vehicles = { "Sedan", "Police", "Van", "Boat", "Plane", "Kestrel", "Seraph", "Voltaic", "Rims" }
 MeshImporter.Buildings = {
 	"Shop",
 	"ShopTall",

@@ -26,7 +26,7 @@ importlib.reload(style)
 STERN, BOW = 10.0, -16.0
 HALF_W = 4.0
 GUNWALE = 0.35  # gunwale thickness inside the sheer
-STATIONS = 34
+STATIONS = 44
 
 
 # ---- hull lines, t = 0 at the transom, 1 at the bow tip ------------------------------------
@@ -112,6 +112,21 @@ def build_hull(part):
         y, z = y_at(t), deck_z(t)
         rings.append([(x, y, z + 0.01), (-x, y, z + 0.01), (-x, y, z + 0.07), (x, y, z + 0.07)])
     style.polish(part("Teak", style.loft(rings), "Teak"), width=0.02, segments=1)
+    # the planking's dark joints, laid a little proud of the sole
+    for k in range(-5, 6):
+        x = k * 0.6
+        ts_ = [t for t in [i / 40 * 0.47 + 0.02 for i in range(40)] if half_w(t) - GUNWALE - 0.12 > abs(x)]
+        y0, y1 = y_at(ts_[0]), y_at(ts_[-1])
+        part("Plank", style.box((0.05, abs(y1 - y0), 0.03), (x, (y0 + y1) / 2, deck_z(0.1) + 0.075)), "Trim")
+
+    # a swim platform each side of the outboard, on the transom
+    for side in (1, -1):
+        pad = part("SwimPad", style.box((2.2, 1.5, 0.22), (side * 2.35, STERN + 0.72, 0.15)), "HullWhite")
+        style.polish(pad, width=0.1, segments=3)
+        mat = part("SwimMat", style.box((1.8, 1.1, 0.06), (side * 2.35, STERN + 0.75, 0.275)), "Teak")
+        style.polish(mat, width=0.02)
+        rail = [(side * 1.55, STERN + 1.3, 0.2), (side * 1.55, STERN + 1.3, 0.75), (side * 3.15, STERN + 1.3, 0.75), (side * 3.15, STERN + 1.3, 0.2)]
+        part("SwimRail", style.tube(rail, 0.05), "Chrome")
 
 
 def build_stripes(part, paint):
@@ -198,6 +213,47 @@ def build_console(part, paint):
     style.polish(head, width=0.05)
 
 
+def build_hardtop(part, paint):
+    """A hardtop over the helm on a raked chrome frame, high enough to stand under, with a light bar
+    along its front edge and two aerials."""
+    z = 6.35
+    rings = []
+    for i in range(11):
+        u = i / 10
+        y = -4.0 + 5.6 * u
+        w = 2.75 * (1 - 0.1 * (2 * u - 1) ** 4)
+        lift = 0.22 * (1 - (2 * u - 1) ** 2)
+        ring = [(w * math.sin(a) if abs(math.sin(a)) < 1 else w * math.sin(a), y, z + lift * 0.6 + 0.16 * math.cos(a))
+                for a in (k / 24 * math.tau for k in range(24))]
+        rings.append([(math.copysign(abs(x / w) ** 0.45, x) * w, yy, zz + 0.18 * (1 - (x / w) ** 2)) for x, yy, zz in ring])
+    top = part("Hardtop", style.loft(rings), "Paint", color=paint)
+    style.polish(top, width=0.05, segments=2, angle=50)
+    for side in (1, -1):
+        front = [(side * 1.95, -2.55, 1.0), (side * 2.05, -2.75, 3.6), (side * 2.2, -2.9, z + 0.1)]
+        back = [(side * 1.95, 0.55, 1.0), (side * 2.05, 0.75, 3.6), (side * 2.2, 0.95, z + 0.1)]
+        for leg in (front, back):
+            part("TopLeg", style.tube(leg, 0.09, 10), "Chrome")
+        part("TopBrace", style.tube([front[1], back[1]], 0.06, 8), "Chrome")
+        part("Aerial", style.tube([(side * 1.9, 1.1, z + 0.2), (side * 2.0, 2.0, z + 3.0)], 0.035, 6), "Chrome")
+        for y in (4.2, 6.4):  # rod holders along the gunwale
+            t = (STERN - y) / (STERN - BOW)
+            x = side * (half_w(t) - GUNWALE / 2)
+            part("RodHolder", style.tube([(x, y, sheer_z(t) - 0.05), (x + side * 0.1, y + 0.2, sheer_z(t) + 0.55)], 0.1, 10), "Chrome")
+    bar = part("LightBar", style.box((2.6, 0.22, 0.24), (0, -4.08, z + 0.02)), "Engine")
+    style.polish(bar, width=0.06, segments=2)
+    for k in range(4):
+        style.polish(part("BarLamp", style.box((0.5, 0.1, 0.16), (-0.93 + k * 0.62, -4.2, z + 0.02)), "Vinyl"), width=0.03)
+    # the foredeck: a hatch and a sunpad
+    hatch = part("Hatch", style.box((1.3, 1.3, 0.16), (0, -10.6, deck_z(0.79) + 0.08)), "Glass")
+    style.polish(hatch, width=0.06, segments=2)
+    style.polish(part("HatchRim", style.box((1.55, 1.55, 0.1), (0, -10.6, deck_z(0.79) + 0.05)), "Chrome"), width=0.04)
+    for side in (1, -1):
+        pad = part("SunPad", style.box((1.9, 3.0, 0.28), (side * 1.03, -7.6, deck_z(0.68) + 0.12)), "Vinyl")
+        style.polish(pad, width=0.12, segments=3)
+        # a stripe of the owner's color down each cushion
+        style.polish(part("PadStripe", style.box((0.3, 2.6, 0.04), (side * 1.03, -7.6, deck_z(0.68) + 0.275)), "Paint", color=paint), width=0.015)
+
+
 def build_seats(part):
     for x in (1.3, -1.3):
         part("Pedestal", style.cylinder_z(0.13, 0.5, (x, -0.9, 1.2), 12), "Chrome")
@@ -207,6 +263,12 @@ def build_seats(part):
         back.location = (x, -0.2, 2.25)
         back.rotation_euler.x = math.radians(12)
         style.polish(back, width=0.15, segments=3)
+        for s in (1, -1):  # bolsters, and grab rails behind
+            bol = part("Bolster", style.box((0.26, 0.62, 0.85)), "Vinyl")
+            bol.location = (x + s * 0.68, -0.38, 2.15)
+            bol.rotation_euler.x = math.radians(12)
+            style.polish(bol, width=0.11, segments=3)
+        part("GrabRail", style.tube([(x - 0.55, 0.02, 2.3), (x - 0.55, 0.22, 2.75), (x + 0.55, 0.22, 2.75), (x + 0.55, 0.02, 2.3)], 0.045), "Chrome")
     # stern bench and backrest against the transom
     w = half_w(0.03) - GUNWALE - 0.1
     bench = part("Bench", style.box((w * 2, 1.4, 0.55), (0, 8.9, 1.25)), "Vinyl")
@@ -276,8 +338,9 @@ def build_bow(part):
         part("Cleat", style.box((0.12, 0.7, 0.12), (x, -12.5, sheer_z(0.83) + 0.02)), "Chrome")
 
 
-def build(paint=style.CAR_COLORS[1]):
-    style.reset_scene()
+def build(paint=style.CAR_COLORS[1], fresh=True):
+    if fresh:
+        style.reset_scene()
     coll = style.collection("Boat")
     root = bpy.data.objects.new("Boat", None)
     root.empty_display_type = "ARROWS"
@@ -290,6 +353,7 @@ def build(paint=style.CAR_COLORS[1]):
     build_stripes(part, paint)
     build_console(part, paint)
     build_seats(part)
+    build_hardtop(part, paint)
     prop, blades = build_outboard(part, paint)
     build_bow(part)
 
