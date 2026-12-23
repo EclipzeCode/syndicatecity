@@ -965,6 +965,11 @@ Players can found a syndicate, run big jobs with it, and be brought down by it. 
 - **Changed from the plan:** hiring runs from the Work tab, with no negotiating. Rivals' bribes are the existing offer to buy a load. Thieves are thrown out, not fined.
 - **Testing:** `Debug:Invoke("outfit tests")` runs these tests alone. The two-player test covers inviting, outside drivers and someone talking. Studio keeps syndicates in memory, so the live data store and the messages between servers can only be tried in a published game.
 
+## Wire transfers and owner controls — what's built
+
+- **Wire transfer:** a card in the Bank app sends clean money to anyone in the same server, from anywhere but a cell. $100 to $250,000 at a time, five seconds apart, with a second tap to confirm. It can't be taken back.
+- **Admin app:** only on the phones of accounts in `Config.Admin.UserIds`, and the server checks every call. Sets the smuggler rank of anyone in the server, up or down (Street Rep moves to the start of that rank), and gives clean or dirty money.
+
 ## Not yet built from this doc
 
 - Contracts posted by police players (there's no police role yet; the game posts its own stings)

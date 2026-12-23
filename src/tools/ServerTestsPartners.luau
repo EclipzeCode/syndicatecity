@@ -384,6 +384,25 @@ return function(helpers)
 			check("it takes more hits than alone", shots >= CFG.RivalHealth, shots)
 		end
 
+		-- a wire from one to the other
+		local Bank, Economy = services.BankService, services.EconomyService
+		Bank.debugReset(host)
+		Economy.grant(host, "clean", 3000, "debug")
+		local sent, got = Economy.balance(host, "clean"), Economy.balance(partner, "clean")
+		check("a wire goes through", Bank.wire(host, partner.UserId, 1200))
+		check("out of one bank and into the other", Economy.balance(host, "clean") == sent - 1200 and Economy.balance(partner, "clean") == got + 1200)
+		check("not another straight away", not (Bank.wire(host, partner.UserId, 1200)))
+		Bank.debugReset(partner)
+		Economy.take(partner, "clean", 1e12, "debug")
+		Economy.grant(partner, "clean", 500, "debug")
+		check("nor more than you have", select(2, Bank.wire(partner, host.UserId, 501)) == "You don't have that much in the bank" and Economy.balance(partner, "clean") == 500)
+		check("all of it is fine", Bank.wire(partner, host.UserId, 500) and Economy.balance(partner, "clean") == 0 and Economy.balance(host, "clean") == sent - 700)
+		Bank.debugReset(partner)
+		partner:SetAttribute("Jailed", true)
+		check("and not from a cell", select(2, Bank.wire(partner, host.UserId, 100)) == "Not from a jail cell")
+		partner:SetAttribute("Jailed", nil)
+		check("a player who isn't the owner has no admin", services.AdminService.view(partner) == nil and not (services.AdminService.act(partner, "money", partner.UserId, 100, "clean")))
+
 		-- the police, after both at once
 		Heat.raiseTo(host, Config.Heat.WantedThreshold + 5)
 		Heat.raiseTo(partner, Config.Heat.WantedThreshold + 5)

@@ -117,6 +117,18 @@ function EconomyService.convert(player: Player, from: Currency, to: Currency, am
 	return true
 end
 
+-- Moves money from one player to another in one step (wire transfers). False, and nothing moves, if
+-- the sender doesn't have it all or either save isn't loaded.
+function EconomyService.transfer(from: Player, to: Player, currency: Currency, amount: number, reason: string): boolean
+	if from == to or not validAmount(amount) or EconomyService.balance(from, currency) < amount or not PlayerDataService.get(to) then
+		return false
+	end
+	-- (nothing in between yields, so it's both or neither)
+	change(from, currency, -amount, reason)
+	change(to, currency, amount, reason)
+	return true
+end
+
 -- The player's recent money changes this session, oldest first.
 function EconomyService.ledger(player: Player): { Entry }
 	return table.clone(ledgers[player] or {})

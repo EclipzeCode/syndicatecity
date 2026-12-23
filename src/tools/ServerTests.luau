@@ -2563,6 +2563,48 @@ local function bankRuleTests()
 	check("flagged deposits stay on record", #kept == 2 and kept[1].flagged and kept[2].amount == 200)
 end
 
+-- The owner's controls, and what a wire refuses (sending one needs two: ServerTestsPartners).
+local function adminTests(services, player)
+	local Admin, Bank, Economy, Progress = services.AdminService, services.BankService, services.EconomyService, services.ProgressionService
+	local data = services.PlayerDataService.get(player)
+	local saved = { clean = data.cleanCash, dirty = data.dirtyCash, rep = data.streetRep, rank = data.rank }
+	check("the owner is an admin, and only them", #Config.Admin.UserIds == 1 and Admin.isAdmin(Config.Admin.UserIds[1]))
+	check("nobody else is", not Admin.isAdmin(1) and not Admin.isAdmin(0) and not Admin.isAdmin(-1))
+	local stranger = { UserId = 1, Name = "Stranger" }
+	check("anyone else is turned away", select(2, Admin.act(stranger, "money", player.UserId, 5000, "clean")) == "Not allowed" and Admin.view(stranger) == nil and data.cleanCash == saved.clean)
+	-- (whoever's testing, for the rest)
+	local ids = Config.Admin.UserIds
+	Config.Admin.UserIds = { player.UserId }
+	local id = player.UserId
+	data.cleanCash, data.dirtyCash = 0, 0
+	check("the admin sees who's in the server", #Admin.view(player).players == #Players:GetPlayers())
+	check("gives money to a bank", Admin.act(player, "money", id, 5000, "clean") and Economy.balance(player, "clean") == 5000 and Economy.balance(player, "dirty") == 0)
+	check("or in cash", Admin.act(player, "money", id, 700, "dirty") and Economy.balance(player, "dirty") == 700)
+	for _, bad in { 0, -500, 1.5, 0 / 0, math.huge, Config.Admin.MaxGive + 1, "500" } do
+		check(`not {tostring(bad)}`, not (Admin.act(player, "money", id, bad, "clean")))
+	end
+	check("nor in some other money", not (Admin.act(player, "money", id, 500, "gems")) and Economy.balance(player, "clean") == 5000)
+	check("nor to someone who isn't here", not (Admin.act(player, "money", 1, 500, "clean")))
+	check("a rank can go down", Admin.act(player, "rank", id, "runner") and Progress.rank(player).Id == "runner" and player:GetAttribute("Rank") == "runner")
+	check("and up", Admin.act(player, "rank", id, "captain") and Progress.rank(player).Id == "captain" and Progress.streetRep(player) == 400, Progress.streetRep(player))
+	check("not to one there isn't", not (Admin.act(player, "rank", id, "emperor")) and Progress.rank(player).Id == "captain")
+	check("and nothing else is on offer", not (Admin.act(player, "kick", id)))
+	Config.Admin.UserIds = ids
+
+	Bank.debugReset(player)
+	check("no wiring yourself money", select(2, Bank.wire(player, id, 500)) == "That's your own account")
+	check("nor anyone who isn't here", select(2, Bank.wire(player, 1, 500)) == "They've left")
+	for _, bad in { 0, 99, -500, 100.5, 0 / 0, Config.Bank.MaxWire + 1, "500" } do
+		check(`a wire of {tostring(bad)} is refused`, string.find((select(2, Bank.wire(player, id, bad))), "at a time") ~= nil)
+	end
+	check("and no money moved", Economy.balance(player, "clean") == 5000)
+
+	data.cleanCash, data.dirtyCash = saved.clean, saved.dirty
+	player:SetAttribute("CleanCash", saved.clean)
+	player:SetAttribute("DirtyCash", saved.dirty)
+	Progress.debugSet(player, saved.rep, saved.rank)
+end
+
 -- The bank and the dealership, live.
 local function bankTests(services, player)
 	local Bank, Dealer, Economy, Heat = services.BankService, services.DealershipService, services.EconomyService, services.HeatService
@@ -4009,6 +4051,8 @@ return function(services, mode: string?)
 		check("fence tests ran", ok, err)
 		ok, err = pcall(bankTests, services, player)
 		check("bank tests ran", ok, err)
+		ok, err = pcall(adminTests, services, player)
+		check("admin and wire tests ran", ok, err)
 		ok, err = pcall(economyTests, services, player)
 		check("economy tests ran", ok, err)
 		ok, err = pcall(arrestTests, services, player)

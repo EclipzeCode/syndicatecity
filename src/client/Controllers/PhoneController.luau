@@ -42,6 +42,7 @@ local InsiderApp = require(script.Parent.Parent.UI.InsiderApp)
 local CrewApp = require(script.Parent.Parent.UI.CrewApp)
 local HideoutApp = require(script.Parent.Parent.UI.HideoutApp)
 local OutfitApp = require(script.Parent.Parent.UI.OutfitApp)
+local AdminApp = require(script.Parent.Parent.UI.AdminApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
@@ -788,6 +789,8 @@ function PhoneController.showApp(name: string)
 		OutfitApp.shown()
 	elseif name == "ranks" and isOpen then
 		RanksApp.shown()
+	elseif name == "admin" and isOpen then
+		AdminApp.shown()
 	end
 end
 
@@ -820,6 +823,8 @@ function PhoneController.open(app: string?)
 		OutfitApp.shown()
 	elseif currentApp == "ranks" then
 		RanksApp.shown()
+	elseif currentApp == "admin" then
+		AdminApp.shown()
 	end
 end
 
@@ -1778,6 +1783,13 @@ local function buildHome(page: Frame)
 	for i, app in HOME_APPS do
 		appIcon(grid, app, i)
 	end
+	-- the owner has one more (the server says who that is)
+	task.spawn(function()
+		if AdminApp.allowed() then
+			appIcon(grid, { id = "admin", name = "Admin", color = Color3.fromRGB(214, 168, 40) }, #HOME_APPS + 1)
+			paintChrome()
+		end
+	end)
 end
 
 -- Shows the player's settings: the wallpaper on the screen, the case on the body, the ringer.
@@ -1944,6 +1956,7 @@ function PhoneController.init()
 	pages.hideouts = page("Hideouts")
 	pages.outfit = page("Outfit")
 	pages.ranks = page("Ranks")
+	pages.admin = page("Admin")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
 		Name = "Gps",
@@ -1961,6 +1974,7 @@ function PhoneController.init()
 	CrewApp.build(pages.crew)
 	HideoutApp.build(pages.hideouts)
 	OutfitApp.build(pages.outfit)
+	AdminApp.build(pages.admin)
 	RanksApp.build(pages.ranks, PhoneController.showApp, function()
 		return if activeContract then activeStage or "accepted" else nil
 	end)
@@ -2136,6 +2150,8 @@ function PhoneController.init()
 			OutfitApp.update(0.5)
 		elseif currentApp == "ranks" then
 			RanksApp.update(0.5)
+		elseif currentApp == "admin" then
+			AdminApp.update(0.5)
 		end
 	end)
 

@@ -8,8 +8,12 @@
 --
 -- v0.6 withdrawals: clean money comes back out at the same teller as cash on you, the cash a
 -- bust can take and the black market takes. Nobody looks twice at money leaving a bank.
+--
+-- Wire transfers: clean money from one player's account to another's in the same server, from the
+-- phone, wherever they are. Never flagged, and it can't be taken back.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BankRules = require(ReplicatedStorage.Shared.BankRules)
@@ -42,6 +46,9 @@ local BankService = {}
 
 local lastDeposit: { [Player]: number } = {}
 local lastWithdrawal: { [Player]: number } = {}
+local lastWire: { [Player]: number } = {}
+
+local notice = Remotes.event("Notice")
 -- seconds added to os.time() (tests move the clock forward instead of waiting half an hour)
 local clockOffset = 0
 
@@ -176,6 +183,41 @@ function BankService.withdraw(player: Player, amount: unknown): (boolean, string
 	return true, nil
 end
 
+local function money(amount: number): string
+	local text = string.reverse(string.format("%d", amount))
+	return "$" .. (string.gsub(string.reverse((string.gsub(text, "(%d%d%d)", "%1,"))), "^,", ""))
+end
+
+-- Sends `amount` of clean money to the player with `userId`, who has to be in the server.
+function BankService.wire(player: Player, userId: unknown, amount: unknown): (boolean, string?)
+	if player:GetAttribute("Jailed") then
+		return false, "Not from a jail cell"
+	end
+	if typeof(amount) ~= "number" or amount ~= amount or amount % 1 ~= 0 or amount < BANK.MinWire or amount > BANK.MaxWire then
+		return false, `Between {money(BANK.MinWire)} and {money(BANK.MaxWire)} at a time`
+	end
+	local to = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	if not to then
+		return false, "They've left"
+	end
+	if to == player then
+		return false, "That's your own account"
+	end
+	if not PlayerDataService.get(player) or not PlayerDataService.get(to) then
+		return false, "Still loading. Try again in a moment."
+	end
+	local clock = os.clock()
+	if clock - (lastWire[player] or -math.huge) < BANK.WireCooldown then
+		return false, "Wait a few seconds between wires"
+	end
+	if not EconomyService.transfer(player, to, "clean", amount, "wire") then
+		return false, "You don't have that much in the bank"
+	end
+	lastWire[player] = clock
+	notice:FireClient(to, "wire", `{player.DisplayName} wired you {money(amount)}. It's in your bank.`)
+	return true, nil
+end
+
 function BankService.init()
 	Remotes.func("GetBank").OnServerInvoke = function(player: Player)
 		return BankService.view(player)
@@ -186,9 +228,13 @@ function BankService.init()
 	Remotes.func("Withdraw").OnServerInvoke = function(player: Player, amount: unknown)
 		return BankService.withdraw(player, amount)
 	end
+	Remotes.func("Wire").OnServerInvoke = function(player: Player, userId: unknown, amount: unknown)
+		return BankService.wire(player, userId, amount)
+	end
 	PlayerDataService.onLeft(function(player)
 		lastDeposit[player] = nil
 		lastWithdrawal[player] = nil
+		lastWire[player] = nil
 	end)
 end
 
@@ -196,6 +242,7 @@ end
 function BankService.debugReset(player: Player)
 	lastDeposit[player] = nil
 	lastWithdrawal[player] = nil
+	lastWire[player] = nil
 end
 
 -- Moves the bank's clock forward, as if `seconds` had passed.

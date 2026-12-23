@@ -1189,6 +1189,11 @@ local Config = {
 		-- MinWithdrawal at a time, never flagged; the phone's buttons (and "all")
 		MinWithdrawal = 100,
 		WithdrawAmounts = { 500, 2500, 10000 },
+		-- wire transfers: clean money to someone else in the server, from anywhere on the phone,
+		-- this much at a time and this many seconds apart
+		MinWire = 100,
+		MaxWire = 250_000,
+		WireCooldown = 5,
 	},
 
 	-- The dealership (server: DealershipService): legal cars and paint, bought with clean money
@@ -2024,6 +2029,13 @@ local Config = {
 			SearchMax = 0.5,
 			AgainSeconds = 45,
 		},
+	},
+
+	-- The owner's controls (server: AdminService; the phone's Admin app): whose accounts have them,
+	-- and the most they can give out at once.
+	Admin = {
+		UserIds = { 2067822536 },
+		MaxGive = 1_000_000_000,
 	},
 
 	Debug = {

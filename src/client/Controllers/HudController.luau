@@ -64,6 +64,9 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 -- Quieter server notices.
 local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	hideout = { kind = "danger", title = "Your stash" },
+	-- money from another player (BankService), and what the owner does (AdminService)
+	wire = { kind = "cash", title = "Wire received" },
+	admin = { kind = "cash", title = "From the owner" },
 	outfit = { kind = "info", title = "Syndicate" },
 	outfitMoney = { kind = "cash", title = "An envelope" },
 	taskForce = { kind = "police", title = "They were waiting" },

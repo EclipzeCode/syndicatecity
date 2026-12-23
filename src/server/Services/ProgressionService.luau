@@ -82,6 +82,19 @@ function ProgressionService.add(player: Player, delta: number): (number, Progres
 	return data.streetRep - before, promoted
 end
 
+-- Puts the player at `rankId`, up or down, with the Street Rep it starts at (AdminService). False if
+-- there's no such rank or their save isn't loaded.
+function ProgressionService.setRank(player: Player, rankId: string): boolean
+	local data = PlayerDataService.get(player)
+	local rank = Progression.get(rankId)
+	if not data or not rank then
+		return false
+	end
+	data.streetRep, data.rank = rank.StreetRep, rank.Id
+	mirror(player, data.streetRep, data.rank)
+	return true
+end
+
 -- Switches the testers' rank (Config.Debug.TesterRank) off or back on. Tests only.
 function ProgressionService.debugPauseTesterRank(paused: boolean)
 	testerRankPaused = paused

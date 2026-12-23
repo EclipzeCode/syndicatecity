@@ -42,6 +42,7 @@ local PublicStatsService = require(Services.PublicStatsService)
 local BestsService = require(Services.BestsService)
 local HeistService = require(Services.HeistService)
 local EventService = require(Services.EventService)
+local AdminService = require(Services.AdminService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -82,6 +83,7 @@ PublicStatsService.init()
 BestsService.init()
 HeistService.init()
 EventService.init()
+AdminService.init()
 
 -- Studio-only test hook: game.ServerStorage.Debug:Invoke("heat", 60) gives every player heat;
 -- Invoke("test") runs Tools.ServerTests against the live services; Invoke("contact") accepts a
@@ -148,6 +150,7 @@ if game:GetService("RunService"):IsStudio() then
 				BestsService = BestsService,
 				HeistService = HeistService,
 				EventService = EventService,
+				AdminService = AdminService,
 			}, if command == "heist tests" then "heist" elseif command == "event tests" then "events" elseif command == "hideout tests" then "hideouts" elseif command == "sting tests" then "stings" elseif command == "outfit tests" then "outfits" else command)
 		end
 		if command == "pair" then

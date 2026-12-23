@@ -7,6 +7,7 @@
 -- everything (BankService); this shows what it says, and warns before a deposit that would be
 -- flagged.
 -- v0.6 withdrawals at the same teller: clean money back out as cash on you.
+-- Wire transfers to other players have a card of their own (WireCard), and work anywhere.
 -- The hot streak's pot has a card here while there is one, collected at the same teller or at the
 -- player's crash pad (StreakController).
 -- PhoneController builds it into a page, calls shown() when the app opens and update() while it's
@@ -24,6 +25,7 @@ local StreakController = require(script.Parent.Parent.Controllers.StreakControll
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
+local WireCard = require(script.Parent.WireCard)
 
 local C = Theme.Colors
 local F = Theme.Fonts
@@ -385,9 +387,13 @@ function BankApp.build(into: Frame)
 		Parent = withdrawCard,
 	})
 
+	-- clean money to another player
+	section("Wire transfer", 7)
+	WireCard.build(list, 8, setStatus)
+
 	-- what clean money buys, and where
-	section("Spending it", 7)
-	local spend = card(8, 74)
+	section("Spending it", 9)
+	local spend = card(10, 74)
 	Theme.label({
 		Text = "Cars and paint at Pinehaven Motors, boats at the marinas and planes at the airstrip take clean money. In person.",
 		TextSize = 12,

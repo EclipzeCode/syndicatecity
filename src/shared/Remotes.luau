@@ -24,6 +24,7 @@ local FUNCTIONS = {
 	"GetBank", -- () -> BankView
 	"Deposit", -- (amount: number) -> (ok: boolean, result: DepositResult | string)
 	"Withdraw", -- (amount: number) -> (ok: boolean, err: string?)  clean money out as cash on you (v0.6)
+	"Wire", -- (userId: number, amount: number) -> (ok: boolean, err: string?)  clean money to someone in the server
 	"AnswerOffer", -- (accept: boolean) -> (ok: boolean, err: string?)  a rival buyer's offer for the load (SurpriseService)
 	-- jobs with a friend (server: PartnerService)
 	"InvitePartner", -- (userId: number) -> (ok: boolean, err: string?)  ask someone close by along on your job
@@ -60,6 +61,9 @@ local FUNCTIONS = {
 	-- public stats (server: PublicStatsService): looking up anyone who's played, and the top 100
 	"FindPlayer", -- (query: string | number) -> PlayerLookup  an exact username, or a user id
 	"GetTopPlayers", -- () -> BoardView
+	-- the owner's controls (server: AdminService)
+	"GetAdmin", -- () -> { players: { AdminRow } }?  nil for anyone who isn't an admin
+	"AdminAction", -- ("rank", userId, rankId) | ("money", userId, amount, "clean" | "dirty") -> (ok: boolean, err: string?)
 	"GetBests", -- () -> BestsCard (BestsService)
 	"AnswerHeist", -- (accept: boolean) -> (ok: boolean, err: string?)  the host's answer to a heist call (HeistService)
 	"PlanHeist", -- (action: "vehicle" | "route" | "help" | "role" | "spikes", value: string?) -> (ok: boolean, err: string?)  the heist's plan and roles (HeistService)

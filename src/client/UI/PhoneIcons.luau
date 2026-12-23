@@ -112,6 +112,15 @@ local DRAW: { [string]: Draw } = {
 		shape(h, ink, 2, 15, 7, 10, 1.5)
 		shape(h, ink, 19, 18, 7, 7, 1.5)
 	end,
+	-- a crown
+	admin = function(h, ink, hole)
+		shape(h, ink, 4, 20, 20, 5, 1.5)
+		shape(h, ink, 5, 13, 18, 8, 1)
+		for i = 0, 2 do
+			shape(h, ink, 4 + i * 7, if i == 1 then 6 else 9, 6, 6, 1, 45)
+		end
+		shape(h, hole, 12.5, 15, 3, 3, 1.5)
+	end,
 	-- a gear
 	settings = function(h, ink, hole)
 		for i = 0, 3 do
