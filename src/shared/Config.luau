@@ -1032,6 +1032,8 @@ local Config = {
 			{ Id = "vault", Name = "Use the vault" },
 		},
 		Limits = { 0, 5000, 10000, 25000 },
+		-- how often members' places on each other's maps are brought up to date (MatesService)
+		MapSeconds = 1,
 		Colors = {
 			Color3.fromRGB(214, 72, 72),
 			Color3.fromRGB(236, 150, 52),
@@ -1446,6 +1448,18 @@ local Config = {
 		BreakoutCallDelay = 8,
 		-- the most of a sentence that can be worked off in the yard (Config.Yard)
 		GoodBehaviorShare = 0.35,
+		-- someone else paying to get them out (BailService): by the seconds left, at the window by the
+		-- gate (within Reach) or, for your own syndicate, from anywhere. The syndicate's asked
+		-- AskDelay seconds after they go in, and has AskSeconds to say.
+		Bail = {
+			PerSecond = 10,
+			Min = 500,
+			Reach = 16,
+			AskDelay = 2,
+			AskSeconds = 60,
+			-- what a member who doesn't handle the money may still spend on bail in a day
+			Allowance = 10000,
+		},
 	},
 
 	-- What there is to do in Ironhold's yard (server: YardService, client: YardController, the sums
@@ -1940,6 +1954,8 @@ local Config = {
 		JailEscape = "JailEscape",
 		JailOutside = "JailOutside",
 		JailRelease = "JailRelease",
+		-- the window where anyone can post bail (BailService)
+		BailDesk = "BailDesk",
 		-- its yard (YardService): where the balls live, the balls themselves, the hoops' rims, the
 		-- workout spots (attribute Kind: a Config.Yard.Work key) and the scoreboard
 		YardBall = "YardBall",

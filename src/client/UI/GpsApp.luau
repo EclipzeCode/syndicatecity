@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local MateBlips = require(script.Parent.MateBlips)
 local Theme = require(script.Parent.Theme)
 
 local player = Players.LocalPlayer
@@ -139,6 +140,8 @@ local roadLayer: Frame
 local routeLayer: Frame
 local patrolLayer: Frame
 local placeLayer: Frame
+-- your syndicate and partners (MatesController)
+local mates: MateBlips.Layer
 local placesPanel: Frame
 local placesList: ScrollingFrame
 -- the Places list's distance labels, kept current while it's open (GpsApp.update)
@@ -859,6 +862,7 @@ function GpsApp.build(page: Frame, openFullMap: (() -> ())?)
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	placeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	patrolLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	mates = MateBlips.layer(patrolLayer, SCALE)
 	pin = Theme.new("Frame", {
 		Visible = false,
 		BackgroundColor3 = routeColor,
@@ -1114,6 +1118,7 @@ function GpsApp.update(dt: number)
 			pinFrame.Rotation = heading
 			pinFrame.Size = pinSize
 		end
+		mates.update(zoom.Scale, heading)
 		-- the N badge rides the map edge on the north side: screen up turned by the map's rotation
 		local north = math.rad(-heading)
 		compass.Position = UDim2.new(0.5, compassRadius * math.sin(north), 0.5, -compassRadius * math.cos(north))

@@ -183,10 +183,12 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 
 	-- whether the Ranks app's search and top 100 include you (server: PublicStatsService)
 	local privacy = section(list, "Privacy", 6)
-	privacy.Size = UDim2.new(1, 0, 0, 96)
+	privacy.Size = UDim2.new(1, 0, 0, 132)
 	switchRow(privacy, "In search and Top 100", "listed", 16)
 	-- whether others can ask you along on their jobs (server: PartnerService)
 	switchRow(privacy, "Job invites from players", "partners", 52)
+	-- your place on your syndicate's and partners' maps (server: MatesService)
+	switchRow(privacy, "Show me to my syndicate", "shareMap", 88)
 
 	-- hot drops and the like (server: EventService)
 	local events = section(list, "Server events", 7)

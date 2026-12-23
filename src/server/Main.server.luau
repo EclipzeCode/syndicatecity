@@ -36,6 +36,8 @@ local DealershipService = require(Services.DealershipService)
 local CrewService = require(Services.CrewService)
 local HideoutService = require(Services.HideoutService)
 local OutfitService = require(Services.OutfitService)
+local BailService = require(Services.BailService)
+local MatesService = require(Services.MatesService)
 local RobberyService = require(Services.RobberyService)
 local GuideService = require(Services.GuideService)
 local TipService = require(Services.TipService)
@@ -82,6 +84,8 @@ RunStatsService.init()
 SurpriseService.init()
 PartnerService.init()
 OutfitService.init()
+BailService.init()
+MatesService.init()
 PublicStatsService.init()
 BestsService.init()
 HeistService.init()
@@ -147,6 +151,8 @@ if game:GetService("RunService"):IsStudio() then
 				CrewService = CrewService,
 				HideoutService = HideoutService,
 				OutfitService = OutfitService,
+				BailService = BailService,
+				MatesService = MatesService,
 				RobberyService = RobberyService,
 				GuideService = GuideService,
 				TipService = TipService,

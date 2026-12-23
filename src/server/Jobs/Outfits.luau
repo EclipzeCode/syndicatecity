@@ -345,11 +345,31 @@ function Outfits.withdraw(outfit: Outfit, uid: string, amount: number, now: numb
 	end
 	outfit.treasury -= amount
 	table.insert(member.taken, { at = now, amount = amount })
-	while #member.taken > 12 do
+	while #member.taken > 24 do
 		table.remove(member.taken, 1)
 	end
 	Outfits.note(outfit, now, `<@{uid}> took out {money(amount)}.`)
 	return true, nil, amount
+end
+
+-- Pays `target`'s bail out of the treasury on `uid`'s word. It comes out of what they may take in a
+-- day; anyone can spend `allowance` this way, whatever their role.
+function Outfits.bail(outfit: Outfit, uid: string, target: string, amount: number, allowance: number, now: number): (boolean, string?)
+	local member = outfit.members[uid]
+	if not member or not outfit.members[target] then
+		return false, "They're not in your syndicate"
+	elseif amount <= 0 or outfit.treasury < amount then
+		return false, "The treasury doesn't have that much"
+	elseif Outfits.takenToday(member, now) + amount > math.max(allowance, Outfits.limit(outfit, uid)) then
+		return false, "That's more than you can spend in a day"
+	end
+	outfit.treasury -= amount
+	table.insert(member.taken, { at = now, amount = amount })
+	while #member.taken > 24 do
+		table.remove(member.taken, 1)
+	end
+	Outfits.note(outfit, now, `<@{uid}> bailed out <@{target}> for {money(amount)}.`)
+	return true, nil
 end
 
 -- Hands over what a member is owed (an approved withdrawal). Returns how much.

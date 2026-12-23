@@ -36,6 +36,13 @@ return function(helpers)
 		check("only leaders make formal offers", Outfits.mayInvite(o, "1", true) and not Outfits.mayInvite(o, "2", true) and not Outfits.mayInvite(o, "2", false))
 		check("an invite means probation", Outfits.join(o, "9", "1", false, T) and o.members["9"].role == "prospect")
 		check("a formal offer doesn't", Outfits.join(o, "10", "1", true, T) and o.members["10"].role == "member")
+		check("bail comes out of the treasury", (function()
+			local x = outfit(2)
+			x.treasury = 20000
+			local allowance = Config.Jail.Bail.Allowance
+			local paid = Outfits.bail(x, "2", "3", allowance, allowance, T)
+			return paid and x.treasury == 20000 - allowance and not Outfits.bail(x, "2", "3", 100, allowance, T) and not Outfits.bail(x, "2", "99", 100, allowance, T) and Outfits.bail(x, "1", "3", 100, allowance, T)
+		end)())
 		check("nobody joins twice", not Outfits.join(o, "10", "1", true, T))
 		check("the boss picks underbosses", Outfits.setRole(o, "1", "2", "under", T) and o.members["2"].role == "under")
 		check("an underboss doesn't", not Outfits.setRole(o, "2", "3", "under", T) and not Outfits.setRole(o, "2", "1", "member", T))
@@ -513,9 +520,70 @@ return function(helpers)
 		check("pair: so when one talks, the other has it on file", filed == 1)
 		check("pair: asked about, not named", string.find(S.view(boss).outfit.log[1].text, other.DisplayName, 1, true) == nil)
 
+		-- one of them's locked up: bail, and the map
+		local Bail, Jail, Mates = services.BailService, services.JailService, services.MatesService
+		local B = Config.Jail.Bail
+		local data = services.PlayerDataService.get(other)
+		local function lockUp(seconds)
+			data.sentence = seconds
+			Jail.jail(other)
+			task.wait(0.3)
+			return Bail.price(other)
+		end
+		local nearDesk = CollectionService:GetTagged(Config.Tags.BailDesk)[1].Position + Vector3.new(0, 3, 0)
+		teleport(boss, Vector3.new(0, 10, -160))
+		local function mate(player, who)
+			for _, one in Mates.matesOf(player) do
+				if one.userId == who.UserId then
+					return one
+				end
+			end
+			return nil
+		end
+		check("pair: they're on each other's maps", mate(boss, other) ~= nil and mate(other, boss) ~= nil and mate(boss, boss) == nil)
+		services.SettingsService.set(other, "shareMap", false)
+		check("pair: unless they'd rather not be", mate(boss, other) == nil and mate(other, boss) ~= nil)
+		services.SettingsService.set(other, "shareMap", true)
+		local price = lockUp(200)
+		check("pair: bail goes by the time left", price == 200 * B.PerSecond, price)
+		check("pair: the map shows they're in jail", mate(boss, other) and mate(boss, other).jailed == true)
+		local row = Bail.view(boss).inmates[1]
+		check("pair: on the window's list, first as one of their own", row and row.userId == other.UserId and row.price == Bail.price(other) and row.yours == true)
+		check("pair: nobody pays their own", not Bail.pay(other, other.UserId, "own", 1e9) and not Bail.pay(other, boss.UserId, "own", 1e9))
+		check("pair: nonsense is refused", not Bail.pay(boss, "x", "own", 1e9) and not Bail.pay(boss, 0 / 0, "own", 1e9) and not Bail.pay(boss, other.UserId, "free", 1e9) and not Bail.pay(boss, other.UserId, "own", 0 / 0))
+		check("pair: never more than they were shown", (select(2, Bail.pay(boss, other.UserId, "own", 100))) == "Their bail just went up")
+		Economy.take(boss, "clean", 1e12, "test")
+		check("pair: the bank has to have it", (select(2, Bail.pay(boss, other.UserId, "own", price))) == "Not enough in the bank" and Jail.isJailed(other))
+		S.debugChange(boss, function(o)
+			o.treasury = 100
+		end)
+		check("pair: so does the treasury", not Bail.pay(boss, other.UserId, "syndicate", price) and Jail.isJailed(other) and S.of(boss).treasury == 100)
+		S.debugChange(boss, function(o)
+			o.treasury = 9000
+			for _, member in o.members do
+				member.taken = {}
+			end
+		end)
+		local paidBail, whyNot = Bail.pay(boss, other.UserId, "syndicate", price)
+		local spent = 9000 - S.of(boss).treasury
+		check("pair: out on the syndicate's money, from anywhere", paidBail and not Jail.isJailed(other) and data.sentence == 0 and spent > 0 and spent <= price, whyNot or spent)
+		check("pair: once is enough", (select(2, Bail.pay(boss, other.UserId, "syndicate", price))) == "They're already out")
+		price = lockUp(200)
+		Economy.grant(boss, "clean", 5000, "test")
+		check("pair: or on their own", Bail.pay(boss, other.UserId, "own", price) and not Jail.isJailed(other) and Economy.balance(boss, "clean") < 5000 and S.of(boss).treasury == 9000 - spent)
+
 		check("pair: handing it over", S.act(boss, "transfer", otherId) and Outfits.boss(S.of(boss)) == otherId)
 		check("pair: and leaving", S.act(boss, "leave") and S.of(boss) == nil and S.of(other).members[bossId] == nil)
 		check("pair: the last one ends it", S.act(other, "dissolve") and S.of(other) == nil)
+
+		-- strangers now
+		check("pair: strangers aren't on the map", mate(boss, other) == nil and mate(other, boss) == nil)
+		price = lockUp(100)
+		Economy.grant(boss, "clean", 5000, "test")
+		check("pair: a stranger's bail is paid at the window", (select(2, Bail.pay(boss, other.UserId, "own", price))) == "Pay at the window outside the jail")
+		teleport(boss, nearDesk)
+		task.wait(0.5)
+		check("pair: with their own money", not Bail.pay(boss, other.UserId, "syndicate", price) and Bail.pay(boss, other.UserId, "own", price) and not Jail.isJailed(other))
 		for _, player in { boss, other } do
 			Evidence.debugClear(player)
 		end

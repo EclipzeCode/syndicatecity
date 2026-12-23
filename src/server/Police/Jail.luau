@@ -47,6 +47,11 @@ function Jail.offer(reputation: { [string]: number }, seconds: number, cfg: Conf
 	}
 end
 
+-- What it costs someone else to get a player out with `seconds` left: to the nearest $50.
+function Jail.bail(seconds: number, cfg: { PerSecond: number, Min: number }): number
+	return math.max(cfg.Min, math.floor(seconds * cfg.PerSecond / 50 + 0.5) * 50)
+end
+
 -- "3:05"
 function Jail.clock(seconds: number): string
 	local s = math.max(0, math.ceil(seconds))

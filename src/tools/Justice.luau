@@ -305,6 +305,11 @@ function Justice.build(map: Instance, kit)
 	arm:SetAttribute("Note", "the arm stays up; the gate is shut")
 	end
 
+	-- where bail's posted (BailService): the booth's window, on the side people walk up to
+	local desk = kit.counter(jail, "Bail window", Config.Tags.BailDesk, JAIL * Vector3.new(20, 0.45, gz - 36), "Post bail", rgb(255, 204, 51))
+	desk.Name = "BailWindow"
+	sign(jail, JAIL, Vector3.new(20, 9.6, gz - 31.4), Vector2.new(6.4, 1.8), "BAIL", NAVY, rgb(255, 204, 51))
+
 	-- two cell blocks just inside the front, either side of the walk in from the gate
 	for _, sx in { -1, 1 } do
 		local cx = sx * 98

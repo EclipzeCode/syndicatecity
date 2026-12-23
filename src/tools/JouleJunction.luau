@@ -131,8 +131,8 @@ function JouleJunction.roads(plan)
 	end
 end
 
--- (`heightsOnly`: just Joule Heights, for MapBuilder.rebuildHeights)
-function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
+-- (`heightsOnly`: just Joule Heights, for MapBuilder.rebuildHeights; `townOnly`: all but it)
+function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?, townOnly: boolean?)
 	local town = Instance.new("Folder")
 	town.Name = "JouleJunction"
 	local part = kit.part
@@ -1426,13 +1426,14 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 		rows(3, 5, { "Midrise", blush, "Office", cream }, { "Office", sage, "Midrise", mist })
 		garden(4, 5)
 		tower(5, 5, "HertzHouse", "TowerSlant", 1.05, rgb(236, 220, 200), copper)
-		kit.parkingBlock(town, X[6], Z[5], X[7], Z[6])
+		rows(6, 5, { "ShopTall", stone, "Shop", blush, "ShopTall", mist }, { "Shop", cream, "Shop", sage, "Shop", blush })
 		task.wait()
 		rows(2, 5, { "Midrise", mist, "Midrise", cream }, { "Midrise", blush, "Office", stone })
 		rows(2, 6, { "Shop", cream, "ShopTall", sage, "Shop", blush }, { "Shop", mist, "Shop", cream, "Shop", sage })
 		garden(6, 1)
-		rows(4, 6, { "ShopTall", stone, "Shop", blush, "ShopTall", mist }, { "Shop", cream, "Shop", sage, "Shop", blush })
-		rows(5, 6, { "Office", cream, "Midrise", sage }, { "Midrise", cream, "Midrise", mist })
+		-- the parking lot (and its car kiosk) next door to Joule Exotics, and the garage on its other side
+		kit.parkingBlock(town, X[4], Z[6], X[5], Z[7])
+		kit.chopShop(town, X[5], Z[6], X[6], Z[7], "Joule auto repair")
 		tower(6, 6, "WattHouse", "TowerTwist", 0.8, rgb(226, 232, 236), rgb(98, 164, 144))
 		task.wait()
 		seafront()
@@ -1469,6 +1470,9 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?)
 		kit.flush(town, map)
 	end
 
+	if townOnly then
+		return
+	end
 	-- (v0.10) Joule Heights, in a folder of its own
 	town = Instance.new("Folder")
 	town.Name = "JouleHeights"

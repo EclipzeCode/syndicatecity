@@ -471,7 +471,7 @@ function DealershipService.init()
 	end
 	Remotes.func("BuyMod").OnServerInvoke = function(player: Player, carType: unknown, mod: unknown)
 		if not DealershipService.isAt(player, Config.Tags.ChopShop) then
-			return false, "Mods are fitted at the back-lot garage in Pinehaven"
+			return false, "Mods are fitted at a repair shop: Pinehaven or Joule Junction"
 		end
 		return DealershipService.buyMod(player, carType, mod)
 	end

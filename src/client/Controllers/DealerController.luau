@@ -627,7 +627,7 @@ function DealerController.open(which: Mode, at: BasePart?)
 	local shop = at and (at:GetAttribute("Shop") :: string?)
 	local lot = at and (at:GetAttribute("Lot") :: string?)
 	shopLabel.Text = string.upper(
-		if which == "garage" then "Back-lot garage"
+		if which == "garage" then "Auto repair"
 			elseif which == "craft" then lot or "Office"
 			elseif which == "kiosk" then lot or "Parking"
 			else shop or Config.Dealership.DefaultShop

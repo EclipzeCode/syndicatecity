@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GpsApp = require(script.Parent.GpsApp)
+local MateBlips = require(script.Parent.MateBlips)
 local Theme = require(script.Parent.Theme)
 
 local player = Players.LocalPlayer
@@ -40,6 +41,7 @@ local routeLayer: Frame
 local zoneLayer: Frame
 local zoneShown: GpsApp.Zone? = nil
 local pinLayer: Frame
+local mates: MateBlips.Layer
 local arrow: TextLabel
 local targetPin: Frame
 local subtitle: TextLabel
@@ -238,6 +240,7 @@ local function update(dt: number)
 	for _, pinButton in placePins do
 		pinButton.Size = UDim2.fromOffset(24 / zoom, 24 / zoom)
 	end
+	mates.update(zoom, 0)
 	local area = GpsApp.zone()
 	if area ~= zoneShown then
 		zoneShown = area
@@ -383,6 +386,7 @@ function FullMap.init()
 	zoneLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	routeLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
 	pinLayer = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = world })
+	mates = MateBlips.layer(pinLayer, SCALE)
 	targetPin = Theme.new("Frame", {
 		Visible = false,
 		BackgroundColor3 = C.Dropoff,

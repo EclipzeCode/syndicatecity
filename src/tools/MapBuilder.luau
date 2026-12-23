@@ -4033,7 +4033,7 @@ end
 
 -- The back-lot garage: a scruffy workshop with its door to the edge of town, where the illegal
 -- mods are fitted. No sign that says so.
-local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1: number)
+local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1: number, name: string?)
 	local sx, sz = blockBase(parent, x0, z0, x1, z1)
 	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
 	treeStrip(parent, Vector3.new(cx - sx / 2 + 12, SIDEWALK_TOP, cz), 14, sz - 20, 40)
@@ -4081,7 +4081,7 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 	)
 	end
 	garage.Parent = parent
-	counter(parent, "Back-lot garage", Config.Tags.ChopShop, Vector3.new(bx + depth / 2 + 7, SIDEWALK_TOP, cz), "Garage", Color3.fromRGB(255, 120, 70))
+	counter(parent, name or "Back-lot garage", Config.Tags.ChopShop, Vector3.new(bx + depth / 2 + 7, SIDEWALK_TOP, cz), "Garage", Color3.fromRGB(255, 120, 70))
 	-- oil stains out front
 	for i = -1, 1 do
 		part(parent, {
@@ -4778,6 +4778,7 @@ local function builderKit()
 		nightWindows = nightWindows,
 		displayCar = displayCar,
 		counter = counter,
+		chopShop = chopShop,
 		cameraMount = cameraMount,
 		container = container,
 		crateStack = crateStack,
@@ -4848,6 +4849,18 @@ function MapBuilder.rebuildHeights()
 		old:Destroy()
 	end
 	JouleJunction.build(map, builderKit(), true)
+end
+
+-- Rebuilds Joule Junction itself (not the Heights) in the finished map.
+function MapBuilder.rebuildJunction()
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("JouleJunction")
+	if old then
+		old:Destroy()
+	end
+	defineRoads()
+	JouleJunction.build(map, builderKit(), false, true)
 end
 
 -- v0.10 Rebuilds just Pinehaven's detail (Tools.PinehavenDetail) in the finished map.

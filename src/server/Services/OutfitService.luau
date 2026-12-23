@@ -170,6 +170,18 @@ local function membersHere(id: string): { Player }
 	return out
 end
 
+-- Everyone in the player's outfit who's in this server, them included.
+function OutfitService.members(player: Player): { Player }
+	local outfit = OutfitService.of(player)
+	local out = {}
+	for _, other in if outfit then membersHere(outfit.id) else {} do
+		if (outfit :: Outfit).members[uidOf(other)] then
+			table.insert(out, other)
+		end
+	end
+	return out
+end
+
 local function tell(id: string, text: string, leadersOnly: boolean?, except: Player?)
 	local outfit = known[id]
 	for _, player in membersHere(id) do
@@ -603,6 +615,26 @@ local function take(player: Player, id: string, amount: number): (boolean, strin
 		tell(id, `{player.DisplayName} wants to take out {money(amount)}. It needs a second leader.`, true, player)
 	end
 	return ok, why
+end
+
+-- `target`'s bail, out of the treasury (BailService). Yields.
+function OutfitService.payBail(player: Player, target: Player, amount: number): (boolean, string?)
+	local id = OutfitService.idOf(player)
+	local ok, why = change(id, function(o)
+		return Outfits.bail(o, uidOf(player), uidOf(target), amount, Config.Jail.Bail.Allowance, os.time())
+	end)
+	if ok then
+		tell(id, `{player.DisplayName} bailed out {target.DisplayName} with {money(amount)} from the treasury.`, false, player)
+	end
+	return ok, why
+end
+
+-- The same money back again, when it wasn't needed after all.
+function OutfitService.returnBail(player: Player, amount: number)
+	change(OutfitService.idOf(player), function(o)
+		o.treasury += amount
+		return true
+	end)
 end
 
 local function start(player: Player, outfit: Outfit, kindId: unknown): (boolean, string?)

@@ -213,9 +213,22 @@ function JailService.jail(player: Player, knockedOut: boolean?, line: string?)
 	end)
 end
 
--- Lets the player out: at the front of the station when they've served their time, out the back
--- when a syndicate gets them out.
-function JailService.release(player: Player, how: "served" | "breakout")
+local releasedListeners: { (Player) -> any } = {}
+
+-- Calls `listener(player)` each time a player gets out, whichever way.
+function JailService.onReleased(listener: (Player) -> any)
+	table.insert(releasedListeners, listener)
+end
+
+local function released(player: Player)
+	for _, listener in releasedListeners do
+		task.spawn(listener, player)
+	end
+end
+
+-- Lets the player out: at the front of the station when they've served their time or had their bail
+-- paid (`line`: what they're told), out the back when a syndicate gets them out.
+function JailService.release(player: Player, how: "served" | "breakout" | "bail", line: string?)
 	local data = PlayerDataService.get(player)
 	inmates[player] = nil
 	offers[player] = nil
@@ -227,12 +240,29 @@ function JailService.release(player: Player, how: "served" | "breakout")
 	if how == "breakout" then
 		moveTo(player, TAGS.JailOutside)
 		notice:FireClient(player, "free", "A van's waiting out back. Nobody saw a thing.")
+	elseif how == "bail" then
+		moveTo(player, TAGS.JailRelease)
+		notice:FireClient(player, "free", line or "Your bail's been paid.")
 	else
 		moveTo(player, TAGS.JailRelease)
 		notice:FireClient(player, "free", "You've done your time. Stay out of trouble.")
 		Analytics.event(player, "JailServed")
 	end
 	PoliceService.grace(player, Config.Interrogation.GraceSeconds)
+	released(player)
+end
+
+-- Somebody paid (BailService).
+function JailService.bailOut(player: Player, line: string)
+	if inmates[player] then
+		JailService.release(player, "bail", line)
+	end
+end
+
+-- Seconds the player still has to serve.
+function JailService.left(player: Player): number
+	local data = PlayerDataService.get(player)
+	return if data and inmates[player] then data.sentence else 0
 end
 
 -- Through the drain. Returns whether they got out (`roll` is for tests).
@@ -257,6 +287,7 @@ function JailService.escape(player: Player, roll: number?): (boolean, string)
 	HeatService.raiseTo(player, CFG.EscapeHeat)
 	setAttributes(player)
 	push(player)
+	released(player)
 	Analytics.event(player, "JailEscape", 1, { "out" })
 	notice:FireClient(player, "escaped", `You're out, and every cop is looking for you. Lie low for {Jail.clock(CFG.EscapeClearSeconds)}.`)
 	return true, "out"

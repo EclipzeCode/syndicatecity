@@ -1,6 +1,7 @@
 --!strict
 -- A small yes-or-no card under the run tracker, with the time left to answer: a rival buyer's offer
--- (SurpriseController), or an invite along on a job (PartnerController). Out of the way, since the
+-- (SurpriseController), an invite along on a job (PartnerController), or bail for one of your own
+-- (BailController, with a second way to say yes: `alt`, on U or D-pad down). Out of the way, since the
 -- player is usually driving, and ignoring it is fine. Answered with the buttons, or Y and N (D-pad
 -- right and left on a gamepad).
 --
@@ -23,10 +24,12 @@ export type Ask = {
 	body: string,
 	accept: string,
 	decline: string,
+	-- another way to say yes, on a button of its own
+	alt: string?,
 	-- workspace:GetServerTimeNow() when it goes away, and how long it had altogether
 	expiresAt: number,
 	seconds: number,
-	onAnswer: (accept: boolean) -> (),
+	onAnswer: (accept: boolean, alt: boolean?) -> (),
 }
 
 local AskCard = {}
@@ -37,6 +40,7 @@ local body: TextLabel
 local timer: Frame
 local acceptButton: TextButton
 local declineButton: TextButton
+local altButton: TextButton
 local context: InputContext
 -- by who's asking; the one on screen, and the rest in the order they came
 local asks: { [string]: Ask } = {}
@@ -50,14 +54,16 @@ local function refreshButtons()
 		return
 	end
 	local input = UserInputService.PreferredInput
-	local yes, no = "", ""
+	local yes, no, other = "", "", ""
 	if input == Enum.PreferredInput.KeyboardAndMouse then
-		yes, no = "  [Y]", "  [N]"
+		yes, no, other = "  [Y]", "  [N]", "  [U]"
 	elseif input == Enum.PreferredInput.Gamepad then
-		yes, no = "  (D-pad →)", "  (D-pad ←)"
+		yes, no, other = "  (D-pad →)", "  (D-pad ←)", "  (D-pad ↓)"
 	end
 	acceptButton.Text = ask.accept .. yes
 	declineButton.Text = ask.decline .. no
+	altButton.Text = (ask.alt or "") .. other
+	altButton.Visible = ask.alt ~= nil
 end
 
 local function refresh()
@@ -75,10 +81,10 @@ local function refresh()
 	refreshButtons()
 end
 
-local function answer(accept: boolean)
+local function answer(accept: boolean, alt: boolean?)
 	local ask = shown
-	if ask then
-		ask.onAnswer(accept)
+	if ask and not (alt and not ask.alt) then
+		ask.onAnswer(accept, alt)
 	end
 end
 
@@ -113,7 +119,7 @@ local function button(layoutOrder: number, name: string, color: Color3, textColo
 	})
 end
 
-local function action(name: string, keys: { Enum.KeyCode }, accept: boolean)
+local function action(name: string, keys: { Enum.KeyCode }, accept: boolean, alt: boolean?)
 	local inputAction = Instance.new("InputAction")
 	inputAction.Name = name
 	inputAction.Type = Enum.InputActionType.Bool
@@ -125,7 +131,7 @@ local function action(name: string, keys: { Enum.KeyCode }, accept: boolean)
 	inputAction.Pressed:Connect(function()
 		-- not while typing in the chat or a search box
 		if not UserInputService:GetFocusedTextBox() then
-			answer(accept)
+			answer(accept, alt)
 		end
 	end)
 	inputAction.Parent = context
@@ -179,6 +185,14 @@ function AskCard.init()
 	})
 	acceptButton = button(1, "Accept", C.Accent, C.OnAccent, row)
 	declineButton = button(2, "Decline", C.PanelRaised, C.Text, row)
+	-- (under them, the width of both)
+	altButton = button(1, "Alt", C.PanelRaised, C.Text, card)
+	altButton.Size = UDim2.new(1, 0, 0, 34)
+	altButton.LayoutOrder = 5
+	altButton.Visible = false
+	altButton.Activated:Connect(function()
+		answer(true, true)
+	end)
 	acceptButton.Activated:Connect(function()
 		answer(true)
 	end)
@@ -190,6 +204,7 @@ function AskCard.init()
 	context.Name = "AskCard"
 	context.Enabled = false
 	action("Accept", { Enum.KeyCode.Y, Enum.KeyCode.DPadRight }, true)
+	action("Alt", { Enum.KeyCode.U, Enum.KeyCode.DPadDown }, true, true)
 	action("Decline", { Enum.KeyCode.N, Enum.KeyCode.DPadLeft }, false)
 	context.Parent = gui
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshButtons)

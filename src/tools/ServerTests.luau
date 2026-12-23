@@ -1492,7 +1492,7 @@ local function pinehavenTests(services)
 		pinehavenCounters += if part:GetAttribute("Shop") == nil then 1 else 0
 	end
 	check("it has a dealership counter", pinehavenCounters == 1, pinehavenCounters)
-	check("and a back-lot garage", #CollectionService:GetTagged(Config.Tags.ChopShop) == 1)
+	check("and a back-lot garage, with another in Joule Junction", #CollectionService:GetTagged(Config.Tags.ChopShop) == 2)
 	local vendor = false
 	for _, spot in CollectionService:GetTagged(Config.Tags.Vendor) do
 		vendor = vendor or spot.Name == "Pinehaven backstreet"
@@ -2106,6 +2106,12 @@ local function jailTests(services, player)
 	task.wait(0.2)
 	check("an escapee caught again goes straight back to jail", Jail.isJailed(player) and Interrogator.debugSession(player) == nil)
 	check("with the time doubled", data.sentence >= 400 - 2 and data.sentence <= 400 and data.escaped == 0, data.sentence)
+
+	-- bail (two players' worth of it: ServerTestsOutfits.pairTests)
+	local JailRules = require(ServerScriptService.Server.Police.Jail)
+	check("bail has a floor, and rounds to fifties", JailRules.bail(1, J.Bail) == J.Bail.Min and JailRules.bail(123, J.Bail) == 1250, JailRules.bail(123, J.Bail))
+	check("there's a window to pay it at, outside the walls", #CollectionService:GetTagged(Config.Tags.BailDesk) == 1)
+	check("nobody can bail themselves", not services.BailService.pay(player, player.UserId, "own", 1e9) and #services.BailService.view(player).inmates == 0)
 
 	-- served
 	data.sentence = 1
@@ -3462,7 +3468,7 @@ local function polishTests(services, player)
 		kinds[value:GetAttribute("Kind")] = (kinds[value:GetAttribute("Kind")] or 0) + 1
 	end
 	check("the GPS knows the places worth driving to", places ~= nil and kinds.gas == 3 and kinds.bank == 1 and kinds.police == 1 and kinds.jail == 1
-		and (kinds.market or 0) >= 4 and kinds.dealer == 2 and kinds.garage == 1 and kinds.motel == 1, kinds.gas)
+		and (kinds.market or 0) >= 4 and kinds.dealer == 2 and kinds.garage == 2 and kinds.motel == 1, kinds.gas)
 
 	local I = services.ImpactService
 	check("a slow car doesn't hurt", I.damageFor(Config.Impact.KnockSpeed - 1) == 0)

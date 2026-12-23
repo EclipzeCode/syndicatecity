@@ -49,6 +49,8 @@ local FUNCTIONS = {
 	"Interrogate", -- (action: "choose" | "answer" | "done", value: string) -> InterrogationView?
 	-- the jail (server: JailService): the view, or taking the syndicate's breakout offer
 	"Jail", -- (action: "view" | "breakout", how: "fee" | "debt" | "decline") -> JailView? | (ok: boolean, err: string?)
+	-- bail (server: BailService): who's inside and what it costs, or paying it
+	"Bail", -- ("view") -> BailView | ("pay", userId, "own" | "syndicate", most: number) -> (ok: boolean, err: string?)
 	-- v0.4 M5 (server: CrewService): the crash pad, perks and lieutenant positions, and acting on them
 	"GetCrew", -- () -> CrewView
 	"CrewAction", -- ("rent", placeId, "clean" | "dirty") | ("accept" | "decline", syndicateId) | ("quit") -> (ok: boolean, err: string?)
@@ -100,6 +102,8 @@ local EVENTS = {
 	-- server: ("aim", on) | ("shoot", power, look) | ("drop") | ("rep", onBeat) | ("stop") the jail's yard (YardService)
 	"Yard",
 	"ClientReady", -- client -> server: () every controller has started (the player's ClientReady attribute; the tests check it)
+	"BailAsk", -- server -> client: (ask: { userId, name, price, … } | { userId, out }) someone in your syndicate went in, or got out
+	"MatesUpdate", -- server -> client: ({ Mate }) where your syndicate and your partners are (MatesService)
 	"JailUpdate", -- server -> client: (view: JailView?) in jail (with a breakout offer, when one's made), or out (nil)
 }
 
