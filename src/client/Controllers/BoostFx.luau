@@ -24,7 +24,6 @@ local PIPES: { [string]: { at: { Vector3 }, electric: boolean? } } = {
 }
 
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local FIRE = "rbxasset://textures/particles/fire_main.dds"
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 
 local function sequence(...: number): NumberSequence
@@ -92,7 +91,7 @@ local function build(car: Model, chassis: BasePart): Fx
 		-- (Back of an attachment is +Z: out behind the car)
 		local flame = Instance.new("ParticleEmitter")
 		flame.Name = "BoostFlame"
-		flame.Texture = FIRE
+		flame.Texture = SMOKE
 		flame.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 206, 255)),
 			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 90)),
@@ -103,8 +102,8 @@ local function build(car: Model, chassis: BasePart): Fx
 		end
 		flame.LightEmission = 1
 		flame.LightInfluence = 0
-		flame.Size = sequence(0, 1.5, 0.4, 1.2, 1, 0)
-		flame.Transparency = sequence(0, 0.1, 0.6, 0.35, 1, 1)
+		flame.Size = sequence(0, 0.9, 0.3, 1.15, 1, 0.2)
+		flame.Transparency = sequence(0, 0.35, 0.6, 0.6, 1, 1)
 		flame.Lifetime = NumberRange.new(0.12, 0.24)
 		flame.Speed = NumberRange.new(12, 20)
 		flame.SpreadAngle = Vector2.new(6, 6)

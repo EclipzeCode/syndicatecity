@@ -108,7 +108,7 @@ local edgeList: { { a: string, b: string, kind: string } } = {}
 local mapBuilt = false
 -- what the map is drawn from, kept so the full-screen map can draw it too
 local areaList: { Area } = {}
-local labelList: { { text: string, position: Vector3 } } = {}
+local labelList: { { text: string, position: Vector3, small: boolean } } = {}
 -- a waypoint the player set on the full map: its color
 local WAYPOINT_COLOR = Color3.fromRGB(255, 255, 255)
 
@@ -274,9 +274,9 @@ local function drawBase(layer: Instance)
 	end
 	for _, label in labelList do
 		Theme.label({
-			Text = string.upper(label.text),
-			Font = F.Heavy,
-			TextSize = 26,
+			Text = if label.small then label.text else string.upper(label.text),
+			Font = if label.small then F.Bold else F.Heavy,
+			TextSize = if label.small then 17 else 26,
 			TextColor3 = C.Text,
 			TextStrokeTransparency = 0.4,
 			TextXAlignment = Enum.TextXAlignment.Center,
@@ -323,8 +323,8 @@ local function buildMap()
 		for _, value in published:GetChildren() do
 			local kind = value:GetAttribute("Kind")
 			local text = value:GetAttribute("Text")
-			if value:IsA("Vector3Value") and kind == "label" and typeof(text) == "string" then
-				table.insert(labelList, { text = text, position = value.Value })
+			if value:IsA("Vector3Value") and (kind == "label" or kind == "place") and typeof(text) == "string" then
+				table.insert(labelList, { text = text, position = value.Value, small = kind == "place" })
 				continue
 			end
 			local size = value:GetAttribute("Size")
