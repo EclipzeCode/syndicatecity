@@ -193,12 +193,33 @@ local function vehicleOf(instance: Instance): Model?
 	return nil
 end
 
+-- An unseen part the size of what's being felt for (GetPartsInPart needs one in the world).
+local feelerPart: Part? = nil
+local function feeler(): Part
+	local p = feelerPart
+	if not p or not p.Parent then
+		p = Instance.new("Part")
+		p.Name = "CrashFeeler"
+		p.Anchored = true
+		p.Transparency = 1
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		p.Parent = workspace
+		feelerPart = p
+	end
+	return p :: Part
+end
+
 -- What the car just hit: "car" (and which car), "nature", "building", or nil for nothing solid
 -- (a hard landing, a person), and the part it hit.
 local function classifyHit(fx: CarSound): (string?, Model?, BasePart?)
 	local chassis = fx.chassis
 	overlapParams.FilterDescendantsInstances = { fx.car }
-	local parts = workspace:GetPartBoundsInBox(chassis.CFrame, chassis.Size + Vector3.new(5, 1, 5), overlapParams)
+	-- (by what's really there: a gas station canopy's box takes in the whole forecourt under it, so
+	-- a hard turn between the pumps used to count as hitting the roof)
+	local reach = feeler()
+	reach.Size = chassis.Size + Vector3.new(5, 1, 5)
+	reach.CFrame = chassis.CFrame
+	local parts = workspace:GetPartsInPart(reach, overlapParams)
 	-- anything that doesn't reach above the bottom of the body is driven over, not hit
 	local floor = chassis.Position.Y - chassis.Size.Y / 2 + 0.5
 	local found: string?, foundPart: BasePart? = nil, nil

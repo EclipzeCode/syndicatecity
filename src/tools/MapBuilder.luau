@@ -38,6 +38,7 @@ local MapRooms = require(script.Parent.MapRooms)
 local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local Drylands = require(script.Parent.Drylands)
+local Curbs = require(script.Parent.Curbs)
 local CarKiosks = require(script.Parent.CarKiosks)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
@@ -2647,6 +2648,49 @@ local function restStopCanopy(parent: Instance)
 	end
 end
 
+-- The rest stop's way in and way out, from its lot to the highway's edge.
+local function restStopWays(south: Instance, lot: CFrame)
+	for _, x in { -40, 40 } do
+		local way = part(south, {
+			Name = "RestStopWay",
+			Size = Vector3.new(30, 0.6, 19.4),
+			CFrame = lot * CFrame.new(x, -0.11, -48 - 9.7),
+			Color = Palette.AsphaltLight,
+			CastShadow = false,
+		})
+		way:SetAttribute("Curb", true)
+	end
+end
+
+-- The motel's three parking bays, painted lines and a wheel stop each. The car kiosk beside them
+-- (Tools.CarKiosks) sets players' cars down in them, facing -Z, out toward the road.
+local function motelBays(south: Instance)
+	for i = 1, 3 do
+		local x, z = -10 + (i - 1) * 22, 232
+		local paint = { Color = Palette.LineWhite, CanCollide = false, CanQuery = false, CastShadow = false }
+		for _, side in { -1, 1 } do
+			local line = table.clone(paint)
+			line.Name = "BayLine"
+			line.Size = Vector3.new(0.5, 0.06, 21)
+			line.Position = Vector3.new(x + side * 7, ROAD_TOP + 0.03, z + 0.5)
+			part(south, line)
+		end
+		local back = table.clone(paint)
+		back.Name = "BayLine"
+		back.Size = Vector3.new(14.5, 0.06, 0.5)
+		back.Position = Vector3.new(x, ROAD_TOP + 0.03, z + 11)
+		part(south, back)
+		-- a concrete wheel stop just inside the head of the bay
+		part(south, {
+			Name = "WheelStop",
+			Size = Vector3.new(7, 0.5, 0.9),
+			Position = Vector3.new(x, ROAD_TOP + 0.25, z + 12.4),
+			Color = Palette.Curb,
+			CanCollide = false,
+		})
+	end
+end
+
 local function buildSouthStrip(map: Instance)
 	local south = Instance.new("Folder")
 	south.Name = "SouthStrip"
@@ -2746,74 +2790,7 @@ local function buildSouthStrip(map: Instance)
 	end
 	spawn.Parent = south
 
-	-- the parking bays players take their cars from: painted lines and a little sign at the head
-	-- of each bay saying what's parked there. The tagged pad itself is invisible (VehicleService
-	-- sets the car down on it, facing -Z, out toward the road).
-	for i, vehicleType in { "Sedan", "Sedan", "Van" } do
-		local x, z = -10 + (i - 1) * 22, 232
-		local pad = part(south, {
-			Name = `{vehicleType}Spawn`,
-			Size = Vector3.new(12, 0.2, 20),
-			Position = Vector3.new(x, ROAD_TOP + 0.1, z),
-			Color = Palette.CarSpawn,
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CastShadow = false,
-		})
-		pad:SetAttribute("VehicleType", vehicleType)
-		CollectionService:AddTag(pad, Config.Tags.CarSpawn)
-		local paint = { Color = Palette.LineWhite, CanCollide = false, CanQuery = false, CastShadow = false }
-		for _, side in { -1, 1 } do
-			local line = table.clone(paint)
-			line.Name = "BayLine"
-			line.Size = Vector3.new(0.5, 0.06, 21)
-			line.Position = Vector3.new(x + side * 7, ROAD_TOP + 0.03, z + 0.5)
-			part(south, line)
-		end
-		local back = table.clone(paint)
-		back.Name = "BayLine"
-		back.Size = Vector3.new(14.5, 0.06, 0.5)
-		back.Position = Vector3.new(x, ROAD_TOP + 0.03, z + 11)
-		part(south, back)
-		-- a concrete wheel stop just inside the head of the bay
-		part(south, {
-			Name = "WheelStop",
-			Size = Vector3.new(7, 0.5, 0.9),
-			Position = Vector3.new(x, ROAD_TOP + 0.25, z + 12.4),
-			Color = Palette.Curb,
-			CanCollide = false,
-		})
-		local post = part(south, {
-			Name = "BaySignPost",
-			Size = Vector3.new(0.35, 5.5, 0.35),
-			Position = Vector3.new(x, ROAD_TOP + 2.75, z + 14.2),
-			Color = Palette.Roof,
-		})
-		local board = part(south, {
-			Name = "BaySign",
-			Size = Vector3.new(4.6, 1.8, 0.2),
-			Position = post.Position + Vector3.new(0, 2.2, -0.3),
-			Color = Color3.fromRGB(32, 60, 112),
-		})
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = Enum.NormalId.Front
-		gui.CanvasSize = Vector2.new(230, 90)
-		gui.LightInfluence = 0
-		gui.Parent = board
-		local text = Instance.new("TextLabel")
-		text.Size = UDim2.fromScale(1, 1)
-		text.BackgroundTransparency = 1
-		text.Text = string.upper(vehicleType)
-		text.Font = Enum.Font.GothamBlack
-		text.TextScaled = true
-		text.TextColor3 = Color3.fromRGB(240, 244, 250)
-		local pad2 = Instance.new("UIPadding")
-		pad2.PaddingTop = UDim.new(0.18, 0)
-		pad2.PaddingBottom = UDim.new(0.18, 0)
-		pad2.Parent = text
-		text.Parent = gui
-	end
+	motelBays(south)
 
 	-- gas station: canopy over the pumps, shop 50 studs behind it
 	local gasTemplate = buildingTemplate("GasStation")
@@ -2902,7 +2879,7 @@ local function buildSouthStrip(map: Instance)
 		Color = Palette.AsphaltLight,
 		CastShadow = false,
 	})
-	restLot:SetAttribute("NeedsDriveway", true)
+	restStopWays(south, restLot.CFrame)
 	local restStop = building(south, Vector3.new(-1950, ROAD_TOP, 630), Vector3.new(40, 14, 20), Palette.Buildings[5], Vector3.new(0, 0, -1))
 	nightWindows(restStop, true)
 	darkShop(restStop)
@@ -4215,10 +4192,14 @@ local function chopShop(parent: Instance, x0: number, z0: number, x1: number, z1
 	local _ = sx
 end
 
--- A gas station: a forecourt with two pumps and a little shop at the back.
+-- The gas station's corner of town: the grocery and (PinehavenDetail) the diner stand side by side
+-- along the north edge, fronts to the south; the pumps are in front of the grocery and the diner's
+-- parking in front of it, with a planted edge along the south street and a way in on three sides.
+-- GasStations swaps the pumps and canopy for its own.
 local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number, z1: number)
 	local sx, sz = blockBase(parent, x0, z0, x1, z1)
 	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local top = SIDEWALK_TOP + 0.2
 	local lot = part(parent, {
 		Name = "GasLot",
 		Size = Vector3.new(sx - 6, 0.2, sz - 6),
@@ -4227,28 +4208,55 @@ local function pinehavenGas(parent: Instance, x0: number, z0: number, x1: number
 		CastShadow = false,
 	})
 	lot:SetAttribute("Surface", "paved")
+	local px, pz = cx - 27, cz + 16
 	for _, dx in { -18, 18 } do
-		fuelPump(parent, Vector3.new(cx + dx, SIDEWALK_TOP + 0.2, cz + 10), Vector3.new(0, 0, -1))
+		fuelPump(parent, Vector3.new(px + dx, top, pz), Vector3.new(0, 0, 1))
 	end
 	part(parent, {
 		Name = "Canopy",
 		Size = Vector3.new(56, 1.6, 26),
-		Position = Vector3.new(cx, SIDEWALK_TOP + 16, cz + 10),
+		Position = Vector3.new(px, SIDEWALK_TOP + 16, pz),
 		Color = Palette.PoliceWhite,
 	})
 	for _, dx in { -24, 24 } do
 		part(parent, {
 			Name = "Pillar",
 			Size = Vector3.new(1.6, 15, 1.6),
-			Position = Vector3.new(cx + dx, SIDEWALK_TOP + 7.5, cz + 10),
+			Position = Vector3.new(px + dx, SIDEWALK_TOP + 7.5, pz),
 			Color = Palette.Sidewalk,
 		})
 	end
-	canopyGlow(parent, CFrame.new(cx, SIDEWALK_TOP + 15.2, cz + 10), Vector2.new(56, 26), true)
-	local shop = building(parent, Vector3.new(cx, SIDEWALK_TOP, cz + sz / 2 - 19), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, -1), Vector2.new(sx - 12, 34))
+	canopyGlow(parent, CFrame.new(px, SIDEWALK_TOP + 15.2, pz), Vector2.new(56, 26), true)
+	local shop = building(parent, Vector3.new(cx - 36, SIDEWALK_TOP, cz - 53), Vector3.new(34, 12, 20), Palette.Buildings[2], Vector3.new(0, 0, 1), Vector2.new(sx - 12, 34))
 	nightWindows(shop, true)
 	darkShop(shop)
-	doorLight(parent, Vector3.new(cx, SIDEWALK_TOP + 8.6, cz + sz / 2 - 33))
+	doorLight(parent, Vector3.new(cx - 36, SIDEWALK_TOP + 8.6, cz - 36))
+	-- the ways in: the asphalt runs out over the sidewalk, with a ramp down to the street
+	local STONE = Palette.AsphaltLight
+	for _, way in { { cx - 8, z1 - STREET_WIDTH / 2, 0, 28 }, { x0 + STREET_WIDTH / 2, cz - 16, -90, 24 }, { x1 - STREET_WIDTH / 2, cz + 6, 90, 28 } } do
+		local frame = CFrame.new(way[1], 0, way[2]) * CFrame.Angles(0, math.rad(way[3]), 0) -- +Z is out
+		part(parent, { Name = "Apron", Size = Vector3.new(way[4], 0.24, 3.4), CFrame = frame * CFrame.new(0, top - 0.12, -1.7), Color = STONE, CastShadow = false })
+		local ramp = Instance.new("WedgePart")
+		ramp.Name = "Apron"
+		ramp.Anchored = true
+		ramp.Material = Enum.Material.SmoothPlastic
+		ramp.Size = Vector3.new(way[4], top - ROAD_TOP, 4)
+		-- (a wedge rises toward its own +Z)
+		ramp.CFrame = frame * CFrame.new(0, (top + ROAD_TOP) / 2, 2) * CFrame.Angles(0, math.pi, 0)
+		ramp.Color = STONE
+		ramp.CastShadow = false
+		ramp.Parent = parent
+	end
+	-- the planted edge
+	for _, bed in { { cx - 61, cx - 26 }, { cx + 10, cx + 58 } } do
+		local x, long = (bed[1] + bed[2]) / 2, bed[2] - bed[1]
+		part(parent, { Name = "PlanterCurb", Size = Vector3.new(long, 0.9, 6), Position = Vector3.new(x, top + 0.45, cz + 69), Color = Palette.Curb })
+		part(parent, { Name = "PlanterSoil", Size = Vector3.new(long - 1.4, 0.2, 4.6), Position = Vector3.new(x, top + 0.95, cz + 69), Color = Palette.Trunk, CastShadow = false })
+		local count = math.floor(long / 8)
+		for i = 1, count do
+			smallProp(parent, "Bush", Vector3.new(bed[1] + (i - 0.5) / count * long, top + 1, cz + 69), 0.6)
+		end
+	end
 end
 
 -- Builds Pinehaven into the map. Runs after the woods and before the driveways; uses its own
@@ -4854,6 +4862,64 @@ function MapBuilder.rebuildPinehavenDetail(): Instance
 	return PinehavenDetail.build(map, builderKit())
 end
 
+-- Rebuilds just the gas station's block in Pinehaven, in the finished map (rebuildPinehavenDetail and
+-- rebuildGasStations, in that order, finish it).
+function MapBuilder.rebuildPinehavenGas(): number
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local town = map:FindFirstChild("Pinehaven") :: Instance
+	local x0, x1, z0, z1 = PINEHAVEN_CENTER.X + PH_X[4], PINEHAVEN_CENTER.X + PH_X[5], PINEHAVEN_CENTER.Z + PH_Z[3], PINEHAVEN_CENTER.Z + PH_Z[4]
+	local inset = STREET_WIDTH / 2
+	local gone = 0
+	for _, d in town:GetChildren() do
+		local p = if d:IsA("PVInstance") then d:GetPivot().Position else nil
+		if p and p.X > x0 + inset - 5 and p.X < x1 - inset + 5 and p.Z > z0 + inset - 5 and p.Z < z1 - inset + 5 and d.Name ~= "Pole" and d.Name ~= "Arm" and d.Name ~= "Lamp" then
+			d:Destroy()
+			gone += 1
+		end
+	end
+	builderKit().withRng(5151, function()
+		pinehavenGas(town, x0, z0, x1, z1)
+	end)
+	return gone
+end
+
+-- The rest stop's ways in, in the finished map, in place of its one narrow driveway.
+function MapBuilder.rebuildRestStopWays(): number
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local south = map:FindFirstChild("SouthStrip") :: Instance
+	local lot = south:FindFirstChild("RestStopLot") :: BasePart
+	lot:SetAttribute("NeedsDriveway", nil)
+	local gone = 0
+	for _, d in map:GetDescendants() do
+		if d:IsA("BasePart") and (d.Name == "RestStopWay" or (d.Name == "Driveway" and (d.Position - lot.Position).Magnitude < 80)) then
+			d:Destroy()
+			gone += 1
+		end
+	end
+	restStopWays(south, lot.CFrame)
+	return gone
+end
+
+-- The motel's bays in the finished map, in place of the old ones and their signs.
+function MapBuilder.rebuildMotelBays(): number
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local south = map:FindFirstChild("SouthStrip") :: Instance
+	local gone = 0
+	for _, d in south:GetChildren() do
+		if d:IsA("BasePart") and math.abs(d.Position.X - 12) < 34 and math.abs(d.Position.Z - 236) < 14 then
+			if ({ SedanSpawn = true, VanSpawn = true, BayLine = true, WheelStop = true, BaySignPost = true, BaySign = true } :: any)[d.Name] then
+				d:Destroy()
+				gone += 1
+			end
+		end
+	end
+	motelBays(south)
+	return gone
+end
+
 -- v0.10 Builds (or rebuilds) just Ironhold (Tools.Justice) in the finished map; its road comes
 -- with rebuildRoads.
 function MapBuilder.rebuildIronhold(): Instance
@@ -4902,7 +4968,11 @@ end
 -- Rebuilds one airfield (Airfield.FIELDS) on an existing map: its runway, lot, hangar and
 -- dressing, and its plane pad and office. (Its apron and job point come from JobSites, with the
 -- waterways and job points.)
-local FIELD_PARTS = { Runway = true, RunwayDash = true, Lot = true, Hangar = true }
+-- stylua: ignore
+local FIELD_PARTS = {
+	Runway = true, RunwayDash = true, EdgeLine = true, Lot = true, Hangar = true, ControlTower = true, EdgeLight = true, EdgeLightBase = true,
+	Windsock = true, WindsockPole = true, FuelTank = true, TankBand = true, TankFoot = true, Crate = true, LampPost = true, LampHead = true, BayLine = true,
+}
 function MapBuilder.rebuildAirfield(name: string): string
 	local map = workspace:FindFirstChild("Map")
 	assert(map, "build the map first")
@@ -5031,6 +5101,7 @@ function MapBuilder.build()
 	buildDriveways(map)
 	MapBuilder.roundCorners(map)
 	buildJobPoints(map)
+	Curbs.build(map)
 	buildGpsAreas(map)
 	CarKiosks.build(map)
 	MapBuilder.buildSecurity()

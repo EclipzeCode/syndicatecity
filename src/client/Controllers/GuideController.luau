@@ -77,7 +77,7 @@ local function press(verb: string, key: string?): string
 	return `{verb} {key or "E"}`
 end
 
--- The player's own car if it's out, or the closest parking spot that gives a free one.
+-- The player's own car if it's out, or the closest car kiosk (everyone owns a sedan).
 local function nearestCar(from: Vector3): (BasePart?, boolean)
 	local best, bestDistance, own = nil, 1500, false
 	for _, car in CollectionService:GetTagged("Vehicle") do
@@ -92,11 +92,11 @@ local function nearestCar(from: Vector3): (BasePart?, boolean)
 	if best then
 		return best, own
 	end
-	for _, pad in CollectionService:GetTagged(Config.Tags.CarSpawn) do
-		if pad:IsA("BasePart") and pad:GetAttribute("VehicleType") == "Sedan" then
-			local d = flatDistance(pad.Position, from)
+	for _, screen in CollectionService:GetTagged(Config.Tags.CarKiosk) do
+		if screen:IsA("BasePart") then
+			local d = flatDistance(screen.Position, from)
 			if d < bestDistance then
-				best, bestDistance = pad, d
+				best, bestDistance = screen, d
 			end
 		end
 	end
@@ -181,7 +181,7 @@ local function nextStep(): (number, string, GuiObject?, BasePart?)
 	elseif distance > WALKABLE then
 		local car, own = nearestCar(here)
 		if car then
-			return step, if own then `Get in your car: {press("press", "F")} beside it` else `It's a long walk. {press("Hold")} at the marked spot for a free car`, nil, car
+			return step, if own then `Get in your car: {press("press", "F")} beside it` else `It's a long walk. {press("Hold")} at the marked kiosk and take your free sedan`, nil, car
 		end
 	end
 	return step, `Follow the marker to {place}`, nil, nil
@@ -230,7 +230,7 @@ local function refresh()
 	end
 	carTarget = car
 	if car then
-		carTagLabel.Text = if car:HasTag(Config.Tags.CarSpawn) then "Free car" else "Your car"
+		carTagLabel.Text = if car:HasTag(Config.Tags.CarKiosk) then "Free car" else "Your car"
 	end
 end
 

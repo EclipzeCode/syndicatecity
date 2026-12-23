@@ -1,6 +1,6 @@
 --!strict
 -- v0.10 Car kiosks: a call point in every parking lot (each visible part named "Lot" on the map
--- that's big enough), where a player takes out any car they own onto one of the kiosk's bays.
+-- that's big enough, and the motel's), where a player takes out any car they own onto one of the kiosk's bays.
 -- The kiosk's screen is tagged Config.Tags.CarKiosk; its bays are children named "Bay" (painted
 -- pads on the lot, which the car is set down on). VehicleService gives the screen its prompt and
 -- does the taking out (Remotes "KioskTakeOut"); the client opens the picker (DealerController).
@@ -158,8 +158,8 @@ local function kiosk(parent: Instance, cf: CFrame, name: string): BasePart
 	return screen
 end
 
--- A bay painted on the lot: an outline round a car's space, with an arrow pointing out of it.
-local function bay(screen: BasePart, cf: CFrame)
+-- A bay painted on the lot: an outline round a car's space (unless it's `painted` already).
+local function bay(screen: BasePart, cf: CFrame, painted: boolean?)
 	local pad = part(screen, {
 		Name = "Bay",
 		Size = Vector3.new(9, 0.1, 17),
@@ -170,6 +170,9 @@ local function bay(screen: BasePart, cf: CFrame)
 		CanTouch = false,
 		CastShadow = false,
 	})
+	if painted then
+		return
+	end
 	for _, line in { { 4.4, 0, 0.3, 17 }, { -4.4, 0, 0.3, 17 }, { 0, 8.35, 9, 0.3 }, { 0, -8.35, 9, 0.3 } } do
 		part(pad, {
 			Name = "BayLine",
@@ -230,6 +233,18 @@ local function onLot(parent: Instance, lot: BasePart, name: string): boolean
 	return false
 end
 
+-- The motel's, where everyone starts: beside its three bays (MapBuilder paints them), its screen to
+-- the door people come out of.
+local MOTEL = CFrame.new(23, 0.4, 243)
+local MOTEL_BAYS = { Vector3.new(34, 0.4, 232), Vector3.new(12, 0.4, 232), Vector3.new(-10, 0.4, 232) }
+
+local function atMotel(parent: Instance)
+	local screen = kiosk(parent, MOTEL * CFrame.Angles(0, math.pi, 0), "Motel parking")
+	for _, at in MOTEL_BAYS do
+		bay(screen, CFrame.new(at), true)
+	end
+end
+
 -- Builds the kiosks into map.CarKiosks (replacing what's there). Returns how many went in and
 -- the lots there was no room on.
 function CarKiosks.build(map: Instance): (number, { string })
@@ -239,7 +254,8 @@ function CarKiosks.build(map: Instance): (number, { string })
 	end
 	local holder = Instance.new("Folder")
 	holder.Name = "CarKiosks"
-	local count, skipped = 0, {}
+	atMotel(holder)
+	local count, skipped = 1, {}
 	for _, lot in map:GetDescendants() do
 		if lot.Name ~= "Lot" or not lot:IsA("BasePart") or lot.Transparency >= 1 then
 			continue

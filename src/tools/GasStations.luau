@@ -24,7 +24,7 @@ local PANEL = Color3.fromRGB(212, 208, 195)
 local SITES = {
 	{ name = "GasStation", folder = "SouthStrip", center = Vector3.new(-330, 0.4, 240), spread = 20, canopy = "FuelCanopy", shop = 50, sign = Vector3.new(-42, 0, -40), air = Vector3.new(42, 0, 18) },
 	{ name = "RestStopStation", folder = "SouthStrip", center = Vector3.new(-1950, 0.4, 585), spread = 20, canopy = "FuelCanopy", shop = 45, sign = Vector3.new(-56, 0, -23), air = Vector3.new(44, 0, 21) },
-	{ name = "PinehavenStation", folder = "Pinehaven", center = Vector3.new(-2470, 1.4, 160), spread = 18, canopy = "FuelCanopyTown", sign = Vector3.new(-60, 0, -48), signYaw = 0, signScale = 0.75, air = Vector3.new(46, 0, 10) },
+	{ name = "PinehavenStation", folder = "Pinehaven", center = Vector3.new(-2497, 1.4, 166), spread = 18, canopy = "FuelCanopyTown", sign = Vector3.new(-30, 0, 42), signScale = 0.75, air = Vector3.new(38, 0, 6) },
 }
 
 -- what MapBuilder leaves on a station's forecourt

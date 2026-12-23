@@ -173,7 +173,7 @@ function WorldService.publishPlaces(): number
 		local vehicleType = p:GetAttribute("VehicleType")
 		add((p:GetAttribute("Lot") :: string?) or p.Name, if vehicleType == "Boat" then "marina" else "airstrip", p.Position)
 	end
-	-- the motel's car bays (the dealership's own bays are the dealership)
+	-- the motel's car kiosk (the dealership's own bays are the dealership)
 	local bays = {}
 	for _, p in tagged(T.CarSpawn) do
 		-- v0.4 boat and plane pads are their own places (their offices, once there are any)
@@ -189,6 +189,11 @@ function WorldService.publishPlaces(): number
 			nearDealer = nearDealer or (dealer.Position - p.Position).Magnitude < 150
 		end
 		if not nearDealer then
+			table.insert(bays, p.Position)
+		end
+	end
+	for _, p in tagged(T.CarKiosk) do
+		if p:GetAttribute("Lot") == "Motel parking" then
 			table.insert(bays, p.Position)
 		end
 	end
@@ -257,6 +262,12 @@ local gates: { [BasePart]: { closed: CFrame, open: boolean } } = {}
 function WorldService.gateOpen(leaf: BasePart): boolean
 	local gate = gates[leaf]
 	return gate ~= nil and gate.open
+end
+
+-- Where a gate's leaf stands when it's shut (tests).
+function WorldService.gateShutAt(leaf: BasePart): Vector3?
+	local gate = gates[leaf]
+	return if gate then gate.closed.Position else nil
 end
 
 local function updateGates()

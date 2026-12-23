@@ -33,7 +33,7 @@ JobSites.Road = {
 	{ name = "Highway Rest Stop", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1950, ROAD, 590) },
 	{ name = "Farmstead Barn", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-900, GRASS + 0.3, 1860) },
 	{ name = "Old Airstrip", tag = "Dropoff", district = "Outskirts", position = Vector3.new(2100, ROAD + 0.1, 1330) },
-	{ name = "Pinehaven Gas", tag = "Dropoff", district = "Pinehaven", position = Vector3.new(-2520, WALK + 0.2, 90) },
+	{ name = "Pinehaven Gas", tag = "Dropoff", district = "Pinehaven", position = Vector3.new(-2436, WALK + 0.2, 168) },
 	{ name = "Highway Outlook", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-3130, GRASS, 392), layby = true },
 	{ name = "Logging Camp", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1432, GRASS, -2000), layby = true },
 	{ name = "Timber Cove Lodge", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1262, GRASS + 0.2, -2296) },

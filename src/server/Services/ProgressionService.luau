@@ -4,8 +4,8 @@
 -- Jobs/Progression; Config.Progression has the numbers.
 --
 -- Also the leaderboard: each player's leaderstats show how many contracts they've delivered
--- (Data.contractsDone) and their bounty (BountyService fills it in). Ranks show in text chat
--- instead (client: ChatRankController).
+-- (Data.contractsDone), their bounty (BountyService fills it in) and their rank. Ranks show in text
+-- chat too (client: ChatRankController).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,6 +29,9 @@ local function contractsStat(player: Player): IntValue
 		local bounty = Instance.new("IntValue")
 		bounty.Name = "Bounty"
 		bounty.Parent = stats
+		local rank = Instance.new("StringValue")
+		rank.Name = "Rank"
+		rank.Parent = stats
 		stats.Parent = player
 	end
 	return (stats :: Instance):FindFirstChild("Contracts") :: IntValue
@@ -37,6 +40,12 @@ end
 local function mirror(player: Player, streetRep: number, rank: string)
 	player:SetAttribute("StreetRep", streetRep)
 	player:SetAttribute("Rank", rank)
+	contractsStat(player)
+	local stat = (player:FindFirstChild("leaderstats") :: Instance):FindFirstChild("Rank") :: StringValue?
+	local held = Progression.get(rank)
+	if stat then
+		stat.Value = if held then held.Name else rank
+	end
 end
 
 -- Counts a delivered contract (the leaderboard). Returns the new total.

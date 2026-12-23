@@ -474,6 +474,8 @@ function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } 
 	-- a mesh that's only just loaded drops the collision shape it's given, so they're all set again
 	task.wait(1)
 	MeshImporter.solidify()
+	task.wait(2)
+	MeshImporter.solidify()
 	return warnings
 end
 
@@ -520,6 +522,23 @@ function MeshImporter.solidify(): number
 				end
 			end
 			task.wait()
+		end
+	end
+	return count
+end
+
+-- Gives the meshes standing in the map their exact shapes, where they were placed before their
+-- template had settled into it: Roblox's rough "Default" shape fills in the gaps between a model's
+-- separate pieces, and cars hit things nobody can see. Returns how many it set.
+function MeshImporter.solidifyMap(map: Instance): number
+	local count = 0
+	for _, mp in map:GetDescendants() do
+		if mp:IsA("MeshPart") and mp.CanCollide and mp.CollisionFidelity == Enum.CollisionFidelity.Default then
+			mp.CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition
+			count += 1
+			if count % 100 == 0 then
+				task.wait()
+			end
 		end
 	end
 	return count

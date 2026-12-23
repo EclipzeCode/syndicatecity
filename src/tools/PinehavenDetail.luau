@@ -24,9 +24,9 @@ local WOOD = rgb(120, 86, 58)
 local CREAM = rgb(246, 238, 220)
 local PINE = rgb(52, 92, 64)
 
--- the diner's spot: the north half of the gas station's block, on its asphalt (top 1.4). GROUND,
+-- the diner's spot: beside the grocery on the gas station's block, on its asphalt (top 1.4). GROUND,
 -- { x0, z0, x1, z1 }, is kept clear of woods (the diner used to stand there)
-local DINER = Vector3.new(-2440, 1.25, 112)
+local DINER = Vector3.new(-2443, 1.25, 100)
 PinehavenDetail.GROUND = { -2360, -60, -2260, 80 }
 
 local SHOPS = {
@@ -283,10 +283,10 @@ function PinehavenDetail.build(map: Instance, kit)
 	chapel()
 
 	-----------------------------------------------------------------------------------------------
-	-- Pine Diner, beside the gas station (its front to the north, on the street)
+	-- Pine Diner, beside the gas station (its front to the south, in line with the grocery)
 	-----------------------------------------------------------------------------------------------
 	local function diner()
-		local frame = CFrame.lookAt(DINER, DINER - Vector3.zAxis)
+		local frame = CFrame.lookAt(DINER, DINER + Vector3.zAxis)
 		local chrome, red, mint = rgb(206, 210, 216), rgb(196, 48, 52), rgb(170, 220, 200)
 		box(frame, "DinerPad", Vector3.new(0, 0, 6), Vector3.new(64, 0.3, 30), Palette.Sidewalk, { CastShadow = false })
 		local body = Vector3.new(0, 0.3, 10)
@@ -325,13 +325,13 @@ function PinehavenDetail.build(map: Instance, kit)
 		end
 		-- a pole sign by the road
 		-- (turned so its two faces look up and down the road)
-		local road = mesh("DinerRoadSign", frame:PointToWorldSpace(Vector3.new(27, 0.15, -28)), frame.RightVector)
+		local road = mesh("DinerRoadSign", frame:PointToWorldSpace(Vector3.new(-26, 0.15, -107)), frame.RightVector)
 		if road then
 			face(road, "EAT", red, true)
 			return
 		end
-		box(frame, "PoleSign", Vector3.new(27, 0.15, -28), Vector3.new(0.8, 16, 0.8), chrome)
-		local pole = box(frame, "PoleSignBoard", Vector3.new(27, 16, -28), Vector3.new(10, 5, 0.6), mint)
+		box(frame, "PoleSign", Vector3.new(-26, 0.15, -107), Vector3.new(0.8, 16, 0.8), chrome)
+		local pole = box(frame, "PoleSignBoard", Vector3.new(-26, 16, -107), Vector3.new(10, 5, 0.6), mint)
 		label(pole, "EAT", red)
 		label(pole, "EAT", red, Enum.NormalId.Back)
 	end

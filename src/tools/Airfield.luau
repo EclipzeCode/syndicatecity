@@ -47,7 +47,7 @@ Airfield.FIELDS = {
 		-- parking bays by the road in: { x of the first line from lotX, depth from the edge, bays }
 		parking = { -58, 96, 5 },
 	},
-	{ name = "Westwind Airfield", sign = "WESTWIND", runway = Vector3.new(-3020, 0, 760), size = Vector2.new(1080, 84), lot = Vector2.new(250, 150) },
+	{ name = "Westwind Airfield", sign = "WESTWIND", runway = Vector3.new(-3020, 0, 760), size = Vector2.new(1080, 84), lot = Vector2.new(250, 150), at = { crates = { 108, 104 }, sock = { 190, 78 } } },
 }
 
 -- { x0, z0, x1, z1 }: trees and hills are cleared off the new one, and off the ends of its runway
@@ -57,6 +57,14 @@ Airfield.GROUND = { -3690, 655, -2350, 975 }
 function Airfield.roads(plan)
 	plan.node("JF", -3098, 945, "Outskirts")
 	plan.link("JA2", "JF", "street", true)
+	-- and straight across from Pinehaven: down from the town's southeast corner, over the highway,
+	-- past the end of the runway and in at the lot's east side
+	plan.split("HW2", "HJ", "HA", -2380, 477, "Highway")
+	plan.node("AE1", -2380, 846, "Outskirts")
+	plan.node("AE2", -2902, 846, "Outskirts")
+	plan.link("P5_4", "HA", "street", true)
+	plan.link("HA", "AE1", "street", true)
+	plan.link("AE1", "AE2", "street", true)
 end
 
 -- Where things stand at a field, on its lot (Westwind's layout is the default).

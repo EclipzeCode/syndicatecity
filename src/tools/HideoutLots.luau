@@ -76,7 +76,7 @@ local SPOTS = {
 	{ id = "trunk1", kind = "trunk", near = Vector3.new(410, 0, -406), name = "Old car, Downtown" },
 	{ id = "trunk2", kind = "trunk", near = Vector3.new(2239, 0, -950), name = "Old car, the Docks" },
 	{ id = "trunk3", kind = "trunk", near = Vector3.new(2461, 0, -2), name = "Old car, south Docks" },
-	{ id = "trunk4", kind = "trunk", at = Vector3.new(-2462.5, 0, 94), name = "Old car, Pinehaven" },
+	{ id = "trunk4", kind = "trunk", at = Vector3.new(-2420.5, 0, 118), name = "Old car, Pinehaven" },
 }
 
 -- the room each kind needs (across, up, deep), its front facing -Z

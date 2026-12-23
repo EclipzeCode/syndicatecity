@@ -451,7 +451,7 @@ function VehicleService.canTakeOut(player: Player, vehicleType: string): (boolea
 end
 
 -- Where to get a `vehicleType` nearest `position` (its Lot name and position), if anywhere: for
--- boats and planes their office (v0.6), for cars the pad.
+-- boats and planes their office (v0.6), for cars the pad or the kiosk.
 function VehicleService.nearestPad(vehicleType: string, position: Vector3): (string?, Vector3?)
 	local best: BasePart? = nil
 	local bestDistance = math.huge
@@ -469,6 +469,15 @@ function VehicleService.nearestPad(vehicleType: string, position: Vector3): (str
 			local distance = (pad.Position - position).Magnitude
 			if distance < bestDistance then
 				best, bestDistance = pad, distance
+			end
+		end
+	end
+	-- (any car can be had at a parking lot's kiosk)
+	if tag == Config.Tags.CarSpawn then
+		for _, screen in CollectionService:GetTagged(Config.Tags.CarKiosk) do
+			local distance = if screen:IsA("BasePart") then (screen.Position - position).Magnitude else math.huge
+			if distance < bestDistance then
+				best, bestDistance = screen, distance
 			end
 		end
 	end
@@ -588,7 +597,7 @@ function VehicleService.takeOutAtKiosk(player: Player, vehicleType: unknown): (b
 			return takeOut(player, vehicleType, pad)
 		end
 	end
-	return false, "Both bays are taken. Wait for one to clear."
+	return false, "Every bay is taken. Wait for one to clear."
 end
 
 local function onKiosk(screen: BasePart)

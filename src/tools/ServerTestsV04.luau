@@ -1013,12 +1013,19 @@ return function(helpers)
 		check("and one gate, in its wall by the shore", #leaves == 2 and leaves[1].Position.Z > 1700, #leaves)
 		if #leaves == 2 then
 			local World = require(ServerScriptService.Server.Services.WorldService)
-			local closedAt = leaves[1].Position
+			-- (from the service, not the leaf: a passing car may be holding it open just now)
+			local closedAt = World.gateShutAt(leaves[1]) or leaves[1].Position
 			local car = services.VehicleService.debugGive(player, "Sedan", CFrame.new(closedAt + Vector3.new(0, 3, -25)), 1)
 			task.wait(2.2)
 			check("the gate opens for a car", World.gateOpen(leaves[1]) and (leaves[1].Position - closedAt).Magnitude > 10)
 			car:PivotTo(CFrame.new(closedAt + Vector3.new(0, 3, -200)))
 			task.wait(2.2)
+			for _ = 1, 24 do -- (a passing car keeps it open a while longer)
+				if not World.gateOpen(leaves[1]) and (leaves[1].Position - closedAt).Magnitude < 0.5 then
+					break
+				end
+				task.wait(0.5)
+			end
 			check("and shuts behind it", not World.gateOpen(leaves[1]) and (leaves[1].Position - closedAt).Magnitude < 0.5)
 		end
 		if missing then

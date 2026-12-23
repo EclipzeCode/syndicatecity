@@ -3304,7 +3304,7 @@ end
 local function polishTests(services, player)
 	local data = services.PlayerDataService.get(player)
 	local stats = player:FindFirstChild("leaderstats")
-	check("the leaderboard shows contracts and the bounty, not the rank", stats ~= nil and stats:FindFirstChild("Contracts") ~= nil and stats:FindFirstChild("Bounty") ~= nil and stats:FindFirstChild("Rank") == nil)
+	check("the leaderboard shows contracts, the bounty and the rank", stats ~= nil and stats:FindFirstChild("Contracts") ~= nil and stats:FindFirstChild("Bounty") ~= nil and stats:FindFirstChild("Rank") ~= nil)
 	if stats then
 		local Bounty = services.BountyService
 		Bounty.refresh(player)
@@ -3314,6 +3314,8 @@ local function polishTests(services, player)
 		check("it rises with their cash", Bounty.netWorth(data) == worth + 500 or worth == 0)
 		services.EconomyService.take(player, "dirty", 500, "test")
 		check("the rank is there for the chat", player:GetAttribute("Rank") == data.rank)
+		local held = services.ProgressionService.rank(player)
+		check("the leaderboard names the rank", stats.Rank.Value == held.Name, stats.Rank.Value)
 		local before = data.contractsDone
 		services.ProgressionService.contractDone(player)
 		check("a delivered contract counts", data.contractsDone == before + 1 and stats.Contracts.Value == before + 1)
