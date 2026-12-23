@@ -3948,6 +3948,7 @@ local StingTests = require(script.Parent.ServerTestsStings)({ check = check, tel
 local OutfitTests = require(script.Parent.ServerTestsOutfits)({ check = check, teleport = teleport })
 local HideoutTests = require(script.Parent.ServerTestsHideouts)({ check = check, teleport = teleport })
 local EventTests = require(script.Parent.ServerTestsEvents)({ check = check, teleport = teleport, waitFor = waitFor })
+local FeatTests = require(script.Parent.ServerTestsFeats)({ check = check, teleport = teleport })
 local PvpTests = require(script.Parent.ServerTestsPvp)({ check = check, teleport = teleport, waitFor = waitFor })
 return function(services, mode: string?)
 	if mode == "contact" then
@@ -3968,6 +3969,19 @@ return function(services, mode: string?)
 	services.HideoutService.debugPause(true)
 	services.JobService.debugPauseStings(true)
 	services.JobService.debugPauseHighRisk(true)
+	if mode == "feats" then
+		-- just the feats, one player (Debug:Invoke("feat tests"))
+		services.TipService.debugPause(true)
+		services.JobService.debugPauseImpostors(true)
+		services.JobService.debugPauseRuns(true)
+		services.SurpriseService.debugPause(true)
+		services.RetaliationService.debugPauseDispatch(true)
+		FeatTests.ruleTests()
+		local ok, err = pcall(FeatTests.liveTests, services, Players:GetPlayers()[1])
+		check("feat tests ran", ok, err)
+		table.insert(results, `{failures} failure(s)`)
+		return table.concat(results, "\n")
+	end
 	if mode == "pvp" then
 		-- just the player fighting tests, one player (Debug:Invoke("pvp tests"))
 		services.TipService.debugPause(true)
@@ -4065,6 +4079,19 @@ return function(services, mode: string?)
 			check("outfit tests for two ran", ok, err)
 			ok, err = pcall(PvpTests.pairTests, services, both[1], both[2])
 			check("pvp tests for two ran", ok, err)
+			-- what the pair did above, as feats
+			local feats, Feats = services.FeatService, require(game:GetService("ReplicatedStorage").Shared.Feats)
+			local taken, shared = 0, 0
+			for _, player in both do
+				local state = services.PlayerDataService.get(player).feats
+				taken += if feats.isDone(player, "takeback") then 1 else 0
+				shared += if Feats.progress(state, "partner") > 0 then 1 else 0
+			end
+			check("taking your load back is a feat", taken >= 1, taken)
+			check("jobs together count for both", shared == 2, shared)
+			local state = services.PlayerDataService.get(both[1]).feats
+			local other = services.PlayerDataService.get(both[2]).feats
+			check("delivering a stolen load is one too", Feats.progress(state, "robber") + Feats.progress(other, "robber") >= 1)
 		end
 		table.insert(results, `{failures} failure(s)`)
 		return table.concat(results, "\n")
@@ -4086,6 +4113,7 @@ return function(services, mode: string?)
 	BestsTests.ruleTests()
 	PartnerTests.partnerRuleTests()
 	PvpTests.ruleTests()
+	FeatTests.ruleTests()
 	HeistTests.ruleTests()
 	reputationRuleTests()
 	paymentRuleTests()
@@ -4191,6 +4219,9 @@ return function(services, mode: string?)
 		check("partner checks for one player ran", ok, err)
 		ok, err = pcall(PvpTests.liveTests, services, player)
 		check("pvp tests ran", ok, err)
+		services.JobService.debugFail(player)
+		ok, err = pcall(FeatTests.liveTests, services, player)
+		check("feat tests ran", ok, err)
 		services.JobService.debugFail(player)
 		ok, err = pcall(HeistTests.liveTests, services, player)
 		check("heist tests ran", ok, err)

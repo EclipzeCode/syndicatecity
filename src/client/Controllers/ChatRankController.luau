@@ -1,7 +1,8 @@
 --!strict
 -- Smuggler ranks in text chat: every message starts with its sender's rank in the rank's color,
 -- "[Courier] Rudolph: Sup". The colors get hotter up the ranks, and the top rank is in bold
--- capitals (Config.Progression.Ranks: Color, Shout). The rank is the Rank player attribute
+-- capitals (Config.Progression.Ranks: Color, Shout). A title they've earned and wear (Title:
+-- FeatService) follows it: "[Courier] [Clean Hands] Rudolph: Sup". The rank is the Rank player attribute
 -- (server: ProgressionService).
 
 local Players = game:GetService("Players")
@@ -28,6 +29,10 @@ function ChatRankController.init()
 		local source = message.TextSource
 		local player = source and Players:GetPlayerByUserId(source.UserId)
 		local label = player and ChatRankController.label(player:GetAttribute("Rank"))
+		local title = player and player:GetAttribute("Title")
+		if label and typeof(title) == "string" then
+			label = `{label} <font color="#FFC850">[{title}]</font>`
+		end
 		-- (a message comes by again once it's been sent: don't label it twice)
 		if not label or string.find(message.PrefixText, label, 1, true) then
 			return nil

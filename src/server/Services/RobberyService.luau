@@ -283,7 +283,7 @@ local function rob(player: Player, spot: Spot): (boolean, string?)
 		HeatService.add(player, spot.def.Heat)
 	end
 	WitnessService.saw(player, "robbery", root.Position)
-	Analytics.event(player, "Robbery", if goodId then (Goods.get(goodId) :: Goods.Good).value * count else cash, { spot.kind, spot.venue })
+	Analytics.event(player, "Robbery", if goodId then (Goods.get(goodId) :: Goods.Good).value * count else cash, { spot.kind, spot.venue, if quiet then "quiet" else "alarm" })
 	return true, nil
 end
 

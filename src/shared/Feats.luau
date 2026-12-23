@@ -1,0 +1,122 @@
+--!strict
+-- Feats: things worth doing once, or a number of times, each with something to show for it. A title
+-- to wear after your rank, or a look for your cars (Shared/Looks). They're never sold, there's no
+-- time limit on any of them, and nothing is lost by not playing.
+--
+-- Kept in the save as Data.feats (server: FeatService, which counts them); the phone's Feats app
+-- shows this list.
+
+export type Reward = {
+	-- a title, or a look (Shared/Looks id) with the name to show for it
+	title: string?,
+	look: string?,
+	name: string,
+}
+export type Feat = {
+	id: string,
+	name: string,
+	-- what to do, in the player's words
+	text: string,
+	goal: number,
+	-- which part of the game, to group them by
+	group: "Runs" | "Police" | "Friends" | "Money" | "Players",
+	reward: Reward,
+}
+export type State = { progress: { [string]: number }, done: { [string]: number }, title: string, pinned: string }
+
+local Feats = {}
+
+local function title(name: string): Reward
+	return { title = name, name = name }
+end
+local function look(id: string, name: string): Reward
+	return { look = id, name = name }
+end
+
+Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players" }
+
+Feats.List = {
+	{ id = "contracts", name = "Regular", text = "Deliver 12 contracts", goal = 12, group = "Runs", reward = look("horn.twotone", "Two-tone horn") },
+	{ id = "smooth", name = "Not a Scratch", text = "Earn the smooth driving bonus 10 times", goal = 10, group = "Runs", reward = title("Clean Hands") },
+	{ id = "unseen", name = "Who?", text = "Earn the never followed bonus 15 times", goal = 15, group = "Runs", reward = title("Nobody Special") },
+	{ id = "fast", name = "Ahead of Schedule", text = "Earn the fast delivery bonus 25 times", goal = 25, group = "Runs", reward = look("wheels.turbine", "Turbine wheels") },
+	{ id = "streak", name = "Can't Miss", text = "Get a hot streak of 10 deliveries", goal = 10, group = "Runs", reward = title("On Fire") },
+	{ id = "fragile", name = "Handle with Care", text = "Deliver 10 fragile loads without a crash", goal = 10, group = "Runs", reward = title("White Glove") },
+	{ id = "boat", name = "Sea Legs", text = "Finish 10 boat jobs", goal = 10, group = "Runs", reward = title("Harbor Rat") },
+	{ id = "nightflight", name = "Red-Eye", text = "Land a plane at night 5 times", goal = 5, group = "Runs", reward = title("Night Owl") },
+
+	{ id = "evade", name = "They Went That Way", text = "Lose the police 10 times while wanted", goal = 10, group = "Police", reward = look("livery.Getaway", "Getaway livery") },
+	{ id = "drain", name = "Down the Drain", text = "Break out of jail through the drain", goal = 1, group = "Police", reward = title("Slippery") },
+	{ id = "yard", name = "From Downtown", text = "Make 10 three-pointers in the jail yard", goal = 10, group = "Police", reward = title("Yard Legend") },
+	{ id = "rivals", name = "Better Luck Next Time", text = "Beat rivals chasing your load 5 times", goal = 5, group = "Police", reward = title("Not Today") },
+	{ id = "quiet", name = "In and Out", text = "Rob a place without setting off its alarm", goal = 1, group = "Police", reward = title("Soft Shoes") },
+
+	{ id = "partner", name = "Better Together", text = "Finish 10 jobs with a friend along", goal = 10, group = "Friends", reward = look("horn.duet", "Duet horn") },
+	{ id = "crew", name = "Full House", text = "Finish a job with a crew of four", goal = 1, group = "Friends", reward = look("livery.Squad", "Squad livery") },
+	{ id = "heist", name = "The Big One", text = "Pull off a heist", goal = 1, group = "Friends", reward = look("wheels.vault", "Vault wheels") },
+	{ id = "heists", name = "Old Hands", text = "Pull off 5 heists", goal = 5, group = "Friends", reward = title("Inside Job") },
+
+	{ id = "supercars", name = "Full Garage", text = "Own all three supercars", goal = 3, group = "Money", reward = look("finish.pearl", "Pearl finish") },
+	{ id = "hideouts", name = "Property Ladder", text = "Own all three hideouts", goal = 3, group = "Money", reward = title("Landlord") },
+	{ id = "kingpin", name = "Top of the Tree", text = "Reach Kingpin", goal = 1, group = "Money", reward = look("wheels.crown", "Crown wheels") },
+
+	{ id = "risky", name = "Worth the Trouble", text = "Deliver 10 high-risk loads", goal = 10, group = "Players", reward = title("Daredevil") },
+	{ id = "robber", name = "Finders Keepers", text = "Deliver 5 loads taken off other players", goal = 5, group = "Players", reward = title("Highway Robber") },
+	{ id = "takeback", name = "I'll Have That Back", text = "Take back a load somebody robbed from you", goal = 1, group = "Players", reward = title("Repo") },
+	{ id = "knockouts", name = "Heavyweight", text = "Win 10 fair fights with other players", goal = 10, group = "Players", reward = title("Heavyweight") },
+} :: { Feat }
+
+local byId: { [string]: Feat } = {}
+local byLook: { [string]: Feat } = {}
+for _, feat in Feats.List do
+	byId[feat.id] = feat
+	if feat.reward.look then
+		byLook[feat.reward.look] = feat
+	end
+end
+
+function Feats.get(id: unknown): Feat?
+	return if typeof(id) == "string" then byId[id] else nil
+end
+
+-- The feat that gives this look, if one does.
+function Feats.forLook(look: string): Feat?
+	return byLook[look]
+end
+
+function Feats.new(): State
+	return { progress = {}, done = {}, title = "", pinned = "" }
+end
+
+function Feats.isDone(state: State, id: string): boolean
+	return state.done[id] ~= nil
+end
+
+-- Moves a feat on to `value` (never back). Returns whether that finished it.
+function Feats.reach(state: State, id: string, value: number, now: number): boolean
+	local feat = byId[id]
+	if not feat or state.done[id] then
+		return false
+	end
+	local reached = math.min(feat.goal, math.max(state.progress[id] or 0, math.floor(value)))
+	if reached <= 0 then
+		return false
+	end
+	state.progress[id] = reached
+	if reached < feat.goal then
+		return false
+	end
+	state.done[id] = now
+	state.progress[id] = nil
+	if state.pinned == id then
+		state.pinned = ""
+	end
+	return true
+end
+
+function Feats.progress(state: State, id: string): number
+	local feat = byId[id]
+	return if not feat then 0 elseif state.done[id] then feat.goal else state.progress[id] or 0
+end
+
+return Feats

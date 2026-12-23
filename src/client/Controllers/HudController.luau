@@ -164,14 +164,27 @@ end
 -- the job's current step; "" between jobs
 local jobText = ""
 local jobKind: string? = nil
+-- the pinned feat, in a little pill of its own under it, while there's no job on (PinnedFeat: FeatService)
+local pinnedPill: Frame?
+local pinnedLabel: TextLabel?
 -- a server event's line, while the player's in on one: it goes over the job's
 local eventText: string? = nil
 
 -- Between jobs the pill shows what the player is working toward: the next rank and the Street Rep
 -- still to earn (the Rank and StreetRep attributes). Nothing at the top rank, while the guided
 -- first job has its own card (Guide), where the jail's chip sits, or in a plane (it has enough on screen).
+local function showPinned(away: boolean?)
+	local pill, label = pinnedPill, pinnedLabel
+	if pill and label then
+		local feat = player:GetAttribute("PinnedFeat") :: string?
+		pill.Visible = feat ~= nil and not away
+		label.Text = feat or ""
+	end
+end
+
 local function showGoal()
 	if jobText ~= "" or eventText then
+		showPinned(true)
 		return
 	end
 	local ranks = Config.Progression.Ranks
@@ -194,6 +207,10 @@ local function showGoal()
 		or player:GetAttribute("JailSeconds") ~= nil
 		or player:GetAttribute("Escaped") ~= nil
 	objective.Visible = not hidden
+	showPinned(flying or player:GetAttribute("Guide") ~= "done" or player:GetAttribute("JailSeconds") ~= nil or player:GetAttribute("Escaped") ~= nil)
+	if pinnedPill then
+		pinnedPill.Position = UDim2.new(0.5, 0, 0, if hidden then 16 else 62)
+	end
 	if nextRank and not hidden then
 		local have = math.min((player:GetAttribute("StreetRep") :: number?) or 0, nextRank.StreetRep)
 		objectiveLabel.Text = `Next: {nextRank.Name} · {have}/{nextRank.StreetRep} Street Rep`
@@ -211,6 +228,7 @@ function HudController.setObjective(text: string, kind: string?)
 		showGoal()
 		return
 	end
+	showPinned(true)
 	objectiveLabel.Text = text
 	objective.Visible = true
 	objectiveDot.BackgroundColor3 = if kind == "pickup" then C.Pickup elseif kind == "dropoff" then C.Dropoff else C.TextDim
@@ -223,6 +241,7 @@ function HudController.setEventLine(text: string?)
 	end
 	eventText = text
 	if text then
+		showPinned(true)
 		objectiveLabel.Text = text
 		objective.Visible = true
 		objectiveDot.BackgroundColor3 = C.Accent
@@ -366,7 +385,18 @@ function HudController.init()
 	})
 	objectiveDot = Theme.new("Frame", { BorderSizePixel = 0, Size = UDim2.fromOffset(10, 10), LayoutOrder = 1, Parent = objective }, { Theme.corner(5) })
 	objectiveLabel = Theme.label({ Font = F.Bold, TextSize = 16, TextTruncate = Enum.TextTruncate.None, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), LayoutOrder = 2, Parent = objective })
-	for _, name in { "Rank", "StreetRep", "Guide", "JailSeconds", "Escaped" } do
+	pinnedPill = Theme.panel({
+		Name = "PinnedFeat",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 26),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 62),
+		Visible = false,
+		Parent = gui,
+	})
+	Theme.padding(12, 0).Parent = pinnedPill
+	pinnedLabel = Theme.label({ Font = F.Bold, TextSize = 13, TextColor3 = Color3.fromRGB(255, 200, 80), TextTruncate = Enum.TextTruncate.None, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), Parent = pinnedPill })
+	for _, name in { "Rank", "StreetRep", "Guide", "JailSeconds", "Escaped", "PinnedFeat" } do
 		player:GetAttributeChangedSignal(name):Connect(showGoal)
 	end
 	local function watchSeat(character: Model)

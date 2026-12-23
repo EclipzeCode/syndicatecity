@@ -2100,6 +2100,9 @@ local Config = {
 		VeteranContracts = 10,
 	},
 
+	-- Things worth doing, and what they give (Shared/Feats; server: FeatService)
+	Feats = { Enabled = true },
+
 	-- Things that happen to the whole server (server: EventService, Events/). Anyone can switch
 	-- them off in the phone's Settings: no news, no marks, and no part in them.
 	Events = {

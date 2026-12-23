@@ -2124,6 +2124,7 @@ local function takeCargo(robber: Player, holder: Player, job: ActiveJob)
 		failJob(holder, "failed", nil, nil, robber.DisplayName)
 		robber:SetAttribute("TakeBackBy", nil)
 		recoverCargo(robber, theirs)
+		Analytics.event(robber, "CargoRobbed", 0, { "back", JobKinds.of(theirs.contract.kind).Id })
 		return
 	end
 	local ok, why = false, nil :: string?

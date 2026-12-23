@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Analytics = require(script.Parent.Parent.Analytics)
 local EconomyService = require(script.Parent.EconomyService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
@@ -291,6 +292,7 @@ function DealershipService.buyCar(player: Player, carType: unknown): (boolean, s
 		return false, "Not enough clean money. Deposit some at the bank."
 	end
 	(PlayerDataService.get(player) :: PlayerDataService.Data).cars[carType] = true
+	Analytics.event(player, "CarBought", price, { carType })
 	return true, nil
 end
 

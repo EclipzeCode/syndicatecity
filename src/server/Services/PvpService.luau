@@ -53,8 +53,8 @@ local downedBy: { [Player]: Player } = {}
 local cars: { [Model]: { hits: number, lastHit: number, stalledUntil: number? } } = {}
 local clouds: { { position: Vector3, untilTime: number } } = {}
 local safeSpots: { { position: Vector3, radius: number } } = {}
--- told about every knockout: (attacker, victim, how much was taken)
-local downListeners: { (Player, Player, number) -> () } = {}
+-- told about every knockout: (attacker, victim, how much was taken, whether it paid)
+local downListeners: { (Player, Player, number, boolean) -> () } = {}
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
@@ -223,13 +223,14 @@ local function onDown(victim: Player): boolean
 		else `You knocked out {victim.DisplayName}. They had nothing on them.`)
 	Analytics.event(attacker, "PlayerKnockout", took, { ProgressionService.rank(attacker).Id, ProgressionService.rank(victim).Id })
 	for _, listener in downListeners do
-		task.spawn(listener, attacker, victim, took)
+		task.spawn(listener, attacker, victim, took, pays)
 	end
 	return true
 end
 
--- Runs `listener` for every player knocked out by another: who did it, to whom, and what they took.
-function PvpService.onKnockout(listener: (attacker: Player, victim: Player, took: number) -> ())
+-- Runs `listener` for every player knocked out by another: who did it, to whom, what they took, and
+-- whether it was a fair fight (not somebody well below them, or the same person again).
+function PvpService.onKnockout(listener: (attacker: Player, victim: Player, took: number, fair: boolean) -> ())
 	table.insert(downListeners, listener)
 end
 

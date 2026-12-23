@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Feats = require(ReplicatedStorage.Shared.Feats)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
@@ -168,6 +169,9 @@ export type Data = {
 	-- clean money wired to and from other players on `day` (days since 1970, UTC), for the daily
 	-- caps (BankService)
 	wires: { day: number, sent: number, received: number },
+	-- feats (Shared/Feats, FeatService): how far along each is, when the finished ones were done
+	-- (os.time()), the title being worn and the one pinned ("" for none)
+	feats: Feats.State,
 }
 
 local TEMPLATE: Data = {
@@ -209,6 +213,7 @@ local TEMPLATE: Data = {
 	streak = { count = 0, pot = 0 },
 	bests = { routes = {}, recent = {}, payout = 0, streak = 0, escape = 0 },
 	wires = { day = 0, sent = 0, received = 0 },
+	feats = Feats.new(),
 }
 
 type Profile = {

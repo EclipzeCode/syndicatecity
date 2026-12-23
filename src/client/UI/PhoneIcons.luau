@@ -112,6 +112,14 @@ local DRAW: { [string]: Draw } = {
 		shape(h, ink, 2, 15, 7, 10, 1.5)
 		shape(h, ink, 19, 18, 7, 7, 1.5)
 	end,
+	-- a trophy cup
+	feats = function(h, ink, hole)
+		shape(h, ink, 3, 5, 22, 9, 4)
+		shape(h, hole, 5.5, 7.5, 17, 4, 2)
+		shape(h, ink, 7, 3, 14, 13, 4)
+		shape(h, ink, 12, 15, 4, 6, 1)
+		shape(h, ink, 8, 21, 12, 4, 1.5)
+	end,
 	-- a crown
 	admin = function(h, ink, hole)
 		shape(h, ink, 4, 20, 20, 5, 1.5)

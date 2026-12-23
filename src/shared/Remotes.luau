@@ -66,6 +66,9 @@ local FUNCTIONS = {
 	-- the owner's controls (server: AdminService)
 	"GetAdmin", -- () -> { players: { AdminRow } }?  nil for anyone who isn't an admin
 	"AdminAction", -- ("rank", userId, rankId) | ("money", userId, amount, "clean" | "dirty") -> (ok: boolean, err: string?)
+	"GetFeats", -- -> FeatView? (FeatService: how far along each feat is, the title worn, the one pinned)
+	"WearTitle", -- (feat id, "" for none) -> ok, why not
+	"PinFeat", -- (feat id, "" for none) -> ok, why not
 	"GetBests", -- () -> BestsCard (BestsService)
 	"AnswerHeist", -- (accept: boolean) -> (ok: boolean, err: string?)  the host's answer to a heist call (HeistService)
 	"PlanHeist", -- (action: "vehicle" | "route" | "help" | "role" | "spikes", value: string?) -> (ok: boolean, err: string?)  the heist's plan and roles (HeistService)
@@ -87,6 +90,7 @@ local EVENTS = {
 	-- pellets: { { hit, person, car? } }?) for a shotgun, everywhere it went (the first is `hit`)
 	"ShotFired",
 	"Swung", -- server -> all clients: (who: Model, hit: Vector3?) a stun baton (and where it landed, if it did) or a throw
+	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)
 	"PvpUpdate", -- server -> client: ("blocked", why) | ("hurt", from: Vector3, name) | ("hit", down: boolean) (PvpService)
 	"CharacterAction", -- server -> all clients: (character: Model, action: string, info: table) see ActionController
 	"ToggleHeadlights", -- client -> server: () driver flips their car's headlights
