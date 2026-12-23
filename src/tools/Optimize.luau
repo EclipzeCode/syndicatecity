@@ -42,7 +42,7 @@ for _, name in {
 	NO_SHADOW[name] = true
 end
 -- anything smaller than this each way
-local SMALL = 4
+local SMALL = 6.5
 
 local function named(p: BasePart, prefixes: { string }): boolean
 	local model = p.Parent and p.Parent.Name or ""
@@ -71,6 +71,102 @@ local function setDetail(root: Instance)
 	end
 end
 
+-- Areas whose scenery is grouped, square by square, into models Roblox makes light stand-ins of (SLIM):
+-- up close it draws each group in one go, and past where the parts have streamed out the stand-in is
+-- still there, so the distance isn't empty. The stand-ins are made by Roblox when the place is
+-- published, and need Team Create on; without them everything looks as it did.
+local SCENERY = {
+	"Beach", "Downtown", "Industrial", "SouthStrip", "Outskirts", "Pinehaven", "CityBlocks", "TimberCove", "DocksDetail",
+	"Mountains", "Riverbanks", "HarborShore", "Forecourts", "Greenery", "JouleHeights", "Farmstead", "Drylands",
+	"PinehavenDetail", "JouleJunction",
+}
+local SQUARE = 420
+local CollectionService = game:GetService("CollectionService")
+
+-- Whether anything in it changes while the game runs (or has to be found where it is): a stand-in is a
+-- picture of how it was made.
+local function changes(d: Instance): boolean
+	if #CollectionService:GetTags(d) > 0 or d:GetAttribute("Cuttable") or d:GetAttribute("Open") or d:GetAttribute("Axle") then
+		return true
+	elseif d:IsA("BasePart") then
+		return not d.Anchored or d.Transparency >= 1
+	end
+	return d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt") or d:IsA("Light") or d:IsA("ValueBase") or d:IsA("Constraint")
+end
+
+local function still(root: Instance): boolean
+	if changes(root) then
+		return false
+	end
+	for _, d in root:GetDescendants() do
+		if changes(d) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Undoes `group`, so it can be run again.
+function Optimize.ungroup(map: Instance)
+	for _, area in map:GetChildren() do
+		for _, square in area:GetChildren() do
+			if square:IsA("Model") and square:GetAttribute("Square") then
+				for i, child in square:GetChildren() do
+					child.Parent = area
+					if i % 1000 == 0 then
+						task.wait()
+					end
+				end
+				square:Destroy()
+			end
+		end
+	end
+end
+
+function Optimize.group(map: Instance): string
+	Optimize.ungroup(map)
+	local squares, held = 0, 0
+	for _, name in SCENERY do
+		local area = map:FindFirstChild(name)
+		if not area then
+			continue
+		end
+		local byPlace: { [string]: { Instance } } = {}
+		for i, child in area:GetChildren() do
+			local fits = (child:IsA("Model") or child:IsA("BasePart")) and still(child)
+			if fits and child:IsA("Model") then
+				fits = child:FindFirstChildWhichIsA("BasePart", true) ~= nil and child.ModelStreamingMode ~= Enum.ModelStreamingMode.Persistent
+			end
+			if fits then
+				local at = (child :: PVInstance):GetPivot().Position
+				if child:IsA("Model") then
+					at = child:GetBoundingBox().Position
+				end
+				local key = `{math.floor(at.X / SQUARE)},{math.floor(at.Z / SQUARE)}`
+				byPlace[key] = byPlace[key] or {}
+				table.insert(byPlace[key], child)
+			end
+			if i % 500 == 0 then
+				task.wait()
+			end
+		end
+		for key, list in byPlace do
+			local square = Instance.new("Model")
+			square.Name = `Square {key}`
+			square:SetAttribute("Square", true)
+			for _, child in list do
+				child.Parent = square
+			end
+			square.LevelOfDetail = Enum.ModelLevelOfDetail.SLIM
+			square.Parent = area
+			squares += 1
+			held += #list
+			task.wait()
+		end
+	end
+	return `{held} pieces of scenery in {squares} squares`
+end
+
 function Optimize.run(map: Instance): string
 	workspace.StreamingEnabled = true
 	workspace.StreamingTargetRadius = Optimize.StreamingTarget
@@ -93,9 +189,9 @@ function Optimize.run(map: Instance): string
 			d.CanTouch = false
 			local s = d.Size
 			if d.CastShadow then
-				local parent = d.Parent.Name
-				-- (a bush or a round tree is two shells, one inside the other's shadow)
-				local doubled = d.Name == "LeavesShade" and (parent == "Bush" or parent == "TreeRound")
+				-- (leaves are two shells, one inside the other's shadow; and what stands on a floor
+				-- inside a building is in the building's)
+				local doubled = d.Name == "LeavesShade" and d.Parent:FindFirstChild("Leaves") ~= nil
 				if NO_SHADOW[d.Name] or doubled or math.max(s.X, s.Y, s.Z) < SMALL then
 					d.CastShadow = false
 					shadows += 1
@@ -120,7 +216,8 @@ function Optimize.run(map: Instance): string
 			task.wait()
 		end
 	end
-	return `Optimize: {shadows} shadows dropped, {tall} tall buildings always loaded`
+	local grouped = Optimize.group(map)
+	return `Optimize: {shadows} shadows dropped, {tall} tall buildings always loaded, {grouped}`
 end
 
 return Optimize

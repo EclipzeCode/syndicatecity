@@ -76,8 +76,10 @@ def dump(root, name):
         mesh.calc_loop_triangles()
         m = to_local @ obj.matrix_world
         verts = [to_roblox(m @ v.co) for v in mesh.vertices]
-        lo = Vector([min(v[i] for v in verts) for i in range(3)])
-        hi = Vector([max(v[i] for v in verts) for i in range(3)])
+        # (only what a face uses: Roblox drops loose points, and measures the mesh without them)
+        used = [verts[i] for i in {i for p in mesh.polygons for i in p.vertices}]
+        lo = Vector([min(v[i] for v in used) for i in range(3)])
+        hi = Vector([max(v[i] for v in used) for i in range(3)])
         center = (lo + hi) / 2
         positions = []
         for v in verts:
