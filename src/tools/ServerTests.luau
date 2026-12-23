@@ -2599,6 +2599,19 @@ local function adminTests(services, player)
 	end
 	check("and no money moved", Economy.balance(player, "clean") == 5000)
 
+	local last, rising, lower = { Send = 0, Receive = 0 }, true, true
+	for _, rank in Config.Progression.Ranks do
+		local caps = Config.Bank.WireCaps[rank.Id]
+		rising = rising and caps ~= nil and caps.Send > last.Send and caps.Receive > last.Receive
+		lower = lower and caps ~= nil and caps.Receive < caps.Send
+		last = caps or last
+	end
+	check("wire caps go up with every rank", rising)
+	check("and receiving is always capped lower than sending", lower)
+	check("no cap is more than one wire can carry", last.Send <= Config.Bank.MaxWire)
+	Progress.setRank(player, "runner")
+	check("the Bank app shows the caps for the rank", Bank.view(player).wires.sendCap == 15000 and Bank.view(player).wires.receiveCap == 7500)
+
 	data.cleanCash, data.dirtyCash = saved.clean, saved.dirty
 	player:SetAttribute("CleanCash", saved.clean)
 	player:SetAttribute("DirtyCash", saved.dirty)

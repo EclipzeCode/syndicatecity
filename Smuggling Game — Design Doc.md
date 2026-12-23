@@ -968,6 +968,7 @@ Players can found a syndicate, run big jobs with it, and be brought down by it. 
 ## Wire transfers and owner controls — what's built
 
 - **Wire transfer:** a card in the Bank app sends clean money to anyone in the same server, from anywhere but a cell. $100 to $250,000 at a time, five seconds apart, with a second tap to confirm. It can't be taken back.
+- **Daily wire caps:** by rank, saved, and reset at midnight UTC. Send / receive: Courier $5,000 / $2,500, Runner $15,000 / $7,500, Hauler $50,000 / $25,000, Captain $100,000 / $50,000, Kingpin $250,000 / $125,000.
 - **Admin app:** only on the phones of accounts in `Config.Admin.UserIds`, and the server checks every call. Sets the smuggler rank of anyone in the server, up or down (Street Rep moves to the start of that rank), and gives clean or dirty money.
 
 ## Not yet built from this doc

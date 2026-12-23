@@ -1194,6 +1194,15 @@ local Config = {
 		MinWire = 100,
 		MaxWire = 250_000,
 		WireCooldown = 5,
+		-- the most a player can send, and be sent, in a day (it starts over at midnight UTC), by
+		-- smuggler rank. Receive is always the lower one, so money can't be poured into one account
+		WireCaps = {
+			courier = { Send = 5_000, Receive = 2_500 },
+			runner = { Send = 15_000, Receive = 7_500 },
+			hauler = { Send = 50_000, Receive = 25_000 },
+			captain = { Send = 100_000, Receive = 50_000 },
+			kingpin = { Send = 250_000, Receive = 125_000 },
+		},
 	},
 
 	-- The dealership (server: DealershipService): legal cars and paint, bought with clean money

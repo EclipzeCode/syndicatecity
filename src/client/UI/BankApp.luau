@@ -244,6 +244,7 @@ refresh = function()
 	end
 	bank = b :: any
 	paint()
+	WireCard.update((b :: any).wires)
 end
 
 function BankApp.build(into: Frame)
@@ -389,7 +390,9 @@ function BankApp.build(into: Frame)
 
 	-- clean money to another player
 	section("Wire transfer", 7)
-	WireCard.build(list, 8, setStatus)
+	WireCard.build(list, 8, setStatus, function()
+		refresh()
+	end)
 
 	-- what clean money buys, and where
 	section("Spending it", 9)

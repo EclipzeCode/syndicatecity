@@ -401,6 +401,39 @@ return function(helpers)
 		partner:SetAttribute("Jailed", true)
 		check("and not from a cell", select(2, Bank.wire(partner, host.UserId, 100)) == "Not from a jail cell")
 		partner:SetAttribute("Jailed", nil)
+
+		-- the daily caps: by rank, and lower for receiving
+		local Progress = services.ProgressionService
+		local hostData, partnerData = services.PlayerDataService.get(host), services.PlayerDataService.get(partner)
+		local ranks = { { host, hostData.streetRep, hostData.rank }, { partner, partnerData.streetRep, partnerData.rank } }
+		local function wire(from, to, amount)
+			Bank.debugReset(from)
+			return Bank.wire(from, to.UserId, amount)
+		end
+		Economy.grant(host, "clean", 100_000, "debug")
+		Progress.setRank(host, "runner")
+		Progress.setRank(partner, "courier")
+		hostData.wires.day, partnerData.wires.day = 0, 0
+		check("a new day starts the caps over", Bank.view(host).wires.sendLeft == 15000 and Bank.view(partner).wires.receiveLeft == 2500)
+		local before = Economy.balance(host, "clean")
+		check("no more than they can receive", select(2, wire(host, partner, 2501)) == "They can only get $2,500 more today", select(2, wire(host, partner, 2501)))
+		check("up to it is fine", wire(host, partner, 2000) and wire(host, partner, 500))
+		check("then they're full", select(2, wire(host, partner, 100)) == "They've hit today's receiving cap")
+		check("only what went through is counted", Bank.view(host).wires.sendLeft == 12500 and Economy.balance(host, "clean") == before - 2500)
+		check("receiving doesn't use up sending", Bank.view(partner).wires.sendLeft == 5000)
+		Progress.setRank(partner, "kingpin")
+		check("a promotion raises it the same day", Bank.view(partner).wires.receiveLeft == 122_500)
+		check("no more than you can send", select(2, wire(host, partner, 12_501)) == "You can only send $12,500 more today")
+		check("up to that is fine too", wire(host, partner, 12_500))
+		check("then you're done for the day", select(2, wire(host, partner, 100)) == "You've hit today's sending cap")
+		Progress.setRank(host, "courier")
+		check("a demotion doesn't leave less than nothing", Bank.view(host).wires.sendLeft == 0)
+		Bank.debugAdvance(24 * 60 * 60)
+		check("tomorrow it starts over", Bank.view(host).wires.sendLeft == 5000 and wire(host, partner, 100))
+		Bank.debugAdvance(-24 * 60 * 60)
+		for _, r in ranks do
+			Progress.debugSet(r[1], r[2], r[3])
+		end
 		check("a player who isn't the owner has no admin", services.AdminService.view(partner) == nil and not (services.AdminService.act(partner, "money", partner.UserId, 100, "clean")))
 
 		-- the police, after both at once

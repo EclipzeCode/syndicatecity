@@ -10,7 +10,8 @@
 -- bust can take and the black market takes. Nobody looks twice at money leaving a bank.
 --
 -- Wire transfers: clean money from one player's account to another's in the same server, from the
--- phone, wherever they are. Never flagged, and it can't be taken back.
+-- phone, wherever they are. Never flagged, and it can't be taken back. How much
+-- anyone can send and be sent in a day goes by rank (BANK.WireCaps) and is kept in their save.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -38,7 +39,11 @@ export type BankView = {
 	clearsIn: number,
 	nearBank: boolean,
 	flaggedOnRecord: number,
+	wires: WireView,
 }
+
+-- today's wire caps, what's left of them, and seconds until they start over
+export type WireView = { sendCap: number, sendLeft: number, receiveCap: number, receiveLeft: number, resetsIn: number }
 
 export type DepositResult = { amount: number, flagged: boolean, heat: number, reason: string?, suspicion: number }
 
@@ -54,6 +59,30 @@ local clockOffset = 0
 
 local function now(): number
 	return os.time() + clockOffset
+end
+
+local DAY = 24 * 60 * 60
+
+-- Today's wires on the player's save, started over if the last ones were on another day.
+local function wiresToday(data: PlayerDataService.Data): { day: number, sent: number, received: number }
+	local today = now() // DAY
+	if data.wires.day ~= today then
+		data.wires = { day = today, sent = 0, received = 0 }
+	end
+	return data.wires
+end
+
+local function wireView(data: PlayerDataService.Data?): WireView
+	local caps = (BANK.WireCaps :: any)[if data then data.rank else "courier"] or BANK.WireCaps.courier
+	local wires = if data then wiresToday(data) else { sent = 0, received = 0 }
+	return {
+		sendCap = caps.Send,
+		-- (never below nothing: a demotion can leave them over the new cap)
+		sendLeft = math.max(0, caps.Send - wires.sent),
+		receiveCap = caps.Receive,
+		receiveLeft = math.max(0, caps.Receive - wires.received),
+		resetsIn = DAY - now() % DAY,
+	}
 end
 
 local function tellers(): { BasePart }
@@ -101,6 +130,7 @@ function BankService.view(player: Player): BankView
 		clearsIn = clearsIn,
 		nearBank = BankService.isNearBank(player),
 		flaggedOnRecord = flagged,
+		wires = wireView(data),
 	}
 end
 
@@ -203,16 +233,26 @@ function BankService.wire(player: Player, userId: unknown, amount: unknown): (bo
 	if to == player then
 		return false, "That's your own account"
 	end
-	if not PlayerDataService.get(player) or not PlayerDataService.get(to) then
+	local data, toData = PlayerDataService.get(player), PlayerDataService.get(to)
+	if not data or not toData then
 		return false, "Still loading. Try again in a moment."
 	end
 	local clock = os.clock()
 	if clock - (lastWire[player] or -math.huge) < BANK.WireCooldown then
 		return false, "Wait a few seconds between wires"
 	end
+	local sendLeft, receiveLeft = wireView(data).sendLeft, wireView(toData).receiveLeft
+	if amount > sendLeft then
+		return false, if sendLeft > 0 then `You can only send {money(sendLeft)} more today` else "You've hit today's sending cap"
+	end
+	if amount > receiveLeft then
+		return false, if receiveLeft > 0 then `They can only get {money(receiveLeft)} more today` else "They've hit today's receiving cap"
+	end
 	if not EconomyService.transfer(player, to, "clean", amount, "wire") then
 		return false, "You don't have that much in the bank"
 	end
+	wiresToday(data).sent += amount
+	wiresToday(toData).received += amount
 	lastWire[player] = clock
 	notice:FireClient(to, "wire", `{player.DisplayName} wired you {money(amount)}. It's in your bank.`)
 	return true, nil

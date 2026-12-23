@@ -165,6 +165,9 @@ export type Data = {
 	-- the routes driven last, newest first, the biggest payout, the longest streak, and the
 	-- fastest escape from a rival chase (tenths; 0 for none yet)
 	bests: { routes: { [string]: number }, recent: { string }, payout: number, streak: number, escape: number },
+	-- clean money wired to and from other players on `day` (days since 1970, UTC), for the daily
+	-- caps (BankService)
+	wires: { day: number, sent: number, received: number },
 }
 
 local TEMPLATE: Data = {
@@ -205,6 +208,7 @@ local TEMPLATE: Data = {
 	tips = {},
 	streak = { count = 0, pot = 0 },
 	bests = { routes = {}, recent = {}, payout = 0, streak = 0, escape = 0 },
+	wires = { day = 0, sent = 0, received = 0 },
 }
 
 type Profile = {
