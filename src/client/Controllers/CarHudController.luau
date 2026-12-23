@@ -40,6 +40,7 @@ local function hintsFor(driver: boolean, boost: boolean, shooter: boolean, boat:
 			table.insert(list, { key = "B", pad = "LB", text = "Boost" })
 		end
 		table.insert(list, { key = "L", pad = "D-pad ↑", text = "Lights" })
+		table.insert(list, { key = "H", pad = "LS", text = "Horn" })
 	elseif shooter then
 		table.insert(list, { key = "1", text = "Pistol" })
 		table.insert(list, { key = "R", text = "Reload" })
@@ -63,6 +64,7 @@ local function buttonsFor(driver: boolean, boost: boolean): { Dash.Press }
 			table.insert(list, { icon = "bolt", text = "Boost", big = true, press = once(VehicleController.boost) })
 		end
 		table.insert(list, { icon = "lamp", text = "Lights", press = once(VehicleController.lights) })
+		table.insert(list, { icon = "horn", text = "Horn", press = once(VehicleController.horn) })
 	end
 	table.insert(list, { icon = "door", text = "Get out", press = once(VehicleController.getOut) })
 	return list

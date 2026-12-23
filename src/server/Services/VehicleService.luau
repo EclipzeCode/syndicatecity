@@ -295,8 +295,7 @@ function VehicleService.getFuel(car: Model): number
 end
 
 local function carKeyFor(player: Player, vehicleType: string, paint: number?): string
-	local data = PlayerDataService.get(player)
-	return Evidence.carKey(vehicleType, paint or (if data then data.paint else 0))
+	return Evidence.carKey(vehicleType, paint or DealershipService.paintOf(player, vehicleType))
 end
 
 -- Shows the crate in whichever of the player's vehicles it went into (JobService sets
@@ -324,6 +323,12 @@ end
 -- Puts what the garage has fitted to the player's cars of this type on a car of theirs: the
 -- boost, the tires ("offroad" or "sports") and the brakes, as attributes the physics reads
 -- (VehiclePhysics.withParts).
+-- (and whatever onFitted's listener adds: LooksService's looks)
+local fitted: ((Player, Model, string) -> ())? = nil
+function VehicleService.onFitted(listener: (player: Player, car: Model, vehicleType: string) -> ())
+	fitted = listener
+end
+
 local function fitParts(player: Player, car: Model, vehicleType: string)
 	car:SetAttribute("Boost", if DealershipService.hasMod(player, vehicleType, "boost") then true else nil)
 	car:SetAttribute(
@@ -339,6 +344,9 @@ local function fitParts(player: Player, car: Model, vehicleType: string)
 	local aero = DealershipService.hasMod(player, vehicleType, "aero")
 	car:SetAttribute("Aero", if aero then true else nil)
 	CarFactory.setAero(car, aero)
+	if fitted then
+		fitted(player, car, vehicleType)
+	end
 end
 
 local function sit(player: Player, seat: Seat | VehicleSeat)
@@ -522,7 +530,7 @@ local function takeOut(player: Player, vehicleType: string, pad: BasePart): (boo
 	end
 	lastSpawn[player] = now
 	despawnSlot(slot, player, true)
-	local color = DealershipService.colorFor(player)
+	local color = DealershipService.colorFor(player, vehicleType)
 	-- set down on its wheels in the bay rather than dropped in from above (boats: afloat)
 	local cframe, bay = padSpot(pad, vehicleType)
 	local car = VehicleService.spawn(vehicleType, color, cframe, bay)

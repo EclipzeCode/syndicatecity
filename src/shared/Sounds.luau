@@ -58,6 +58,9 @@ local DEFS: { [string]: Def } = {
 	BulletHitGlass = { id = "rbxassetid://9114614607", volume = 0.7, near = 10, far = 180 },
 	BulletHitLights = { id = "rbxassetid://9116279560", volume = 0.6, near = 10, far = 160 },
 	CarWrecked = { id = "rbxassetid://9120369181", volume = 0.9, near = 20, far = 350 },
+	-- a car horn, and a truck's (Shared/Looks makes tunes of them)
+	Horn = { id = "rbxassetid://9114402619", volume = 1.3, near = 14, far = 260, start = 0.42 },
+	HornTruck = { id = "rbxassetid://9114075649", volume = 0.7, near = 16, far = 260, start = 0.95 },
 	-- a stun baton through the air
 	Swing = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, near = 6, far = 70 },
 	-- a new magazine, and the slide

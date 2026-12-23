@@ -6,7 +6,8 @@
 --
 -- It opens from the prompts of:
 --   dealer  Pinehaven Motors and Joule Exotics (Tags.Dealer): cars and paint, for clean money.
---           Tapping a paint shows it on the car before it's bought
+--           Tapping a paint shows it on the car before it's bought. For one you own, it's where
+--           its looks are changed (Shared/Looks): finish, livery, wheels, glow and horn
 --   garage  the back-lot garage (Tags.ChopShop): the boost, tires and parts for the cars you own,
 --           for dirty cash. Tapping one shows what it does to the bars
 --   craft   a boat or plane office (Tags.CraftDealer): buy, repair, take out
@@ -27,6 +28,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local VehicleStats = require(ReplicatedStorage.Shared.VehicleStats)
+local Feats = require(ReplicatedStorage.Shared.Feats)
+local Looks = require(ReplicatedStorage.Shared.Looks)
+local HornController = require(script.Parent.HornController)
 local HudController = require(script.Parent.HudController)
 local ShowroomStage = require(script.Parent.Parent.UI.ShowroomStage)
 local Theme = require(script.Parent.Parent.UI.Theme)
@@ -38,6 +42,8 @@ local F = Theme.Fonts
 local getDealer = Remotes.func("GetDealer")
 local buyCar = Remotes.func("BuyCar")
 local buyPaint = Remotes.func("BuyPaint")
+local getLooks = Remotes.func("GetLooks")
+local setLook = Remotes.func("SetLook")
 local buyMod = Remotes.func("BuyMod")
 local repairCraft = Remotes.func("RepairCraft")
 local takeOutCraft = Remotes.func("TakeOutCraft")
@@ -54,6 +60,15 @@ type CarView = {
 	shop: string?,
 	blurb: string?,
 	class: string?,
+	paint: number,
+	color: Color3,
+}
+type LooksView = {
+	enabled: boolean,
+	available: { [string]: boolean },
+	unlocked: { [string]: boolean },
+	progress: { [string]: number },
+	worn: { [string]: Looks.Worn },
 }
 type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number }
 type DealerView = {
@@ -117,6 +132,7 @@ local nameLabel: TextLabel
 local tagChip: TextLabel
 local blurbLabel: TextLabel
 local extras: Frame
+local statsPane: Frame
 local action: TextButton
 local statusLabel: TextLabel
 local nav: Frame
@@ -139,6 +155,10 @@ local index = 1
 -- what's being tried on: a paint (Palette.CarColors index) or a garage part
 local tryPaint: number? = nil
 local tryMod: string? = nil
+-- the looks: what the server says is theirs, the tab open ("paint" or a slot) and the one tried on
+local looksView: LooksView? = nil
+local lookTab = "paint"
+local tryLook: string? = nil
 -- puts back what opening hid
 local putBack: (() -> ())? = nil
 
@@ -215,11 +235,12 @@ local function paintStats(item: Item)
 end
 
 -- The colors, a tap each. The one tried on shows on the car; a button beside them buys it.
-local function paintColors(view: DealerView)
-	Theme.caption("Paint for all your cars", { TextSize = 12, Size = UDim2.new(1, 0, 0, 14), Parent = extras })
+-- One they don't own yet only shows what it'd look like.
+local function paintColors(view: DealerView, car: CarView, top: number)
+	Theme.caption(if car.owned then "Paint" else "See it in a color", { TextSize = 12, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, top), Parent = extras })
 	local gap = math.min(38, (INNER - 30) / math.max(#Palette.CarColors - 1, 1))
 	for i, color in Palette.CarColors do
-		local owned = view.paint == i
+		local owned = car.owned and car.color == color
 		local chosen = if tryPaint then tryPaint == i else owned
 		local swatch = Theme.new("TextButton", {
 			Name = `Paint{i}`,
@@ -227,7 +248,7 @@ local function paintColors(view: DealerView)
 			BackgroundColor3 = color,
 			BorderSizePixel = 0,
 			Size = UDim2.fromOffset(30, 30),
-			Position = UDim2.fromOffset((i - 1) * gap, 21),
+			Position = UDim2.fromOffset((i - 1) * gap, top + 21),
 			Parent = extras,
 		}, { Theme.corner(15), Theme.ink(if chosen then 0 else 2) })
 		if chosen then
@@ -245,32 +266,142 @@ local function paintColors(view: DealerView)
 			paint()
 		end)
 	end
-	local pick = tryPaint
-	local able = pick ~= nil and view.clean >= view.paintPrice
-	local buy = Theme.button({
-		Name = "BuyPaint",
-		Text = if not pick then "Tap a color to see it on the car"
-			elseif able then `Paint them · {Theme.money(view.paintPrice)}`
-			else `Paint costs {Theme.money(view.paintPrice)} clean`,
-		TextSize = 14,
-		Size = UDim2.new(1, 0, 0, 32),
-		Position = UDim2.fromOffset(0, 62),
-		BackgroundColor3 = if able then C.Accent else C.PanelRaised,
-		TextColor3 = if able then C.OnAccent else C.TextDim,
-		AutoButtonColor = able,
-		Parent = extras,
-	})
-	buy.Activated:Connect(function()
-		if able and pick then
-			attempt(function()
-				return buyPaint:InvokeServer(pick)
-			end, function()
-				tryPaint = nil
-				HudController.notify("cash", "New paint", `-{Theme.money(view.paintPrice)} clean. Your next car comes in it.`, 5)
-				return "Painted. Your next car comes in it."
+end
+
+-- What a car they own has on, with the one being tried.
+local function wornNow(item: Item): Looks.Worn
+	local worn = table.clone(looksView and looksView.worn[item.type] or {})
+	local look = Looks.get(tryLook)
+	if look then
+		worn[look.slot] = look.id
+	end
+	return worn
+end
+
+local TAB_NAMES: { [string]: string } = { paint = "Paint", finish = "Finish", livery = "Livery", wheels = "Wheels", glow = "Glow", horn = "Horn" }
+
+-- The looks of a car they own: a tab for each kind, what there is in it, and the big button puts the
+-- one tapped on (or buys it).
+local function paintLooks(view: DealerView, item: Item, car: CarView)
+	local looks = looksView
+	local tabs = { "paint" }
+	for _, slot in Looks.Slots do
+		if looks and looks.enabled and looks.available[slot] then
+			table.insert(tabs, slot)
+		end
+	end
+	if not table.find(tabs, lookTab) then
+		lookTab = "paint"
+	end
+	local wide = (INNER - (#tabs - 1) * 4) / #tabs
+	for i, tab in tabs do
+		local on = tab == lookTab
+		local button = Theme.button({
+			Name = `Tab_{tab}`,
+			Text = TAB_NAMES[tab],
+			TextSize = 13,
+			Size = UDim2.fromOffset(wide, 30),
+			Position = UDim2.fromOffset((i - 1) * (wide + 4), 0),
+			BackgroundColor3 = if on then C.Accent else C.PanelRaised,
+			TextColor3 = if on then C.OnAccent else C.Text,
+			Parent = extras,
+		})
+		button.Activated:Connect(function()
+			lookTab, tryLook, tryPaint = tab, nil, nil
+			setStatus("")
+			paint()
+		end)
+	end
+	local note = Theme.label({ Name = "Note", TextSize = 13, TextColor3 = C.TextDim, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 268), Parent = extras })
+
+	if lookTab == "paint" then
+		paintColors(view, car, 46)
+		local pick = tryPaint
+		note.Text = "Police who saw it in the old color won't know it in the new one."
+		if not pick then
+			setAction("Tap a color to see it", false)
+		elseif view.clean < view.paintPrice then
+			setAction(`Paint costs {Theme.money(view.paintPrice)} clean`, false)
+		else
+			setAction(`Paint it · {Theme.money(view.paintPrice)}`, true, function()
+				attempt(function()
+					return buyPaint:InvokeServer(pick, car.type)
+				end, function()
+					tryPaint = nil
+					HudController.notify("cash", "New paint", `-{Theme.money(view.paintPrice)} clean. Your {car.type} comes in it next time you bring it out.`, 5)
+					return "Painted, for next time you bring it out"
+				end)
 			end)
 		end
-	end)
+		return
+	end
+	local l = looks :: LooksView
+	local on = Looks.on(l.worn[item.type], lookTab)
+	local chosen = Looks.get(tryLook) or on
+	local cell = (INNER - 8) / 2
+	local i = 0
+	for _, look in Looks.List do
+		if look.slot ~= lookTab then
+			continue
+		end
+		local mine = l.unlocked[look.id]
+		local feat = Feats.forLook(look.id)
+		local picked = chosen == look
+		local tile = Theme.button({
+			Name = look.id,
+			Text = "",
+			Size = UDim2.fromOffset(cell, 42),
+			Position = UDim2.fromOffset((i % 2) * (cell + 8), 42 + (i // 2) * 49),
+			BackgroundColor3 = if picked then C.Accent else C.PanelRaised,
+			Parent = extras,
+		})
+		i += 1
+		local left = 10
+		if look.color then
+			Theme.new("Frame", { BackgroundColor3 = look.color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(16, 16), Parent = tile }, { Theme.corner(8), Theme.ink(2) })
+			left = 34
+		end
+		Theme.label({ Text = look.name, TextSize = 14, TextColor3 = if picked then C.OnAccent else C.Text, Size = UDim2.new(1, -left - 6, 0, 18), Position = UDim2.fromOffset(left, 4), Parent = tile })
+		Theme.label({
+			Text = if look == on then "On it now"
+				elseif mine then "Yours"
+				elseif look.price then Theme.money(look.price)
+				elseif feat then `{l.progress[look.id] or 0}/{feat.goal} · {feat.name}`
+				else "",
+			TextSize = 11,
+			TextColor3 = if picked then C.OnAccent elseif mine then C.Cash else C.TextDim,
+			Size = UDim2.new(1, -left - 6, 0, 14),
+			Position = UDim2.fromOffset(left, 22),
+			Parent = tile,
+		})
+		tile.Activated:Connect(function()
+			tryLook = if look == on then nil else look.id
+			setStatus("")
+			if look.slot == "horn" then
+				HornController.play(look.id)
+			end
+			paint()
+		end)
+	end
+	local feat = Feats.forLook(chosen.id)
+	local mine = l.unlocked[chosen.id]
+	note.Text = if not mine and feat then `{feat.text} to earn it. It's never sold.` else "Just for looks. Once it's yours, it goes on every car you own."
+	if chosen == on then
+		setAction("It's on", false)
+	elseif not mine and not chosen.price then
+		setAction("Not yours yet", false)
+	elseif not mine and view.clean < chosen.price :: number then
+		setAction(`{Theme.money(chosen.price :: number)} · {Theme.money(chosen.price :: number - view.clean)} short`, false)
+	else
+		setAction(if mine then "Put it on" else `Buy · {Theme.money(chosen.price :: number)}`, true, function()
+			attempt(function()
+				return setLook:InvokeServer(item.type, chosen.id, if mine then nil else chosen.price)
+			end, function()
+				tryLook = nil
+				return if mine then "It's on" else `{chosen.name} is yours, and on your {item.type}`
+			end)
+		end)
+	end
 end
 
 -- The garage's parts, two to a row. The one tapped shows in the bars; the big button fits it.
@@ -339,10 +470,13 @@ end
 
 local function paintBuying(view: DealerView, item: Item)
 	local car = item.car :: CarView
-	paintColors(view)
 	if car.owned then
-		setAction("You own this one", false)
-	elseif view.clean < car.price then
+		paintLooks(view, item, car)
+		return
+	end
+	paintColors(view, car, 0)
+	Theme.label({ Text = "Once it's yours you can paint it and change its looks here.", TextSize = 13, TextColor3 = C.TextDim, TextWrapped = true, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 60), Parent = extras })
+	if view.clean < car.price then
 		setAction(`{Theme.money(car.price)} · {Theme.money(car.price - view.clean)} short`, false)
 	else
 		setAction(`Buy · {Theme.money(car.price)}`, true, function()
@@ -448,8 +582,8 @@ local function listItems(view: DealerView): { Item }
 	return list
 end
 
-local function carColor(view: DealerView): Color3
-	return if tryPaint then Palette.CarColors[tryPaint] else view.color
+local function carColor(view: DealerView, item: Item): Color3
+	return if tryPaint then Palette.CarColors[tryPaint] elseif item.car then item.car.color else view.color
 end
 
 -- Fills the panel in for the vehicle on show.
@@ -469,6 +603,11 @@ paint = function()
 	for _, arrow in arrows do
 		arrow.Visible = #items > 1
 	end
+	-- (a car they own shows its looks where the stats go)
+	local dressing = mode == "dealer" and item.car ~= nil and item.car.owned
+	statsPane.Visible = not dressing
+	extras.Position = UDim2.fromOffset(0, if dressing then 106 else 308)
+	extras.Size = UDim2.new(1, 0, 0, if dressing then 306 else 118)
 	paintStats(item)
 	clearExtras()
 	if mode == "garage" then
@@ -480,7 +619,7 @@ paint = function()
 	else
 		paintBuying(view, item)
 	end
-	ShowroomStage.dress(carColor(view), item.mods.aero == true or tryMod == "aero")
+	ShowroomStage.dress(carColor(view, item), item.mods.aero == true or tryMod == "aero", if item.car then wornNow(item) else nil)
 end
 
 local function show(at: number, from: number)
@@ -489,10 +628,10 @@ local function show(at: number, from: number)
 		return
 	end
 	index = (at - 1) % #items + 1
-	tryMod = nil
+	tryMod, tryLook, tryPaint = nil, nil, nil
 	setStatus("")
 	local item = items[index]
-	ShowroomStage.show(item.type, carColor(view), item.mods.aero == true, from)
+	ShowroomStage.show(item.type, carColor(view, item), item.mods.aero == true, from, if item.car then wornNow(item) else nil)
 	paint()
 end
 
@@ -507,8 +646,8 @@ refresh = function()
 	if not current then
 		return
 	end
-	local ok, view = pcall(function()
-		return getDealer:InvokeServer()
+	local ok, view, looks = pcall(function()
+		return getDealer:InvokeServer(), getLooks:InvokeServer()
 	end)
 	if mode ~= current then
 		return
@@ -519,7 +658,7 @@ refresh = function()
 	end
 	local first = latest == nil
 	local held = items[index] and items[index].type
-	latest = view :: any
+	latest, looksView = view :: any, looks :: any
 	items = listItems(view :: any)
 	if #items == 0 then
 		nameLabel.Text = "Nothing here"
@@ -623,7 +762,7 @@ function DealerController.open(which: Mode, at: BasePart?)
 	end
 	mode, place = which, at
 	latest, items, index = nil, {}, 1
-	tryPaint, tryMod = nil, nil
+	tryPaint, tryMod, tryLook, lookTab = nil, nil, nil, "paint"
 	local shop = at and (at:GetAttribute("Shop") :: string?)
 	local lot = at and (at:GetAttribute("Lot") :: string?)
 	shopLabel.Text = string.upper(
@@ -714,7 +853,8 @@ local function buildPanel()
 	blurbLabel = Theme.label({ TextSize = 14, TextColor3 = C.TextDim, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 68), Parent = panel })
 
 	-- the stats: a name, five segments and the figure
-	local stats = Theme.new("Frame", { Name = "Stats", BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 186), Position = UDim2.fromOffset(0, 110), Parent = panel }, { Theme.corner(12), Theme.padding(12, 9) })
+	local stats: Frame = Theme.new("Frame", { Name = "Stats", BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 186), Position = UDim2.fromOffset(0, 110), Parent = panel }, { Theme.corner(12), Theme.padding(12, 9) })
+	statsPane = stats
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, VerticalFlex = Enum.UIFlexAlignment.SpaceBetween, Parent = stats })
 	for i = 1, 6 do
 		local frame = Theme.new("Frame", { Name = `Stat{i}`, LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = stats })

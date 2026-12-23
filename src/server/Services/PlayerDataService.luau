@@ -107,6 +107,12 @@ export type Data = {
 	-- player picked (an index into Palette.CarColors; 0 for the default)
 	cars: { [string]: boolean },
 	paint: number,
+	-- car type -> its own paint, if it's been painted since that was done a car at a time
+	paints: { [string]: number },
+	-- looks bought (Shared/Looks id -> true), and what each type of car has on (car type -> slot ->
+	-- look id): LooksService
+	looks: { [string]: boolean },
+	worn: { [string]: { [string]: string } },
 	-- the investigation file (EvidenceService): its pieces, and os.time() when it was last faded
 	-- (what it fades by while the player is away is worked out from that when they come back)
 	evidence: { Evidence.Piece },
@@ -185,6 +191,9 @@ local TEMPLATE: Data = {
 	deposits = {},
 	cars = {},
 	paint = 0,
+	paints = {},
+	looks = {},
+	worn = {},
 	evidence = {},
 	evidenceAt = 0,
 	runs = {},

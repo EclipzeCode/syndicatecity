@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Looks = require(ReplicatedStorage.Shared.Looks)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
 local CarEffectsController = {}
@@ -23,6 +24,8 @@ local CarEffectsController = {}
 local RANGE = 350
 -- how often each car checks the ground under it
 local SURFACE_INTERVAL = 0.15
+-- underglow is only lit on cars this close (it's four lights each)
+local GLOW_RANGE = 130
 -- slower than this, no dust or tracks
 local MIN_TRAIL_SPEED = 6
 local MAX_STEER = math.rad(30)
@@ -53,6 +56,10 @@ type CarFx = {
 	surface: string,
 	nextSurfaceCheck: number,
 	active: boolean,
+	-- which underglow is lit (Shared/Looks)
+	glow: string?,
+	-- whether its color's being turned (a pearl finish)
+	pearl: boolean?,
 }
 
 local cars: { [Model]: CarFx } = {}
@@ -145,6 +152,36 @@ local function buildTrail(fx: CarFx)
 	end
 end
 
+-- What a car's looks need done here: its underglow lit while it's near, and a pearl finish turning
+-- with the way it's seen.
+local function paintLooks(fx: CarFx, eye: Vector3)
+	local body = fx.car:FindFirstChild("Body")
+	if not body or not body:IsA("BasePart") then
+		return
+	end
+	local offset = eye - body.Position
+	local want = fx.car:GetAttribute("Glow") :: string?
+	if want == "glow.none" or offset.Magnitude > GLOW_RANGE then
+		want = nil
+	end
+	if want ~= fx.glow then
+		local tire = fx.car:FindFirstChild("WheelFL") :: BasePart?
+		if want and not tire then
+			return
+		end
+		fx.glow = want
+		Looks.glow(body, if tire then body.CFrame:PointToObjectSpace(tire.Position).Y * -1 + tire.Size.Y / 2 else 2, want)
+	end
+	local paint = fx.car:GetAttribute("Paint")
+	if fx.car:GetAttribute("Finish") == "finish.pearl" and typeof(paint) == "Color3" and offset.Magnitude > 1 then
+		body.Color = Looks.pearl(paint, math.abs(offset.Unit:Dot(body.CFrame.RightVector)))
+		fx.pearl = true
+	elseif fx.pearl and typeof(paint) == "Color3" then
+		body.Color = paint
+		fx.pearl = nil
+	end
+end
+
 local function track(car: Instance)
 	if not car:IsA("Model") or cars[car] then
 		return
@@ -209,6 +246,7 @@ local function update(dt: number)
 			if fx.active then
 				fx.active = false
 				setTrail(fx, nil, 0)
+				paintLooks(fx, eye)
 			end
 			continue
 		end
@@ -252,6 +290,7 @@ local function update(dt: number)
 			local result = workspace:Raycast(cf.Position, -cf.UpVector * 8, rayParams)
 			fx.surface = if result then VehiclePhysics.surfaceOf(result) else "air"
 			setTrail(fx, LOOKS[fx.surface], math.abs(forwardSpeed))
+			paintLooks(fx, eye)
 		end
 	end
 end

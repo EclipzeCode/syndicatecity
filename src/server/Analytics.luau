@@ -42,6 +42,7 @@
 --   FrontFilled       value = cash put in the till; field = its pace
 --   PlayerKnockout    value = cash taken; fields = the winner's rank, the loser's
 --   CargoRobbed       value = what it's worth now; fields = its tier ("back": its runner got it back), the size
+--   LookBought        value = the price; field = the look (Shared/Looks)
 --   CarBought         value = the price; field = the car, boat or plane
 --   Feat              value 1; field = the feat finished (Shared/Feats)
 --   Robbery           value = what was taken; fields = the kind of spot, where, "quiet" or "alarm"

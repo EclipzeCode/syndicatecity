@@ -962,7 +962,7 @@ def mirrors(d, y, z, reach=0.5, size=(0.62, 0.42, 0.46), color=None):
         base = onto(d, "left" if sx > 0 else "right", "both")(y, z, (y + 0.4, z - 0.3))[0]
         x = abs(base.x)
         d.part("MirrorArm", style.tube([(sx * (x - 0.15), y + 0.05, z - 0.08), (sx * (x + reach * 0.7), y, z)], 0.07, 8), "Dark", color=DARK)
-        shell = box(d, "Mirror", "Paint", size, (sx * (x + reach + size[0] * 0.2), y, z + 0.06), color=color or d.paint,
+        shell = box(d, "Mirror", "Paint" if color is None else "Cladding", size, (sx * (x + reach + size[0] * 0.2), y, z + 0.06), color=color or d.paint,
                     width=0.17, segments=4, rot=(0, 0, math.radians(sx * 10)))
         glass = box(d, "MirrorGlass", "Chrome", (size[0] * 0.74, 0.05, size[2] * 0.66),
                     (sx * (x + reach + size[0] * 0.2) - sx * 0.035, y + size[1] / 2 + 0.005, z + 0.06), color=SILVER, width=0.02,

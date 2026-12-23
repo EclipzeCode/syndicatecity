@@ -22,6 +22,8 @@ local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local PlanePhysics = require(ReplicatedStorage.Shared.PlanePhysics)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
+local HornController = require(script.Parent.HornController)
+
 local player = Players.LocalPlayer
 local toggleHeadlights = Remotes.event("ToggleHeadlights")
 local boostEvent = Remotes.event("Boost")
@@ -99,6 +101,13 @@ function VehicleController.boost()
 	end
 end
 
+function VehicleController.horn()
+	-- (H opens the plan while there's a heist on)
+	if currentSeat and currentSeat.Parent and not Players.LocalPlayer:GetAttribute("HeistRole") then
+		HornController.sound(currentSeat.Parent :: Model)
+	end
+end
+
 function VehicleController.setClimb(held: boolean)
 	climbHeld = held and currentSeat ~= nil
 end
@@ -147,6 +156,12 @@ local function bindCarControls(isDriver: boolean, vehicleType: string?)
 		ContextActionService:BindActionAtPriority("CarHandbrake", holdKey(VehicleController.setHandbrake), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.ButtonX)
 		ContextActionService:BindActionAtPriority("CarHeadlights", onPress(VehicleController.lights), false, PRIORITY, Enum.KeyCode.L, Enum.KeyCode.DPadUp)
 		ContextActionService:BindActionAtPriority("CarBoost", onPress(VehicleController.boost), false, PRIORITY, Enum.KeyCode.B, Enum.KeyCode.ButtonL1)
+		ContextActionService:BindActionAtPriority("CarHorn", function(_: string, state: Enum.UserInputState)
+			if state == Enum.UserInputState.Begin then
+				VehicleController.horn()
+			end
+			return Enum.ContextActionResult.Pass
+		end, false, PRIORITY, Enum.KeyCode.H, Enum.KeyCode.ButtonL3)
 	else
 		-- passengers can't drive, but Space still shouldn't throw them out of the car
 		ContextActionService:BindActionAtPriority("CarHandbrake", sink, false, PRIORITY, Enum.KeyCode.Space)
@@ -154,7 +169,7 @@ local function bindCarControls(isDriver: boolean, vehicleType: string?)
 end
 
 local function unbindCarControls()
-	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
+	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost", "CarHorn", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
 		ContextActionService:UnbindAction(name)
 	end
 	handbrakeHeld = false

@@ -28,6 +28,7 @@ local CameraService = require(Services.CameraService)
 local WorldService = require(Services.WorldService)
 local PvpService = require(Services.PvpService)
 local FeatService = require(Services.FeatService)
+local LooksService = require(Services.LooksService)
 local MarketService = require(Services.MarketService)
 local InterrogationService = require(Services.InterrogationService)
 local JailService = require(Services.JailService)
@@ -88,6 +89,7 @@ PartnerService.init()
 OutfitService.init()
 PvpService.init()
 FeatService.init()
+LooksService.init()
 BailService.init()
 MatesService.init()
 PublicStatsService.init()
@@ -159,6 +161,7 @@ if game:GetService("RunService"):IsStudio() then
 				MatesService = MatesService,
 				PvpService = PvpService,
 				FeatService = FeatService,
+				LooksService = LooksService,
 				RobberyService = RobberyService,
 				GuideService = GuideService,
 				TipService = TipService,

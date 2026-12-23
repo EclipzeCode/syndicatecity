@@ -33,7 +33,9 @@ local FUNCTIONS = {
 	"CollectStreak", -- () -> (ok: boolean, result: number | string)  the hot streak's pot, at the bank or your crash pad (StreakService)
 	"GetDealer", -- () -> DealerView
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
-	"BuyPaint", -- (index: number) -> (ok: boolean, err: string?)
+	"GetLooks", -- () -> LooksView (LooksService: which looks are theirs and what their cars have on)
+	"SetLook", -- (carType: string, look id, price: number?) -> ok, why not (buys it first if it isn't theirs)
+	"BuyPaint", -- (index: number, carType: string) -> (ok: boolean, err: string?)
 	"BuyMod", -- (carType: string, mod: string) -> (ok: boolean, err: string?)  at the back-lot garage
 	"RepairCraft", -- (vehicleType: string) -> (ok: boolean, err: string?)  at a boat or plane office (v0.6)
 	"TakeOutCraft", -- (vehicleType: string) -> (ok: boolean, err: string?)  from the office you stand at (v0.6)
@@ -90,6 +92,7 @@ local EVENTS = {
 	-- pellets: { { hit, person, car? } }?) for a shotgun, everywhere it went (the first is `hit`)
 	"ShotFired",
 	"Swung", -- server -> all clients: (who: Model, hit: Vector3?) a stun baton (and where it landed, if it did) or a throw
+	"Horn", -- client -> server: () the driver sounds it; server -> client: (car) one nearby
 	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)
 	"PvpUpdate", -- server -> client: ("blocked", why) | ("hurt", from: Vector3, name) | ("hit", down: boolean) (PvpService)
 	"CharacterAction", -- server -> all clients: (character: Model, action: string, info: table) see ActionController

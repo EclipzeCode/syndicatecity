@@ -173,10 +173,16 @@ function DealershipService.owns(player: Player, carType: string): boolean
 	return data ~= nil and data.cars[carType] == true
 end
 
--- The color the player's cars get: their paint, or one picked from their user id.
-function DealershipService.colorFor(player: Player): Color3
+-- The paint on the player's cars of this type (an index into Palette.CarColors; 0 for none picked).
+-- Paint used to go on all of them at once (Data.paint): that's still what the rest have.
+function DealershipService.paintOf(player: Player, carType: string?): number
 	local data = PlayerDataService.get(player)
-	local paint = if data then data.paint else 0
+	return if data then (if carType then data.paints[carType] else nil) or data.paint else 0
+end
+
+-- The color those cars get: their paint, or one picked from the player's user id.
+function DealershipService.colorFor(player: Player, carType: string?): Color3
+	local paint = DealershipService.paintOf(player, carType)
 	if paint >= 1 and paint <= #Palette.CarColors then
 		return Palette.CarColors[paint]
 	end
@@ -219,6 +225,8 @@ function DealershipService.view(player: Player): DealerView
 			shop = car.Shop or DEALER.DefaultShop,
 			blurb = car.Blurb,
 			class = tuning and tuning.Class,
+			paint = DealershipService.paintOf(player, car.Type),
+			color = DealershipService.colorFor(player, car.Type),
 		})
 	end
 	local craft = {}
@@ -296,16 +304,19 @@ function DealershipService.buyCar(player: Player, carType: unknown): (boolean, s
 	return true, nil
 end
 
-function DealershipService.buyPaint(player: Player, index: unknown): (boolean, string?)
+-- Paints the player's cars of a type they own.
+function DealershipService.buyPaint(player: Player, index: unknown, carType: unknown): (boolean, string?)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
 	end
 	if typeof(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #Palette.CarColors then
 		return false, "Bad request"
 	end
-	local data = PlayerDataService.get(player)
-	if data and data.paint == index then
-		return false, "Your cars are already that color"
+	if typeof(carType) ~= "string" or DealershipService.isCraft(carType) or not DealershipService.owns(player, carType) then
+		return false, "You don't own that one"
+	end
+	if DealershipService.paintOf(player, carType) == index then
+		return false, "It's already that color"
 	end
 	local err = ready(player)
 	if err then
@@ -314,7 +325,7 @@ function DealershipService.buyPaint(player: Player, index: unknown): (boolean, s
 	if not EconomyService.spend(player, "clean", DEALER.PaintPrice, "dealership") then
 		return false, "Not enough clean money. Deposit some at the bank."
 	end
-	(PlayerDataService.get(player) :: PlayerDataService.Data).paint = index
+	(PlayerDataService.get(player) :: PlayerDataService.Data).paints[carType] = index
 	return true, nil
 end
 
@@ -465,11 +476,11 @@ function DealershipService.init()
 		end
 		return DealershipService.repair(player, vehicleType)
 	end
-	Remotes.func("BuyPaint").OnServerInvoke = function(player: Player, index: unknown)
+	Remotes.func("BuyPaint").OnServerInvoke = function(player: Player, index: unknown, carType: unknown)
 		if not DealershipService.isAt(player, Config.Tags.Dealer) then
 			return false, "Paint jobs are done at a dealership"
 		end
-		return DealershipService.buyPaint(player, index)
+		return DealershipService.buyPaint(player, index, carType)
 	end
 	Remotes.func("BuyMod").OnServerInvoke = function(player: Player, carType: unknown, mod: unknown)
 		if not DealershipService.isAt(player, Config.Tags.ChopShop) then

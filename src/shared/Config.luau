@@ -1298,7 +1298,7 @@ local Config = {
 			Boat = { Price = 45000, Repair = 4500 },
 			Plane = { Price = 160000, Repair = 14000 },
 		},
-		-- picking a color from Palette.CarColors for your cars
+		-- picking a color from Palette.CarColors for one of your cars
 		PaintPrice = 1500,
 		Cooldown = 1,
 		-- Pinehaven Motors (parts tagged Tags.Dealer) sells the cars and the paint, in person:
@@ -2102,6 +2102,10 @@ local Config = {
 
 	-- Things worth doing, and what they give (Shared/Feats; server: FeatService)
 	Feats = { Enabled = true },
+
+	-- How cars can look (Shared/Looks; server: LooksService). The horn: once every HornCooldown
+	-- seconds, heard HornReach studs away
+	Looks = { Enabled = true, HornCooldown = 1.5, HornReach = 260 },
 
 	-- Things that happen to the whole server (server: EventService, Events/). Anyone can switch
 	-- them off in the phone's Settings: no news, no marks, and no part in them.

@@ -13,7 +13,7 @@ local F = Theme.Fonts
 
 local Dash = {}
 
-export type Icon = "fuel" | "bolt" | "lamp" | "brake" | "throttle" | "door" | "up" | "down" | "crate" | "speed"
+export type Icon = "fuel" | "bolt" | "lamp" | "brake" | "throttle" | "door" | "up" | "down" | "crate" | "speed" | "horn"
 
 -- An icon in a `size` square, drawn from plain shapes. Returns it, and how to color it.
 function Dash.icon(parent: Instance, kind: Icon, size: number, props: { [string]: any }?): (Frame, (Color3) -> ())
@@ -64,6 +64,14 @@ function Dash.icon(parent: Instance, kind: Icon, size: number, props: { [string]
 		ring(10, 10, 14, 2)
 		bar(10, 8.5, 2.4, 7)
 		bar(10, 14, 2.4, 2.4)
+	elseif kind == "horn" then
+		-- a trumpet and what comes out of it
+		bar(4.5, 10, 5, 5, 0, 1)
+		bar(8.5, 10, 4, 8)
+		bar(11.5, 10, 2.5, 13, 0, 1)
+		bar(16.5, 10, 4, 1.8)
+		bar(16, 5, 4, 1.8, -35)
+		bar(16, 15, 4, 1.8, 35)
 	elseif kind == "throttle" then
 		ring(10, 10, 14, 2)
 		bar(12, 8, 2.4, 8, 45)

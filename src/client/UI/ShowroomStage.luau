@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local Looks = require(ReplicatedStorage.Shared.Looks)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 
 local ShowroomStage = {}
@@ -49,6 +50,8 @@ local pitch, pitchGoal = 0, 0
 local zoom, zoomGoal = 1, 1
 local touchedAt = -math.huge
 local reach, tall = 9, 5
+-- its paint, for a pearl finish (which turns with it)
+local pearl: Color3? = nil
 -- where on the screen it should sit: the middle (-1 to 1 across and up) and share of the free space
 local spot = { x = 0, y = 0, width = 1, height = 1 }
 local shift = { x = 0, y = 0 }
@@ -167,6 +170,11 @@ local function step(dt: number)
 	shift.y += (spot.y - shift.y) * ease
 	if model then
 		model:PivotTo(HOME * CFrame.Angles(0, yaw, 0))
+		local body = model:FindFirstChild("Body")
+		if pearl and body and body:IsA("BasePart") then
+			local seen = camera.CFrame.Position - body.Position
+			body.Color = Looks.pearl(pearl, math.abs(seen.Unit:Dot(body.CFrame.RightVector)))
+		end
 	end
 	-- far enough back that it fits the free part of the screen, whichever way it's turned
 	local size = camera.ViewportSize
@@ -237,7 +245,7 @@ function ShowroomStage.close()
 end
 
 -- Puts a vehicle on the turntable (swinging in the way it came from: `from` 1 right, -1 left).
-function ShowroomStage.show(vehicleType: string, color: Color3, aero: boolean, from: number?)
+function ShowroomStage.show(vehicleType: string, color: Color3, aero: boolean, from: number?, worn: Looks.Worn?)
 	local stock = ReplicatedStorage:WaitForChild("Showroom", 5)
 	local source = stock and stock:FindFirstChild(vehicleType)
 	if not source or not room then
@@ -264,20 +272,29 @@ function ShowroomStage.show(vehicleType: string, color: Color3, aero: boolean, f
 	pitch, pitchGoal = 0, 0
 	zoom, zoomGoal = 1.12, 1
 	touchedAt = os.clock() - IDLE_AFTER + 1
-	ShowroomStage.dress(color, aero)
+	ShowroomStage.dress(color, aero, worn)
 	model:PivotTo(HOME * CFrame.Angles(0, yaw, 0))
 	model.Parent = room
 end
 
--- Repaints what's on show, and puts its aero kit on or takes it off.
-function ShowroomStage.dress(color: Color3, aero: boolean)
+-- Repaints what's on show, puts its aero kit on or takes it off, and the looks it's wearing (a car's).
+function ShowroomStage.dress(color: Color3, aero: boolean, worn: Looks.Worn?)
 	local model = current
 	if not model then
 		return
 	end
+	pearl = nil
+	if worn then
+		Looks.dress(model, worn, color, ReplicatedStorage.Showroom:FindFirstChild("Rims"))
+		local body, tire = model:FindFirstChild("Body"), model:FindFirstChild("WheelFL")
+		if body and body:IsA("BasePart") and tire and tire:IsA("BasePart") then
+			Looks.glow(body, body.Position.Y - tire.Position.Y + tire.Size.Y / 2, model:GetAttribute("Glow") :: string?)
+		end
+		pearl = if model:GetAttribute("Finish") == "finish.pearl" then color else nil
+	end
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") then
-			if p.Name == "Body" and p.Color ~= color then
+			if p.Name == "Body" and p.Color ~= color and not pearl then
 				TweenService:Create(p, TweenInfo.new(if model.Parent then 0.25 else 0), { Color = color }):Play()
 			elseif string.sub(p.Name, 1, 8) == "AeroWing" then
 				p.Transparency = if aero then 0 else 1
