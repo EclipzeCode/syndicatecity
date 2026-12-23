@@ -44,6 +44,9 @@ local buttons: { TextButton } = {}
 local isOpen = false
 local busy = false
 local version = 0
+-- someone other than a contact (StoryController): what answering them does. Returns what they say next, or nil
+export type Said = { npc: Model?, name: string, caption: string, color: Color3, line: string, options: { string } }
+local answers: ((index: number) -> Said?)? = nil
 
 ---------------------------------------------------------------------------------------------------
 -- Prompts
@@ -100,8 +103,14 @@ function ContactController.close(tellServer: boolean)
 	end
 	isOpen = false
 	version += 1
+	local custom = answers
+	answers = nil
 	if tellServer then
-		closeContact:FireServer()
+		if custom then
+			task.spawn(custom, 0)
+		else
+			closeContact:FireServer()
+		end
 	end
 	-- leave their last line up long enough to read
 	SpeechBubble.clear(speaker, 3)
@@ -121,6 +130,7 @@ local function open(contact: string, line: string, options: { string }, syndicat
 	version += 1
 	isOpen = true
 	busy = false
+	answers = nil
 	setPlate(contact, syndicate or "Contact", color or C.Pickup)
 	speaker = npc
 	SpeechBubble.say(speaker, `"{line}"`, { hold = true })
@@ -139,6 +149,19 @@ local function open(contact: string, line: string, options: { string }, syndicat
 	end
 end
 
+-- Opens it for somebody else: `onAnswer` gets the answer picked (0: they walked off).
+function ContactController.talk(said: Said, onAnswer: (index: number) -> Said?)
+	if isOpen then
+		ContactController.close(true)
+	end
+	open(said.name, said.line, said.options, said.caption, said.color, said.npc)
+	answers = onAnswer
+end
+
+function ContactController.isTalking(): boolean
+	return isOpen
+end
+
 local function choose(index: number)
 	local button = buttons[index]
 	if not isOpen or busy or not button or not button.Visible then
@@ -150,6 +173,26 @@ local function choose(index: number)
 	local stroke = button:FindFirstChild("Ink") :: UIStroke?
 	if stroke then
 		stroke.Color = C.Accent
+	end
+
+	local custom = answers
+	if custom then
+		local said = custom(index)
+		if myVersion ~= version then
+			return
+		elseif not said then
+			ContactController.close(false)
+			return
+		end
+		busy = false
+		SpeechBubble.say(speaker, `"{said.line}"`, { hold = true })
+		resetButtons()
+		for i, other in buttons do
+			other.Visible = said.options[i] ~= nil
+			other.Text = said.options[i] or ""
+		end
+		setButtonsActive(true)
+		return
 	end
 
 	local ok, reply = pcall(function()

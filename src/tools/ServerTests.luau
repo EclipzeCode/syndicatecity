@@ -3981,6 +3981,7 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 local MORE: { [string]: any } = {
 	hangout = require(script.Parent.ServerTestsHangout)({ check = check, teleport = teleport, waitFor = waitFor }),
 	front = require(script.Parent.ServerTestsFronts)({ check = check, teleport = teleport, waitFor = waitFor }),
+	story = require(script.Parent.ServerTestsStory)({ check = check, teleport = teleport, waitFor = waitFor }),
 	law = require(script.Parent.ServerTestsLaw)({ check = check, teleport = teleport, waitFor = waitFor }),
 	weather = require(script.Parent.ServerTestsWeather)({ check = check, teleport = teleport, waitFor = waitFor }),
 	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),

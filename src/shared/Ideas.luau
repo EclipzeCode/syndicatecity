@@ -37,6 +37,8 @@ export type State = {
 	patrol: boolean?,
 	-- they have never been to the Backlot
 	hangout: boolean?,
+	-- a mission on hold, or one they could start
+	story: { name: string, who: string, held: boolean }?,
 }
 export type Idea = {
 	id: string,
@@ -208,6 +210,16 @@ function Ideas.list(state: State): { Idea }
 				weight = 58,
 			})
 		end
+	end
+	if state.story then
+		add({
+			id = "story",
+			title = if state.story.held then `Get back to {state.story.name}` else `See {state.story.who}`,
+			body = if state.story.held then "It's on hold, right where you left it." else `There's work going: {state.story.name}.`,
+			button = "Open Crew",
+			app = "crew",
+			weight = 64,
+		})
 	end
 	if state.patrol then
 		add({

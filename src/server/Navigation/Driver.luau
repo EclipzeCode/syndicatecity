@@ -446,6 +446,14 @@ function Driver.randomNext(state: State, rng: Random): string
 	return options[rng:NextInteger(1, #options)]
 end
 
+-- The next node on the way to `goal` (for advance), without turning straight back if there's another way.
+function Driver.toward(state: State, goal: string, rng: Random): string
+	local path = RoadGraph.findPath(state.to, goal, function(a, b)
+		return (b.position - a.position).Magnitude + (if a.id == state.to and b.id == state.from then 3000 else 0)
+	end)
+	return path[1] or Driver.randomNext(state, rng)
+end
+
 -- The road kind between state.from and state.to ("street", "highway", ...).
 function Driver.roadKind(state: State): string
 	local from = state.from and RoadGraph.nodes[state.from]

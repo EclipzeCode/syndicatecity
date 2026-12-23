@@ -2,13 +2,14 @@
 -- The phone's Crew app (v0.4 M5, server: CrewService): your crash pad (rent it in clean or dirty
 -- cash, see the stash and how likely a raid is), your perks and how close the next ones are, and
 -- lieutenant positions syndicates offer you. The server decides everything; this only shows
--- what it says. PhoneController builds it into a page and calls shown() / update().
+-- what it says. The story, the hands you've hired and the ducks have cards here too (StoryCards). PhoneController builds it into a page and calls shown() / update().
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = require(script.Parent.Parent.Controllers.HudController)
+local StoryCards = require(script.Parent.StoryCards)
 local Theme = require(script.Parent.Theme)
 
 local player = Players.LocalPlayer
@@ -34,6 +35,7 @@ local PERK_TEXT: { [string]: string } = {
 local list: ScrollingFrame
 local statusLabel: TextLabel
 local view: any = nil
+local story: any = nil
 local rows: { GuiObject } = {}
 local busy = false
 local sinceRefresh = 0
@@ -47,7 +49,7 @@ local function setStatus(text: string, color: Color3?)
 	if color then
 		task.delay(3.5, function()
 			if statusToken == token then
-				statusLabel.Text = "Your place, your perks, your people"
+				statusLabel.Text = "Your people, your place, your perks"
 				statusLabel.TextColor3 = C.TextDim
 			end
 		end)
@@ -110,12 +112,12 @@ end
 
 local refresh: () -> ()
 
-local function act(doing: string, ...: any)
+local function actOn(remote: RemoteFunction, doing: string, ...: any)
 	busy = true
 	setStatus(doing)
 	local args = table.pack(...)
 	local ok, result, err = pcall(function()
-		return crewAction:InvokeServer(table.unpack(args, 1, args.n))
+		return remote:InvokeServer(table.unpack(args, 1, args.n))
 	end)
 	busy = false
 	if ok and result then
@@ -125,6 +127,10 @@ local function act(doing: string, ...: any)
 	end
 	refresh()
 	return ok and result
+end
+
+local function act(doing: string, ...: any)
+	return actOn(crewAction, doing, ...)
 end
 
 local function hours(seconds: number): string
@@ -140,6 +146,18 @@ local function paint()
 	local v = view
 	if not v then
 		return
+	end
+
+	if story then
+		StoryCards.paint({
+			card = card,
+			text = text,
+			button = button,
+			act = function(remote: string, doing: string, ...: any)
+				return actOn(Remotes.func(remote), doing, ...)
+			end,
+			status = setStatus,
+		} :: any, story)
 	end
 
 	-- the crash pad
@@ -215,6 +233,7 @@ refresh = function()
 	local ok, result = pcall(function()
 		return getCrew:InvokeServer()
 	end)
+	story = StoryCards.fetch() or story
 	refreshing = false
 	if ok and typeof(result) == "table" then
 		view = result
@@ -227,7 +246,7 @@ end
 function CrewApp.build(page: Frame)
 	local header = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 48), Position = UDim2.fromOffset(14, 4), Parent = page })
 	Theme.label({ Text = "Crew", Font = F.Bold, TextSize = 24, Size = UDim2.new(1, 0, 0, 28), Parent = header })
-	statusLabel = Theme.label({ Text = "Your place, your perks, your people", TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
+	statusLabel = Theme.label({ Text = "Your people, your place, your perks", TextSize = 13, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 30), Parent = header })
 	list = Theme.new("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,

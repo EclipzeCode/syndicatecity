@@ -75,6 +75,17 @@ local SKIN = {
 	Color3.fromRGB(86, 56, 40),
 }
 
+-- People who always look the same (the story's: Shared/Missions), by kind.
+type Outfit = { hair: string, shirt: number, pants: number, skin: Color3, tall: number? }
+local CAST: { [string]: Outfit } = {
+	mags = { hair = "2956239660", shirt = 398634295, pants = 382537569, skin = SKIN[2], tall = 0.98 },
+	june = { hair = "7193454569", shirt = 382537702, pants = 398635338, skin = SKIN[5], tall = 1 },
+	benny = { hair = "1103003368", shirt = 398635081, pants = 144076760, skin = SKIN[3], tall = 1.05 },
+	tino = { hair = "376548738", shirt = 144076358, pants = 398633812, skin = SKIN[4], tall = 1 },
+	lou = { hair = "62234425", shirt = 144076436, pants = 382538503, skin = SKIN[1], tall = 0.95 },
+	corvina = { hair = "376526888", shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1.05 },
+}
+
 local rng = Random.new()
 local templates: { [string]: { Model } } = {}
 local folder: Folder
@@ -85,6 +96,14 @@ end
 
 local function describe(kind: string): HumanoidDescription
 	local d = Instance.new("HumanoidDescription")
+	local own = CAST[kind]
+	if own then
+		d.HairAccessory, d.Shirt, d.Pants = own.hair, own.shirt, own.pants
+		d.HeightScale = own.tall or 1
+		d.HeadColor, d.TorsoColor = own.skin, own.skin
+		d.LeftArmColor, d.RightArmColor, d.LeftLegColor, d.RightLegColor = own.skin, own.skin, own.skin, own.skin
+		return d
+	end
 	d.HairAccessory = pick(HAIR)
 	d.Shirt = pick(SHIRTS[kind] or SHIRTS.any)
 	d.Pants = pick(PANTS)
@@ -206,6 +225,9 @@ function Avatars.init(syndicateIds: { string })
 	local kinds: { [string]: number } = { collector = COLLECTOR_VARIANTS }
 	for _, id in syndicateIds do
 		kinds[id] = VARIANTS
+	end
+	for kind in CAST do
+		kinds[kind] = 1
 	end
 	for kind, count in kinds do
 		templates[kind] = {}

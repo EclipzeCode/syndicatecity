@@ -212,6 +212,14 @@ function GadgetService.flatten(car: Model): boolean
 	return true
 end
 
+-- Puts new tires on a car (HandService). Returns whether it needed them.
+function GadgetService.mend(car: Model): boolean
+	local was = flats[car] ~= nil
+	flats[car] = nil
+	car:SetAttribute("Flat", nil)
+	return was
+end
+
 local function playerCars(): { Model }
 	local list = {}
 	for _, player in Players:GetPlayers() do

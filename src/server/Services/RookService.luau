@@ -35,8 +35,8 @@ type Run = {
 	driver: Driver.State,
 	to: Vector3,
 	place: string,
-	-- the junctions it goes through
-	path: { string },
+	-- the junction it's making for
+	goal: string,
 	pay: number,
 	health: number,
 	endsAt: number,
@@ -115,7 +115,7 @@ local function start(): boolean
 		driver = Driver.new(car, spot.from, spot.to),
 		to = to.Position,
 		place = to.Name,
-		path = RoadGraph.findPath(spot.to, RoadGraph.nearest(to.Position)),
+		goal = RoadGraph.nearest(to.Position),
 		pay = rng:NextInteger(CFG.Pay[1] // 50, CFG.Pay[2] // 50) * 50,
 		health = CFG.Health,
 		endsAt = os.clock() + CFG.Seconds,
@@ -236,7 +236,7 @@ local function step(dt: number)
 		return
 	end
 	local position = r.chassis.Position
-	if r.driver.needsRespawn or ((position - r.to) * Vector3.new(1, 0, 1)).Magnitude < 60 or r.driver.to == r.path[#r.path] and ((position - RoadGraph.nodes[r.driver.to].position) * Vector3.new(1, 0, 1)).Magnitude < 40 then
+	if r.driver.needsRespawn or ((position - r.to) * Vector3.new(1, 0, 1)).Magnitude < 60 or r.driver.to == r.goal and ((position - RoadGraph.nodes[r.driver.to].position) * Vector3.new(1, 0, 1)).Magnitude < 40 then
 		finish("The Rooks' convoy got through.")
 		return
 	end
@@ -252,8 +252,7 @@ local function step(dt: number)
 	end
 	-- (from junction to junction in its lane, like the traffic)
 	Driver.advance(r.driver, function(state)
-		local index = table.find(r.path, state.to)
-		return (index and r.path[index + 1]) or Driver.randomNext(state, rng)
+		return Driver.toward(state, r.goal, rng)
 	end)
 	Driver.cruise(r.driver, CFG.Speed, dt, now)
 end

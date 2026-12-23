@@ -569,6 +569,38 @@ local function takeOut(player: Player, vehicleType: string, pad: BasePart): (boo
 	return true, nil
 end
 
+-- Takes a car the player owns out at `cframe`, wherever that is (HandService: their driver brings it).
+-- Not while somebody's in the one that's out.
+function VehicleService.takeOutAt(player: Player, vehicleType: string, cframe: CFrame): (Model?, string?)
+	local allowed, why = VehicleService.canTakeOut(player, vehicleType)
+	if not allowed or isCraftType(vehicleType) then
+		return nil, why or "You can't take that out"
+	end
+	local slot = slotFor(vehicleType)
+	local old = slot[player]
+	if old then
+		for _, seat in old:GetChildren() do
+			if (seat:IsA("Seat") or seat:IsA("VehicleSeat")) and seat.Occupant then
+				return nil, "There's somebody in your car"
+			end
+		end
+	end
+	despawnSlot(slot, player, true)
+	local car = VehicleService.spawn(vehicleType, DealershipService.colorFor(player, vehicleType), cframe)
+	car.Name = vehicleType
+	car:SetAttribute("CarKey", carKeyFor(player, vehicleType))
+	fitParts(player, car, vehicleType)
+	slot[player] = car
+	setFuel(car, startingFuel(player, vehicleType))
+	setupPlayerCar(player, car)
+	return car, nil
+end
+
+-- Puts `percent` of a tank in (HandService).
+function VehicleService.topUp(car: Model, percent: number)
+	setFuel(car, VehicleService.getFuel(car) + percent)
+end
+
 -- Takes the player's boat or plane out at the office they're standing at, onto that office's
 -- pad (the CarSpawn with its Lot and VehicleType).
 function VehicleService.takeOutCraft(player: Player, vehicleType: unknown): (boolean, string?)

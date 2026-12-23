@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Feats = require(ReplicatedStorage.Shared.Feats)
 local ProfileStore = require(script.Parent.Parent.Packages.ProfileStore)
+local Missions = require(ReplicatedStorage.Shared.Missions)
 local PhoneStyles = require(ReplicatedStorage.Shared.PhoneStyles)
 local Evidence = require(script.Parent.Parent.Police.Evidence)
 local Fronts = require(script.Parent.Parent.Jobs.Fronts)
@@ -159,6 +160,8 @@ export type Data = {
 	outfit: { id: string, spawn: boolean },
 	-- the business they own, if any (FrontService)
 	front: Fronts.Front,
+	-- the story, the hands they've hired and the ducks they've found (StoryService, HandService, DuckService)
+	story: Missions.State,
 	-- perk id -> true for the perks the player has earned (v0.4 M5), and the syndicate they've
 	-- sworn to as a lieutenant ("" for none)
 	perks: { [string]: boolean },
@@ -223,6 +226,7 @@ local TEMPLATE: Data = {
 	hideouts = { owned = {}, home = "", caches = {}, at = 0, alibiAt = 0 },
 	outfit = { id = "", spawn = true },
 	front = Fronts.new(),
+	story = Missions.new(),
 	perks = {},
 	lieutenant = "",
 	vendorTrust = {},

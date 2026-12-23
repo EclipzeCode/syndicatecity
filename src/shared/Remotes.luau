@@ -73,6 +73,12 @@ local FUNCTIONS = {
 	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
 	"GetIdeas", -- () -> { Idea }  good things to do next, best first (IdeasService)
 	"Patrol", -- ("end" or "view") -> on a shift?  signing off with the police (PatrolService)
+	"GetStory", -- () -> { story, hands, ducks }  for the Crew app (StoryService)
+	"StoryAnswer", -- (index) -> what they say next, or false  answers whoever you're talking to (0: walks off)
+	"StoryAction", -- ("resume" | "pause") -> ok, why?
+	"HandAction", -- ("call") | ("pick", who) -> ok, why?  the hands you've hired (HandService)
+	"GetDucks", -- () -> { [number as text]: true }?  the ducks you've found (DuckService)
+	"TakeDuck", -- (index) -> how many that makes, or nil
 	"GetFront", -- () -> { free, mine? }  your business and the lots left (FrontService)
 	"FrontAction", -- (action, arg) -> (ok: boolean, err: string?)
 	"GetHangout", -- () -> { bests, records, cars }  the Backlot: your bests, the best here today, cars at the meet (HangoutService)
@@ -120,6 +126,8 @@ local EVENTS = {
 	"Front",
 	"Meet", -- server -> client: (the vote that's on?); client -> server: (userId) a vote (MeetService)
 	"RaceUpdate",
+	"StoryUpdate", -- server -> client: (view?) what the mission wants now, and where; nil when it's over or on hold (StoryService)
+	"StoryTalk", -- server -> client: ({ npc, name, caption, color, line, options }) somebody in the story starts talking
 	"StuntUpdate", -- server -> client: (score: number?) the drift going on, or that it's over (StuntService)
 	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)
 	"HuntUpdate", -- server -> client: (hunt: HuntView) someone worth going after: a price on their head, or a convoy (HuntService)

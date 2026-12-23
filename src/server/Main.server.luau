@@ -69,6 +69,9 @@ local MeetService = require(Services.MeetService)
 local HangoutService = require(Services.HangoutService)
 local FrontService = require(Services.FrontService)
 local HqService = require(Services.HqService)
+local HandService = require(Services.HandService)
+local DuckService = require(Services.DuckService)
+local StoryService = require(Services.StoryService)
 local JailbreakService = require(Services.JailbreakService)
 local OddCargoService = require(Services.OddCargoService)
 local HelicopterService = require(Services.HelicopterService)
@@ -142,6 +145,9 @@ MeetService.init()
 HangoutService.init()
 FrontService.init()
 HqService.init()
+HandService.init()
+DuckService.init()
+StoryService.init()
 IdeasService.init()
 
 Remotes.func("GetStreet").OnServerInvoke = function(player: Player)
@@ -334,6 +340,14 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "grudge" then
 				-- Invoke("grudge", 110): the Marlow Family's grudge at that score (Config.Retaliation.Levels)
 				RetaliationService.debugSetScore(player, "marlow", value or 110)
+			elseif command == "mission" then
+				-- Invoke("mission", "van"): that mission of the story, from the top (Shared/Missions)
+				StoryService.debugStart(player, value)
+			elseif command == "hands" then
+				-- Invoke("hands"): June, Benny and Tino all work for them
+				for _, who in { "june", "benny", "tino" } do
+					HandService.hire(player, who)
+				end
 			elseif command == "cash" then
 				EconomyService.grant(player, "dirty", value or 1000, "debug")
 			elseif command == "clean" then

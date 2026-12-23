@@ -19,7 +19,7 @@ export type Feat = {
 	text: string,
 	goal: number,
 	-- which part of the game, to group them by
-	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street" | "Backlot",
+	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street" | "Backlot" | "Story",
 	reward: Reward,
 }
 export type State = { progress: { [string]: number }, done: { [string]: number }, title: string, pinned: string }
@@ -33,7 +33,7 @@ local function look(id: string, name: string): Reward
 	return { look = id, name = name }
 end
 
-Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street", "Backlot" }
+Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street", "Backlot", "Story" }
 
 Feats.List = {
 	{ id = "contracts", name = "Regular", text = "Deliver 12 contracts", goal = 12, group = "Runs", reward = look("horn.twotone", "Two-tone horn") },
@@ -88,6 +88,17 @@ Feats.List = {
 	{ id = "getaway", name = "High Score", text = "Get 600 points on Getaway", goal = 600, group = "Backlot", reward = title("Button Masher") },
 	{ id = "stack", name = "Stacked High", text = "Stack 25 crates on the arcade machine", goal = 25, group = "Backlot", reward = title("Crate Expectations") },
 	{ id = "meet", name = "Best in Show", text = "Win a car meet at the Backlot", goal = 1, group = "Backlot", reward = title("Best in Show") },
+
+	{ id = "storyhalf", name = "One of Us", text = "Finish 7 of Mags' missions", goal = 7, group = "Story", reward = title("One of Us") },
+	{ id = "story", name = "Checkmate", text = "Finish the story", goal = 12, group = "Story", reward = look("horn.fanfare", "Fanfare horn") },
+	{ id = "handstories", name = "Good Listener", text = "Help June, Benny and Tino with their own business", goal = 3, group = "Story", reward = look("glow.ember", "Ember underglow") },
+	{ id = "hands", name = "Dream Team", text = "Get one of your hired crew to level 5", goal = 1, group = "Story", reward = title("The Boss") },
+	{ id = "ducks5", name = "Odd Duck", text = "Find 5 lucky ducks", goal = 5, group = "Story", reward = title("Odd Duck") },
+	{ id = "ducks10", name = "Squeaky Clean", text = "Find 10 lucky ducks", goal = 10, group = "Story", reward = look("horn.duck", "Duck horn") },
+	{ id = "ducks20", name = "Duck Detective", text = "Find 20 lucky ducks", goal = 20, group = "Story", reward = title("Duck Detective") },
+	{ id = "ducks30", name = "Bath Time", text = "Find 30 lucky ducks", goal = 30, group = "Story", reward = look("glow.gold", "Rubber duck underglow") },
+	{ id = "ducks40", name = "Quack Dealer", text = "Find 40 lucky ducks", goal = 40, group = "Story", reward = title("Quack Dealer") },
+	{ id = "ducks50", name = "All in a Row", text = "Find all 50 lucky ducks", goal = 50, group = "Story", reward = look("finish.chrome", "Chrome finish") },
 } :: { Feat }
 
 local byId: { [string]: Feat } = {}

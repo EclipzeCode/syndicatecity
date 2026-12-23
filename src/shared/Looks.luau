@@ -38,6 +38,7 @@ Looks.List = {
 	{ id = "finish.matte", slot = "finish", name = "Matte", price = 4000 },
 	{ id = "finish.metallic", slot = "finish", name = "Metallic", price = 8000 },
 	{ id = "finish.pearl", slot = "finish", name = "Pearl" },
+	{ id = "finish.chrome", slot = "finish", name = "Chrome" },
 
 	{ id = "livery.none", slot = "livery", name = "Plain" },
 	{ id = "livery.Stripes", slot = "livery", name = "Racing stripes", price = 12000, kind = "Stripes" },
@@ -60,12 +61,16 @@ Looks.List = {
 	{ id = "glow.lime", slot = "glow", name = "Lime", price = 10000, color = rgb(140, 255, 80) },
 	{ id = "glow.amber", slot = "glow", name = "Amber", price = 10000, color = rgb(255, 170, 50) },
 	{ id = "glow.white", slot = "glow", name = "White", price = 10000, color = rgb(235, 240, 255) },
+	{ id = "glow.ember", slot = "glow", name = "Ember", color = rgb(255, 86, 40) },
+	{ id = "glow.gold", slot = "glow", name = "Rubber duck", color = rgb(255, 214, 40) },
 
 	{ id = "horn.basic", slot = "horn", name = "Standard" },
 	{ id = "horn.truck", slot = "horn", name = "Big rig", price = 2500 },
 	{ id = "horn.beep", slot = "horn", name = "Beep beep", price = 2500 },
 	{ id = "horn.twotone", slot = "horn", name = "Two-tone" },
 	{ id = "horn.duet", slot = "horn", name = "Duet" },
+	{ id = "horn.fanfare", slot = "horn", name = "Fanfare" },
+	{ id = "horn.duck", slot = "horn", name = "Duck" },
 } :: { Look }
 
 -- What each horn plays: a sound (Shared/Sounds) at a pitch, `at` seconds in, for `length` seconds.
@@ -80,6 +85,17 @@ Looks.Horns = {
 	["horn.twotone"] = {
 		{ sound = "Horn", at = 0, pitch = 1.26, length = 0.3 },
 		{ sound = "Horn", at = 0.32, pitch = 0.94, length = 0.45 },
+	},
+	["horn.fanfare"] = {
+		{ sound = "Horn", at = 0, pitch = 1, length = 0.13 },
+		{ sound = "Horn", at = 0.15, pitch = 1, length = 0.13 },
+		{ sound = "Horn", at = 0.3, pitch = 1.26, length = 0.18 },
+		{ sound = "Horn", at = 0.5, pitch = 1.5, length = 0.55 },
+		{ sound = "Horn", at = 0.5, pitch = 1, length = 0.55 },
+	},
+	["horn.duck"] = {
+		{ sound = "Squeak", at = 0, pitch = 0.9, length = 0.5 },
+		{ sound = "Squeak", at = 0.32, pitch = 1.1, length = 0.6 },
 	},
 	-- two that answer each other, then finish together
 	["horn.duet"] = {
@@ -126,6 +142,7 @@ local FINISH: { [string]: { material: Enum.Material, shine: number } } = {
 	["finish.matte"] = { material = Enum.Material.Rubber, shine = 0 },
 	["finish.metallic"] = { material = Enum.Material.Metal, shine = 0.3 },
 	["finish.pearl"] = { material = Enum.Material.SmoothPlastic, shine = 0.32 },
+	["finish.chrome"] = { material = Enum.Material.Metal, shine = 0.62 },
 }
 local LIGHT, DARK = rgb(244, 244, 240), rgb(34, 34, 40)
 

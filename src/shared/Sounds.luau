@@ -77,6 +77,8 @@ local DEFS: { [string]: Def } = {
 	Wind = { id = "rbxassetid://102354126031648", volume = 0.6, looped = true },
 	Helicopter = { id = "rbxassetid://18630771616", volume = 0.7, near = 50, far = 520, looped = true },
 	Goat = { id = "rbxassetid://9113443288", volume = 0.9, near = 10, far = 140 },
+	-- a rubber duck, stepped on
+	Squeak = { id = "rbxassetid://9125994570", volume = 0.8, near = 8, far = 120 },
 	-- phone notification ringer (flat, not 3D)
 	PhoneRing = { id = "rbxassetid://127205266270030", volume = 0.5 },
 }
