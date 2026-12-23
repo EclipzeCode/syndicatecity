@@ -1,9 +1,9 @@
 --!strict
 -- v0.6 the flight display, shown instead of the car HUD while the local player sits in a plane:
---   * a heading tape across the top of the screen, with a marker for where the GPS (or the drop
---     zone) is
---   * bottom left: airspeed, height over the ground and climb rate; an airspeed bar with the
---     stall zone and the takeoff speed marked; the throttle; where the target is (an arrow
+--   * all in one panel, bottom left (the top of the screen is the job's: who to meet, the clock)
+--   * a heading tape, with a marker for where the GPS (or the drop zone) is
+--   * under it: airspeed, height over the ground and climb rate; an airspeed bar with the
+--     stall zone and the takeoff speed marked; the throttle; the fuel; where the target is (an arrow
 --     turned to it and how far); one status line (taxiing, cruising, landing help, stall, pull
 --     up, or the drop window); and the pilot's controls.
 -- Heights are over whatever is straight below (PlanePhysics.heightAboveGround), so they read the
@@ -29,9 +29,11 @@ local MPH = Config.Vehicles.MphPerStud
 
 local FlightHudController = {}
 
-local TAPE_WIDTH = 420
+local TAPE_WIDTH = 306
 local PX_PER_DEG = 3
 local HEADINGS = { [0] = "N", [45] = "NE", [90] = "E", [135] = "SE", [180] = "S", [225] = "SW", [270] = "W", [315] = "NW" }
+-- throttle open but standing still this long (seconds): something's in the way
+local STUCK_AFTER = 1
 -- seconds of flight ahead checked for anything to hit (the pull-up warning)
 local LOOKAHEAD = 2.5
 
@@ -129,15 +131,29 @@ function FlightHudController.init()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- the heading tape
-	local tape = Theme.panel({
-		Name = "Heading",
-		Size = UDim2.fromOffset(TAPE_WIDTH, 44),
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 12),
-		ClipsDescendants = true,
+	-- the instrument panel
+	local panel = Theme.panel({
+		Name = "Instruments",
+		Size = UDim2.fromOffset(330, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 16, 1, -16),
 		Parent = gui,
 	})
+	Theme.padding(12).Parent = panel
+	Theme.new("UIScale", { Scale = 0.8, Parent = panel })
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = panel })
+
+	-- the heading tape
+	local tape = Theme.new("Frame", {
+		Name = "Heading",
+		BackgroundColor3 = C.Track,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(TAPE_WIDTH, 44),
+		LayoutOrder = 0,
+		ClipsDescendants = true,
+		Parent = panel,
+	}, { Theme.corner(8) })
 	local ticks: { { label: TextLabel, deg: number } } = {}
 	for deg = 0, 345, 15 do
 		local name = HEADINGS[deg]
@@ -184,19 +200,6 @@ function FlightHudController.init()
 		Parent = tape,
 	})
 
-	-- the instrument panel
-	local panel = Theme.panel({
-		Name = "Instruments",
-		Size = UDim2.fromOffset(330, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 16, 1, -16),
-		Parent = gui,
-	})
-	Theme.padding(12).Parent = panel
-	Theme.new("UIScale", { Scale = 0.8, Parent = panel })
-	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = panel })
-
 	local readouts = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 62), LayoutOrder = 1, Parent = panel })
 	Theme.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = readouts })
 	local speedValue, speedUnit = readout(readouts, "Airspeed", 1)
@@ -225,13 +228,14 @@ function FlightHudController.init()
 	})
 	local _, throttleFill, throttleText = barRow(panel, "Throttle", 3)
 	throttleFill.BackgroundColor3 = C.Pickup
+	local _, fuelFill, fuelText = barRow(panel, "Fuel", 4)
 
 	-- where to: an arrow turned toward the target, its name and distance
 	local targetRow = Theme.new("Frame", {
 		BackgroundColor3 = C.Track,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 38),
-		LayoutOrder = 4,
+		LayoutOrder = 5,
 		Parent = panel,
 	}, { Theme.corner(8) })
 	local arrow = Theme.label({
@@ -275,12 +279,12 @@ function FlightHudController.init()
 		BackgroundColor3 = C.PanelRaised,
 		BackgroundTransparency = 0,
 		Size = UDim2.new(1, 0, 0, 24),
-		LayoutOrder = 5,
+		LayoutOrder = 6,
 		Parent = panel,
 	})
 	Theme.corner(6).Parent = status
 
-	local controls = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 6, Parent = panel })
+	local controls = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 7, Parent = panel })
 	Theme.new("UIGridLayout", { CellSize = UDim2.new(0.5, -4, 0, 20), CellPadding = UDim2.fromOffset(8, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = controls })
 	for i, pair in { { "W S", "Throttle" }, { "A D", "Bank" }, { "Space", "Climb" }, { "Shift", "Dive" }, { "G", "Drop cargo" }, { "F", "Get out" } } do
 		control(controls, pair[1], pair[2], i)
@@ -291,6 +295,7 @@ function FlightHudController.init()
 	lookParams.IgnoreWater = true
 	local shownSpeed = 0
 	local clock = 0
+	local stuckFor = 0
 
 	RunService.RenderStepped:Connect(function(dt)
 		clock += dt
@@ -327,6 +332,14 @@ function FlightHudController.init()
 		local throttle = PlanePhysics.throttle(plane)
 		throttleFill.Size = UDim2.fromScale(throttle, 1)
 		throttleText.Text = `{math.floor(throttle * 100 + 0.5)}%`
+		local fuel = plane:GetAttribute("Fuel")
+		local tank = if typeof(fuel) == "number" then fuel else 100
+		local low = tank <= Config.Vehicles.Fuel.LowAt
+		fuelFill.Size = UDim2.fromScale(math.clamp(tank / 100, 0, 1), 1)
+		fuelFill.BackgroundColor3 = if low then C.Wanted else C.Cash
+		fuelText.Text = `{math.floor(tank)}%`
+		fuelText.TextColor3 = if low then C.Wanted else C.Text
+		stuckFor = if state.isDriver and not airborne and throttle > 0.1 and speed < 2 then stuckFor + dt else 0
 
 		-- the target: the drop zone once the crate's aboard, else wherever the GPS is going
 		local zone = DropZoneMarker.target()
@@ -380,6 +393,10 @@ function FlightHudController.init()
 		-- something steep in the way (a hillside, a building); flat ground ahead is just a landing
 		if ahead and ahead.Normal.Y < 0.7 then
 			s = { text = "PULL UP · SPACE", color = C.Wanted, flash = true }
+		elseif tank <= 0 then
+			s = { text = if airborne then "OUT OF FUEL · GLIDE DOWN" else "OUT OF FUEL", color = C.Wanted }
+		elseif stuckFor > STUCK_AFTER then
+			s = { text = "BLOCKED · HOLD S TO BACK UP", color = C.Pickup }
 		elseif airborne and speed < (TUNING.StallSpeed or 60) and (height == nil or height > flare) then
 			s = { text = "STALL · THROTTLE UP (W)", color = C.Wanted, flash = true }
 		elseif inWindow then

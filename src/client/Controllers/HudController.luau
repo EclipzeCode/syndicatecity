@@ -164,7 +164,7 @@ local eventText: string? = nil
 
 -- Between jobs the pill shows what the player is working toward: the next rank and the Street Rep
 -- still to earn (the Rank and StreetRep attributes). Nothing at the top rank, while the guided
--- first job has its own card (Guide), where the jail's chip sits, or in a plane (its compass).
+-- first job has its own card (Guide), where the jail's chip sits, or in a plane (it has enough on screen).
 local function showGoal()
 	if jobText ~= "" or eventText then
 		return

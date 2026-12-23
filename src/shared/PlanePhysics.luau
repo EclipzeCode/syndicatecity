@@ -17,6 +17,10 @@
 -- to get there, and as long to roll level again), and it turns as hard as it's banked, so a turn
 -- builds up and unwinds instead of snapping. Climbing and diving ease in the same way.
 --
+-- v0.11 on the ground it tilts with the slope (level, its nose dug into a hillside and held it
+-- there), and with the throttle closed, S held from a standstill backs it up, away from whatever
+-- it's nosed into. An empty tank cuts the throttle.
+--
 -- Everything is set directly on the chassis each step: the speed is read back from its
 -- velocity, so hitting something takes the speed off (VehicleService calls a big enough loss
 -- a crash).
@@ -33,6 +37,7 @@ export type Input = {
 	pitch: number?,
 	parked: boolean?,
 	handbrake: boolean?,
+	cut: boolean?, -- the engine's dead (an empty tank): the throttle falls to nothing
 }
 
 -- how fast W/S move the throttle setting (full range per second)
@@ -49,14 +54,30 @@ local MAX_ROLL_RATE = math.rad(75)
 -- how quickly climbing and diving follow E/Q (1/s)
 local PITCH_RESPONSE = 3
 
-type State = { throttle: number, bank: number, pitchIn: number, steerIn: number }
+-- the steepest ground the plane tilts to; anything steeper is something in its way
+local MAX_SLOPE = math.rad(18)
+-- how quickly it tilts (1/s)
+local SLOPE_RESPONSE = 10
+-- under this speed (studs/s) it counts as standing still
+local STANDSTILL = 1
+
+type State = {
+	throttle: number,
+	bank: number,
+	pitchIn: number,
+	steerIn: number,
+	slope: number, -- the tilt of the ground it's rolling on
+	grounded: boolean,
+	braking: boolean, -- S is down
+	reverse: boolean, -- and was pressed at a standstill, so it backs up
+}
 local states: { [Model]: State } = setmetatable({}, { __mode = "k" }) :: any
 local paramsByPlane: { [Model]: RaycastParams } = setmetatable({}, { __mode = "k" }) :: any
 
 local function stateOf(plane: Model): State
 	local state = states[plane]
 	if not state then
-		state = { throttle = 0, bank = 0, pitchIn = 0, steerIn = 0 }
+		state = { throttle = 0, bank = 0, pitchIn = 0, steerIn = 0, slope = 0, grounded = false, braking = false, reverse = false }
 		states[plane] = state
 	end
 	return state
@@ -86,6 +107,41 @@ function PlanePhysics.throttle(plane: Model): number
 	return stateOf(plane).throttle
 end
 
+-- A new pilot takes the controls: the throttle is set to the speed it's going, not to wherever
+-- they left it the last time they flew this plane.
+function PlanePhysics.takeControls(plane: Model, chassis: BasePart, tuning: Tuning)
+	local velocity = chassis.AssemblyLinearVelocity
+	local state = stateOf(plane)
+	state.throttle = math.clamp(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / tuning.MaxSpeed, 0, 1)
+	if state.throttle < 0.02 then
+		state.throttle = 0
+	end
+	state.pitchIn, state.steerIn = 0, 0
+	state.braking, state.reverse = false, false
+end
+
+-- The slope of the ground from the plane's tail to its nose (radians, positive uphill) and how
+-- high it is halfway between them; nil if there's no such ground, or it's too steep to roll on.
+local function slopeBelow(plane: Model, chassis: BasePart, forward: Vector3, groundY: number): (number?, number)
+	local reach = chassis.Size.Z / 2
+	local params = raycastParams(plane)
+	local heights = {}
+	for i, side in { 1, -1 } do
+		local over = Vector3.new(chassis.Position.X, groundY, chassis.Position.Z) + forward * (side * reach)
+		local up = reach * math.tan(MAX_SLOPE) + 1
+		local hit = workspace:Raycast(over + Vector3.new(0, up, 0), Vector3.new(0, -2 * up, 0), params)
+		if not hit then
+			return nil, groundY
+		end
+		heights[i] = hit.Position.Y
+	end
+	local slope = math.atan2(heights[1] - heights[2], 2 * reach)
+	if math.abs(slope) > MAX_SLOPE then
+		return nil, groundY
+	end
+	return slope, (heights[1] + heights[2]) / 2
+end
+
 -- The ground under the plane, if it's within reach of the gear.
 local function groundBelow(plane: Model, chassis: BasePart, tuning: Tuning): number?
 	local reach = chassis.Size.Y / 2 + tuning.RideHeight + 3
@@ -112,7 +168,7 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 	local state = stateOf(plane)
 	local _, yaw, _ = chassis.CFrame:ToEulerAnglesYXZ()
 	local forward = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
-	local speed = math.max(0, chassis.AssemblyLinearVelocity:Dot(forward))
+	local rolling = chassis.AssemblyLinearVelocity:Dot(forward)
 	local gravity = workspace.Gravity
 	local takeoff = tuning.TakeoffSpeed or 80
 	local stall = tuning.StallSpeed or 55
@@ -124,24 +180,44 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 
 	if input.parked then
 		state.throttle = 0
+	elseif input.cut then
+		state.throttle = math.max(0, state.throttle - THROTTLE_RATE * dt)
 	else
 		state.throttle = math.clamp(state.throttle + math.clamp(input.throttle, -1, 1) * THROTTLE_RATE * dt, 0, 1)
 	end
 
 	local groundY = groundBelow(plane, chassis, tuning)
 	local gearBottom = chassis.Position.Y - chassis.Size.Y / 2
-	local onGround = groundY ~= nil and gearBottom - groundY <= tuning.RideHeight + 0.4
+	local onGround = groundY ~= nil and gearBottom - groundY <= tuning.RideHeight
+		-- (too slow to fly, it stays on its gear over the brow of a hill)
+		+ (if state.grounded and math.abs(rolling) < takeoff then 1 else 0.4)
+	state.grounded = onGround
+	local speed = if onGround then rolling else math.max(0, rolling)
+
+	-- backing up: S pressed when it's already standing still, so braking to a stop doesn't
+	local braking = input.throttle < -0.1 and not input.parked
+	if braking and not state.braking then
+		state.reverse = math.abs(rolling) < STANDSTILL
+	elseif not braking then
+		state.reverse = false
+	end
+	state.braking = braking
+	local backingUp = onGround and state.reverse and state.throttle <= 0 and not input.cut
 
 	-- airspeed follows the throttle; on the ground with the throttle closed, the brakes work
 	local target = state.throttle * tuning.MaxSpeed
-	if speed < target then
+	if backingUp then
+		speed = math.max(-tuning.ReverseSpeed, speed - tuning.Acceleration * 0.5 * dt)
+	elseif speed < 0 and target <= 0 then
+		speed = math.min(0, speed + tuning.Brake * dt)
+	elseif speed < target then
 		speed = math.min(target, speed + tuning.Acceleration * dt)
 	else
 		local slow = if onGround and (state.throttle <= 0 or input.handbrake) then tuning.Brake else AIR_DRAG
 		speed = math.max(target, speed - slow * dt)
 	end
 	if onGround and input.handbrake then
-		speed = math.max(0, speed - tuning.Brake * dt)
+		speed = if speed > 0 then math.max(0, speed - tuning.Brake * dt) else math.min(0, speed + tuning.Brake * dt)
 	end
 
 	local lift = math.clamp((speed - stall) / math.max(1, takeoff - stall), 0, 1)
@@ -154,18 +230,22 @@ function PlanePhysics.step(plane: Model, chassis: BasePart, tuning: Tuning, inpu
 	local change = (wantBank - state.bank) * (1 - math.exp(-ROLL_RESPONSE * dt))
 	state.bank += math.clamp(change, -MAX_ROLL_RATE * dt, MAX_ROLL_RATE * dt)
 	if onGround then
-		yawRate = -steer * (tuning.TaxiTurnRate or 1) * math.clamp(speed / 12, 0, 1)
+		yawRate = -steer * (tuning.TaxiTurnRate or 1) * math.clamp(speed / 12, -1, 1)
+		local slope, middle = slopeBelow(plane, chassis, forward, groundY :: number)
+		state.slope += ((slope or 0) - state.slope) * (1 - math.exp(-SLOPE_RESPONSE * dt))
 		-- (once E is most of the way in: the eased input never quite settles back to zero)
 		if speed >= takeoff and pitchInput > 0.2 then
 			-- rotate and lift off
 			vy = pitchInput * climb * 0.6
-			pitch = math.rad(8)
+			pitch = state.slope + math.rad(8)
 		else
 			-- rolling on the gear
-			local rest = (groundY :: number) + tuning.RideHeight + chassis.Size.Y / 2
+			pitch = state.slope
+			local rest = math.max(groundY :: number, middle) + tuning.RideHeight + chassis.Size.Y / 2
 			position = Vector3.new(position.X, rest, position.Z)
 		end
 	else
+		state.slope = 0
 		vy = pitchInput * climb * lift - (1 - lift) * (tuning.SinkRate or 35)
 		if position.Y >= (tuning.MaxAltitude or 600) and vy > 0 then
 			vy = 0

@@ -3,7 +3,8 @@
 -- so impulses applied here move the car for everyone) and owns the in-car controls:
 --   Space  handbrake (driver)      L  headlights (driver)      F  get out (any seat)
 --   B      boost (driver, with the boost mod fitted)
--- In a plane (v0.4) W/S move the throttle, A/D bank, Space or E climbs, Shift or Q dives and G
+-- In a plane (v0.4) W/S move the throttle (S from a standstill backs up), A/D bank, Space or E
+-- climbs, Shift or Q dives and G
 -- drops the cargo over the drop zone; boats drive like cars.
 -- Those keys are only bound while seated, so on foot F still triggers the Drive prompt and
 -- Space still jumps.
@@ -18,6 +19,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
+local PlanePhysics = require(ReplicatedStorage.Shared.PlanePhysics)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
 local player = Players.LocalPlayer
@@ -235,6 +237,9 @@ local function onCharacter(character: Model)
 			carSeat = seatPart
 			if seatPart:IsA("VehicleSeat") then
 				currentSeat = seatPart
+				if car:GetAttribute("VehicleType") == "Plane" and car.PrimaryPart then
+					PlanePhysics.takeControls(car, car.PrimaryPart, Config.Vehicles.Types.Plane)
+				end
 			end
 			for _, thing in car:GetDescendants() do
 				quiet(thing)
@@ -291,6 +296,7 @@ function VehicleController.init()
 				throttle = if empty then 0 else seat.ThrottleFloat,
 				steer = seat.SteerFloat,
 				handbrake = handbrakeHeld,
+				cut = empty,
 				pitch = (if climbHeld then 1 else 0) - (if diveHeld then 1 else 0),
 			}, dt)
 		end

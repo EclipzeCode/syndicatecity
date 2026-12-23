@@ -30,6 +30,7 @@ export type Input = {
 	parked: boolean?, -- strong brake when nobody is driving
 	handbrake: boolean?, -- strong brake while held (Space)
 	pitch: number?, -- planes: -1 (dive) .. 1 (climb)
+	cut: boolean?, -- planes: out of fuel, so the throttle closes
 }
 
 -- Coasting slows the car like engine braking plus drag, studs/s² (constant + per stud/s), so a

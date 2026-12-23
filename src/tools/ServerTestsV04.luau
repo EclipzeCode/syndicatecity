@@ -432,6 +432,51 @@ return function(helpers)
 			check(label, landed and lander.Parent ~= nil and lander:GetAttribute("Sinking") ~= true, `{lander:GetAttribute("Sinking")} {lc.Position}`)
 			Vehicles.setAIInput(lander, nil)
 		end
+		-- v0.11 on the ground: it rolls over a hill without digging in, and S backs it up from a
+		-- standstill, but doesn't after braking to one; no fuel closes the throttle
+		do
+			local wedge = Instance.new("WedgePart")
+			wedge.Anchored = true
+			wedge.Size = Vector3.new(60, 14, 90)
+			wedge.CFrame = CFrame.new(1640, 7.4, 1450) * CFrame.Angles(0, math.pi / 2, 0)
+			wedge.Parent = workspace
+			local roller = Vehicles.debugGive(player, "Plane", CFrame.new(1530, 5.3, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+			local rc = roller.PrimaryPart
+			task.wait(0.5)
+			-- (the wedge climbs toward its back, +Z in its own frame)
+			local uphill = wedge.CFrame:VectorToWorldSpace(Vector3.zAxis).X > 0
+			check("the test ramp climbs the way the plane rolls", uphill)
+			Vehicles.setAIInput(roller, { throttle = 0.6, steer = 0, pitch = 0 })
+			task.wait(1)
+			Vehicles.setAIInput(roller, { throttle = 0, steer = 0, pitch = 0 })
+			check("a plane rolls up a slope", waitFor(8, function()
+				return rc.Position.Y > 13 and rc.AssemblyLinearVelocity.Magnitude > 20
+			end), `{rc.Position} at {rc.AssemblyLinearVelocity.Magnitude}`)
+			wedge:Destroy()
+			roller = Vehicles.debugGive(player, "Plane", CFrame.new(1700, 5.3, 1450) * CFrame.Angles(0, -math.pi / 2, 0))
+			rc = roller.PrimaryPart
+			task.wait(0.5)
+			Vehicles.setAIInput(roller, { throttle = 1, steer = 0, pitch = 0 })
+			task.wait(0.5)
+			Vehicles.setAIInput(roller, { throttle = -1, steer = 0, pitch = 0 })
+			task.wait(3)
+			local stopped = rc.Position.X
+			task.wait(0.5)
+			check("S brakes it to a stop, and it stays there", math.abs(rc.Position.X - stopped) < 0.5, rc.Position.X - stopped)
+			Vehicles.setAIInput(roller, { throttle = 0, steer = 0, pitch = 0 })
+			task.wait(0.2)
+			Vehicles.setAIInput(roller, { throttle = -1, steer = 0, pitch = 0 })
+			task.wait(1.5)
+			check("S again backs it up", rc.Position.X < stopped - 6, rc.Position.X - stopped)
+			Vehicles.setAIInput(roller, { throttle = 1, steer = 0, pitch = 0 })
+			task.wait(1.5)
+			local going = rc.AssemblyLinearVelocity.X
+			Vehicles.setAIInput(roller, { throttle = 1, steer = 0, pitch = 0, cut = true })
+			check("W takes it forward again, until the fuel's gone", going > 5 and waitFor(5, function()
+				return rc.AssemblyLinearVelocity.Magnitude < 1
+			end), going)
+			Vehicles.setAIInput(roller, nil)
+		end
 		landsSafely("a full-throttle dive onto the runway lands safely", { throttle = 1, steer = 0, pitch = -1 }, PT.MaxSpeed)
 		landsSafely("so does a slow banked stall", { throttle = 0, steer = 1, pitch = 0 }, PT.StallSpeed - 10)
 		-- (the crash above marked the tester's plane wrecked)
