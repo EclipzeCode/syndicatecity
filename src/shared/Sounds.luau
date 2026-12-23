@@ -61,6 +61,9 @@ local DEFS: { [string]: Def } = {
 	-- a car horn, and a truck's (Shared/Looks makes tunes of them)
 	Horn = { id = "rbxassetid://9114402619", volume = 1.3, near = 14, far = 260, start = 0.42 },
 	HornTruck = { id = "rbxassetid://9114075649", volume = 0.7, near = 16, far = 260, start = 0.95 },
+	-- pool: two balls knocking, and one going down
+	PoolHit = { id = "rbxassetid://9120797834", volume = 0.7, near = 8, far = 70, length = 0.4 },
+	PoolPot = { id = "rbxassetid://117731873975344", volume = 0.7, near = 8, far = 70 },
 	-- a stun baton through the air
 	Swing = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, near = 6, far = 70 },
 	-- a new magazine, and the slide

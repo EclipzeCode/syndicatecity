@@ -1759,6 +1759,29 @@ local Config = {
 	-- A shift with the police (server: PatrolService; rules: Shared/Patrol). One place, and one more for
 	-- every PlayersEach on. A call's car pulls over once an officer's been within TailStuds of
 	-- it for TailSeconds. Pay goes in the bank.
+	-- The Backlot (Vehicles/BacklotProps): somewhere to hang out between jobs. A hall with pool, darts,
+	-- arcade machines and a jukebox, and a lot for car meets, just off the south road
+	Backlot = {
+		Enabled = true,
+		-- the middle of the hall's floor, its open front toward -Z and the lot
+		At = CFrame.new(90, 0, 1390),
+		HallWide = 76,
+		HallDeep = 44,
+		LotAt = Vector3.new(0, 0.05, -95),
+		LotSize = Vector3.new(90, 0, 100),
+		DriveLong = 32,
+		-- studs from a dart board's middle to its edge, and to the throwing line
+		DartRadius = 1.5,
+		DartReach = 9,
+		-- seconds to take a shot at pool
+		PoolClock = 25,
+		-- a meet: how long for others to line up once there are two cars, then to vote; the winner's
+		-- prize (clean), and how long before the same player can be paid for another
+		MeetWait = 40,
+		MeetVote = 30,
+		MeetPrize = 300,
+		MeetPrizeEvery = 20 * 60,
+	},
 	Patrol = {
 		Enabled = true,
 		PlayersEach = 6,

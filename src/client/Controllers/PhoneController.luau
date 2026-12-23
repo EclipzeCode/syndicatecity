@@ -46,6 +46,9 @@ local AdminApp = require(script.Parent.Parent.UI.AdminApp)
 local RanksApp = require(script.Parent.Parent.UI.RanksApp)
 local FeatsApp = require(script.Parent.Parent.UI.FeatsApp)
 local StreetApp = require(script.Parent.Parent.UI.StreetApp)
+local HangoutApp = require(script.Parent.Parent.UI.HangoutApp)
+local EmoteController = require(script.Parent.EmoteController)
+local PhotoController = require(script.Parent.PhotoController)
 local RivalsApp = require(script.Parent.Parent.UI.RivalsApp)
 local DropZoneMarker = require(script.Parent.Parent.UI.DropZoneMarker)
 local BoatRoute = require(script.Parent.Parent.UI.BoatRoute)
@@ -810,6 +813,8 @@ function PhoneController.showApp(name: string)
 		RivalsApp.shown()
 	elseif name == "feats" and isOpen then
 		FeatsApp.shown()
+	elseif name == "hangout" and isOpen then
+		HangoutApp.shown()
 	elseif name == "street" and isOpen then
 		StreetApp.shown()
 	elseif name == "admin" and isOpen then
@@ -852,6 +857,8 @@ function PhoneController.open(app: string?)
 		RivalsApp.shown()
 	elseif currentApp == "feats" then
 		FeatsApp.shown()
+	elseif currentApp == "hangout" then
+		HangoutApp.shown()
 	elseif currentApp == "street" then
 		StreetApp.shown()
 	elseif currentApp == "admin" then
@@ -1708,6 +1715,7 @@ local HOME_APPS: { App } = {
 	{ id = "ranks", name = "Ranks", color = Color3.fromRGB(226, 72, 140) },
 	{ id = "feats", name = "Feats", color = Color3.fromRGB(222, 160, 36) },
 	{ id = "street", name = "Street", color = Color3.fromRGB(56, 62, 78) },
+	{ id = "hangout", name = "Hangout", color = Color3.fromRGB(236, 92, 140) },
 	{ id = "settings", name = "Settings", color = Color3.fromRGB(142, 142, 160) },
 }
 
@@ -2031,6 +2039,7 @@ function PhoneController.init()
 	pages.rivals = page("Rivals")
 	pages.feats = page("Feats")
 	pages.street = page("Street")
+	pages.hangout = page("Hangout")
 	pages.admin = page("Admin")
 	pages.settings = page("Settings")
 	pages.gps = Theme.new("Frame", {
@@ -2059,6 +2068,21 @@ function PhoneController.init()
 	StreetApp.onGo(function()
 		PhoneController.open("gps")
 	end)
+	HangoutApp.build(pages.hangout)
+	HangoutApp.onOpen({
+		emotes = function()
+			PhoneController.close()
+			EmoteController.open()
+		end,
+		photo = function()
+			PhoneController.close()
+			-- (once the phone's down)
+			task.delay(0.35, PhotoController.open)
+		end,
+		map = function()
+			PhoneController.open("gps")
+		end,
+	})
 	SettingsApp.build(pages.settings, applySettings)
 	GpsApp.build(pages.gps, FullMap.open)
 	-- the player's saved look, once the server has it
@@ -2235,6 +2259,8 @@ function PhoneController.init()
 			RivalsApp.update(0.5)
 		elseif currentApp == "feats" then
 			FeatsApp.update(0.5)
+		elseif currentApp == "hangout" then
+			HangoutApp.update(0.5)
 		elseif currentApp == "street" then
 			StreetApp.update(0.5)
 		elseif currentApp == "admin" then

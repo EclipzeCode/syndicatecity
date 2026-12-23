@@ -65,6 +65,7 @@ local NOTICES: { [string]: { title: string, kind: string } } = {
 -- Quieter server notices.
 local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	weather = { kind = "info", title = "Weather" },
+	meet = { kind = "info", title = "Car meet" },
 	patrol = { kind = "police", title = "Dispatch" },
 	patrolPay = { kind = "cash", title = "Arrest" },
 	tunnel = { kind = "info", title = "You're through" },

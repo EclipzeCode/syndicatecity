@@ -19,7 +19,7 @@ export type Feat = {
 	text: string,
 	goal: number,
 	-- which part of the game, to group them by
-	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street",
+	group: "Runs" | "Police" | "Friends" | "Money" | "Players" | "Street" | "Backlot",
 	reward: Reward,
 }
 export type State = { progress: { [string]: number }, done: { [string]: number }, title: string, pinned: string }
@@ -33,7 +33,7 @@ local function look(id: string, name: string): Reward
 	return { look = id, name = name }
 end
 
-Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street" }
+Feats.Groups = { "Runs", "Police", "Friends", "Money", "Players", "Street", "Backlot" }
 
 Feats.List = {
 	{ id = "contracts", name = "Regular", text = "Deliver 12 contracts", goal = 12, group = "Runs", reward = look("horn.twotone", "Two-tone horn") },
@@ -79,6 +79,12 @@ Feats.List = {
 	{ id = "jumps", name = "Frequent Flyer", text = "Beat the target on every stunt jump", goal = 6, group = "Street", reward = title("Airborne") },
 	{ id = "drifts", name = "Sideways", text = "Beat the target in every drift area", goal = 3, group = "Street", reward = title("Sideways") },
 	{ id = "traps", name = "Say Cheese", text = "Beat the target at every speed trap", goal = 5, group = "Street", reward = title("Lead Foot") },
+
+	{ id = "pool", name = "Corner Pocket", text = "Win 5 games of pool against someone", goal = 5, group = "Backlot", reward = title("The Shark") },
+	{ id = "darts", name = "Steady Hands", text = "Score 200 with nine darts", goal = 200, group = "Backlot", reward = title("Steady Hands") },
+	{ id = "getaway", name = "High Score", text = "Get 600 points on Getaway", goal = 600, group = "Backlot", reward = title("Button Masher") },
+	{ id = "stack", name = "Stacked High", text = "Stack 25 crates on the arcade machine", goal = 25, group = "Backlot", reward = title("Crate Expectations") },
+	{ id = "meet", name = "Best in Show", text = "Win a car meet at the Backlot", goal = 1, group = "Backlot", reward = title("Best in Show") },
 } :: { Feat }
 
 local byId: { [string]: Feat } = {}

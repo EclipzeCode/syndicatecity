@@ -93,6 +93,7 @@ local PLACE_STYLE: { [string]: { glyph: string, color: Color3, label: string } }
 	pad = { glyph = "⌂", color = Color3.fromRGB(230, 120, 60), label = "Crash pad" },
 	-- the player's own hideouts and stashes (only from the Hideouts app's directions)
 	hideout = { glyph = "⌂", color = Color3.fromRGB(176, 146, 120), label = "Hideout" },
+	hangout = { glyph = "♪", color = Color3.fromRGB(240, 104, 146), label = "Hangout" },
 	-- v0.7: places to rob
 	rob = { glyph = "♦", color = Color3.fromRGB(240, 204, 92), label = "Valuables" },
 }

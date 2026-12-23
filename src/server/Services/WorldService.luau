@@ -133,6 +133,9 @@ function WorldService.publishPlaces(): number
 	for _, p in tagged(T.Bank) do
 		add(p.Name, "bank", p.Position)
 	end
+	if Config.Backlot.Enabled then
+		add("The Backlot", "hangout", Config.Backlot.At.Position + Config.Backlot.LotAt)
+	end
 	for _, p in tagged(T.PoliceRelease) do
 		add("Central Precinct", "police", p.Position)
 	end

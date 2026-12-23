@@ -73,6 +73,7 @@ local FUNCTIONS = {
 	"RivalsAction", -- ("convoy") | ("arena", mode) | ("leave") -> (ok: boolean, err: string?)
 	"GetIdeas", -- () -> { Idea }  good things to do next, best first (IdeasService)
 	"Patrol", -- ("end" or "view") -> on a shift?  signing off with the police (PatrolService)
+	"GetHangout", -- () -> { bests, records, cars }  the Backlot: your bests, the best here today, cars at the meet (HangoutService)
 	"GetStreet", -- () -> StreetView  races and stunts: your best and the server's (RaceService, StuntService)
 	"RaceAction", -- ("enter", routeId, paid: boolean) | ("leave") -> (ok: boolean, err: string?)
 	"GetFeats", -- -> FeatView? (FeatService: how far along each feat is, the title worn, the one pinned)
@@ -105,6 +106,14 @@ local EVENTS = {
 	-- server -> client: ("open", { route, buyIn, host, startsAt }) | ("grid", RaceView) | ("place", { place, of, gate }) |
 	-- ("done", { place, of, tenths, best, prize }) | ("over", why?) (RaceService)
 	"PatrolUpdate",
+	"Emote", -- client -> server: (id, "" to stop) a dance or a hand signal (EmoteService)
+	"Radio", -- client -> server: (station id, "" for off) whatever car they're in (RadioService)
+	-- client -> server: ("shoot", angle, power) | ("leave"); server -> client: ("state", view?) | ("shot", shot) (PoolService)
+	"Pool",
+	-- client -> server: ("throw", x, y) | ("score", n) | ("again") | ("stop"); server -> client: (game, info) |
+	-- ("dart", info) | ("over", info) | ("stop") (ArcadeService)
+	"Arcade",
+	"Meet", -- server -> client: (the vote that's on?); client -> server: (userId) a vote (MeetService)
 	"RaceUpdate",
 	"StuntUpdate", -- server -> client: (score: number?) the drift going on, or that it's over (StuntService)
 	"FeatDone", -- server -> client: ({ id, name, reward, title? }) a feat finished (FeatService)

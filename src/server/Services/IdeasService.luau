@@ -67,6 +67,7 @@ function IdeasService.state(player: Player): Ideas.State?
 		car = car,
 		hideout = hideout,
 		patrol = data.contractsDone > 4 and (data.feats.progress.officer or 0) == 0 and not data.feats.done.officer and not PatrolService.isOn(player),
+		hangout = Config.Backlot.Enabled and data.contractsDone > 2 and next(data.games) == nil,
 		race = if data.street.wins == 0 and data.contractsDone > 1 then Config.Races.Routes[1].Name else nil,
 	}
 end

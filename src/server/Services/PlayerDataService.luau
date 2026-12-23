@@ -171,6 +171,8 @@ export type Data = {
 	-- street races and stunts (RaceService, StuntService): best time per route in tenths of a second,
 	-- best on each stunt (Shared/Street key), and which targets have paid out
 	street: { races: { [string]: number }, stunts: { [string]: number }, paid: { [string]: boolean }, wins: number },
+	-- best scores at the Backlot (ArcadeService): darts, getaway, stack
+	games: { [string]: number },
 	-- personal bests (BestsService): best time per route (Shared/Bests key -> tenths of a second),
 	-- the routes driven last, newest first, the biggest payout, the longest streak, and the
 	-- fastest escape from a rival chase (tenths; 0 for none yet)
@@ -223,6 +225,7 @@ local TEMPLATE: Data = {
 	guide = "",
 	tips = {},
 	streak = { count = 0, pot = 0 },
+	games = {},
 	street = { races = {}, stunts = {}, paid = {}, wins = 0 },
 	bests = { routes = {}, recent = {}, payout = 0, streak = 0, escape = 0 },
 	wires = { day = 0, sent = 0, received = 0 },

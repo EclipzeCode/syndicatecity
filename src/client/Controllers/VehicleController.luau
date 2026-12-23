@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Radio = require(ReplicatedStorage.Shared.Radio)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local PlanePhysics = require(ReplicatedStorage.Shared.PlanePhysics)
@@ -30,6 +31,7 @@ local toggleHeadlights = Remotes.event("ToggleHeadlights")
 local boostEvent = Remotes.event("Boost")
 local dropEvent = Remotes.event("DropCargo")
 local gadgetEvent = Remotes.event("Gadget")
+local radioEvent = Remotes.event("Radio")
 local BOOST = Config.Dealership.Boost
 
 local VehicleController = {}
@@ -110,6 +112,14 @@ function VehicleController.horn()
 	end
 end
 
+-- On to the next station, and off after the last (RadioService; anyone aboard can).
+function VehicleController.radio()
+	local seat = carSeat
+	if seat and seat.Parent then
+		radioEvent:FireServer(Radio.after(seat.Parent:GetAttribute("Radio") :: string?))
+	end
+end
+
 -- Lets a gadget go, if they've got one (GadgetService decides).
 function VehicleController.gadget(kind: "spikes" | "emp")
 	if currentSeat and (player:GetAttribute(if kind == "spikes" then "Spikes" else "Emps") or 0) :: number > 0 then
@@ -157,6 +167,7 @@ end
 
 local function bindCarControls(isDriver: boolean, vehicleType: string?)
 	ContextActionService:BindActionAtPriority("CarExit", onPress(VehicleController.getOut), false, PRIORITY, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
+	ContextActionService:BindActionAtPriority("CarRadio", onPress(VehicleController.radio), false, PRIORITY, Enum.KeyCode.X, Enum.KeyCode.DPadDown)
 	if isDriver and vehicleType == "Plane" then
 		ContextActionService:BindActionAtPriority("PlaneClimb", holdKey(VehicleController.setClimb), false, PRIORITY, Enum.KeyCode.Space, Enum.KeyCode.E, Enum.KeyCode.ButtonR2)
 		ContextActionService:BindActionAtPriority("PlaneDive", holdKey(VehicleController.setDive), false, PRIORITY, Enum.KeyCode.LeftShift, Enum.KeyCode.Q, Enum.KeyCode.ButtonL2)
@@ -186,7 +197,7 @@ local function bindCarControls(isDriver: boolean, vehicleType: string?)
 end
 
 local function unbindCarControls()
-	for _, name in { "CarExit", "CarHandbrake", "CarHeadlights", "CarBoost", "CarHorn", "CarSpikes", "CarEmp", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
+	for _, name in { "CarExit", "CarRadio", "CarHandbrake", "CarHeadlights", "CarBoost", "CarHorn", "CarSpikes", "CarEmp", "PlaneClimb", "PlaneDive", "PlaneDrop" } do
 		ContextActionService:UnbindAction(name)
 	end
 	handbrakeHeld = false

@@ -33,6 +33,8 @@ export type State = {
 	race: string?,
 	-- there's a place on a police shift
 	patrol: boolean?,
+	-- they have never been to the Backlot
+	hangout: boolean?,
 }
 export type Idea = {
 	id: string,
@@ -203,6 +205,16 @@ function Ideas.list(state: State): { Idea }
 			button = "Take me there",
 			place = "police",
 			weight = 24,
+		})
+	end
+	if state.hangout then
+		add({
+			id = "hangout",
+			title = "Take a break",
+			body = "Pool, darts, arcade machines and car meets at the Backlot, just off the south road.",
+			button = "Take me there",
+			place = "hangout",
+			weight = 18,
 		})
 	end
 	if state.race then

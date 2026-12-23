@@ -134,6 +134,14 @@ local DRAW: { [string]: Draw } = {
 			end
 		end
 	end,
+	-- two notes on a beam
+	hangout = function(h, ink)
+		shape(h, ink, 9, 4, 14, 4, 1)
+		shape(h, ink, 9, 5, 2.6, 16, 1)
+		shape(h, ink, 20.4, 5, 2.6, 14, 1)
+		shape(h, ink, 4.5, 18, 7, 5.5, 3)
+		shape(h, ink, 16, 16, 7, 5.5, 3)
+	end,
 	-- a trophy cup
 	feats = function(h, ink, hole)
 		shape(h, ink, 3, 5, 22, 9, 4)

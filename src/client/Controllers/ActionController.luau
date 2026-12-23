@@ -21,6 +21,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Rig = require(script.Parent.Rig)
+local EmoteController = require(script.Parent.EmoteController)
 local ShootingAnimation = require(script.Parent.ShootingAnimation)
 
 local player = Players.LocalPlayer
@@ -817,6 +818,9 @@ function ActionController.init()
 	RunService.PreSimulation:Connect(function(dt)
 		updateLocal(dt)
 		updateTurns()
+		EmoteController.update(function(character)
+			return clips[character] ~= nil
+		end)
 		updateClips()
 		-- (the pistol goes on top of the tool hold pose)
 		ShootingAnimation.update(dt, function(character)
