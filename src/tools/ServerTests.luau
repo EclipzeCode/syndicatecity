@@ -1517,7 +1517,7 @@ local function pinehavenTests(services)
 	-- v0.10 its own character: shop signs, the chapel, the diner, the street furniture
 	local detail = map and map:FindFirstChild("PinehavenDetail")
 	local signs, has = 0, {}
-	for _, d in (if detail then detail:GetChildren() else {}) do
+	for _, d in (if detail then detail:GetDescendants() else {}) do
 		signs += if d.Name == "ShopSign" then 1 else 0
 		has[d.Name] = true
 	end
