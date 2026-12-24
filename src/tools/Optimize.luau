@@ -54,21 +54,47 @@ local function named(p: BasePart, prefixes: { string }): boolean
 	return false
 end
 
+local function detailPart(d: MeshPart)
+	local want = if named(d, FLAT)
+		then Enum.RenderFidelity.Precise
+		elseif named(d, PLANTS) then Enum.RenderFidelity.Performance
+		else Enum.RenderFidelity.Automatic
+	if d.RenderFidelity ~= want then
+		d.RenderFidelity = want
+	end
+end
+
 local function setDetail(root: Instance)
 	for i, d in root:GetDescendants() do
 		if d:IsA("MeshPart") then
-			local want = if named(d, FLAT)
-				then Enum.RenderFidelity.Precise
-				elseif named(d, PLANTS) then Enum.RenderFidelity.Performance
-				else Enum.RenderFidelity.Automatic
-			if d.RenderFidelity ~= want then
-				d.RenderFidelity = want
-			end
+			detailPart(d)
 		end
 		if i % 8000 == 0 then
 			task.wait()
 		end
 	end
+end
+
+-- Whether a part's shadow goes unseen.
+local function shadowless(d: BasePart): boolean
+	-- (leaves are two shells, one inside the other's shadow; and what stands on a floor
+	-- inside a building is in the building's)
+	local doubled = d.Name == "LeavesShade" and d.Parent:FindFirstChild("Leaves") ~= nil
+	return NO_SHADOW[d.Name] or doubled or math.max(d.Size.X, d.Size.Y, d.Size.Z) < SMALL
+end
+
+-- The same for one part put on the map later (Tools.Refresh). `shadowSet`: its shadow's been seen to.
+function Optimize.trim(d: BasePart, shadowSet: boolean?)
+	if d:IsA("MeshPart") then
+		detailPart(d)
+	end
+	if d.CastShadow and not shadowSet and shadowless(d) then
+		d.CastShadow = false
+	end
+end
+
+function Optimize.isStreetLevel(name: string): boolean
+	return STREET_LEVEL[name] == true
 end
 
 -- Areas whose scenery is grouped, square by square, into models Roblox makes light stand-ins of (SLIM):
@@ -187,17 +213,12 @@ function Optimize.run(map: Instance): string
 		if d:IsA("BasePart") then
 			-- nothing in the game listens for touches, and checking for them costs every moving car
 			d.CanTouch = false
-			local s = d.Size
-			if d.CastShadow then
-				-- (leaves are two shells, one inside the other's shadow; and what stands on a floor
-				-- inside a building is in the building's)
-				local doubled = d.Name == "LeavesShade" and d.Parent:FindFirstChild("Leaves") ~= nil
-				if NO_SHADOW[d.Name] or doubled or math.max(s.X, s.Y, s.Z) < SMALL then
-					d.CastShadow = false
-					shadows += 1
-				end
+			if d.CastShadow and shadowless(d) then
+				d.CastShadow = false
+				shadows += 1
 			end
-		elseif d:IsA("Model") and d:FindFirstChildWhichIsA("MeshPart") then
+		elseif d:IsA("Model") and string.sub(d.Name, -6) ~= "Detail" and d:FindFirstChildWhichIsA("MeshPart") then
+			-- (not what an earlier run already took off a tall building)
 			local _, size = d:GetBoundingBox()
 			if size.Y >= SKYLINE and d.ModelStreamingMode ~= Enum.ModelStreamingMode.Persistent then
 				local detail = Instance.new("Model")

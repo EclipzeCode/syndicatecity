@@ -74,7 +74,9 @@ MeshImporter.Buildings = {
 }
 -- Sets of models uploaded as one FBX each (art/blender/docks.py, joule.py, timber.py and farm.py write
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps", "Desert", "GasStations" }
+-- The last three are remakes (finekit.py) of models already on the map: Tools.Refresh adopts them and
+-- changes the copies over.
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps", "Desert", "GasStations", "CityBlocks", "CityWorks", "Greenery" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -481,7 +483,8 @@ function MeshImporter.adoptBundle(list: { { name: string, parts: { PartData } } 
 	return warnings
 end
 
-local function adoptNamed(list: { { name: string, parts: { PartData } } }, imported: Instance, category: string?): { string }
+-- The same for a set of plants, vehicles or gear. `category`: where they go, if their names don't say.
+function MeshImporter.adoptNamed(list: { { name: string, parts: { PartData } } }, imported: Instance, category: string?): { string }
 	local meshes = {}
 	for _, mp in imported:GetDescendants() do
 		if mp:IsA("MeshPart") then
@@ -509,7 +512,7 @@ end
 -- .Supercars, decoded) and `imported` the one model File > Import 3D made of Supercars.fbx, whose
 -- parts are called <Car>_<Part>. Each becomes its Assets.Vehicles template. Returns warnings.
 function MeshImporter.adoptVehicles(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
-	return adoptNamed(list, imported)
+	return MeshImporter.adoptNamed(list, imported)
 end
 
 -- v0.13 Street racing's (art/blender/street.py): the motorcycle goes with the vehicles, and the ramp,
@@ -529,7 +532,7 @@ function MeshImporter.adoptStreet(list: { { name: string, parts: { PartData } } 
 				mp.Parent = holder
 			end
 		end
-		for _, w in adoptNamed({ data }, holder, if data.name == "Motorcycle" then "Vehicles" else "Environment") do
+		for _, w in MeshImporter.adoptNamed({ data }, holder, if data.name == "Motorcycle" then "Vehicles" else "Environment") do
 			table.insert(warnings, w)
 		end
 	end
@@ -540,7 +543,7 @@ end
 -- v0.12 The weapons (art/blender/gear.py), the same way: Gear.json and what Import 3D made of
 -- Gear.fbx. Each becomes its Assets.Gear template, which GearTools dresses the tool in.
 function MeshImporter.adoptGear(list: { { name: string, parts: { PartData } } }, imported: Instance): { string }
-	return adoptNamed(list, imported, "Gear")
+	return MeshImporter.adoptNamed(list, imported, "Gear")
 end
 
 -- Sets every saved template's collision again by the rules above (after changing them).
