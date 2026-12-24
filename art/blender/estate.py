@@ -110,7 +110,7 @@ def house():
         for sx in (-1, 1):
             for sz in (-1, 1):
                 for k in range(13):
-                    m.box("Stone", (sx * (60 - (0.7 if k % 2 else 0.35)), lo + 0.2 + k * 2.18, sz * 31.6), (3.4 if k % 2 else 2.6, 1.7, 1.5))
+                    m.box("Stone", (sx * (60 - (0.7 if k % 2 else 0.35)), lo + 0.2 + k * 2.18, sz * 31.77), (3.4 if k % 2 else 2.6, 1.7, 1.16))
     # a hipped roof with a flat top, dormers and chimneys
     ry, top_ = hi + h2 + 0.9, 11
     e = 1.6

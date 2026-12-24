@@ -8,7 +8,7 @@ return {
 		map = {
 			title = "Mr. Pell's map", note = "I followed them once, as far as the gate. I did not go in.",
 			lines = { { { 0.06, 0.3 }, { 0.3, 0.32 }, { 0.5, 0.42 }, { 0.6, 0.6 }, { 0.78, 0.7 } } },
-			marks = { { 0.12, 0.18, "house", "the diner" }, { 0.46, 0.3, "jar", "first jar, where the track starts" }, { 0.7, 0.52, "jar", "another" }, { 0.84, 0.82, "hive", "THE BEES" } },
+			marks = { { 0.12, 0.18, "house", "the diner" }, { 0.52, 0.16, "jar", "first jar, where the track starts" }, { 0.74, 0.42, "jar", "another" }, { 0.84, 0.82, "hive", "THE BEES" } },
 		},
 		intro = {
 			{ "You're not from the bees, are you? No. No, of course not. Forgive me. It came this morning.", "What came?" },

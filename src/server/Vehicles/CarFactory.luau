@@ -81,9 +81,9 @@ end
 -- steer them (CarEffectsController sets each motor's Transform). C0 is the wheel's position
 -- relative to the chassis with no rotation; C1 carries the part's own orientation, so a
 -- Transform about X spins it around the axle and one about Y steers it.
--- Wheels sit this far lower than the suspension holds the car, so the faceted tires read as
--- pressing on the road instead of hovering a hair above it.
-local WHEEL_SINK = 0.3
+-- Wheels sit this far lower than the suspension holds the car, so the tires read as pressing on the
+-- road instead of hovering a hair above it.
+local WHEEL_SINK = 0.05
 
 -- `pivot` is the hub relative to the part's center: a mesh hubcap sits on the tire's outer face, so
 -- its center isn't on the axle, and it must steer and spin about the tire's hub with it.

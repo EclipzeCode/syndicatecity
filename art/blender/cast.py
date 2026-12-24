@@ -65,6 +65,16 @@ def cap_of(m, key, r=0.66, y=0.12, tall=0.62, drop=0.0, hairline=0.0, wide=1.0):
         m.note(key, "B", (0, y - drop / 2, r * 0.8), (1, 0, 0), (0, 1, 0), (r * 1.8, drop, 0.3))
 
 
+def fringe(m, key, r, rolls):
+    """The front of `cap_of`'s hair, closed over the forehead down to just above the eyes, with soft rolls
+    along its edge: (x, wide, tilt)."""
+    shell(m, key, [(r * 1.03, r * 1.04, 0.31, -50, 50), (r * 0.98, r * 0.99, 0.42, -50, 50), (r * 0.84, r * 0.85, 0.58, -44, 44), (r * 0.55, r * 0.55, 0.7, -40, 40)], 0.09)
+    for x, wide, tilt in rolls:
+        z = -math.sqrt(max(0.01, (r * 1.0) ** 2 - x * x))
+        with m.at(move(x, 0.36, z + 0.02) @ turn_y(-math.degrees(math.asin(x / r))) @ turn_z(tilt)):
+            m.ball(key, (0, 0, 0), (wide, 0.18, 0.2), 14, 7)
+
+
 def head(m):
     if DUMMY:
         m.mat("Skin", rgb(226, 178, 142), "Trim", angle=60)
@@ -117,9 +127,7 @@ def piece(name, on, mats):
 def marina_hair():
     m = piece("MarinaHair", "Head", [("Hair", HAIR_BLACK)])
     cap_of(m, "Hair", 0.68, 0.14, 0.62, 0.5, 40)
-    m.ball("Hair", (0.12, 0.52, -0.5), (0.98, 0.26, 0.32), 14, 7)  # a fringe, swept over
-    with m.at(move(-0.5, 0.38, -0.46) @ turn_z(48)):
-        m.ball("Hair", (0, 0, 0), (0.42, 0.26, 0.26), 12, 6)
+    fringe(m, "Hair", 0.68, [(0.2, 0.62, -9), (-0.3, 0.46, 13)])  # swept over
     return m
 
 
@@ -213,7 +221,7 @@ def nadia_hair():
     m.ball("Hair", (0, 0.42, 0.68), (0.62, 0.62, 0.5), 16, 10)
     m.tube("Hair", [(0.27 * math.sin(math.tau * i / 14), 0.42 + 0.27 * math.cos(math.tau * i / 14), 0.66) for i in range(14)], 0.08, 6, loop=True)
     m.cyl("Pin", (-0.4, 0.66, 0.74), (0.36, 0.22, 0.74), 0.025, seg=6)
-    m.ball("Hair", (-0.24, 0.42, -0.5), (0.7, 0.26, 0.28), 12, 6)
+    fringe(m, "Hair", 0.67, [(-0.18, 0.66, 9), (0.32, 0.42, -12)])
     return m
 
 
@@ -292,8 +300,8 @@ def rosa_head():
     m = piece("RosaHead", "Head", [("Hair", rgb(120, 108, 110)), ("Wire", rgb(150, 60, 60), "Metal"), ("Glass", rgb(200, 224, 232), "Glass")])
     cap_of(m, "Hair", 0.67, 0.12, 0.6, 0.4, 44)
     m.ball("Hair", (0, -0.1, 0.72), (0.56, 0.5, 0.42), 14, 9)
+    fringe(m, "Hair", 0.68, [(-0.26, 0.5, 11), (0.26, 0.5, -11)])
     for s in (-1, 1):
-        m.ball("Hair", (s * 0.28, 0.44, -0.52), (0.56, 0.24, 0.24), 12, 6)
         glasses(m, s, 0.17)
     m.cyl("Wire", (-0.07, 0.08, -0.68), (0.07, 0.08, -0.68), 0.022, seg=6)
     return m
@@ -302,8 +310,8 @@ def rosa_head():
 def rosa_young():
     m = piece("RosaYoung", "Head", [("Hair", rgb(66, 44, 40)), ("Wire", rgb(150, 60, 60), "Metal"), ("Glass", rgb(200, 224, 232), "Glass")])
     cap_of(m, "Hair", 0.68, 0.12, 0.6, 0.85, 44)
+    fringe(m, "Hair", 0.68, [(-0.26, 0.5, 11), (0.26, 0.5, -11)])
     for s in (-1, 1):
-        m.ball("Hair", (s * 0.28, 0.44, -0.52), (0.56, 0.24, 0.24), 12, 6)
         glasses(m, s, 0.17)
     m.cyl("Wire", (-0.07, 0.08, -0.68), (0.07, 0.08, -0.68), 0.022, seg=6)
     return m
@@ -313,7 +321,7 @@ def child_hair():
     """Nadia at twelve: two braids."""
     m = piece("ChildHair", "Head", [("Hair", rgb(58, 40, 40)), ("Bow", rgb(214, 88, 84))])
     cap_of(m, "Hair", 0.67, 0.12, 0.6, 0.36, 44)
-    m.ball("Hair", (0, 0.42, -0.54), (0.86, 0.24, 0.24), 12, 6)
+    fringe(m, "Hair", 0.67, [(-0.24, 0.48, 4), (0.24, 0.48, -4)])
     for s in (-1, 1):
         for k in range(5):
             m.ball("Hair", (s * (0.62 + 0.05 * (k % 2)), -0.16 - k * 0.2, 0.24), (0.27 - k * 0.02, 0.27, 0.26 - k * 0.02), 10, 6)
@@ -352,14 +360,14 @@ def boone_cap():
     with m.at(move(0, 0.5, -0.6) @ turn_x(2)):
         m.prism("Green", [(-0.52, 0.12), (0.52, 0.12), (0.48, -0.28), (0.24, -0.42), (-0.24, -0.42), (-0.48, -0.28)], -0.03, 0.04)
     m.ball("Green", (0, 0.91, 0), 0.12, 8, 5)
-    shell(m, "Hair", [(0.64, 0.66, -0.18, 80, 280), (0.665, 0.675, 0.27, 72, 288)], 0.07, 0.95)
+    shell(m, "Hair", [(0.64, 0.66, -0.18, 80, 280), (0.665, 0.675, 0.27, 72, 288), (0.65, 0.66, 0.44, 72, 288)], 0.07, 0.95)
     return m
 
 
 def jolene_hair():
     m = piece("JoleneHair", "Head", [("Hair", HAIR_RED), ("Tie", rgb(70, 146, 150))])
     cap_of(m, "Hair", 0.675, 0.12, 0.6, 0.38, 44)
-    m.ball("Hair", (0.2, 0.44, -0.52), (0.74, 0.24, 0.26), 12, 6)
+    fringe(m, "Hair", 0.675, [(0.18, 0.64, -9), (-0.32, 0.42, 12)])
     for k in range(7):  # one braid, over the shoulder
         t = k / 6
         m.ball("Hair", (0.3 + 0.38 * math.sin(t * 1.9), -0.3 - t * 1.25, 0.6 - t * 1.22), (0.34 - 0.08 * t, 0.3, 0.32 - 0.08 * t), 10, 7)
