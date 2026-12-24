@@ -243,6 +243,17 @@ function Airfield.buildField(parent: Instance, kit, field)
 		local template = kit.buildingTemplate("Hangar")
 		if template then
 			kit.placeTemplate(parent, template, at.hangar, at.toRunway, nil, "Hangar")
+			-- the field's name on the board over its doors
+			local board = part(parent, {
+				Name = "HangarSign",
+				Size = Vector3.new(22, 3.4, 0.1),
+				CFrame = CFrame.lookAlong(at.hangar + Vector3.new(0, 32.3, 0) + at.toRunway * 55.9, at.toRunway),
+				Transparency = 1,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			})
+			kit.letterSign(board, Enum.NormalId.Front, Vector2.new(880, 136), field.sign, Enum.Font.GothamBlack, rgb(52, 60, 74))
 		else
 			kit.warehouse(parent, at.hangar, Vector3.new(120, 28, 110), Palette.Industrial[2], at.toRunway)
 		end

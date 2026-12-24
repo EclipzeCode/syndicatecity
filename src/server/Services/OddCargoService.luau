@@ -308,7 +308,9 @@ local function follow(player: Player, dt: number, now: number)
 	local near = to ~= nil and (to - position).Magnitude < CFG.SafeNear
 	local speed = chassis.AssemblyLinearVelocity.Magnitude
 	if on.trait == "lively" then
-		on.still = if speed < 3 and not near then on.still + dt else 0
+		-- (along the ground: a parked car still bobs on its springs)
+		local along = (chassis.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+		on.still = if along < 3 and not near then on.still + dt else 0
 		if on.still >= CFG.GoatSeconds then
 			escape(player, on, car)
 		end

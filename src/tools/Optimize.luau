@@ -37,7 +37,7 @@ local NO_SHADOW = {}
 for _, name in {
 	"Blades", "BladesTip", "Flowers", "Hearts", "Petals", "Moss", "Nuts", "LogEnds", "Gold", "Frame",
 	"Plinth", "RoofUnits", "Sash", "Mullions", "AwningStripe", "Stripe", "Strap", "Chrome", "Ring", "Soil",
-	"Cushion", "Sign",
+	"Cushion", "Sign", "Blinds",
 } do
 	NO_SHADOW[name] = true
 end

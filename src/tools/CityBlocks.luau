@@ -187,32 +187,6 @@ function CityBlocks.build(map: Instance, kit)
 		return model
 	end
 
-	-- A mast with a red light on a tall roof.
-	local function mast(model: Model)
-		local cf, size = model:GetBoundingBox()
-		local top = cf.Position.Y + size.Y / 2 - 1
-		local height = rng:NextInteger(16, 34)
-		for i, w in { 1.6, 0.8 } do
-			kit.part(city, {
-				Name = "Mast",
-				Size = Vector3.new(w, height / 2, w),
-				Position = Vector3.new(cf.Position.X, top + height / 2 * (i - 0.5), cf.Position.Z),
-				Color = Palette.Roof,
-				CanCollide = false,
-			})
-		end
-		kit.part(city, {
-			Name = "MastLight",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(2, 2, 2),
-			Position = Vector3.new(cf.Position.X, top + height, cf.Position.Z),
-			Color = Palette.SirenRed,
-			Material = Enum.Material.Neon,
-			CanCollide = false,
-			CastShadow = false,
-		})
-	end
-
 	-- One of the other skyscrapers (Tools.Towers)
 	local dealer = Towers.dealer(kit, rng)
 	local function special(x: number, z: number, width: number, height: number, facing: Vector3)
@@ -237,7 +211,7 @@ function CityBlocks.build(map: Instance, kit)
 	-- Two tall offices either side of a paved square with planters.
 	local function plaza(cx: number, cz: number, height: number)
 		for _, sx in { -1, 1 } do
-			mast(put("OfficeTall", cx + sx * 30.5, cz + 30, Vector3.new(sx, 0, 0), height * rng:NextNumber(0.85, 1.1)))
+			put("OfficeTall", cx + sx * 30.5, cz + 30, Vector3.new(sx, 0, 0), height * rng:NextNumber(0.85, 1.1))
 		end
 		kit.part(city, {
 			Name = "Paving",
@@ -302,7 +276,7 @@ function CityBlocks.build(map: Instance, kit)
 			if rng:NextNumber() < 0.75 then
 				special(cx, cz, rng:NextNumber(84, 100), 190 * stretch, facing)
 			else
-				mast(put("Tower", cx, cz, facing, stretch))
+				put("Tower", cx, cz, facing, stretch)
 			end
 		elseif kind == "plaza" then
 			plaza(cx, cz, 0.95 + height * 0.3)

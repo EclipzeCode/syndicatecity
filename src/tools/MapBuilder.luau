@@ -3374,7 +3374,7 @@ local CAMERA_MOUNTS: { MountDef } = {
 	{ place = "Motel junction", base = corner(GRID_X[5], GRID_Z[5], 22, SIDEWALK_TOP), target = Vector3.new(GRID_X[5], 1, GRID_Z[5]), fixed = false },
 	{ place = "Highway by downtown", base = Vector3.new(-120, GROUND_Y, 452), target = Vector3.new(-160, 1, 420), fixed = false },
 	{ place = "Harbor Road", base = Vector3.new(1040, GROUND_Y, -217), target = Vector3.new(1040, 1, -181), fixed = false },
-	{ place = "Ridge Road", base = Vector3.new(30, GROUND_Y, -930), target = Vector3.new(0, 1, -950), fixed = false },
+	{ place = "Ridge Road", base = corner(0, -960, 22, SIDEWALK_TOP), target = Vector3.new(0, 1, -960), fixed = false },
 	{ place = "Industrial crossroads", base = corner(IND_X[2], IND_Z[3], 30, GROUND_Y), target = Vector3.new(IND_X[2], 1, IND_Z[3]), fixed = false },
 	{ place = "Warehouse road", base = corner(IND_X[3], IND_Z[4], 30, GROUND_Y), target = Vector3.new(IND_X[3], 1, IND_Z[4]), fixed = false },
 }
