@@ -143,7 +143,7 @@ local function buildContact(pickup: BasePart, name: string, syndicateId: string?
 	local ground = pickup.Position.Y - pickup.Size.Y / 2
 	local position = Vector3.new(pickup.Position.X, ground, pickup.Position.Z)
 	local base = CFrame.lookAt(position, position + Handoff.facingRoad(position))
-	local model = Avatars.make(syndicateId or "collector", base, contactsFolder, jacketColor)
+	local model = Avatars.make(Syndicates.Faces[name] or syndicateId or "collector", base, contactsFolder, jacketColor)
 	model.Name = `Contact ({pickup.Name})`
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local head = model:FindFirstChild("Head") :: BasePart
@@ -246,7 +246,7 @@ local function addUser(pickupName: string, player: Player)
 		local syndicate = Syndicates.forPickup(pickupName)
 		contact = buildContact(
 			pickup,
-			pickLine(if syndicate then syndicate.contactNames else ContactLines.Names),
+			pickLine(if syndicate then Syndicates.contactsFor(player, syndicate) else ContactLines.Names),
 			syndicate and syndicate.id,
 			syndicate and syndicate.jacket
 		)

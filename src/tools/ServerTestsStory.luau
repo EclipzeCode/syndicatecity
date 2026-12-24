@@ -17,7 +17,7 @@ return function(helpers)
 
 	local function ruleTests()
 		check("twelve missions, and one each for the hands", #Missions.Main == 12 and #Missions.List == 15)
-		local NEEDS = { talk = { "who", "lines" }, go = { "at" }, fetch = { "item", "spots" }, fight = { "at", "count" }, drive = { "at", "to", "car" }, tail = { "at", "to", "car" }, stop = { "at", "to", "car" }, watch = { "at", "seconds", "near", "far" }, lose = { "heat" } }
+		local NEEDS = { talk = { "who", "lines" }, go = { "at" }, fetch = { "item", "spots" }, fight = { "at", "count" }, drive = { "at", "to", "car" }, tail = { "at", "to", "car" }, stop = { "at", "to", "car" }, watch = { "at", "seconds", "near", "far" }, lose = { "heat" }, scene = { "scene" } }
 		local bad = {}
 		local before = 0
 		for _, mission in Missions.List do
@@ -376,14 +376,17 @@ return function(helpers)
 		end) and mine.Parent ~= nil and (mine:GetPivot().Position - player.Character:GetPivot().Position).Magnitude < 160, mine and (mine:GetPivot().Position - player.Character:GetPivot().Position).Magnitude)
 
 		-- ducks
-		teleport(player, Ducks.List[37].at + Vector3.new(-60, 4, 0))
-		check("not from over there", D.take(player, 37) == nil and D.take(player, 0) == nil and D.take(player, "1") == nil and D.take(player, 0 / 0) == nil)
+		-- (another one each time in a session: their screen remembers the ones it's seen taken)
+		local which = 37 - (player:GetAttribute("DuckTests") or 0) % 30
+		player:SetAttribute("DuckTests", (player:GetAttribute("DuckTests") or 0) + 1)
+		teleport(player, Ducks.List[which].at + Vector3.new(-60, 4, 0))
+		check("not from over there", D.take(player, which) == nil and D.take(player, 0) == nil and D.take(player, "1") == nil and D.take(player, 0 / 0) == nil)
 		data.story.ducks = {}
-		teleport(player, Ducks.List[37].at + Vector3.new(0, 3, 0))
+		teleport(player, Ducks.List[which].at + Vector3.new(0, 3, 0))
 		check("walk up to a duck and it's yours", waitFor(6, function()
-			return data.story.ducks["37"] == true
+			return data.story.ducks[tostring(which)] == true
 		end))
-		check("once", D.take(player, 37) == nil and D.view(player).found == 1 and D.view(player).near ~= nil)
+		check("once", D.take(player, which) == nil and D.view(player).found == 1 and D.view(player).near ~= nil)
 		local inside = {}
 		local params = RaycastParams.new()
 		params.FilterDescendantsInstances = { player.Character }

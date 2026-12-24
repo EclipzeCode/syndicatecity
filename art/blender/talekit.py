@@ -189,7 +189,8 @@ class Tale(kit.Model):
         yaw = rng.uniform(0, 90) if yaw is None else yaw
         n = 9
         with self.at(move(*at) @ turn_y(yaw)):
-            self.note(key, "B", (0, h * 0.47, 0), (1, 0, 0), (0, 1, 0), (w * 0.86, h * 0.94, d * 0.86))
+            high = 0.99 if 0 < sharp < 0.5 else 0.94  # (one to stand on: right up to its top)
+            self.note(key, "B", (0, h * high / 2, 0), (1, 0, 0), (0, 1, 0), (w * 0.86, h * high, d * 0.86))
             push = [rng.uniform(0.82 - 0.24 * sharp, 1.0) for _ in range(n)]
             sx, sz = rng.uniform(-0.3, 0.3) * sharp * w, rng.uniform(-0.3, 0.3) * sharp * d
             tip = [rng.uniform(-0.16, 0.1) * sharp for _ in range(n)]

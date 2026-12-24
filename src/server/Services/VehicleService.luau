@@ -466,7 +466,16 @@ local function setupPlayerCar(player: Player, car: Model)
 		-- a flooded car is anchored, and stays the server's
 		if chassis:IsDescendantOf(workspace) and not chassis.Anchored then
 			-- the driver simulates their own car so steering feels instant
-			chassis:SetNetworkOwner(driver)
+			if chassis:CanSetNetworkOwnership() then
+				chassis:SetNetworkOwner(driver)
+			else
+				-- (whoever's in it is being held still a moment, just put down somewhere: Landing)
+				task.delay(1.2, function()
+					if driver and VehicleService.getDriver(car) == driver and chassis:CanSetNetworkOwnership() then
+						chassis:SetNetworkOwner(driver)
+					end
+				end)
+			end
 		end
 	end)
 	updateCargoVisual(player)

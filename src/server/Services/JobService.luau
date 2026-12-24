@@ -57,6 +57,7 @@ local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
 local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
 local Collectors = require(script.Parent.Parent.Jobs.Collectors)
+local Endings = require(script.Parent.Parent.Jobs.Endings)
 local Handoff = require(script.Parent.Parent.Jobs.Handoff)
 local Skim = require(script.Parent.Parent.Jobs.Skim)
 local Analytics = require(script.Parent.Parent.Analytics)
@@ -709,7 +710,7 @@ local function repLoss(player: Player, job: ActiveJob, reason: Reputation.Loss):
 	if not syndicate or not holdsCargo(job) or job.contract.starter or job.contract.stolen then
 		return 0
 	end
-	return ReputationService.add(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason))
+	return ReputationService.add(player, syndicate.id, Endings.loss(player, syndicate.id, Reputation.lossFor(syndicate.vengefulness, reason)))
 end
 
 -- Paid upfront and lost the cargo: the player now owes the syndicate that money. Returns the
@@ -1300,7 +1301,7 @@ function JobService.getCargoRisk(player: Player): number
 			return 0
 		end
 	end
-	return job.contract.risk or 1
+	return Endings.risk(player, job.contract.syndicateId, job.contract.risk or 1)
 end
 
 -- Lets another service hide a player's cargo from the police: while `cover(player)` is true,
@@ -1316,6 +1317,11 @@ local function beginJob(player: Player, contract: Contract)
 	local syndicate = Syndicates.get(contract.syndicateId or "")
 	if secret.scam and syndicate then
 		secret.scam = Payments.keepScam(rng, syndicate.honesty, ReputationService.get(player, syndicate.id))
+	end
+	-- (and how its tale ended, for a job that pays at the end)
+	if syndicate and not secret.sting and (contract.terms or "disclosed") == "disclosed" and not contract.starter then
+		local odds = Payments.scamChance(syndicate.honesty, ReputationService.get(player, syndicate.id), "disclosed")
+		secret.scam = Endings.scam(player, syndicate.id, secret.scam, odds, rng)
 	end
 	-- v0.4 M5: a syndicate doesn't cheat its own lieutenant, and a Trusted Courier gets
 	-- cheated less by everyone
@@ -1861,6 +1867,8 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		-- a lieutenant's own syndicate pays them more (v0.4 M5)
 		local sworn = if data then data.lieutenant else ""
 		amount = Crew.pay(amount, contract.syndicateId or "", sworn)
+		-- and so does one whose tale ended that way
+		amount = Endings.pay(player, contract.syndicateId, amount)
 		-- what the cargo's rule took off, and the bonuses on top: a share of what the job pays,
 		-- wherever it's paid. A caught skim gets none, nor does being stiffed (a goods scam does,
 		-- or it would give the fakes away)

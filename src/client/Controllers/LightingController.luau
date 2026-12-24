@@ -16,10 +16,21 @@ local LightingController = {}
 -- the clock moves a minute of game time in well under a second; a few updates a second is smooth
 local UPDATE_EVERY = 0.2
 
+-- Times of day held for a while, whatever the server's clock says: by a cutscene ("scene"), or a memory's
+-- own set ("set"). A scene's comes first; nil lets go.
+local held: { [string]: number? } = {}
+function LightingController.hold(by: string, clock: number?)
+	held[by] = clock
+end
+
 function LightingController.init()
 	local timer = math.huge
 	RunService.Heartbeat:Connect(function(dt)
 		timer += dt
+		local clock = held.scene or held.set
+		if clock and math.abs(Lighting.ClockTime - clock) > 0.001 then
+			Lighting.ClockTime = clock
+		end
 		if timer < UPDATE_EVERY then
 			return
 		end

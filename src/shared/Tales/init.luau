@@ -29,6 +29,8 @@ export type Chapter = {
 }
 export type Tale = {
 	id: string,
+	-- one of the city's: there for anybody who asks, and not in the app till they have
+	legend: boolean?,
 	name: string,
 	-- who gives it out (Missions.People)
 	lead: string,
@@ -55,6 +57,10 @@ export type Progress = {
 	-- replies given on the way, by key, and how it ended
 	said: { [string]: string },
 	choice: string,
+	-- jobs done for its syndicate since it ended
+	jobs: number?,
+	-- their quickest lap (the speedway's)
+	best: number?,
 }
 export type State = {
 	-- the tale they're following ("mags", a tale's id, or "")
@@ -64,6 +70,8 @@ export type State = {
 	list: { [string]: Progress },
 	-- scenes they've watched, by id
 	seen: { [string]: boolean },
+	-- the tale whose clothes they're wearing ("": their own)
+	wear: string,
 }
 
 local rgb = Color3.fromRGB
@@ -113,6 +121,7 @@ Tales.List = {
 			{ name = "Dark Water", line = "Somebody has to decide about the light.", recap = "Voss ran, and his engine died off the Skerry, in the dark." },
 		},
 		endings = { dark = "You left it dark.", light = "You turned on the light." },
+		wear = { name = "Marina's raincoat", pieces = { "Raincoat" } }, keepsake = "BrassLamp",
 	},
 	{
 		id = "marlow", name = "Nine Years of Coffee", lead = "nadia", syndicate = "marlow", crew = "Marlow Family",
@@ -154,6 +163,7 @@ Tales.List = {
 			{ name = "The Old Man Knows", line = "Dinner is at eight.", recap = "Mr. Marlow had known who Nadia was since her first day." },
 		},
 		endings = { frame = "You framed him.", confess = "You made him confess." },
+		wear = { name = "Nadia's suit", pieces = { "NadiaSuit" } }, keepsake = "LedgerDesk",
 	},
 	{
 		id = "ridgeback", name = "What Cutter Did", lead = "boone", syndicate = "ridgeback", crew = "Ridgeback",
@@ -195,6 +205,7 @@ Tales.List = {
 			{ name = "The Sawmill", line = "One wall left.", recap = "Boone had his truck chained to the last wall, and Cutter under it, not running." },
 		},
 		endings = { tell = "You gave him the tag.", keep = "You kept it in your pocket." },
+		wear = { name = "Boone's plaid", pieces = { "PlaidShirt" } }, keepsake = "AdaMug",
 	},
 	{
 		id = "cards", name = "Birthday Cards", lead = "mags", syndicate = "", crew = "",
@@ -207,7 +218,28 @@ Tales.List = {
 			{ name = "Don't Look Inside", line = "Forty years of birthday cards.", recap = "The box was full of cards to the people Mags had hurt. The last had your name on it, and nothing inside." },
 			{ name = "The Long Table", line = "Somebody has to sit at the end of it.", recap = "Marina, Nadia and Boone sat at one end, and Mags at the other." },
 		},
-		endings = { stand = "You stood with Mags.", hand = "You handed her over.", face = "You made her face them." },
+		endings = { stand = "You stood with Mags.", hand = "You handed her over.", face = "You made her face them." }, keepsake = "BirthdayCardOpen",
+	},
+	{
+		id = "chair", legend = true, name = "The Empty Chair", lead = "frankie", syndicate = "", crew = "",
+		color = rgb(222, 176, 88), glyph = "♥",
+		about = "A gambler's kept a seat for thirty years, for the man who cheated him.", call = "", again = "",
+		chapters = { { name = "The Empty Chair", line = "Thirty years is a long time to save a seat.", recap = "Nobody cheated Ellis. The missing queen was in his own sleeve." } },
+		endings = { done = "Ellis has put the chair away." }, wear = { name = "Ellis's hat", pieces = { "GamblerHat" } }, keepsake = "CardDeck",
+	},
+	{
+		id = "lap", legend = true, name = "The Last Lap", lead = "rae", syndicate = "", crew = "",
+		color = rgb(236, 146, 60), glyph = "⚑",
+		about = "Two racers, one race, and a cut brake line. Each blames the other.", call = "", again = "",
+		chapters = { { name = "The Last Lap", line = "Nobody ever went and looked.", recap = "The brake line wasn't cut. A goat called Champion ate it." } },
+		endings = { done = "Dale and Hollis are speaking. Prairie Speedway's open again." }, keepsake = "BrakeLine",
+	},
+	{
+		id = "bees", legend = true, name = "The Beekeeper", lead = "pell", syndicate = "", crew = "",
+		color = rgb(244, 204, 96), glyph = "⬢",
+		about = "Every year, somebody sends Mr. Pell a jar of honey.", call = "", again = "",
+		chapters = { { name = "The Beekeeper", line = "Eleven jars of honey.", recap = "He stole her recipe. She's been sending him corrections." } },
+		endings = { done = "Mr. Pell's honey cake has less clove in it now." }, wear = { name = "a beekeeper's hat", pieces = { "BeeHat" } }, keepsake = "Hive",
 	},
 } :: { Tale }
 
@@ -218,6 +250,23 @@ end
 
 function Tales.get(id: unknown): Tale?
 	return if typeof(id) == "string" then byId[id] else nil
+end
+
+-- What's written in the card they're left at the end of it all, from what they did in the others. `ending`:
+-- a tale's, by its id.
+local WRITTEN = {
+	{ "saltline", { dark = "You left a light off.", light = "You turned on a light." } },
+	{ "marlow", { frame = "You gave her the chair she wanted.", confess = "You gave a mother her mornings back." } },
+	{ "ridgeback", { tell = "You told a man the truth, and stayed.", keep = "You kept what you knew. I know how heavy that gets." } },
+	{ "cards", { stand = "You stood by me when you shouldn't have.", hand = "You walked me out yourself, and you were right to.", face = "You made me read them out loud. Thank you." } },
+} :: { { any } }
+function Tales.card(ending: (id: string) -> any): string
+	local lines = {}
+	for _, one in WRITTEN do
+		table.insert(lines, one[2][ending(one[1])])
+	end
+	table.insert(lines, "Happy birthday. - M.")
+	return table.concat(lines, " ")
 end
 
 -- The chapters themselves, by tale: { [tale id]: { Missions.Mission } }. (Each names its tale and chapter.)
@@ -246,7 +295,7 @@ function Tales.isReady(id: string): boolean
 end
 
 function Tales.new(): State
-	return { track = "", called = 0, list = {}, seen = {} }
+	return { track = "", called = 0, list = {}, seen = {}, wear = "" }
 end
 
 -- A player's place in a tale (made the first time it's asked for).

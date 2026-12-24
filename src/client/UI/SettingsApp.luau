@@ -43,6 +43,10 @@ local function paint()
 	local quick = TweenInfo.new(0.2, Enum.EasingStyle.Quint)
 	for key, switch in switches do
 		local on = (settings :: any)[key] ~= false
+		if key == "subtitles" then
+			-- (off unless it's been turned on)
+			on = settings.subtitles == true
+		end
 		TweenService:Create(switch.button, quick, { BackgroundColor3 = if on then SWITCH_ON else P.Hairline }):Play()
 		TweenService:Create(switch.knob, quick, { Position = UDim2.new(if on then 1 else 0, if on then -2 else 2, 0.5, 0) }):Play()
 		switch.knob.AnchorPoint = Vector2.new(if on then 1 else 0, 0.5)
@@ -135,7 +139,7 @@ local function switchRow(parent: Frame, label: string, key: string, y: number)
 		Parent = button,
 	}, { Theme.corner(12) })
 	button.Activated:Connect(function()
-		change(key, (settings :: any)[key] == false)
+		change(key, not (settings :: any)[key] and (key == "subtitles" or (settings :: any)[key] == false))
 	end)
 	switches[key] = { button = button, knob = knob }
 end
@@ -220,6 +224,11 @@ function SettingsApp.build(page: Frame, changed: (PhoneStyles.Settings) -> ())
 		end)
 		speedChoices[i] = choice
 	end
+
+	-- the words in the cutscenes (SceneController)
+	local scenes = section(list, "Cutscenes", 9)
+	scenes.Size = UDim2.new(1, 0, 0, 60)
+	switchRow(scenes, "Large subtitles", "subtitles", 16)
 	paint()
 end
 

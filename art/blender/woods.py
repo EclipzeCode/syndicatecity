@@ -119,6 +119,13 @@ def frame(m, h=13, posts=None, rafters=True, rise=10, only=None):
     return xs
 
 
+def name_board(m, y):
+    """Over the doors, out in front of the eaves so the roof doesn't cut it off."""
+    m.box("Cream", (0, y + 10.7, -D / 2 - 2.25), (18, 2.4, 0.3))
+    for s in (-1, 1):
+        m.box("Iron", (s * 8, y + 11.0, -D / 2 - 1.15), (0.25, 0.25, 1.95))
+
+
 def yard(m, burnt=False):
     """What's round it: the race the wheel stands in, the generator's lean-to, stumps."""
     # the wheel stands in a stone channel along the right-hand wall
@@ -153,8 +160,8 @@ def mill():
     m.box("Roof", (0, y + h + 10.3, 0), (W + 3.6, 0.6, 1.2))
     for s in (-1, 1):  # the big doors, open
         m.door("Beam", "Iron", (s * 10.4, y, -D / 2 - 0.55), (6.8, 10.2), yaw=0)
-    m.box("Cream", (0, y + 11.1, -D / 2 - 0.4), (18, 2.4, 0.3))
-    m.spot("Sign", 0, y + 12.3, -D / 2 - 0.6)
+    name_board(m, y)
+    m.spot("Sign", 0, y + 11.9, -D / 2 - 2.45)
     saw(m, (0, y, 3))
     m.cyl("Bark", (-7, y + 3.55, 3), (-0.6, y + 3.55, 3), 0.9, seg=12)
     for k in range(3):
@@ -292,8 +299,8 @@ def rebuilt(stage):
         if stage == 3:
             m.wall("Wood", (-W / 2, -D / 2), (W / 2, -D / 2), y, h, 0.5, [(8, 5, 4, 5), (23, 14, 0, 10.5), (38, 5, 4, 5)], "Cream", "Glass")
             m.gable("Wood", "Roof", W, D, y + h, 10, over=1.8, thick=0.6, t=0.5)
-            m.box("Cream", (0, y + 11.1, -D / 2 - 0.4), (18, 2.4, 0.3))
-            m.spot("Sign", 0, y + 12.3, -D / 2 - 0.6)
+            name_board(m, y)
+            m.spot("Sign", 0, y + 11.9, -D / 2 - 2.45)
             saw(m, (0, y, 3))
         # ladders, trestles and a stack of boards while there's work to do
         if stage < 3:

@@ -12,6 +12,7 @@ local Goals = require(ReplicatedStorage.Shared.Goals)
 local Missions = require(ReplicatedStorage.Shared.Missions)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Tales = require(ReplicatedStorage.Shared.Tales)
+local FeatService = require(script.Parent.FeatService)
 local GuideService = require(script.Parent.GuideService)
 local JobService = require(script.Parent.JobService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -40,6 +41,9 @@ export type Entry = {
 	doing: string?,
 	clues: { string },
 	ending: string?,
+	map: any?,
+	-- its clothes, once it's done, and whether they've got them on
+	wear: { name: string, on: boolean }?,
 }
 
 local callEvent = Remotes.event("TaleCall")
@@ -59,7 +63,7 @@ end
 -- Opens whatever their reputation has come to. Once open, a chapter stays open.
 local function refresh(player: Player, tale: Tales.Tale, state: Tales.State, story: Missions.State): Tales.Progress
 	local p = Tales.progress(state, tale.id)
-	local open = if tale.syndicate ~= ""
+	local open = if tale.legend then 1 elseif tale.syndicate ~= ""
 		then Tales.opens(ReputationService.get(player, tale.syndicate))
 		elseif Tales.allDone(state, story.done) then #tale.chapters
 		else 0
@@ -95,6 +99,25 @@ function TaleBook.changed(player: Player)
 	end
 end
 
+-- Writes how a finished tale ended on the player, for whatever it goes on changing (Jobs/Endings, and the
+-- client: HarborController).
+function TaleBook.mark(player: Player)
+	local state, story = stateOf(player)
+	for _, tale in Tales.List do
+		local p = state and state.list[tale.id]
+		local over = p ~= nil and p.done >= #tale.chapters
+		player:SetAttribute(`Ending_{tale.id}`, if p and over then p.choice else nil)
+		if tale.id == "cards" then
+			-- (June has Mags' desk, once she's nothing left to ask for up at the overlook)
+			player:SetAttribute("Tale_desk", if p and over and p.choice == "hand" then (if story and story.extra.june2 then "june" else "empty") else nil)
+		end
+		player:SetAttribute(`Done_{tale.id}`, if p then p.done else 0)
+		-- (what's being built goes up as they work for them: Server/Story/Aftermath)
+		local jobs = p and p.jobs or 0
+		player:SetAttribute(`Stage_{tale.id}`, if not over then nil elseif jobs >= 8 then 3 elseif jobs >= 3 then 2 else 1)
+	end
+end
+
 -- A chapter's done.
 function TaleBook.finished(player: Player, mission: Missions.Mission)
 	quietUntil[player] = os.clock() + QUIET
@@ -105,9 +128,25 @@ function TaleBook.finished(player: Player, mission: Missions.Mission)
 	end
 	local p = Tales.progress(state, tale.id)
 	p.done = math.max(p.done, mission.chapter or 0)
+	if tale.legend then
+		p.choice = "done"
+	end
 	if tale.syndicate ~= "" then
 		ReputationService.add(player, tale.syndicate, Tales.Gives)
 	end
+	TaleBook.mark(player)
+	if p.done >= #tale.chapters then
+		FeatService.reach(player, `tale_{tale.id}`, 1)
+	end
+end
+
+-- The speedway: their best lap, and a new one if it's quicker.
+function TaleBook.lap(player: Player, seconds: number?): number?
+	local p = TaleBook.progress(player, "lap")
+	if p and seconds then
+		p.best = math.min(p.best or math.huge, seconds)
+	end
+	return p and p.best
 end
 
 -- Finds a clue. Returns whether it's new to them.
@@ -187,6 +226,11 @@ function TaleBook.view(player: Player, running: string?, doing: string?): any
 		if tale.syndicate == "" and p.open == 0 then
 			continue
 		end
+		local first = Tales.mission(tale.id, 1)
+		local begun = first ~= nil and (running == first.id or story.holds[first.id] ~= nil)
+		if tale.legend and p.done == 0 and not begun then
+			continue
+		end
 		local chapters = {}
 		for i, chapter in tale.chapters do
 			-- (the ones ahead are only a name once they're next)
@@ -204,7 +248,9 @@ function TaleBook.view(player: Player, running: string?, doing: string?): any
 			color = tale.color, glyph = tale.glyph, done = p.done, chapters = chapters,
 			next = if mission and n then nextOf(mission, tale.chapters[n].name, tale.chapters[n].line, if open then nil else `Opens at {Tales.Needs[n]} reputation with {tale.crew}. You have {ReputationService.get(player, tale.syndicate)}.`) else nil,
 			state = now, doing = if now == "on" then doing else nil, clues = clues,
+			map = if tale.legend and begun and first then first.map else nil,
 			ending = if now == "done" then tale.endings[p.choice] else nil,
+			wear = if now == "done" and tale.wear then { name = tale.wear.name, on = state.wear == tale.id } else nil,
 		})
 	end
 	-- the hands' own, and anything else that was put down halfway
@@ -241,7 +287,7 @@ function TaleBook.ring(player: Player, busy: boolean): string?
 		callEvent:FireClient(player, { tale = id, name = name, color = color, line = line, at = (Missions.Places :: any)[person.place].at, who = person.name })
 	end
 	for _, tale in Tales.List do
-		local p = if Tales.isReady(tale.id) then refresh(player, tale, state, story) else nil
+		local p = if Tales.isReady(tale.id) and not tale.legend then refresh(player, tale, state, story) else nil
 		if p then
 			local n, open = Tales.following(tale, p)
 			local mission = n and Tales.mission(tale.id, n)
@@ -262,6 +308,17 @@ function TaleBook.ring(player: Player, busy: boolean): string?
 end
 
 function TaleBook.init(isBusy: (Player) -> boolean)
+	PlayerDataService.onLoaded(function(player)
+		TaleBook.mark(player)
+	end)
+	JobService.onStatus(function(player, status, contract)
+		local state = stateOf(player)
+		local p = state and contract and contract.syndicateId and state.list[contract.syndicateId]
+		if status == "delivered" and p and player:GetAttribute(`Ending_{contract.syndicateId}`) then
+			p.jobs = (p.jobs or 0) + 1
+			TaleBook.mark(player)
+		end
+	end)
 	PlayerDataService.onLeft(function(player)
 		quietUntil[player] = nil
 	end)

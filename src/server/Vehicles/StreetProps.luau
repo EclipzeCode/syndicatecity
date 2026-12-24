@@ -45,11 +45,26 @@ end
 local groundParams = RaycastParams.new()
 groundParams.RespectCanCollide = true
 
--- The ground under a point.
+-- The ground under a point (not whoever's standing on it, or a car).
 function StreetProps.ground(at: Vector3): Vector3
-	groundParams.FilterDescendantsInstances = { home() }
-	local hit = workspace:Raycast(Vector3.new(at.X, at.Y + 14, at.Z), Vector3.new(0, -70, 0), groundParams)
-	return if hit then hit.Position else at
+	local skip: { Instance } = { home() }
+	for _ = 1, 6 do
+		groundParams.FilterDescendantsInstances = skip
+		local hit = workspace:Raycast(Vector3.new(at.X, at.Y + 14, at.Z), Vector3.new(0, -70, 0), groundParams)
+		if not hit then
+			break
+		end
+		-- (what they're wearing's a model of its own)
+		local model = hit.Instance.Parent
+		while model and model ~= workspace and not (model:FindFirstChildWhichIsA("Humanoid") or model:GetAttribute("VehicleType") or model:GetAttribute("Npc")) do
+			model = model.Parent
+		end
+		if not model or model == workspace then
+			return hit.Position
+		end
+		table.insert(skip, model)
+	end
+	return at
 end
 
 -- Somewhere for a sign beside `line` (a place on the road, facing along it): level with the road and

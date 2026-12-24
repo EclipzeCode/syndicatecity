@@ -75,6 +75,7 @@ local FUNCTIONS = {
 	"Patrol", -- ("end" or "view") -> on a shift?  signing off with the police (PatrolService)
 	"GetStory", -- () -> { story, hands, ducks, book }  for the Tales app and the Crew app (StoryService, TaleBook)
 	"StoryAnswer", -- (index) -> what they say next, or false  answers whoever you're talking to (0: walks off)
+	"TalePuzzleAnswer", -- (row) -> whether it was the right line of the page (Story/TaleSteps)
 	"StoryAction", -- ("resume", mission id?) | ("pause") | ("track", tale id or "") -> ok, why?
 	"HandAction", -- ("call") | ("pick", who) -> ok, why?  the hands you've hired (HandService)
 	"SideAnswer", -- (id, accept, alt?) -> taken?  a yes-or-no card from SideService
@@ -131,6 +132,12 @@ local EVENTS = {
 	"Meet", -- server -> client: (the vote that's on?); client -> server: (userId) a vote (MeetService)
 	"RaceUpdate",
 	"StoryUpdate", -- server -> client: (view?) what the mission wants now, and where; nil when it's over or on hold (StoryService)
+	"SceneStart", -- server -> client: ({ key, id, places, owner, options }) play a cutscene (SceneService)
+	"SceneDone", -- client -> server: (key, answer?) it's over
+	"SceneOver", -- server -> client: () whoever's story it is has answered
+	"TaleTitle", -- server -> client: ({ number, name, line, color }) a chapter's title card
+	"TalePuzzle", -- server -> client: ({ title, ask, rows, round, of } or nil) a page to pick a line from
+	"TaleSay", -- server -> client: (name, text, color) a line said on the way, over the game
 	"TaleCall", -- server -> client: ({ tale, name, color, line, at, who }) somebody rings about a story (TaleBook)
 	"TalesChanged", -- server -> client: () something's moved on in a tale
 	"TaleClue", -- server -> client: ({ tale, clue }) a clue found

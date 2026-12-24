@@ -18,6 +18,7 @@ local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Analytics = require(script.Parent.Parent.Analytics)
 local Fighters = require(script.Parent.Parent.Combat.Fighters)
 local SiteKit = require(script.Parent.Parent.Heists.SiteKit)
+local Landing = require(script.Parent.Parent.Vehicles.Landing)
 local PropKit = require(script.Parent.Parent.Vehicles.PropKit)
 local VaultRooms = require(script.Parent.Parent.Vehicles.VaultRooms)
 local CombatService = require(script.Parent.CombatService)
@@ -101,15 +102,7 @@ local function tell(run: Run, kind: string, text: string)
 end
 
 local function send(player: Player, to: CFrame)
-	local character = player.Character
-	if character then
-		pcall(function()
-			player:RequestStreamAroundAsync(to.Position, 4)
-		end)
-		if character.Parent then
-			character:PivotTo(to)
-		end
-	end
+	Landing.put(player, to, true)
 end
 
 ---------------------------------------------------------------------------------------------------

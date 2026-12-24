@@ -8,15 +8,18 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local Missions = require(ReplicatedStorage.Shared.Missions)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local GpsApp = require(script.Parent.Parent.UI.GpsApp)
+local HandMap = require(script.Parent.Parent.UI.HandMap)
 local ContactController = require(script.Parent.ContactController)
 local HudController = require(script.Parent.HudController)
+local SceneController = require(script.Parent.SceneController)
 
 local player = Players.LocalPlayer
 local GROUP = "story"
 
-type View = { title: string, line: string, target: Vector3?, name: string, color: Color3, endsAt: number? }
+type View = { title: string, line: string, target: Vector3?, name: string, color: Color3, endsAt: number?, map: any? }
 
 local StoryController = {}
 
@@ -38,6 +41,10 @@ end
 
 local function show(v: View?)
 	view = v
+	-- (a map somebody drew them, to start them off)
+	if v and v.map then
+		HandMap.show(v.map)
+	end
 	paintLine()
 	if v and v.target then
 		GpsApp.setMarks({ { position = v.target, color = v.color, size = 16 } } :: any, GROUP)
@@ -62,12 +69,25 @@ local function talk(said: any)
 	if typeof(said) ~= "table" then
 		return
 	end
+	-- the story's own people are filmed (SceneController), with what they say under the picture
+	local function film(now: any)
+		if now.film and now.npc then
+			SceneController.film(now.npc, now.name, now.color, now.line)
+		end
+	end
 	ContactController.talk(said, function(index: number)
 		local ok, reply = pcall(function()
 			return answering:InvokeServer(index)
 		end)
-		return if ok and typeof(reply) == "table" then reply else nil
+		local after = if ok and typeof(reply) == "table" then reply else nil
+		if after then
+			film(after)
+		else
+			SceneController.endFilm()
+		end
+		return after
 	end)
+	film(said)
 end
 
 -- Somebody or something in the story that's only there for one player.
@@ -76,6 +96,56 @@ local function onPrompt(prompt: Instance)
 		local whose = prompt:GetAttribute("ForUserId")
 		if whose ~= nil and whose ~= player.UserId then
 			prompt.Enabled = false
+			-- (however often the server turns it on)
+			prompt:GetPropertyChangedSignal("Enabled"):Connect(function()
+				prompt.Enabled = false
+			end)
+		end
+	end
+end
+
+-- Whoever's off with this player somewhere (the StoryAway attribute) isn't at their usual place too: on
+-- this screen only.
+local gone: { [Model]: boolean } = {}
+local function veil(model: Model, on: boolean)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = if on then 1 else 0
+		elseif d:IsA("ProximityPrompt") then
+			d.Enabled = not on
+		elseif d:IsA("Decal") then
+			d.LocalTransparencyModifier = if on then 1 else 0
+		end
+	end
+end
+local function whoIsAway()
+	local names = player:GetAttribute("StoryAway")
+	local away = if typeof(names) == "string" then string.split(names, " ") else {}
+	local desk = player:GetAttribute("Tale_desk")
+	if desk then
+		table.insert(away, "mags")
+		if desk == "june" then
+			table.insert(away, "june")
+		end
+	end
+	local story = workspace:FindFirstChild("Story")
+	for _, model in if story then story:GetChildren() else {} do
+		local who = model:GetAttribute("Story")
+		if model:IsA("Model") and typeof(who) == "string" then
+			-- (only at their own place: a step can bring them somewhere else)
+			local place = (Missions.People :: any)[who]
+			local spot = place and place.place and (Missions.Places :: any)[place.place]
+			local home = spot and ((model:GetPivot().Position - spot.at) * Vector3.new(1, 0, 1)).Magnitude < 8
+			local on = home and table.find(away, who) ~= nil
+			if on or gone[model] then
+				veil(model, on)
+				gone[model] = if on then true else nil
+			end
+		end
+	end
+	for model in gone do
+		if not model.Parent then
+			gone[model] = nil
 		end
 	end
 end
@@ -98,6 +168,16 @@ end
 function StoryController.init()
 	Remotes.event("StoryUpdate").OnClientEvent:Connect(show)
 	Remotes.event("StoryTalk").OnClientEvent:Connect(talk)
+	player:GetAttributeChangedSignal("StoryAway"):Connect(whoIsAway)
+	player:GetAttributeChangedSignal("Tale_desk"):Connect(whoIsAway)
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			if player:GetAttribute("StoryAway") or player:GetAttribute("Tale_desk") or next(gone) then
+				whoIsAway()
+			end
+		end
+	end)
 	CollectionService:GetInstanceAddedSignal("StoryPrompt"):Connect(onPrompt)
 	for _, prompt in CollectionService:GetTagged("StoryPrompt") do
 		onPrompt(prompt)

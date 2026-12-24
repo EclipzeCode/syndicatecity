@@ -20,6 +20,8 @@ export type Options = {
 	camera: (dt: number) -> (CFrame, number),
 	-- the character still turns up in the picture (photo mode); otherwise they're out of the way
 	keepCharacter: boolean?,
+	-- other screens that stay up with it
+	also: { ScreenGui }?,
 	-- leave the character free to be posed but not moved
 	onStop: (() -> ())?,
 }
@@ -44,7 +46,7 @@ function Stage.start(options: Options): boolean
 	end
 	local hidden: { ScreenGui } = {}
 	for _, other in player:WaitForChild("PlayerGui"):GetChildren() do
-		if other:IsA("ScreenGui") and other ~= options.gui and other.Enabled then
+		if other:IsA("ScreenGui") and other ~= options.gui and other.Enabled and not (options.also and table.find(options.also, other)) then
 			other.Enabled = false
 			table.insert(hidden, other)
 		end

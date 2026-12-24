@@ -375,6 +375,13 @@ if game:GetService("RunService"):IsStudio() then
 			elseif command == "roadside" then
 				-- Invoke("roadside", "lift"): somebody at the roadside ahead (Shared/Roadside), while driving
 				print("[Debug] roadside:", RoadsideService.start(player, value))
+			elseif command == "scene" then
+				-- Invoke("scene", "cardsTable"): that cutscene, wherever they are
+				local data: any = PlayerDataService.get(player)
+				if data and typeof(value) == "string" then
+					data.tales.seen[value] = true
+					print("[Debug] scene:", (require(Services.SceneService) :: any).again(player, value))
+				end
 			elseif command == "hands" then
 				-- Invoke("hands"): June, Benny and Tino all work for them
 				for _, who in { "june", "benny", "tino" } do

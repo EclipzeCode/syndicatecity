@@ -3979,6 +3979,8 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
+	chapter = require(script.Parent.ServerTestsChapters)({ check = check, teleport = teleport, waitFor = waitFor }),
+	scene = require(script.Parent.ServerTestsScenes)({ check = check, teleport = teleport, waitFor = waitFor }),
 	places = require(script.Parent.ServerTestsPlaces)({ check = check, teleport = teleport, waitFor = waitFor }),
 	tale = require(script.Parent.ServerTestsTales)({ check = check, teleport = teleport, waitFor = waitFor }),
 	drive = require(script.Parent.ServerTestsDrive)({ check = check, teleport = teleport, waitFor = waitFor }),
@@ -4143,11 +4145,15 @@ return function(services, mode: string?)
 			-- three players: the crew tests (see ServerTestsPartners)
 			ok, err = pcall(PartnerTests.crewTests, services, both[1], both[2], both[3])
 			check("crew tests ran", ok, err)
+			ok, err = pcall(MORE.scene.groupTests, services, both)
+			check("scene tests for three ran", ok, err)
 			ok, err = pcall(EventTests.crewTests, services, both[1], both[2], both[3])
 			check("server event tests for three ran", ok, err)
 		else
 			ok, err = pcall(PartnerTests.pairTests, services, both[1], both[2])
 			check("partner tests ran", ok, err)
+			ok, err = pcall(MORE.scene.groupTests, services, both)
+			check("scene tests for two ran", ok, err)
 			ok, err = pcall(OutfitTests.pairTests, services, both[1], both[2])
 			check("outfit tests for two ran", ok, err)
 			ok, err = pcall(PvpTests.pairTests, services, both[1], both[2])

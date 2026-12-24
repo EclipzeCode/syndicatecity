@@ -141,6 +141,8 @@ function PvpService.canHurt(attacker: Player, victim: Player): (boolean, string?
 		return false, nil
 	elseif attacker:GetAttribute("OnDuty") then
 		return false, "Officers make arrests"
+	elseif victim:GetAttribute("InScene") or attacker:GetAttribute("InScene") then
+		return false, "They're talking to somebody"
 	end
 	local _, allowed = groundOf(attacker, victim)
 	if allowed ~= nil then

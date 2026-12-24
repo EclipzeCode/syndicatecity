@@ -712,13 +712,58 @@ def flowers():
             m.note(key, "S", (x, y + 1.95, z), (1, 0, 0), (0, 1, 0), (1.3, 0.8, 1.3))
     m.chair("Wood", (7.4, 0, 1), 0, "Green")
     m.box("White", (0, 5.2, 4.05), (7, 1.6, 0.2))
-    m.spot("Sign", 0, 6.8, -4.3)
+    m.box("White", (0, 6.2, -4.33), (7.4, 1.15, 0.14))
+    m.spot("Sign", 0, 6.78, -4.46)
     m.spot("Rosa", 7.4, 0, -1.6, 0)
     m.light(0, 6.6, -1, WARM, 18, 0.9)
     return m
 
 
+
+def desk():
+    """Rosa's writing desk: two ledgers, a green lamp, a cup of pencils and a cup of black coffee."""
+    m = Tale("LedgerDesk")
+    m.mat("Wood", WOOD, "Trim", bevel=0.05)
+    m.mat("Leather", FOREST, "Seats", bevel=0.02)
+    m.mat("Brass", GOLD, "Metal")
+    m.mat("Paper", PAPER, "Trim")
+    m.mat("Teal", TEAL, "Trim", bevel=0.03)
+    m.mat("Red", RED, "Trim", bevel=0.03)
+    m.mat("White", WHITE, "Trim", angle=50)
+    m.mat("Glow", FIRE, "Headlight", solid=False)
+    for x in (-1.75, 1.75):
+        for z in (-0.85, 0.85):
+            m.cyl("Wood", (x, 0, z), (x, 2.5, z), 0.1, 0.17, seg=10)
+    m.box("Wood", (0, 1.85, 0), (3.7, 0.66, 1.9))
+    m.box("Wood", (0, 2.51, 0), (4.3, 0.18, 2.4))
+    m.box("Leather", (0, 2.69, -0.25), (2.5, 0.04, 1.4))
+    for x in (-1.1, 0, 1.1):
+        m.box("Wood", (x, 1.95, -0.99), (0.98, 0.46, 0.08))
+        m.ball("Brass", (x, 2.18, -1.08), 0.13, 10, 6)
+    m.box("Wood", (0, 2.69, 1.02), (4.1, 0.5, 0.24))
+    # one open, with its pages up either side of the spine, and one shut
+    for s in (-1, 1):
+        m.slab("Paper", [(0, 2.8, -0.75), (s * 0.74, 2.87, -0.75), (s * 0.74, 2.87, 0.25), (0, 2.8, 0.25)], 0.08)
+        for k in range(4):
+            z = -0.6 + k * 0.2
+            m.slab("Teal", [(s * 0.12, 2.858, z), (s * 0.64, 2.908, z), (s * 0.64, 2.908, z + 0.035), (s * 0.12, 2.858, z + 0.035)], 0.012)
+    m.box("Red", (-1.62, 2.69, -0.3), (0.74, 0.2, 1.0))
+    m.box("Paper", (-1.62, 2.89, -0.3), (0.66, 0.05, 0.92))
+    m.box("Red", (-1.62, 2.94, -0.3), (0.74, 0.05, 1.0))
+    m.cyl("Brass", (1.55, 2.69, 0.5), (1.55, 2.79, 0.5), 0.34, seg=16)
+    m.cyl("Brass", (1.55, 2.79, 0.5), (1.55, 3.7, 0.5), 0.06, seg=10)
+    m.cyl("Leather", (1.05, 3.72, 0.4), (2.05, 3.72, 0.4), 0.27, seg=16)
+    m.ball("Glow", (1.55, 3.42, 0.4), (0.3, 0.18, 0.22), 10, 6)
+    m.lathe("White", (1.6, 2.69, -0.5), [(0, 0.0), (0.16, 0.0), (0.21, 0.32), (0.18, 0.32), (0.15, 0.06), (0, 0.06)], 14)
+    m.cyl("Teal", (-1.7, 2.69, 0.62), (-1.7, 3.05, 0.62), 0.16, seg=12)
+    for i, key in enumerate(("Red", "Brass", "Wood")):
+        a = math.tau * i / 3
+        m.beam(key, (-1.7 + 0.05 * math.cos(a), 2.95, 0.62 + 0.05 * math.sin(a)), (-1.7 + 0.12 * math.cos(a), 3.4, 0.62 + 0.12 * math.sin(a)), 0.045)
+    return m
+
+
 VIEWS = {
+    "LedgerDesk": [("a", (-4.6, 6, -6.5), (0, 2.2, 0), 34)],
     "MarlowHouse": [("a", (-96, 50, -124), (0, 14, -6), 34), ("hall", (0, 10, -29), (0, 9, 10), 17), ("dine", (-24, 11, -28), (-42, 5, 14), 17), ("study", (24, 11, -29), (46, 4, -4), 17), ("cellar", (42, -5, 3), (18, -9, 22), 17)],
     "MarlowChair": [("a", (-7, 6, -9), (0, 3.6, 0), 34)],
     "MarlowGrounds": [("a", (-150, 90, -210), (0, 0, -30), 34), ("b", (40, 26, -140), (-20, 0, -60), 30)],
@@ -728,4 +773,4 @@ VIEWS = {
 }
 
 if __name__ == "__main__":
-    build([house, big_chair, grounds, visitors, apartment, flowers], "Estate", "Marlow's places as plain parts: the house and its grounds, the visitors' building, the apartment.", VIEWS)
+    build([house, big_chair, grounds, visitors, apartment, flowers, desk], "Estate", "Marlow's places as plain parts: the house and its grounds, the visitors' building, the apartment.", VIEWS)

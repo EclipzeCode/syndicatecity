@@ -22,6 +22,9 @@ local Fighters = require(script.Parent.Parent.Combat.Fighters)
 local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local Driver = require(script.Parent.Parent.Navigation.Driver)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
+local Keepsakes = require(script.Parent.Parent.Story.Keepsakes)
+local TaleSets = require(script.Parent.Parent.Story.TaleSets)
+local TaleSteps = require(script.Parent.Parent.Story.TaleSteps)
 local PropKit = require(script.Parent.Parent.Vehicles.PropKit)
 local StoryProps = require(script.Parent.Parent.Vehicles.StoryProps)
 local StreetProps = require(script.Parent.Parent.Vehicles.StreetProps)
@@ -37,7 +40,9 @@ local JobService = require(script.Parent.JobService)
 local PartnerService = require(script.Parent.PartnerService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
+local SceneService = require(script.Parent.SceneService)
 local TaleBook = require(script.Parent.TaleBook)
+local TaleService = require(script.Parent.TaleService)
 local VehicleService = require(script.Parent.VehicleService)
 local WorldService = require(script.Parent.WorldService)
 
@@ -74,6 +79,8 @@ type Run = {
 	health: number,
 	boxed: number,
 	loan: Model?,
+	-- a boat or car lent for more than the one step (Story/TaleSteps)
+	lent: Model?,
 	deadline: number?,
 	meter: number,
 	lost: number,
@@ -84,6 +91,9 @@ type Run = {
 	shown: string,
 	-- they've made up their mind (a choice)
 	chosen: boolean?,
+	-- the step as it is for them (its `variants`), and what its kind keeps (Story/TaleSteps)
+	step: Missions.Step?,
+	own: any,
 }
 type Talk = {
 	who: string,
@@ -120,8 +130,19 @@ local function stateOf(player: Player): Missions.State?
 	return if data then data.story else nil
 end
 
+-- A place in the story, or one of the tales' spots ("cottage:Shore").
 local function placeAt(name: string): Vector3
-	return (Missions.Places :: any)[name].at
+	local place = (Missions.Places :: any)[name]
+	return if place then place.at else SceneService.place(name).Position
+end
+
+local function nameOf(name: string): string
+	local place = (Missions.Places :: any)[name]
+	if place then
+		return place.name
+	end
+	local tale = TaleService.nameOf(string.match(name, "^%a+") or "")
+	return tale or ""
 end
 
 local function flatGap(a: Vector3, b: Vector3): number
@@ -139,11 +160,11 @@ local function call(player: Player, line: { string }?)
 end
 
 -- Facing the nearest road, standing on the ground.
-local function standing(at: Vector3): CFrame
-	local ground = StreetProps.ground(at)
-	local node = RoadGraph.nodes[RoadGraph.nearest(at)]
-	local look = if node then (node.position - ground) * FLAT else Vector3.zAxis
-	return CFrame.lookAlong(ground, if look.Magnitude > 1 then look.Unit else Vector3.zAxis)
+local standing = SceneService.standing
+
+-- The same, and which way round.
+local function spotAt(name: string): CFrame
+	return SceneService.place(name)
 end
 
 local function someone(who: string, at: CFrame, parent: Instance, forPlayer: Player?): Model
@@ -170,13 +191,20 @@ end
 ---------------------------------------------------------------------------------------------------
 
 local function stepOf(run: Run): Missions.Step
-	return run.mission.steps[run.index]
+	return run.step or run.mission.steps[run.index]
 end
 
 -- Where the step is, and what that place is called.
 local function target(player: Player, run: Run): (Vector3?, string)
 	local step = stepOf(run)
-	if step.kind == "talk" then
+	local tale = TaleSteps.target[step.kind]
+	if tale then
+		if not run.own.ready then
+			return nil, ""
+		end
+		local at, name = tale(player, run, step)
+		return at, name or (if step.to then nameOf(step.to) else "")
+	elseif step.kind == "talk" then
 		local npc = run.npc or people[step.who or ""]
 		return if npc then npc:GetPivot().Position else nil, person(step.who :: string).name
 	elseif step.kind == "fetch" then
@@ -191,20 +219,34 @@ local function target(player: Player, run: Run): (Vector3?, string)
 		return best, StoryProps.Names[step.item or ""] or ""
 	elseif step.kind == "drive" and run.loan then
 		if VehicleService.getOccupiedCar(player) == run.loan then
-			return placeAt(step.to :: string), (Missions.Places :: any)[step.to].name
+			return placeAt(step.to :: string), nameOf(step.to :: string)
 		end
 		return (run.loan.PrimaryPart :: BasePart).Position, "The car"
+	elseif step.kind == "race" and run.loan then
+		if run.going then
+			return placeAt(step.to :: string), nameOf(step.to :: string)
+		end
+		return (run.loan.PrimaryPart :: BasePart).Position, "The truck"
 	elseif (step.kind == "tail" or step.kind == "stop") and run.chassis then
 		return run.chassis.Position, "The car"
 	elseif step.kind == "lose" then
 		return nil, ""
 	end
-	return placeAt(step.at :: string), (Missions.Places :: any)[step.at].name
+	if not step.at then
+		return nil, ""
+	elseif step.set then
+		local set = TaleSets.of(player)
+		return if set and run.own.ready then SceneService.place(step.at, set.spots).Position else nil, step.name or ""
+	end
+	return placeAt(step.at), step.name or nameOf(step.at)
 end
 
 local function show(player: Player, run: Run)
 	local step = stepOf(run)
 	local at, name = target(player, run)
+	if step.quiet then
+		at, name = nil, ""
+	end
 	local line = run.hint or step.text
 	if step.kind == "fetch" and #run.spots > 1 then
 		local got = 0
@@ -221,6 +263,7 @@ local function show(player: Player, run: Run)
 	if key == run.shown then
 		return
 	end
+	local fresh = run.shown == "" and run.index == 1
 	run.shown = key
 	updateEvent:FireClient(player, {
 		title = run.mission.name,
@@ -228,6 +271,7 @@ local function show(player: Player, run: Run)
 		target = at,
 		name = name,
 		color = person(run.mission.who).color,
+		map = if fresh then run.mission.map else nil,
 		endsAt = if run.deadline then workspace:GetServerTimeNow() + run.deadline - os.clock() else nil,
 	})
 end
@@ -263,7 +307,8 @@ local function putAway(car: Model?)
 	end)
 end
 
-local function clearStep(run: Run)
+local function clearStep(player: Player, run: Run)
+	TaleSteps.clear(player, run, false)
 	clearCrews(run)
 	for _, thing in run.things do
 		thing:Destroy()
@@ -277,8 +322,11 @@ local function clearStep(run: Run)
 	run.since = os.clock()
 end
 
-local function clearAll(run: Run)
-	clearStep(run)
+local function clearAll(player: Player, run: Run)
+	clearStep(player, run)
+	TaleSteps.clear(player, run, true)
+	putAway(run.lent)
+	run.lent = nil
 	for _, thing in run.kept do
 		thing:Destroy()
 	end
@@ -287,8 +335,19 @@ local function clearAll(run: Run)
 end
 
 local function begin(player: Player, run: Run)
-	clearStep(run)
+	clearStep(player, run)
+	run.step = nil
 	local step = stepOf(run)
+	local tale = run.mission.tale and TaleBook.progress(player, run.mission.tale)
+	-- (`by = "ending"`: what they chose at the end of it)
+	local other = step.by and step.variants and tale and step.variants[if step.by == "ending" then tale.choice else tale.said[step.by] or ""]
+	if other then
+		step = table.clone(step)
+		for key, value in other do
+			(step :: any)[key] = value
+		end
+		run.step = step
+	end
 	local state = stateOf(player)
 	if state and step.at ~= "car" then
 		state.mission, state.step = run.mission.id, run.index
@@ -311,14 +370,21 @@ local function begin(player: Player, run: Run)
 	elseif step.kind == "lose" and (step.heat or 0) > 0 then
 		HeatService.raiseTo(player, step.heat :: number)
 	end
+	if step.kind == "talk" and step.at and step.at ~= "car" then
+		run.npc = someone(step.who :: string, spotAt(step.at), home, player)
+		table.insert(run.things, run.npc :: Model)
+	end
+	-- (getting somewhere else can take a moment)
+	run.own = {}
+	task.spawn(TaleSteps.ready, player, run, step)
 	call(player, step.call)
 	show(player, run)
 end
 
 local function finish(player: Player, run: Run)
 	local mission, state = run.mission, stateOf(player)
-	clearAll(run)
 	runs[player] = nil
+	clearAll(player, run)
 	updateEvent:FireClient(player, nil)
 	if not state then
 		return
@@ -343,7 +409,9 @@ local function finish(player: Player, run: Run)
 	EconomyService.grant(player, "clean", mission.pay, "story")
 	local _, promoted = ProgressionService.add(player, mission.rep)
 	Analytics.event(player, "MissionDone", mission.pay, { mission.id })
-	notice:FireClient(player, "mission", `{mission.name}: ${mission.pay} in the bank.`)
+	if mission.pay > 0 then
+		notice:FireClient(player, "mission", `{mission.name}: ${mission.pay} in the bank.`)
+	end
 	if promoted then
 		notice:FireClient(player, "promoted", `You're a {promoted.Name} now. {Goals.unlocks(promoted.Id)}.`)
 	end
@@ -361,7 +429,15 @@ end
 local function nextStep(player: Player, run: Run)
 	if runs[player] ~= run then
 		return
-	elseif run.index >= #run.mission.steps then
+	end
+	local over = stepOf(run)
+	if over.clue and run.mission.tale then
+		TaleBook.find(player, run.mission.tale, over.clue)
+	end
+	if over.leaves then
+		player:SetAttribute(`Tale_{over.leaves[1]}`, over.leaves[2])
+	end
+	if run.index >= #run.mission.steps then
 		finish(player, run)
 	else
 		run.index += 1
@@ -390,12 +466,12 @@ local function fighting(player: Player, at: Vector3): { Player }
 	return list
 end
 
-local function rook(at: Vector3, out: number, stray: number, boss: string?): Fighters.Fighter
+local function rook(at: Vector3, out: number, stray: number, boss: string?, foes: { kind: string, name: string }?): Fighters.Fighter
 	local angle = rng:NextNumber(0, math.pi * 2)
 	local info = boss and person(boss)
 	return Fighters.make(at + Vector3.new(math.cos(angle) * out, 0, math.sin(angle) * out), stray, {
-		kind = boss or ROOKS.Look,
-		name = if info then info.name else "Rook",
+		kind = boss or (if foes then foes.kind else ROOKS.Look),
+		name = if info then info.name elseif foes then foes.name else "Rook",
 		health = if boss then BOSS_HEALTH else ROOKS.Health,
 		parent = home,
 		accuracy = if boss then 0.36 else ROOKS.Accuracy,
@@ -445,7 +521,7 @@ local function wake(player: Player, run: Run, spot: Spot)
 		run.wave = math.max(1, run.wave)
 		local state = stateOf(player)
 		for _ = 1, Missions.count(step, if state then state.choice else "") do
-			table.insert(spot.crew, rook(spot.at, rng:NextNumber(8, 17), 16))
+			table.insert(spot.crew, rook(spot.at, rng:NextNumber(8, 17), 16, nil, step.foes))
 		end
 		if step.boss then
 			table.insert(spot.crew, rook(spot.at, 4, 18, step.boss))
@@ -485,6 +561,9 @@ local function setOff(run: Run, step: Missions.Step): boolean
 	end
 	local car = VehicleService.spawn(step.car :: string, if step.kind == "stop" then Color3.fromRGB(150, 116, 84) else Color3.fromRGB(138, 142, 152), spot.cframe)
 	car.Name = "StoryCar"
+	if step.kind == "race" then
+		car:SetAttribute("Npc", true)
+	end
 	WorldService.autoHeadlights(car)
 	run.car = car
 	run.chassis = car.PrimaryPart :: BasePart
@@ -520,19 +599,28 @@ local function frame(player: Player, run: Run, dt: number)
 			end
 		end
 	end
+	local walking = TaleSteps.frame[stepOf(run).kind]
+	if walking and run.own.ready then
+		walking(player, run, stepOf(run), dt)
+	end
 	local driver, chassis = run.driver, run.chassis
 	if driver and chassis and run.going then
 		Driver.advance(driver, function(state)
 			return Driver.toward(state, run.goal, rng)
 		end)
-		Driver.cruise(driver, if stepOf(run).kind == "stop" then RUN_SPEED else TAIL_SPEED, dt, os.clock())
+		Driver.cruise(driver, stepOf(run).pace or (if stepOf(run).kind == "stop" then RUN_SPEED else TAIL_SPEED), dt, os.clock())
 	end
 end
 
 local tick: { [string]: (Player, Run, Missions.Step, BasePart, number) -> () } = {}
 
 function tick.go(player, run, step, root)
-	if flatGap(root.Position, placeAt(step.at :: string)) < 34 then
+	if step.set then
+		local set = TaleSets.of(player)
+		if set and run.own.ready and flatGap(root.Position, SceneService.place(step.at :: string, set.spots).Position) < (step.within or 20) then
+			nextStep(player, run)
+		end
+	elseif flatGap(root.Position, placeAt(step.at :: string)) < (step.within or 34) then
 		nextStep(player, run)
 	end
 end
@@ -572,7 +660,7 @@ end
 function tick.drive(player, run, step, root)
 	local loan = run.loan
 	if not loan then
-		run.hint = `Get to {(Missions.Places :: any)[step.at].name}`
+		run.hint = `Get to {nameOf(step.at :: string)}`
 		local at = placeAt(step.at :: string)
 		if flatGap(root.Position, at) < 90 then
 			run.loan = VehicleService.loan(player, step.car :: string, standing(at) * CFrame.new(0, 3, 0), Color3.fromRGB(186, 72, 62))
@@ -603,6 +691,51 @@ function tick.drive(player, run, step, root)
 		if chassis.AssemblyLinearVelocity.Magnitude < 12 then
 			nextStep(player, run)
 		end
+	end
+end
+
+-- Against somebody, in a truck lent for it: there first.
+function tick.race(player, run, step, root)
+	local to = placeAt(step.to :: string)
+	local loan = run.loan
+	if not loan then
+		run.hint = `Get to {nameOf(step.at :: string)}`
+		local at = placeAt(step.at :: string)
+		if flatGap(root.Position, at) < 90 then
+			run.loan = VehicleService.loan(player, step.car :: string, standing(at) * CFrame.new(0, 3, 0), Color3.fromRGB(78, 120, 176))
+			run.hint = if run.loan then nil else "Get out of your car. There's a truck for you"
+			if run.loan then
+				setOff(run, step)
+			end
+		end
+		return
+	end
+	local chassis = loan.PrimaryPart
+	if not loan.Parent or not chassis or loan:GetAttribute("Sinking") then
+		again(player, run, "That truck's not going anywhere. Line up again.")
+		return
+	elseif not run.car or not run.car.Parent then
+		setOff(run, step)
+		return
+	end
+	local aboard = VehicleService.getOccupiedCar(player) == loan
+	if not run.going then
+		run.hint = "Get in the truck. You go when you're in"
+		if aboard then
+			run.going, run.hint = true, nil
+			notice:FireClient(player, "info", "Go!")
+		end
+		return
+	end
+	local rival = run.chassis :: BasePart
+	local mine, theirs = flatGap(chassis.Position, to), flatGap(rival.Position, to)
+	run.hint = if not aboard then "Get back in the truck!" else `{step.text} · {if mine < theirs then "1st" else "2nd"}`
+	if aboard and mine < 70 then
+		VehicleService.setAIInput(run.car :: Model, { throttle = 0, steer = 0, parked = true })
+		run.driver = nil
+		nextStep(player, run)
+	elseif theirs < 70 or (run.driver and run.driver.to == run.goal and flatGap(rival.Position, RoadGraph.nodes[run.driver.to].position) < 40) then
+		again(player, run, "They got there first. Have another go.")
 	end
 end
 
@@ -716,8 +849,12 @@ local function step(player: Player, run: Run, dt: number)
 		return
 	end
 	local now = stepOf(run)
-	local act = tick[now.kind]
-	if act then
+	if now.set and run.own.ready and TaleSets.strayed(player) then
+		TaleSets.enter(player, now.set)
+		return
+	end
+	local act = tick[now.kind] or TaleSteps.tick[now.kind]
+	if act and (run.own.ready or not TaleSteps.tick[now.kind]) then
 		act(player, run, now, root, dt)
 	end
 	if runs[player] == run then
@@ -761,7 +898,7 @@ local function run(player: Player, mission: Missions.Mission, index: number)
 	local r: Run = {
 		mission = mission, index = math.clamp(index, 1, #mission.steps), since = os.clock(),
 		things = {}, kept = {}, spots = {}, wave = 0, car = nil, chassis = nil, driver = nil, goal = "", going = false,
-		health = STOP_HEALTH, boxed = 0, loan = nil, deadline = nil, meter = 0, lost = 0, carAt = nil, npc = nil, hint = nil, shown = "",
+		health = STOP_HEALTH, boxed = 0, loan = nil, deadline = nil, meter = 0, lost = 0, carAt = nil, npc = nil, hint = nil, shown = "", own = {},
 	}
 	runs[player] = r
 	begin(player, r)
@@ -832,8 +969,8 @@ function StoryService.pause(player: Player, quiet: boolean?)
 	if not r then
 		return
 	end
-	clearAll(r)
 	runs[player] = nil
+	clearAll(player, r)
 	if player.Parent then
 		updateEvent:FireClient(player, nil)
 		if not quiet then
@@ -853,6 +990,8 @@ local function saying(talk: Talk): any
 		caption = info.does,
 		color = info.color,
 		line = line[1],
+		-- (filmed: SceneController)
+		film = talk.info == nil,
 		options = if talk.over then { "See you" } elseif talk.at == #talk.lines then talk.last else { line[2] },
 	}
 end
@@ -903,6 +1042,23 @@ function StoryService.answer(player: Player, index: unknown): any
 	return false
 end
 
+-- Keeps what they chose: for the tale it's in, or for Mags' story.
+local function keepSaid(player: Player, r: Run, choice: Missions.Choice)
+	local state = stateOf(player)
+	local step = stepOf(r)
+	local tale = r.mission.tale and TaleBook.progress(player, r.mission.tale)
+	if tale then
+		if step.said then
+			tale.said[step.said] = choice.key
+		else
+			tale.choice = choice.key
+		end
+	elseif state then
+		state.choice = choice.key
+	end
+	Analytics.event(player, "StoryChoice", 1, { choice.key })
+end
+
 function StoryService.talkTo(player: Player, who: string)
 	local state = stateOf(player)
 	local r = runs[player]
@@ -930,8 +1086,7 @@ function StoryService.talkTo(player: Player, who: string)
 				local choice = now.choice and now.choice[index]
 				if choice then
 					r.chosen = true
-					state.choice = choice.key
-					Analytics.event(player, "StoryChoice", 1, { choice.key })
+					keepSaid(player, r, choice)
 					if choice.key == "hand" then
 						EconomyService.grant(player, "dirty", LOU_CASH, "story")
 					end
@@ -977,6 +1132,10 @@ function StoryService.talkTo(player: Player, who: string)
 				end
 			end
 		end
+	end
+	if who == "june" and player:GetAttribute("Ending_cards") == "stand" then
+		sayEvent:FireClient(player, npc, "Two trucks. One van. Not now, all right?", info.name)
+		return
 	end
 	sayEvent:FireClient(player, npc, info.idle[rng:NextInteger(1, #info.idle)], info.name)
 end
@@ -1038,18 +1197,73 @@ function StoryService.init()
 	home.Parent = workspace
 	task.spawn(function()
 		-- (once their avatars are ready, or as good as they'll get)
-		for _ = 1, 20 do
-			if Avatars.readyCount("tino") > 0 and Avatars.readyCount("mags") > 0 and Avatars.readyCount("june") > 0 and Avatars.readyCount("lou") > 0 and Avatars.readyCount("benny") > 0 then
-				break
-			end
-			task.wait(0.5)
+		while not TaleService.ready() do
+			task.wait(0.25)
 		end
 		for who, info in Missions.People :: any do
 			if info.place then
-				people[who] = someone(who, standing(placeAt(info.place)), home)
+				task.spawn(function()
+					for _ = 1, 60 do
+						if Avatars.readyCount(who) > 0 then
+							break
+						end
+						task.wait(0.5)
+					end
+					people[who] = someone(who, spotAt((Missions.Places :: any)[info.place].spot or info.place), home)
+				end)
 			end
 		end
 	end)
+
+	-- a lap of the old speedway, for whoever's got it open again
+	task.spawn(function()
+		while not TaleService.ready() do
+			task.wait(0.5)
+		end
+		local way = PropKit.hidden(home, "SpeedwayWay", Vector3.one, TaleService.spot("speedway", "Way") * CFrame.new(0, 3, 0))
+		PropKit.prompt(way, "SpeedwayLap", "Race a lap", "Prairie Speedway", { hold = 0.4, reach = 14 }).Triggered:Connect(function(who)
+			if not who:GetAttribute("Ending_lap") then
+				notice:FireClient(who, "info", "Nobody's raced here in forty years. Somebody at the farm stand might know why.")
+				return
+			end
+			local ok, why = StoryService.special(who, "speedwayLap")
+			if not ok then
+				notice:FireClient(who, "info", why)
+			end
+		end)
+	end)
+	StoryService.onSpecial("speedwayLap", function() end)
+
+	SceneService.init()
+	Keepsakes.init()
+	TaleSteps.init({
+		next = nextStep,
+		again = again,
+		on = function(player, r)
+			return runs[player] == r
+		end,
+		where = function(r, name)
+			if string.sub(name, 1, 4) == "set:" then
+				for player, other in runs do
+					local set = other == r and TaleSets.of(player)
+					if set then
+						return SceneService.place(name, set.spots)
+					end
+				end
+			end
+			return spotAt(name)
+		end,
+		person = person,
+		rook = rook,
+		home = function()
+			return home
+		end,
+		said = keepSaid,
+	})
+	Remotes.func("TalePuzzleAnswer").OnServerInvoke = function(player: Player, index: unknown)
+		local r = runs[player]
+		return r ~= nil and r.own.ready == true and TaleSteps.answer(player, r, stepOf(r), index)
+	end
 
 	CombatService.onCarHit(function(car, shooter)
 		for player, r in runs do
@@ -1097,6 +1311,13 @@ function StoryService.init()
 			return StoryService.resume(player, id)
 		elseif action == "track" then
 			return TaleBook.track(player, id)
+		elseif action == "wear" then
+			return Keepsakes.wear(player, id)
+		elseif action == "rewatch" then
+			if runs[player] or not mayStart(player) or HeatService.isWanted(player) then
+				return false, "Finish what you're doing first"
+			end
+			return SceneService.again(player, id)
 		elseif action == "pause" then
 			StoryService.pause(player, true)
 			return true

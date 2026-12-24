@@ -379,7 +379,7 @@ def old_list():
     for i, (y, lean) in enumerate(((0, 12), (0.5, -12), (1.0, 12))):
         with m.at(move(0, y, 0.055 if i % 2 else -0.05) @ turn_x(lean if i % 2 == 0 else lean)):
             m.box("Tag", (0, 0, 0), (0.95, 0.51, 0.02))
-            with m.hush():
+            if True:
                 for k in range(3):
                     for q in range(5):
                         m.box("Ink", (-0.3 + q * 0.12, 0.08 + k * 0.15, -0.013), (0.025, 0.09, 0.008), turn_z(20))
@@ -429,14 +429,14 @@ def ledger_open():
 def page_forty():
     m = prop("PageForty", "Paper", "Ink", "Red", "Gold")
     sheet(m, "Paper", 1.3, 1.75, 0.02, 0.05)
-    with m.hush():
+    if True:  # (in the plain one too: it's read close up)
         for r in range(9):
             for c, w in ((-0.36, 0.4), (0.1, 0.18), (0.4, 0.2)):
-                m.box("Ink", (c, 0.3 + r * 0.13, 0.005), (w * (0.7 if (r + int(c * 10)) % 3 == 0 else 1), 0.04, 0.02))
+                m.box("Ink", (c, 0.3 + r * 0.13, -0.006), (w * (0.7 if (r + int(c * 10)) % 3 == 0 else 1), 0.04, 0.02))
         for x in (-0.06, 0.24):
-            m.box("Red", (x, 0.24, -0.005), (0.012, 1.24, 0.02))
+            m.box("Red", (x, 0.24, -0.008), (0.012, 1.24, 0.02))
         # the forger's mark: a tiny bird
-        m.prism("Ink", [(0.36, 0.13), (0.42, 0.17), (0.5, 0.16), (0.56, 0.2), (0.52, 0.12), (0.44, 0.09)], 0.0, 0.03, "z")
+        m.prism("Ink", [(0.36, 0.13), (0.42, 0.17), (0.5, 0.16), (0.56, 0.2), (0.52, 0.12), (0.44, 0.09)], -0.02, 0.01, "z")
     m.spot("Words", 0, 1.6, -0.02)
     m.spot("Bird", 0.46, 0.14, -0.02)
     return m

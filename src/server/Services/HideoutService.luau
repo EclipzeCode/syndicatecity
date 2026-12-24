@@ -669,6 +669,19 @@ local ACTIONS: { [string]: (Player, unknown, unknown) -> (boolean, string?) } = 
 	dropSpot = HideoutService.dropSpot,
 }
 
+-- The door of the best place they own in this server, if they've got one.
+function HideoutService.doorOf(player: Player): BasePart?
+	local data = PlayerDataService.get(player)
+	local best, price = nil :: string?, -1
+	for kindId in if data then data.hideouts.owned else {} do
+		local kind = Hideouts.kind(kindId)
+		if kind and (kind.Price or 0) > price then
+			best, price = kindId, kind.Price or 0
+		end
+	end
+	return if best then lotOf(player, best) else nil
+end
+
 function HideoutService.init()
 	for tag, setup in { [Config.Tags.HideoutDoor] = setupDoor, [Config.Tags.StashSpot] = setupSpot } do
 		for _, part in CollectionService:GetTagged(tag) do

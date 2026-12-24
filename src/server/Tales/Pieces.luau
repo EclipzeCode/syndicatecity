@@ -157,7 +157,7 @@ function Pieces.make(name: string, at: CFrame, parent: Instance?, options: Optio
 			local light = Instance.new("PointLight")
 			light.Color = Color3.fromRGB(l[4], l[5], l[6])
 			light.Range = l[7]
-			light.Brightness = l[8]
+			light.Brightness = l[8] * 0.3
 			light.Parent = lamp
 			if l[9] then
 				CollectionService:AddTag(lamp, "StreetLight")

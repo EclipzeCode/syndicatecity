@@ -16,6 +16,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Avatars = {}
@@ -76,7 +77,8 @@ local SKIN = {
 }
 
 -- People who always look the same (the story's: Shared/Missions), by kind.
-type Outfit = { hair: string, shirt: number, pants: number, skin: Color3, tall: number? }
+-- `wear`: the tales' own clothes and hair on top (Server/Tales/CastParts).
+type Outfit = { hair: string, shirt: number, pants: number, skin: Color3, tall: number?, wear: { string }? }
 local CAST: { [string]: Outfit } = {
 	mags = { hair = "2956239660", shirt = 398634295, pants = 382537569, skin = SKIN[2], tall = 0.98 },
 	june = { hair = "7193454569", shirt = 382537702, pants = 398635338, skin = SKIN[5], tall = 1 },
@@ -84,7 +86,73 @@ local CAST: { [string]: Outfit } = {
 	tino = { hair = "376548738", shirt = 144076358, pants = 398633812, skin = SKIN[4], tall = 1 },
 	lou = { hair = "62234425", shirt = 144076436, pants = 382538503, skin = SKIN[1], tall = 0.95 },
 	corvina = { hair = "376526888", shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1.05 },
+	-- the tales' (Shared/Tales)
+	marina = { hair = "", shirt = 382537702, pants = 382537569, skin = SKIN[2], tall = 0.98, wear = { "MarinaHair", "Raincoat" } },
+	voss = { hair = "", shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1.05, wear = { "VossCap", "VossBeard", "VossCoat" } },
+	pete = { hair = "", shirt = 398635081, pants = 144076760, skin = SKIN[2], tall = 0.94, wear = { "PeteCap", "PeteBeard" } },
+	danny = { hair = "", shirt = 382537702, pants = 398635338, skin = SKIN[2], tall = 1.04, wear = { "DannyCap" } },
+	marinaYoung = { hair = "", shirt = 382537702, pants = 398635338, skin = SKIN[2], tall = 0.92, wear = { "RainHood", "Raincoat" } },
+	nadia = { hair = "", shirt = 4047884046, pants = 382537569, skin = SKIN[3], tall = 1, wear = { "NadiaHair", "NadiaSuit" } },
+	vincent = { hair = "", shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1.04, wear = { "VincentHair", "VincentSuit" } },
+	marlowOld = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[1], tall = 0.94, wear = { "MarlowHead", "Cardigan" } },
+	rosa = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[3], tall = 0.95, wear = { "RosaHead" } },
+	rosaYoung = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[3], tall = 0.97, wear = { "RosaYoung" } },
+	nadiaYoung = { hair = "", shirt = 398634295, pants = 398634487, skin = SKIN[3], tall = 0.8, wear = { "ChildHair" } },
+	sal = { hair = "62234425", shirt = 144076436, pants = 382538503, skin = SKIN[2], tall = 0.96, wear = { "Cardigan" } },
+	teddy = { hair = "376548738", shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1 },
+	officer = { hair = "", shirt = 382537702, pants = 382537569, skin = SKIN[4], tall = 1.05, wear = { "OfficerCap" } },
+	guard = { hair = "376548738", shirt = 4047884046, pants = 382537569, skin = SKIN[3], tall = 1.05 },
+	waiter = { hair = "62234425", shirt = 4047884046, pants = 382537569, skin = SKIN[4], tall = 1, wear = { "WaiterJacket" } },
+	judge = { hair = "62234425", shirt = 4047884046, pants = 382537569, skin = SKIN[4], tall = 0.98 },
+	guestA = { hair = "7193454569", shirt = 398634295, pants = 382537569, skin = SKIN[2], tall = 0.97 },
+	guestB = { hair = "1103003368", shirt = 4047884046, pants = 382537569, skin = SKIN[5], tall = 1.03 },
+	crispin = { hair = "376526888", shirt = 144076358, pants = 382538503, skin = SKIN[1], tall = 1.02 },
+	boone = { hair = "", shirt = 398633584, pants = 398634487, skin = SKIN[1], tall = 1.05, wear = { "BooneCap", "BooneBeard", "PlaidShirt" } },
+	jolene = { hair = "", shirt = 398633584, pants = 398634487, skin = SKIN[1], tall = 1, wear = { "JoleneHair", "DenimJacket" } },
+	cutter = { hair = "", shirt = 382538059, pants = 144076760, skin = SKIN[2], tall = 1.04, wear = { "CutterHat", "CutterBeard", "Glove", "Glove" } },
+	ada = { hair = "", shirt = 382538059, pants = 398634487, skin = SKIN[3], tall = 0.98, wear = { "AdaScarf" } },
+	gambler = { hair = "", shirt = 4047884046, pants = 382537569, skin = SKIN[2], tall = 1, wear = { "GamblerHat" } },
+	frankie = { hair = "1103003368", shirt = 4047884046, pants = 382537569, skin = SKIN[4], tall = 1, wear = { "WaiterJacket" } },
+	ellis = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[3], tall = 0.94, wear = { "GamblerHat", "Cardigan" } },
+	rae = { hair = "7193454569", shirt = 398633584, pants = 398634487, skin = SKIN[5], tall = 1, wear = { "DenimJacket" } },
+	pell = { hair = "62234425", shirt = 144076436, pants = 382538503, skin = SKIN[1], tall = 0.95, wear = { "Cardigan" } },
+	keeper = { hair = "", shirt = 398634295, pants = 398634487, skin = SKIN[1], tall = 0.95, wear = { "BeeHat" } },
 }
+
+-- The tales' clothes that go on the chest; gloves go on hands, and everything else on the head.
+local CHEST = { Raincoat = true, VossCoat = true, NadiaSuit = true, VincentSuit = true, Cardigan = true, WaiterJacket = true, DenimJacket = true, PlaidShirt = true }
+
+-- Puts the tales' clothes on somebody (ReplicatedStorage.TaleProps has them once TaleService has
+-- started). A second glove goes on the other hand.
+function Avatars.wear(model: Model, names: { string })
+	local props = ReplicatedStorage:WaitForChild("TaleProps", 30)
+	local hand = "RightHand"
+	for _, name in names do
+		local source = props and props:FindFirstChild(name)
+		local on = model:FindFirstChild(if name == "Glove" then hand elseif CHEST[name] then "UpperTorso" else "Head")
+		if name == "Glove" then
+			hand = "LeftHand"
+		end
+		if not source or not source:IsA("Model") or not on or not on:IsA("BasePart") then
+			continue
+		end
+		local piece = source:Clone()
+		-- (as big as whoever's wearing it: they're drawn for a head 1.2 across, a chest 2 and a hand 1)
+		piece:ScaleTo(if on.Name == "Head" then math.max(on.Size.X, on.Size.Y) / 1.2 elseif CHEST[name] then on.Size.X / 2 else on.Size.X)
+		piece:PivotTo(on.CFrame)
+		piece:SetAttribute("TaleWear", true)
+		for _, p in piece:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored, p.Massless = false, true
+				p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
+			end
+		end
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1 = on, piece.PrimaryPart
+		weld.Parent = piece.PrimaryPart
+		piece.Parent = model
+	end
+end
 
 local rng = Random.new()
 local templates: { [string]: { Model } } = {}
@@ -147,8 +215,18 @@ local function build(kind: string): Model?
 		return nil
 	end
 	model.Name = kind
+	local own = CAST[kind]
+	if own and own.wear then
+		Avatars.wear(model, own.wear)
+	end
 	prepare(model)
 	return model
+end
+
+-- How somebody in the cast looks, for a player who's them for a while (Story/TaleSets).
+function Avatars.look(kind: string): (HumanoidDescription, { string })
+	local own = CAST[kind]
+	return describe(kind), own and own.wear or {}
 end
 
 -- The old stand-in: a blocky figure in the given color, for when no avatar is ready.
@@ -213,6 +291,11 @@ function Avatars.make(kind: string, ground: CFrame, parent: Instance, jacket: Co
 	return model
 end
 
+-- Whether there's somebody by that name.
+function Avatars.known(kind: string): boolean
+	return CAST[kind] ~= nil
+end
+
 -- Studio test hook: how many avatars of `kind` are ready.
 function Avatars.readyCount(kind: string): number
 	return #(templates[kind] or {})
@@ -222,6 +305,9 @@ function Avatars.init(syndicateIds: { string })
 	folder = Instance.new("Folder")
 	folder.Name = "AvatarTemplates"
 	folder.Parent = ServerStorage
+	local cast = Instance.new("Folder")
+	cast.Name = "TaleCast"
+	cast.Parent = ReplicatedStorage
 	local kinds: { [string]: number } = { collector = COLLECTOR_VARIANTS }
 	for _, id in syndicateIds do
 		kinds[id] = VARIANTS
@@ -238,6 +324,10 @@ function Avatars.init(syndicateIds: { string })
 					model.Name = kind
 					model.Parent = folder
 					table.insert(templates[kind], model)
+					-- (where clients can copy them for the cutscenes)
+					if CAST[kind] then
+						model:Clone().Parent = cast
+					end
 				end
 			end)
 		end

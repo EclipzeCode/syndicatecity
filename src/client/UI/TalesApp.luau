@@ -6,8 +6,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Scenes = require(ReplicatedStorage.Shared.Scenes)
 local AppKit = require(script.Parent.AppKit)
 local Corkboard = require(script.Parent.Corkboard)
+local HandMap = require(script.Parent.HandMap)
 local Theme = require(script.Parent.Theme)
 
 local C = Theme.Colors
@@ -84,6 +86,11 @@ local function paint(view: any)
 		elseif tale.ending then
 			app.text(card, tale.ending, 13, C.Text)
 		end
+		if tale.wear then
+			app.button(card, if tale.wear.on then `Take off {tale.wear.name}` else `Wear {tale.wear.name}`, true, function()
+				act("One moment…", if tale.wear.on then "Back in your own clothes" else "Looks good on you", "wear", if tale.wear.on then "" else tale.id)
+			end)
+		end
 		if tale.done > 0 then
 			app.button(card, if unfolded[tale.id] then "Hide the story so far" else "The story so far", true, function()
 				unfolded[tale.id] = not unfolded[tale.id]
@@ -96,7 +103,20 @@ local function paint(view: any)
 						app.text(card, chapter.recap, 12, C.TextDim)
 					end
 				end
+				-- the scenes they've seen, to watch again
+				for _, scene in Scenes.List do
+					if (scene.tale or "mags") == tale.id and book.seen[scene.id] then
+						app.button(card, `▶  {scene.name}`, true, function()
+							act("Rolling…", "", "rewatch", scene.id)
+						end, true)
+					end
+				end
 			end
+		end
+		if tale.map then
+			app.button(card, "Look at the map", true, function()
+				HandMap.show(tale.map)
+			end)
 		end
 		if #tale.clues > 0 then
 			app.button(card, `Corkboard · {#tale.clues} clue{if #tale.clues == 1 then "" else "s"}`, true, function()

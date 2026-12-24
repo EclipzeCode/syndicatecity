@@ -22,6 +22,8 @@ export type Look = {
 	color: Color3?,
 	-- which of the modeled designs it is (Livery<kind>, Wheel<kind>)
 	kind: string?,
+	-- another livery on top of it, in its own color
+	over: { kind: string, color: Color3 }?,
 }
 -- slot -> look id
 export type Worn = { [string]: string }
@@ -45,6 +47,16 @@ Looks.List = {
 	{ id = "livery.TwoTone", slot = "livery", name = "Two-tone", price = 12000, kind = "TwoTone" },
 	{ id = "livery.Getaway", slot = "livery", name = "Getaway", kind = "Getaway" },
 	{ id = "livery.Squad", slot = "livery", name = "Squad", kind = "Squad" },
+	-- the Haldens' boat's own yellow, over whatever's under it
+	{ id = "livery.Marigold", slot = "livery", name = "Marigold", kind = "TwoTone", color = rgb(240, 190, 62) },
+	-- Nadia's: burgundy, with a line of brass
+	{ id = "livery.Halcyon", slot = "livery", name = "Halcyon", kind = "TwoTone", color = rgb(112, 26, 44), over = { kind = "Stripes", color = rgb(206, 164, 84) } },
+	{ id = "livery.Sunset", slot = "livery", name = "Sunset Motel", kind = "TwoTone", color = rgb(238, 120, 104), over = { kind = "Stripes", color = rgb(92, 178, 190) } },
+	{ id = "livery.Queen", slot = "livery", name = "Queen of Hearts", kind = "TwoTone", color = rgb(244, 238, 226), over = { kind = "Stripes", color = rgb(204, 48, 62) } },
+	{ id = "livery.Prairie", slot = "livery", name = "Prairie '74", kind = "TwoTone", color = rgb(236, 146, 60), over = { kind = "Stripes", color = rgb(250, 236, 204) } },
+	{ id = "livery.Honey", slot = "livery", name = "Honeycomb", kind = "TwoTone", color = rgb(244, 184, 60), over = { kind = "Stripes", color = rgb(96, 62, 40) } },
+	-- the mill's old truck: cream over whatever's under it
+	{ id = "livery.Tully", slot = "livery", name = "Tully & Briggs", kind = "TwoTone", color = rgb(236, 220, 186) },
 
 	{ id = "wheels.stock", slot = "wheels", name = "Stock" },
 	{ id = "wheels.blade", slot = "wheels", name = "Blade", price = 5000, kind = "Blade" },
@@ -246,10 +258,11 @@ function Looks.dress(model: Model, worn: Worn?, color: Color3, rims: Instance?)
 		elseif p.Name == "Body" then
 			p.Material, p.Reflectance = how.material, how.shine
 		elseif string.sub(p.Name, 1, 6) == "Livery" then
-			local on = livery.kind ~= nil and p.Name == "Livery" .. livery.kind
+			local over = if livery.over and p.Name == "Livery" .. livery.over.kind then livery.over else nil
+			local on = over ~= nil or (livery.kind ~= nil and p.Name == "Livery" .. livery.kind)
 			p.Transparency = if on then 0 else 1
 			p.CastShadow = false
-			p.Color = if pale then DARK else LIGHT
+			p.Color = if over then over.color else livery.color or (if pale then DARK else LIGHT)
 		end
 	end
 	local was = model:GetAttribute("Wheels")

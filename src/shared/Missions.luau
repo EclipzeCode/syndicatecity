@@ -14,6 +14,25 @@
 --   stop    make a car from near `at` pull over before it gets to `to`: shoot it, spike it, box it in
 --   watch   keep an eye on `at` for `seconds`, from no nearer than `near` and no further than `far`
 --   lose    get away from the police, who start out this keen (`heat`)
+-- and the tales' own (Server/Story/TaleSteps), whose places can be spots: "cottage:Shore" (Server/Tales):
+--   scene   a cutscene (`scene`, Shared/Scenes), once they're at `at`; `choice` ends it with one
+--   search  the things in `look`, each { at, action, name, hold?, say?, clue?, prop?, times?, keep? }; `need`
+--           of them, or all; `ordered` for one after another
+--   shadow  follow `who` on foot along `path`, { at, wait?, say? } each, unseen
+--   sneak   from `at` to `to` past `posts`, { from, to? } each; `wear` to pass for somebody who works there
+--   listen  stand near each of `hear`, { at, says }, till it's all been said
+--   ride    take `rider` from `at` to `to`, who has `says` to say; `boat` for over the water
+--   protect a truck from `at` to `to`, with `count` of The Rooks waiting at each of `ambush`
+--   chase   a boat from `at` by way of `course`; keep close for `seconds`
+--   race    a truck (`car`) of theirs from `at` to `to`, before `who` gets there at `pace`
+--   lap     round the old speedway in their `car`, ahead of a ghost doing `pace`
+--   puzzle  `puzzle` ("ledger" or "adding"), `rounds` of it
+-- `set`: it happens in a memory (Server/Story/TaleSets). `people`: who's standing about, { who, at }.
+-- `by`: a reply given earlier in the tale; what's in `variants` under what they said goes instead.
+-- `lend`: a boat or car of theirs for it, { car, at, color?, must? }. `take`: what to grab off a boat once it's
+-- stopped. `sweep`: searchlights over the water, round each of these. `clue`: found by doing it. `after`:
+-- where a scene leaves them. `foes`: who to fight, if it isn't The Rooks. `clock`, `weather`: the time and
+-- sky while it lasts; `dark`: with the harbor light out.
 -- `at = "car"`: wherever the last car stopped. `call`: what someone says over the phone as it starts.
 
 local Missions = {}
@@ -21,7 +40,7 @@ local Missions = {}
 export type Line = { string }
 export type Choice = { key: string, label: string, reply: string }
 export type Step = {
-	kind: "talk" | "go" | "fetch" | "fight" | "drive" | "tail" | "stop" | "watch" | "lose",
+	kind: "talk" | "go" | "fetch" | "fight" | "drive" | "tail" | "stop" | "watch" | "lose" | "scene" | "search" | "shadow" | "sneak" | "listen" | "ride" | "protect" | "chase" | "puzzle" | "race" | "lap",
 	-- what to do, for the line at the top of the screen
 	text: string,
 	call: { string }?,
@@ -43,8 +62,58 @@ export type Step = {
 	far: number?,
 	-- who's there to be watched (Avatars kinds; The Rooks unless it says)
 	cast: { string }?,
+	-- the tales' own
+	scene: string?,
+	set: string?,
+	people: { { string } }?,
+	title: { number: string, name: string, line: string, color: Color3 }?,
+	within: number?,
+	name: string?,
+	look: { any }?,
+	ordered: boolean?,
+	need: number?,
+	path: { any }?,
+	pace: number?,
+	posts: { any }?,
+	guard: string?,
+	wear: string?,
+	hear: { any }?,
+	rider: string?,
+	says: { { string } }?,
+	gap: number?,
+	boat: boolean?,
+	ambush: { string }?,
+	color: Color3?,
+	course: { string }?,
+	puzzle: string?,
+	rounds: number?,
+	-- what a reply's kept as (none: it's how the tale ends)
+	said: string?,
+	by: string?,
+	variants: { [string]: { [string]: any } }?,
 	-- fewer to fight for whoever made this choice
 	easier: string?,
+	lend: { car: string, at: string, color: Color3?, must: boolean? }?,
+	take: { prop: string, name: string }?,
+	sweep: { string }?,
+	clue: string?,
+	after: string?,
+	foes: { kind: string, name: string }?,
+	clock: number?,
+	weather: string?,
+	dark: boolean?,
+	-- somebody who isn't at their usual place meanwhile (whoever's riding or standing about in it isn't either)
+	away: string?,
+	-- a memory's mill on fire (Server/Story/TaleSets)
+	burning: boolean?,
+	-- something changed for good by doing it: { name, value }, the player's attribute Tale_<name> (what
+	-- changes: Server/Story/Aftermath)
+	leaves: { string }?,
+	-- who's thinned out each of `ambush`, if a tale ended the way that'd have them: { "<tale>=<ending>", who, what
+	-- they say about it }
+	helps: { { string } }?,
+	-- there's no marker for it: only what they've been told, and `map`
+	quiet: boolean?,
 }
 export type Mission = {
 	id: string,
@@ -65,6 +134,8 @@ export type Mission = {
 	-- a chapter of a tale (Shared/Tales), which gives it its name
 	tale: string?,
 	chapter: number?,
+	-- one somebody drew for you (client: UI/HandMap)
+	map: any?,
 	-- what the giver says once it's done
 	outro: string,
 }
@@ -78,6 +149,35 @@ Missions.People = {
 	benny = { name = "Benny", does = "Mechanic", color = rgb(240, 176, 72), place = "garage", idle = { "Listen to that engine. No, listen.", "Everything's fixable. Except the coffee.", "Don't lean on that one. The door comes off." } },
 	tino = { name = "Tino", does = "Driver", color = rgb(126, 196, 108), place = "pumps", idle = { "I'm never late. Everyone else is early.", "Speed limits are more of a suggestion box.", "She does a hundred and ten. Downhill. So I'm told." } },
 	lou = { name = "Lou", does = "Old friend of Mags", color = rgb(178, 164, 142), place = "alley", idle = { "Me and Mags go way back.", "Nice night for a walk. Keep walking.", "You didn't see me. Ha. Kidding." } },
+	marina = { name = "Marina", does = "Saltline Crew", color = rgb(72, 178, 196), place = "pier", idle = { "Tide's going out. It does that.", "If you see a red boat, you didn't.", "I'm not waiting for anything. I just like the view." } },
+	pete = { name = "Old Pete", does = "Mends nets", color = rgb(150, 160, 170), place = "nets", idle = { "Every hole in this net's got a story. Most of them are 'rock'.", "Forty years I've sat here. The seagulls know my name.", "Mind that rope. It's older than you." } },
+	voss = { name = "Harlan Voss", does = "Harbor master", color = rgb(110, 134, 180), place = nil :: string?, idle = {} :: { string } },
+	danny = { name = "Danny", does = "Marina's brother", color = rgb(238, 190, 70), place = nil :: string?, idle = {} :: { string } },
+	marinaYoung = { name = "Marina", does = "Lightkeeper", color = rgb(72, 178, 196), place = nil :: string?, idle = {} :: { string } },
+	nadia = { name = "Nadia", does = "Marlow Family", color = rgb(196, 78, 96), place = "gallery", idle = { "Good afternoon. Is there something you need?", "I have nine minutes. You may have two of them.", "Please don't touch the art. It's drying." } },
+	vincent = { name = "Vincent Crane", does = "Runs the family's books", color = rgb(150, 60, 74), place = nil :: string?, idle = {} :: { string } },
+	marlowOld = { name = "Mr. Marlow", does = "Head of the family", color = rgb(120, 158, 116), place = nil :: string?, idle = {} :: { string } },
+	rosa = { name = "Rosa Reyes", does = "Bookkeeper", color = rgb(226, 158, 106), place = nil :: string?, idle = {} :: { string } },
+	rosaYoung = { name = "Mom", does = "Bookkeeper", color = rgb(226, 158, 106), place = nil :: string?, idle = {} :: { string } },
+	nadiaYoung = { name = "Nadia", does = "Twelve", color = rgb(196, 78, 96), place = nil :: string?, idle = {} :: { string } },
+	sal = { name = "Sal Dunne", does = "Used to do accounts", color = rgb(150, 150, 170), place = nil :: string?, idle = {} :: { string } },
+	teddy = { name = "Theodore", does = "Driver", color = rgb(150, 150, 150), place = nil :: string?, idle = {} :: { string } },
+	crispin = { name = "Mr. Crispin", does = "Sells art", color = rgb(178, 140, 200), place = nil :: string?, idle = {} :: { string } },
+	judge = { name = "The judge", does = "Guest", color = rgb(130, 140, 170), place = nil :: string?, idle = {} :: { string } },
+	guestA = { name = "A guest", does = "Guest", color = rgb(200, 170, 120), place = nil :: string?, idle = {} :: { string } },
+	guestB = { name = "Another guest", does = "Guest", color = rgb(160, 180, 150), place = nil :: string?, idle = {} :: { string } },
+	officer = { name = "Officer", does = "Police", color = rgb(96, 130, 190), place = nil :: string?, idle = {} :: { string } },
+	boone = { name = "Boone", does = "Ridgeback", color = rgb(222, 146, 66), place = "cabinYard", idle = { "You ever try to pet a raccoon? Don't. I'm just saving you some time.", "I'm nearly sure that's not my best shirt.", "Mind the third step. Well, there isn't one. Mind where it was." } },
+	jolene = { name = "Jolene", does = "Boone's sister", color = rgb(110, 142, 190), place = nil :: string?, idle = {} :: { string } },
+	cutter = { name = "Cutter", does = "Boone's old partner", color = rgb(150, 160, 130), place = nil :: string?, idle = {} :: { string } },
+	ada = { name = "Ada", does = "Boone's wife", color = rgb(244, 200, 92), place = nil :: string?, idle = {} :: { string } },
+	gambler = { name = "Slim", does = "Races trucks", color = rgb(196, 150, 100), place = nil :: string?, idle = {} :: { string } },
+	-- the legends'
+	frankie = { name = "Frankie", does = "Tends bar at the Golden Volt", color = rgb(222, 176, 88), place = "frankieSpot", idle = { "Water's free. Ice is four dollars.", "I've heard every story there is. Some of them twice before lunch.", "House always wins. I just work here." } },
+	ellis = { name = "Ellis", does = "Used to play cards", color = rgb(176, 120, 104), place = nil :: string?, idle = {} :: { string } },
+	rae = { name = "Rae", does = "Fixes tractors", color = rgb(236, 146, 60), place = "raeSpot", idle = { "If it's got wheels, I can fix it. If it's got legs, I can try.", "That noise? That's normal. That other noise isn't.", "Corn's high this year." } },
+	pell = { name = "Mr. Pell", does = "Sells honey cake", color = rgb(232, 184, 80), place = "pellSpot", idle = { "Was that a buzzing noise? Did you hear buzzing?", "Everybody loves the honey cake. Everybody. I can't look at it.", "Mind the step." } },
+	keeper = { name = "The beekeeper", does = "Keeps bees", color = rgb(244, 204, 96), place = nil :: string?, idle = {} :: { string } },
 	corvina = { name = "Corvina", does = "Boss of The Rooks", color = rgb(150, 112, 206), place = nil :: string?, idle = {} :: { string } },
 }
 Missions.Hands = { "june", "benny", "tino" }
@@ -109,9 +209,62 @@ Missions.Places = {
 	heights = { at = Vector3.new(-2361, 1.5, 1963), name = "Joule Heights" },
 	casino = { at = Vector3.new(-3446, 0.4, 1540), name = "the Golden Volt" },
 	airstrip = { at = Vector3.new(2100, 0.5, 1330), name = "the Old Airstrip" },
+	-- Saltline's
+	pier = { at = Vector3.new(3672, 1.2, -553), name = "Pier 4" },
+	nets = { at = Vector3.new(3690, 1.2, -545), name = "Pier 4" },
+	pierWater = { at = Vector3.new(3664, -8, -584), name = "Pier 4" },
+	harborMouth = { at = Vector3.new(3900, -8, -700), name = "the harbor mouth" },
+	bendRoad = { at = Vector3.new(3420, 0, -1262), name = "the Docks" },
+	quayStep = { at = Vector3.new(3404, 1.2, -1230), name = "the quay" },
+	quayEnd = { at = Vector3.new(3382, 1.2, -1190), name = "the quay" },
+	coffee = { at = Vector3.new(3372, 1.2, -1146), name = "the coffee cart" },
+	sweep1 = { at = Vector3.new(3788, -8, -760), name = "" },
+	sweep2 = { at = Vector3.new(3788, -8, -440), name = "" },
+	sweep3 = { at = Vector3.new(3788, -8, -130), name = "" },
+	sweep4 = { at = Vector3.new(3660, -8, 170), name = "" },
+	-- Marlow's
+	gallery = { at = Vector3.new(-3342, 1.2, 1437), name = "the Halcyon Gallery" },
+	lotKeys = { at = Vector3.new(62, 1.4, -396), name = "Parking Lot B" },
+	lotShoes = { at = Vector3.new(88, 1.4, -385), name = "Parking Lot B" },
+	lotLunch = { at = Vector3.new(75, 1.4, -410), name = "Parking Lot B" },
+	-- Ridgeback's
+	cabinYard = { at = Vector3.new(-3184, 0.2, -458), name = "Boone's cabin" },
+	cabinRoad = { at = Vector3.new(-3100, 0.4, -412), name = "Boone's cabin" },
+	trailA = { at = Vector3.new(430, 0, -1540), name = "the north woods" },
+	trailB = { at = Vector3.new(340, 0, -1690), name = "the north woods" },
+	trailC = { at = Vector3.new(230, 0, -1810), name = "the north woods" },
+	woodyardSide = { at = Vector3.new(-880, 0.2, -2345), name = "the Timber Cove woodyard" },
+	millRoad = { at = Vector3.new(-2330, 0.4, -352), name = "the Mill Road" },
+	haulA = { at = Vector3.new(-3100, 0.4, 55), name = "" },
+	haulB = { at = Vector3.new(-2998, 0.4, 364), name = "" },
+	haulC = { at = Vector3.new(-2440, 0.4, 474), name = "" },
+	signA = { at = Vector3.new(-2352, 0, -1684), name = "the hill" },
+	signB = { at = Vector3.new(-2446, 0, -1578), name = "the hill" },
+	signC = { at = Vector3.new(-2546, 0, -1518), name = "the hill" },
+	-- the last of it
+	boardA = { at = Vector3.new(-3138, 0.3, 392), name = "June's boards" },
+	boardB = { at = Vector3.new(-3138, 0.3, 399.5), name = "June's boards" },
+	boardC = { at = Vector3.new(-3138, 0.3, 384.5), name = "June's boards" },
+	motelLot = { at = Vector3.new(130, 0.4, 235), name = "the Sunset Motel" },
+	tableA = { at = Vector3.new(-300, 0.4, 420), name = "" },
+	tableB = { at = Vector3.new(-799.6, 0.4, 444.6), name = "" },
+	tableC = { at = Vector3.new(-1240, 0.4, 480), name = "" },
+	-- the legends'
+	frankieSpot = { at = Vector3.new(-3484, 1.2, 1552), name = "the Golden Volt" },
+	chairSpot = { at = Vector3.new(-3496, 1.2, 1553), name = "the Golden Volt" },
+	ellisSpot = { at = Vector3.new(-3496, 1.2, 1558.4), name = "the Golden Volt" },
+	photoSun = { at = Vector3.new(-2184, 0, 849), name = "the desert" },
+	photoRock = { at = Vector3.new(-1791, 0, 1650), name = "the desert" },
+	photoCactus = { at = Vector3.new(-2673, 2, 1274), name = "the desert" },
+	raeSpot = { at = Vector3.new(228, 0.3, 1796), name = "the farm stand" },
+	pellSpot = { at = Vector3.new(-2450, 1.2, 74.5), name = "the Pine Diner" },
+	jarA = { at = Vector3.new(-2250, 0.2, -146), name = "the hives" },
+	jarB = { at = Vector3.new(-2229, 0.2, -108), name = "the hives" },
+	restBench = { at = Vector3.new(-1950, 0.4, 556), name = "the highway rest stop" },
 }
 
 Missions.List = {
+
 	{
 		id = "favor", name = "A Favor for Mags", about = "A box of hers got left somewhere it shouldn't have.",
 		who = "mags", rank = "courier", pay = 1500, rep = 4,
@@ -257,11 +410,7 @@ Missions.List = {
 		steps = {
 			{ kind = "fetch", text = "Get Corvina's ledger", item = "ledger", spots = { "warehouse" }, guards = 5 },
 			{ kind = "lose", text = "Lose the police", heat = 80, call = { "june", "Alarm! That's half the precinct. Go!" } },
-			{ kind = "talk", text = "Read it with Mags", who = "mags", lines = {
-				{ "Page after page. 'L., for the road.' 'L., for the barn.' Two years of it.", "L. for Lou." },
-				{ "I was at his wedding. I made the cake.", "I'm sorry, Mags." },
-				{ "Don't be sorry. Be certain. Find out where he goes.", "I will." },
-			} },
+			{ kind = "scene", text = "Read it with Mags", who = "mags", at = "motel", scene = "magsLedger", within = 16 },
 		},
 		outro = "Not a word to him. Not yet.",
 	},
@@ -275,10 +424,7 @@ Missions.List = {
 		steps = {
 			{ kind = "tail", text = "Follow Lou", at = "truckstop", to = "airstrip", car = "Sedan" },
 			{ kind = "watch", text = "Watch the meeting at the airstrip", at = "airstrip", seconds = 25, near = 35, far = 160, cast = { "corvina", "lou" }, call = { "tino", "That's her. That's Corvina. And he's shaking her hand." } },
-			{ kind = "talk", text = "Tell Mags", who = "mags", lines = {
-				{ "Say it plainly.", "It's him. He's with Corvina." },
-				{ "Then there's one more thing to do, and I can't be the one who does it.", "I'll go." },
-			} },
+			{ kind = "scene", text = "Tell Mags", who = "mags", at = "motel", scene = "magsFriends", within = 16 },
 		},
 		outro = "Forty years. You think you know a person.",
 	},
@@ -401,6 +547,13 @@ Missions.Jobs = {
 
 -- Groundwork for the vault under the Golden Volt (Shared/Casino).
 Missions.Side = {
+	-- the old speedway, once it's open again: against whoever's best it is, theirs or Dale's
+	{
+		id = "speedwayLap", side = true, name = "Prairie Speedway", about = "One lap, against your own best.",
+		who = "rae", rank = "courier", pay = 0, rep = 0, intro = {},
+		steps = { { kind = "lap", text = "Beat your best lap", at = "speedway:Gate1", car = "Kestrel", pace = 46, color = rgb(236, 146, 60) } },
+		outro = "Not bad! Dale wants to know if you'd like to be shouted at about your cornering.",
+	},
 	{
 		id = "casinoCase", side = true, name = "Look It Over", about = "See how the Golden Volt changes its guards.",
 		who = "mags", rank = "hauler", pay = 1000, rep = 3, intro = {},

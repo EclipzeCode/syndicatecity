@@ -22,6 +22,7 @@ local GuideService = require(script.Parent.GuideService)
 local HeatService = require(script.Parent.HeatService)
 local JobService = require(script.Parent.JobService)
 local SideService = require(script.Parent.SideService)
+local Passenger = require(script.Parent.Parent.Story.Passenger)
 local StoryService = require(script.Parent.StoryService)
 local VehicleService = require(script.Parent.VehicleService)
 
@@ -160,53 +161,6 @@ local function helped(player: Player)
 	FeatService.count(player, "roadside")
 end
 
--- A hitchhiker gets into an empty seat, which nobody else can have till they're out. Returns it.
-local function board(npc: Model, car: Model): Seat?
-	local chassis = car.PrimaryPart
-	local root = npc.PrimaryPart or npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local seat: Seat? = nil
-	for _, one in car:GetDescendants() do
-		if one:IsA("Seat") and not one.Occupant and not seat then
-			seat = one
-		end
-	end
-	if not chassis or not root or not seat then
-		return nil
-	end
-	seat.Disabled = true
-	for _, p in npc:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, true
-		elseif p:IsA("ProximityPrompt") then
-			p:Destroy()
-		end
-	end
-	npc:PivotTo(seat.CFrame * CFrame.new(0, 1.6, 0.2))
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0, weld.Part1 = seat, root
-	weld.Parent = root
-	for _, p in npc:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.Anchored = false
-		end
-	end
-	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.EvaluateStateMachine = false
-	end
-	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-	if animator then
-		local animation = Instance.new("Animation")
-		animation.AnimationId = "rbxassetid://2506281703"
-		pcall(function()
-			local track = animator:LoadAnimation(animation)
-			track.Looped = true
-			track:Play(0)
-		end)
-	end
-	return seat
-end
-
 local answer: { [string]: (Player, Scene, number) -> string? } = {}
 
 function answer.lift(player, scene, index)
@@ -219,7 +173,7 @@ function answer.lift(player, scene, index)
 		scene.busy = false
 		return "In what? Bring your car over."
 	end
-	local seat = board(scene.npc, car)
+	local seat = Passenger.board(scene.npc, car)
 	if not seat then
 		return "There's no room in there for me. Thanks, though."
 	end

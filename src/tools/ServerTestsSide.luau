@@ -473,10 +473,18 @@ return function(helpers)
 			chassis.AssemblyLinearVelocity = Vector3.zero
 			teleport(player, trip.to.at + Vector3.new(0, 6, 8))
 			task.wait(0.6)
-			car:FindFirstChildWhichIsA("VehicleSeat", true):Sit(player.Character:FindFirstChildOfClass("Humanoid"))
-			waitFor(5, function()
-				return Road.debugGoing(player) == nil
-			end)
+			-- (their client can shrug off getting in, just moved: try again)
+			local wheel = car:FindFirstChildWhichIsA("VehicleSeat", true)
+			for _ = 1, 3 do
+				if not wheel.Occupant then
+					wheel:Sit(player.Character:FindFirstChildOfClass("Humanoid"))
+				end
+				if waitFor(3, function()
+					return Road.debugGoing(player) == nil
+				end) then
+					break
+				end
+			end
 			check("dropped off and paid", Road.debugGoing(player) == nil and money(player, services) > before and not trip.seat.Disabled, money(player, services) - before)
 			player.Character:FindFirstChildOfClass("Humanoid").Sit = false
 			task.wait(0.5)

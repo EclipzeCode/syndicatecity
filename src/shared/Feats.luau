@@ -100,6 +100,14 @@ Feats.List = {
 	{ id = "ducks40", name = "Quack Dealer", text = "Find 40 lucky ducks", goal = 40, group = "Story", reward = title("Quack Dealer") },
 	{ id = "ducks50", name = "All in a Row", text = "Find all 50 lucky ducks", goal = 50, group = "Story", reward = look("finish.chrome", "Chrome finish") },
 
+	{ id = "tale_saltline", name = "Leave the Light On", text = "Finish Marina's tale", goal = 1, group = "Story", reward = look("livery.Marigold", "Marigold paint") },
+	{ id = "tale_marlow", name = "With Cream", text = "Finish Nadia's tale", goal = 1, group = "Story", reward = look("livery.Halcyon", "Halcyon paint") },
+	{ id = "tale_ridgeback", name = "Two Coffees", text = "Finish Boone's tale", goal = 1, group = "Story", reward = look("livery.Tully", "Tully & Briggs paint") },
+	{ id = "tale_cards", name = "Many Happy Returns", text = "Finish June's tale", goal = 1, group = "Story", reward = look("livery.Sunset", "Sunset Motel paint") },
+	{ id = "tale_chair", name = "Queen of Hearts", text = "Find out who cheated Ellis", goal = 1, group = "Story", reward = look("livery.Queen", "Queen of Hearts paint") },
+	{ id = "tale_lap", name = "Lap 41", text = "Finish the last lap at Prairie Speedway", goal = 1, group = "Story", reward = look("livery.Prairie", "Prairie '74 paint") },
+	{ id = "tale_bees", name = "Less Clove", text = "Find out who's sending the honey", goal = 1, group = "Story", reward = look("livery.Honey", "Honeycomb paint") },
+
 	{ id = "rider", name = "Free Ride", text = "Jump on the freight train", goal = 1, group = "Side Jobs", reward = title("Stowaway") },
 	{ id = "train", name = "Uncoupled", text = "Take the load off the freight train", goal = 1, group = "Side Jobs", reward = title("Trainspotter") },
 	{ id = "trains", name = "Off the Rails", text = "Take 5 loads off the freight train", goal = 5, group = "Side Jobs", reward = title("Off the Rails") },

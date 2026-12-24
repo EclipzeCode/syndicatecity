@@ -11,7 +11,7 @@ return function(helpers)
 
 	local function ruleTests()
 		local names = Pieces.names()
-		check("every tale model's listed", #names == 113, #names)
+		check("every tale model's listed", #names == 114, #names)
 		local spots = Pieces.spots("BooneCabin", CFrame.new(10, 0, 0) * CFrame.Angles(0, math.rad(180), 0))
 		check("spots turn with the place", (spots.Porch.Position - Vector3.new(10, 1.4, 16.6)).Magnitude < 0.05, spots.Porch.Position)
 		check("a missing spot's an error", not pcall(TalePlaces.spot, "cabin", "Moon"))
@@ -60,9 +60,31 @@ return function(helpers)
 				check(`somebody can stand at {id} {name}`, ok, why)
 			end
 		end
+		-- nothing's built across the railroad
+		local inTheWay = OverlapParams.new()
+		inTheWay.FilterType = Enum.RaycastFilterType.Include
+		inTheWay.FilterDescendantsInstances = { TalePlaces.folder() }
+		local across: { [string]: boolean } = {}
+		local sleepers = 0
+		for _, d in workspace:GetDescendants() do
+			if d.Name == "Sleeper" and d:IsA("BasePart") and d.Parent and d.Parent.Name == "SideTrack" then
+				sleepers += 1
+				for _, hit in workspace:GetPartBoundsInBox(d.CFrame + Vector3.new(0, 7, 0), Vector3.new(14, 14, 6), inTheWay) do
+					across[hit.Name] = true
+				end
+			end
+		end
+		check("the train has a clear run past the places", sleepers > 50 and next(across) == nil, { sleepers, next(across) })
 		local count = #TalePlaces.folder():GetDescendants()
 		check("the places aren't too much for a phone", count < 9000, count)
-		check("the props are there to copy", #ReplicatedStorage.TaleProps:GetChildren() == 89, #ReplicatedStorage.TaleProps:GetChildren())
+		-- every prop and piece of clothing, the boat, Rosa's desk and a hive
+		local props = 3
+		for _, list in { "TalesParts", "CastParts" } do
+			for _ in (require :: any)(ServerScriptService.Server.Tales:FindFirstChild(list)) do
+				props += 1
+			end
+		end
+		check("the props are there to copy", #ReplicatedStorage.TaleProps:GetChildren() == props, #ReplicatedStorage.TaleProps:GetChildren())
 		-- up the stairs, on foot: the tower, the lookout and down to the ledgers
 		local root = player.Character.HumanoidRootPart
 		local humanoid = player.Character:FindFirstChildOfClass("Humanoid")

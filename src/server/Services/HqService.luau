@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Outfits = require(script.Parent.Parent.Jobs.Outfits)
 local HqRooms = require(script.Parent.Parent.Vehicles.HqRooms)
+local Landing = require(script.Parent.Parent.Vehicles.Landing)
 local PropKit = require(script.Parent.Parent.Vehicles.PropKit)
 local DealershipService = require(script.Parent.DealershipService)
 local HeatService = require(script.Parent.HeatService)
@@ -93,13 +94,7 @@ local function looksOf(outfit: Outfits.Outfit, cars: { HqRooms.Car }): string
 end
 
 local function step(player: Player, to: CFrame)
-	local character = player.Character
-	if character then
-		pcall(function()
-			player:RequestStreamAroundAsync(to.Position, 4)
-		end)
-		character:PivotTo(to)
-	end
+	Landing.put(player, to, true)
 end
 
 local function leave(player: Player)

@@ -23,6 +23,8 @@ local JOINT_PARTS: { [string]: string } = {
 	RightHip = "RightUpperLeg",
 	LeftKnee = "LeftLowerLeg",
 	RightKnee = "RightLowerLeg",
+	LeftAnkle = "LeftFoot",
+	RightAnkle = "RightFoot",
 }
 
 -- Degrees. Arms hang down at 0: x = 90 points them forward. Positive x on the waist or neck leans

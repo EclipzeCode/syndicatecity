@@ -23,6 +23,12 @@ local WeatherController = {}
 -- how much of each there is here, 0 to 1
 WeatherController.amounts = { rain = 0, fog = 0, dust = 0 } :: { [string]: number }
 
+-- Weather held for a while, whatever it's really doing (as LightingController.hold).
+local held: { [string]: string? } = {}
+function WeatherController.hold(by: string, kind: string?)
+	held[by] = kind
+end
+
 local function air(name: string, size: Vector3): Part
 	local p = Instance.new("Part")
 	p.Name = name
@@ -101,7 +107,7 @@ function WeatherController.init()
 			return
 		end
 		local eye = camera.CFrame.Position
-		local here = Weather.at(workspace:GetAttribute("Weather"), eye)
+		local here = Weather.at(held.scene or held.set or workspace:GetAttribute("Weather"), eye)
 		for kind, amount in amounts do
 			local goal = if kind == here then 1 else 0
 			amounts[kind] = if amount < goal then math.min(goal, amount + dt / CFG.BlendSeconds) else math.max(goal, amount - dt / CFG.BlendSeconds)

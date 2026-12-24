@@ -1881,6 +1881,7 @@ local function applySettings(settings: PhoneStyles.Settings)
 	end
 	ringtoneOn = settings.ringtone
 	SpeedController.setMode(settings.speedFx)
+	Players.LocalPlayer:SetAttribute("BigSubtitles", settings.subtitles == true)
 	WaypointPin.setEnabled((settings :: any).waypoint ~= false)
 	paintChrome()
 end

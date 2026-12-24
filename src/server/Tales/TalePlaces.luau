@@ -86,10 +86,10 @@ TalePlaces.List = {
 	},
 	speedway = {
 		name = "the old speedway", map = "Old Speedway", sign = "Speedway",
-		stands = { { piece = "Speedway", at = v(-1300, 0, 1100), yaw = 0 } },
-		track = { v(-1456, 0, 1318), v(-1414, 0, 1290), v(-1404, 0, 1252) },
+		stands = { { piece = "Speedway", at = v(-300, 0, 780), yaw = 180 } },
+		track = { v(-190, 0, 464), v(-190, 0, 560), v(-196, 0, 628) },
 		board = { "PRAIRIE SPEEDWAY", v(34, 2.6, 0.1), Color3.fromRGB(196, 84, 70) },
-		ramps = { { v(-1402, 0, 1254), v(-1397.5, 5.85, 1216.5), 15 } },
+		ramps = { { v(-198, 0, 626), v(-202.5, 5.85, 663.5), 15 } },
 	},
 	hives = {
 		name = "the hives", map = "The Hives",
@@ -191,6 +191,32 @@ local function put(id: string, stand: Stand): Pieces.Piece
 	return Pieces.make(stand.piece, at, folder, { nightGlow = stand.night })
 end
 
+-- Where Voss has his coffee: a cart on the quay, with an umbrella.
+local function coffeeCart(parent: Instance)
+	local cart = Instance.new("Model")
+	cart.Name = "CoffeeCart"
+	local at = CFrame.new(3367, 1.2, -1146) * CFrame.Angles(0, math.rad(-90), 0)
+	local teal, cream, dark, brass = Color3.fromRGB(70, 150, 158), Color3.fromRGB(246, 236, 212), Color3.fromRGB(62, 52, 58), Color3.fromRGB(206, 164, 84)
+	PropKit.part(cart, "Body", Vector3.new(6, 2.4, 3), at * CFrame.new(0, 2, 0), teal)
+	PropKit.part(cart, "Counter", Vector3.new(6.6, 0.3, 3.6), at * CFrame.new(0, 3.35, 0), cream)
+	PropKit.part(cart, "Panel", Vector3.new(5, 1.4, 0.16), at * CFrame.new(0, 2.05, -1.56), cream)
+	for _, x in { -2, 2 } do
+		PropKit.part(cart, "Wheel", Vector3.new(0.5, 1.9, 1.9), at * CFrame.new(x * 1.62, 0.95, 0.4), dark, Enum.PartType.Cylinder)
+	end
+	PropKit.part(cart, "Machine", Vector3.new(2, 1.4, 1.4), at * CFrame.new(1.5, 4.2, 0.6), brass)
+	PropKit.rod(cart, "Urn", 1.5, 0.9, at * CFrame.new(-1.9, 3.5, 0.6), brass)
+	for i = 0, 2 do
+		PropKit.rod(cart, "Cup", 0.45, 0.38, at * CFrame.new(-0.7 + i * 0.6, 3.5, -0.6), cream)
+	end
+	PropKit.rod(cart, "Pole", 6.2, 0.22, at * CFrame.new(-0.2, 3.4, 1.3), dark)
+	for i = 0, 7 do
+		local turn = CFrame.Angles(0, math.rad(i * 45), 0)
+		PropKit.part(cart, "Shade", Vector3.new(2.9, 0.16, 3.7), at * CFrame.new(-0.2, 9.1, 1.3) * turn * CFrame.new(0, 0, -1.75) * CFrame.Angles(math.rad(-18), 0, 0), if i % 2 == 0 then teal else cream)
+	end
+	PropKit.words(cart, Vector3.new(4.6, 1.1, 0.1), at * CFrame.new(0, 2.05, -1.66), "COFFEE", dark, "CartWords")
+	cart.Parent = parent
+end
+
 function TalePlaces.build()
 	folder = Instance.new("Folder")
 	folder.Name = "TalePlaces"
@@ -253,6 +279,16 @@ function TalePlaces.build()
 			label(areas, place.map, place.stands[1].at)
 		end
 	end
+	-- the harbor light's lamp, for the beam (client: HarborController): there from anywhere on the bay
+	local tower = built.light[1]
+	local lamp = Instance.new("Model")
+	lamp.Name = "HarborLamp"
+	lamp.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	local bulb = PropKit.hidden(lamp, "HarborLamp", Vector3.one * 0.4, tower.spots.Lamp)
+	bulb:SetAttribute("Flowers", tower.spots.Door * CFrame.new(2.6, -0.9, 1.5))
+	CollectionService:AddTag(bulb, "HarborLamp")
+	lamp.Parent = folder
+	coffeeCart(folder)
 	-- Marlow House's gate post, by its own spot; its ledger room's dug out under it
 	local grounds = built.marlow[2]
 	PropKit.words(folder, Vector3.new(9, 2.2, 0.1), grounds.spots.Sign, "MARLOW HOUSE", Color3.fromRGB(150, 116, 56), "BoardWords")

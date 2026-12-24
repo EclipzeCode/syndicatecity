@@ -38,7 +38,7 @@ function SettingsService.set(player: Player, key: unknown, value: unknown): bool
 		data.phone.case = value :: number
 	elseif key == "speedFx" and whole(value, 3) then
 		data.phone.speedFx = value :: number
-	elseif (key == "ringtone" or key == "scanner" or key == "compartment" or key == "waypoint" or key == "listed" or key == "partners" or key == "events" or key == "shareMap") and typeof(value) == "boolean" then
+	elseif (key == "ringtone" or key == "scanner" or key == "compartment" or key == "waypoint" or key == "listed" or key == "partners" or key == "events" or key == "shareMap" or key == "subtitles") and typeof(value) == "boolean" then
 		(data.phone :: any)[key] = value
 	else
 		return false

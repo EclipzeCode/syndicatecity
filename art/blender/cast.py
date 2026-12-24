@@ -58,7 +58,9 @@ def cap_of(m, key, r=0.66, y=0.12, tall=0.62, drop=0.0, hairline=0.0, wide=1.0):
         cut = hairline * max(0, 1 - i / 3)
         rows.append((max(r * math.cos(a), 0.09) * wide, max(r * math.cos(a), 0.09), y + tall * math.sin(a), cut, 360 - cut))
     shell(m, key, rows)
-    m.note(key, "B", (0, y + tall * 0.45, 0.02), (1, 0, 0), (0, 1, 0), (r * 2, tall * 0.9, r * 2))
+    # (as plain blocks: the crown, clear of the eyes, and the back of the head)
+    m.note(key, "B", (0, y + tall * 0.72, 0.02), (1, 0, 0), (0, 1, 0), (r * 1.96, tall * 0.62, r * 1.96))
+    m.note(key, "B", (0, y + tall * 0.2, r * 0.42), (1, 0, 0), (0, 1, 0), (r * 1.94, tall * 0.44, r * 1.12))
     if drop:
         m.note(key, "B", (0, y - drop / 2, r * 0.8), (1, 0, 0), (0, 1, 0), (r * 1.8, drop, 0.3))
 
@@ -115,8 +117,8 @@ def piece(name, on, mats):
 def marina_hair():
     m = piece("MarinaHair", "Head", [("Hair", HAIR_BLACK)])
     cap_of(m, "Hair", 0.68, 0.14, 0.62, 0.5, 40)
-    m.ball("Hair", (0.12, 0.42, -0.52), (0.98, 0.3, 0.32), 14, 7)  # a fringe, swept over
-    with m.at(move(-0.44, 0.32, -0.5) @ turn_z(38)):
+    m.ball("Hair", (0.12, 0.52, -0.5), (0.98, 0.26, 0.32), 14, 7)  # a fringe, swept over
+    with m.at(move(-0.5, 0.38, -0.46) @ turn_z(48)):
         m.ball("Hair", (0, 0, 0), (0.42, 0.26, 0.26), 12, 6)
     return m
 
@@ -144,7 +146,7 @@ def voss_cap():
     m = piece("VossCap", "Head", [("Navy", COAT_NAVY), ("White", WHITE), ("Peak", DARK, "Tire"), ("Brass", GOLD, "Metal")])
     m.cyl("Navy", (0, 0.32, 0), (0, 0.58, 0), 0.67, 0.7, seg=28)
     m.lathe("White", (0, 0.56, 0), [(0.7, 0), (0.84, 0.12), (0.82, 0.2), (0.3, 0.3)], 28)
-    with m.at(move(0, 0.34, -0.6) @ turn_x(-16)):
+    with m.at(move(0, 0.4, -0.6) @ turn_x(-6)):
         m.prism("Peak", [(-0.56, 0.12), (0.56, 0.12), (0.46, -0.24), (0.2, -0.36), (-0.2, -0.36), (-0.46, -0.24)], -0.03, 0.04)
     m.cyl("Brass", (0, 0.48, -0.68), (0, 0.48, -0.74), 0.12, seg=14)
     m.box("Brass", (0, 0.33, -0.64), (1.0, 0.06, 0.12))
@@ -323,7 +325,7 @@ def police_cap():
     m = piece("OfficerCap", "Head", [("Navy", rgb(52, 66, 104)), ("Peak", DARK, "Tire"), ("Badge", GOLD, "Metal")])
     m.cyl("Navy", (0, 0.32, 0), (0, 0.56, 0), 0.67, 0.7, seg=28)
     m.lathe("Navy", (0, 0.54, 0), [(0.7, 0), (0.88, 0.16), (0.84, 0.26), (0.3, 0.34)], 28)
-    with m.at(move(0, 0.34, -0.6) @ turn_x(-18)):
+    with m.at(move(0, 0.4, -0.6) @ turn_x(-6)):
         m.prism("Peak", [(-0.56, 0.12), (0.56, 0.12), (0.46, -0.24), (0.2, -0.34), (-0.2, -0.34), (-0.46, -0.24)], -0.03, 0.04)
     m.prism("Badge", [(-0.12, 0.62), (0, 0.7), (0.12, 0.62), (0.09, 0.44), (0, 0.38), (-0.09, 0.44)], -0.82, -0.7, "z")
     return m
@@ -343,12 +345,12 @@ def boone_beard():
 
 def boone_cap():
     m = piece("BooneCap", "Head", [("Green", rgb(74, 112, 76)), ("Front", CREAM), ("Hair", HAIR_RED)])
-    rows = [(0.68, 0.69, 0.26, 52, 308), (0.68, 0.69, 0.46, 52, 308), (0.56, 0.57, 0.74, 52, 308), (0.1, 0.1, 0.9, 52, 308)]
+    rows = [(0.68, 0.69, 0.38, 52, 308), (0.68, 0.69, 0.5, 52, 308), (0.56, 0.57, 0.74, 52, 308), (0.1, 0.1, 0.9, 52, 308)]
     shell(m, "Green", rows, 0.06, 0.95)
     shell(m, "Front", [(r, d, y, -52, 52) for r, d, y, _, _ in rows], 0.06, 0.95, 14)
-    m.note("Green", "B", (0, 0.55, 0.04), (1, 0, 0), (0, 1, 0), (1.3, 0.6, 1.3))
-    with m.at(move(0, 0.29, -0.62) @ turn_x(-10)):
-        m.prism("Green", [(-0.52, 0.12), (0.52, 0.12), (0.48, -0.4), (0.24, -0.56), (-0.24, -0.56), (-0.48, -0.4)], -0.03, 0.04)
+    m.note("Green", "B", (0, 0.7, 0.04), (1, 0, 0), (0, 1, 0), (1.26, 0.42, 1.26))
+    with m.at(move(0, 0.5, -0.6) @ turn_x(2)):
+        m.prism("Green", [(-0.52, 0.12), (0.52, 0.12), (0.48, -0.28), (0.24, -0.42), (-0.24, -0.42), (-0.48, -0.28)], -0.03, 0.04)
     m.ball("Green", (0, 0.91, 0), 0.12, 8, 5)
     shell(m, "Hair", [(0.64, 0.66, -0.18, 80, 280), (0.665, 0.675, 0.27, 72, 288)], 0.07, 0.95)
     return m
