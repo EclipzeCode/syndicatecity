@@ -62,7 +62,7 @@ TalePlaces.List = {
 	visitors = {
 		name = "the visitors' building", map = "Visitors",
 		stands = { { piece = "VisitBuilding", at = v(-1770, 0, 365), yaw = 0 } },
-		track = { v(-1702, 0, 274), v(-1744, 0, 280), v(-1758, 0, 299) },
+		track = { v(-1702, 0, 274), v(-1744, 0, 280), v(-1757, 0, 290.5) },
 		board = { "VISITORS", v(14, 1.7, 0.1), Color3.fromRGB(240, 232, 214) },
 	},
 	mill = {
@@ -94,7 +94,7 @@ TalePlaces.List = {
 	hives = {
 		name = "the hives", map = "The Hives",
 		stands = { { piece = "Hives", at = v(-2220, 0, -50), yaw = 0 } },
-		track = { v(-2256, 0, -146), v(-2236, 0, -110), v(-2216, 0, -86) },
+		track = { v(-2256, 0, -146), v(-2236, 0, -110), v(-2216, 0, -89.5) },
 		board = { "HONEY\nPLEASE KNOCK", v(4.6, 1.8, 0.1), Color3.fromRGB(150, 96, 40) },
 	},
 } :: { [string]: Place }

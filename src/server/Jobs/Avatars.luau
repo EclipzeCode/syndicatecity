@@ -122,6 +122,11 @@ local CAST: { [string]: Outfit } = {
 -- The tales' clothes that go on the chest; gloves go on hands, and everything else on the head.
 local CHEST = { Raincoat = true, VossCoat = true, NadiaSuit = true, VincentSuit = true, Cardigan = true, WaiterJacket = true, DenimJacket = true, PlaidShirt = true }
 
+-- Hair's worn a touch bigger than it's drawn: a head's squarer than the one it was drawn round, and its
+-- corners showed through.
+local HAIR_ROOM = 1.05
+local WORN_HAIR = { MarinaHair = true, NadiaHair = true, ChildHair = true, JoleneHair = true, RosaHead = true, RosaYoung = true }
+
 -- Puts the tales' clothes on somebody (ReplicatedStorage.TaleProps has them once TaleService has
 -- started). A second glove goes on the other hand.
 function Avatars.wear(model: Model, names: { string })
@@ -138,7 +143,7 @@ function Avatars.wear(model: Model, names: { string })
 		end
 		local piece = source:Clone()
 		-- (as big as whoever's wearing it: they're drawn for a head 1.2 across, a chest 2 and a hand 1)
-		piece:ScaleTo(if on.Name == "Head" then math.max(on.Size.X, on.Size.Y) / 1.2 elseif CHEST[name] then on.Size.X / 2 else on.Size.X)
+		piece:ScaleTo(if on.Name == "Head" then math.max(on.Size.X, on.Size.Y) / 1.2 * (if WORN_HAIR[name] then HAIR_ROOM else 1) elseif CHEST[name] then on.Size.X / 2 else on.Size.X)
 		piece:PivotTo(on.CFrame)
 		piece:SetAttribute("TaleWear", true)
 		for _, p in piece:GetDescendants() do
