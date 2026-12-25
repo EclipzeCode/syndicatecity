@@ -19,8 +19,8 @@ going. Agreed with the owner 2026-12-25; all prices are first suggestions.
 - The compounds (step 4) go on the flat land to the south, behind the second hill (x 3260..3620, z 1640..2160).
 
 ## Steps
-1. Land, roads, harbor and buildings.
-2. **Gun shop**: a swipe-through screen like the car showroom's, one gun at a time turning on display with
+1. Land, roads, harbor and buildings (built; its models are in Slackwater.fbx and SlackYards.fbx).
+2. **Gun shop** (built; its models are in Arms.fbx): a swipe-through screen like the car showroom's, one gun at a time turning on display with
    its stats. The shotgun, burst rifle and marksman rifle move here from the phone; anyone who has one keeps
    it. Smoke, vest and baton stay on the phone. New: revolver $4,000, double-barrel $9,000, compact SMG
    $10,000 (works from the passenger seat), lever-action $20,000. Different styles, not stronger. Dirty cash,

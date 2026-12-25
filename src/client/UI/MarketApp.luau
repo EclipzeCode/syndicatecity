@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = require(script.Parent.Parent.Controllers.HudController)
 local GpsApp = require(script.Parent.GpsApp)
@@ -521,6 +522,27 @@ local function paintFence(goods: { GoodsView }, firstOrder: number)
 	end
 end
 
+-- Over the items: where guns are sold, with a route there (`at` nil: nowhere yet).
+local gunsRow: Frame? = nil
+local function paintGuns(at: Vector3?)
+	if gunsRow then
+		gunsRow:Destroy()
+		gunsRow = nil
+	end
+	if not at then
+		return
+	end
+	local row = Theme.new("Frame", { Name = "Guns", LayoutOrder = 0, BackgroundColor3 = P.Card, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 52), Parent = list }, { Theme.corner(14), Theme.padding(12, 8) })
+	Theme.label({ Text = "Guns", Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -78, 0, 18), Parent = row })
+	Theme.label({ Text = `{Config.GunShop.Name}, Slackwater`, TextSize = 12, TextColor3 = C.TextDim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -78, 0, 14), Position = UDim2.fromOffset(0, 19), Parent = row })
+	local route = Theme.button({ Text = "Route", TextSize = 13, Size = UDim2.fromOffset(70, 26), Position = UDim2.new(1, -70, 0, 5), Parent = row })
+	route.Activated:Connect(function()
+		GpsApp.setDestination(at, Config.GunShop.Name, P.Accent)
+		setStatus("Route to the gun shop on your GPS", C.Cash)
+	end)
+	gunsRow = row
+end
+
 local refreshing = false
 
 refresh = function()
@@ -548,6 +570,7 @@ refresh = function()
 		end
 		paint(card)
 	end
+	paintGuns((view :: any).guns)
 	paintOrders(((view :: any).orders or {}) :: { OrderView })
 	paintVendors(((view :: any).vendors or {}) :: { VendorView })
 	paintFence(((view :: any).goods or {}) :: { GoodsView }, #items + 1)

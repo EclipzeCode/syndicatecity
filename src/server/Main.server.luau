@@ -84,6 +84,7 @@ local HelicopterService = require(Services.HelicopterService)
 local ArenaService = require(Services.ArenaService)
 local RivalsService = require(Services.RivalsService)
 local AdminService = require(Services.AdminService)
+local GunShopService = require(Services.GunShopService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -177,6 +178,7 @@ end
 ArenaService.init()
 RivalsService.init()
 AdminService.init()
+GunShopService.init()
 
 Remotes.event("ClientReady").OnServerEvent:Connect(function(player)
 	player:SetAttribute("ClientReady", true)
@@ -249,6 +251,7 @@ if game:GetService("RunService"):IsStudio() then
 				local data = PlayerDataService.get(player)
 				if data then
 					data.inventory.baton, data.inventory.shotgun, data.inventory.smoke = 1, 1, 4
+					data.inventory.revolver, data.inventory.smg, data.inventory.double, data.inventory.lever = 1, 1, 1, 1
 					data.inventory.rifle, data.inventory.marksman, data.inventory.spikes, data.inventory.emp = 1, 1, 4, 2
 					PvpService.wearVest(player)
 					CombatService.refreshGear(player)

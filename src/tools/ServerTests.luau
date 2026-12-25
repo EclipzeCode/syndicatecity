@@ -2463,7 +2463,7 @@ end
 -- The black market's catalog and prices (pure).
 local function marketRuleTests()
 	local M = Config.Market
-	check("the market sells 14 items", #Items.List == 14, #Items.List)
+	check("the market sells 18 items", #Items.List == 18, #Items.List)
 	for _, id in { "scanner", "plates", "compartment", "disguise", "jerrycan", "burner", "vest", "baton", "smoke", "shotgun" } do
 		local item = Items.get(id)
 		check(`{id} is in the catalog with a price`, item ~= nil and item.price > 0 and item.maxOwned >= 1 and M.Items[id] ~= nil)
@@ -2904,7 +2904,11 @@ local function marketTests(services, player)
 	services.PoliceService.debugReset(player)
 
 	local view = Market.view(player)
-	check("the phone gets every item with a price", #view.items == #Items.List and view.items[1].price > 0, #view.items)
+	local onPhone = 0
+	for _, item in Items.List do
+		onPhone += if item.shop then 0 else 1
+	end
+	check("the phone gets every item with a price, but no guns", #view.items == onPhone and onPhone == 11 and view.items[1].price > 0, #view.items)
 
 	-- bad requests
 	for _, bad in { 5, "rocket", false } do
@@ -4026,6 +4030,8 @@ local MORE: { [string]: any } = {
 	front = require(script.Parent.ServerTestsFronts)({ check = check, teleport = teleport, waitFor = waitFor }),
 	story = require(script.Parent.ServerTestsStory)({ check = check, teleport = teleport, waitFor = waitFor }),
 	law = require(script.Parent.ServerTestsLaw)({ check = check, teleport = teleport, waitFor = waitFor }),
+	guns = require(script.Parent.ServerTestsGuns)({ check = check, teleport = teleport, waitFor = waitFor }),
+	market = { ruleTests = marketRuleTests, liveTests = marketTests },
 	weather = require(script.Parent.ServerTestsWeather)({ check = check, teleport = teleport, waitFor = waitFor }),
 	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),
 	rook = { ruleTests = RivalTests.ideaTests, liveTests = RivalTests.rookTests },

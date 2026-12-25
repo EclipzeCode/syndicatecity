@@ -178,8 +178,8 @@ local function casing(port: Attachment, carried: Vector3)
 end
 
 -- How big each gun's flash is, and how deep it sounds.
-local FLASH: { [string]: number } = { Shotgun = 1.8, Rifle = 0.9, Marksman = 1.6 }
-local PITCH: { [string]: number } = { Shotgun = 0.72, Rifle = 1.18, Marksman = 0.6 }
+local FLASH: { [string]: number } = { Shotgun = 1.8, Rifle = 0.9, Marksman = 1.6, Revolver = 1.3, DoubleBarrel = 2.1, Smg = 0.7, Lever = 1.35 }
+local PITCH: { [string]: number } = { Shotgun = 0.72, Rifle = 1.18, Marksman = 0.6, Revolver = 0.84, DoubleBarrel = 0.64, Smg = 1.34, Lever = 0.78 }
 
 -- A character's own gun going off.
 function ShotEffects.muzzle(tool: Tool)

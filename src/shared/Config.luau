@@ -1160,6 +1160,7 @@ local Config = {
 			CrashPad = 45,
 			HideoutDoor = 35,
 			DealerCounter = 60,
+			GunCounter = 60,
 			CraftDealer = 45,
 			ChopShop = 35,
 			VendorSpot = 28,
@@ -1218,6 +1219,38 @@ local Config = {
 			Heavy = true,
 			ScopeFov = 24,
 		},
+		-- slow and heavy: hits twice as hard as the pistol, half as often
+		Revolver = { Damage = 30, FireInterval = 0.62, Range = 320, MagazineSize = 6, ReloadSeconds = 2.3, CarHits = 1.5, HeatPerShot = 6 },
+		-- both barrels one after the other, then it has to be broken open: right up close or not at all
+		DoubleBarrel = {
+			Damage = 5,
+			Pellets = 9,
+			Spread = 6.5,
+			Near = 12,
+			Range = 65,
+			FireInterval = 0.4,
+			MagazineSize = 2,
+			ReloadSeconds = 2.3,
+			CarHits = 2.5,
+			HeatPerShot = 8,
+		},
+		-- fires for as long as it's held (Auto), every round off by up to Spread degrees. The only one
+		-- besides the pistol that can be used from a passenger seat (Seat)
+		Smg = {
+			Damage = 7,
+			Auto = true,
+			Spread = 2.6,
+			Near = 45,
+			Range = 190,
+			FireInterval = 0.13,
+			MagazineSize = 24,
+			ReloadSeconds = 2,
+			CarHits = 0.4,
+			HeatPerShot = 1.6,
+			Seat = true,
+		},
+		-- between the revolver and the marksman rifle: worked by hand, no scope
+		Lever = { Damage = 34, FireInterval = 0.85, Range = 430, MagazineSize = 7, ReloadSeconds = 2.8, CarHits = 2, HeatPerShot = 8 },
 		-- a cloud Radius studs wide for Seconds: hard to see into, and patrols mostly miss anyone in it
 		Smoke = { FireInterval = 1, Range = 110, Seconds = 11, Radius = 15, NpcAccuracy = 0.15 },
 		Pistol = {
@@ -1245,6 +1278,19 @@ local Config = {
 				Shoulder = 2.2,
 			},
 		},
+	},
+
+	-- The gun shop (server: GunShopService; client: DealerController's "guns"). Dirty cash, by rank
+	-- (each gun's price and rank are in Market.Items). A finish is bought once, goes on any gun, and
+	-- is only looks.
+	GunShop = {
+		Name = "Dead Reckoning Arms",
+		Reach = 16,
+		Cooldown = 0.5,
+		FinishPrices = { night = 2500, bone = 4000, tide = 6000, oxblood = 8000, gold = 25000 },
+		-- a target takes this much before it goes down, and is back up after DownSeconds
+		TargetHealth = 100,
+		DownSeconds = 2.2,
 	},
 
 	-- player saves (server: Services/PlayerDataService)
@@ -1710,6 +1756,10 @@ local Config = {
 			shotgun = { Price = 6500, MaxOwned = 1, Rank = "hauler" },
 			rifle = { Price = 14000, MaxOwned = 1, Rank = "captain" },
 			marksman = { Price = 30000, MaxOwned = 1, Rank = "kingpin" },
+			revolver = { Price = 4000, MaxOwned = 1, Rank = "runner" },
+			double = { Price = 9000, MaxOwned = 1, Rank = "hauler" },
+			smg = { Price = 10000, MaxOwned = 1, Rank = "hauler" },
+			lever = { Price = 20000, MaxOwned = 1, Rank = "captain" },
 			-- let go from the wheel (GadgetService, Pvp.Gadgets)
 			spikes = { Price = 500, MaxOwned = 4, Rank = "captain" },
 			emp = { Price = 1500, MaxOwned = 2, Rank = "kingpin" },
@@ -2511,6 +2561,12 @@ local Config = {
 		-- Pinehaven Motors' counter, and the back-lot garage that fits mods (DealershipService)
 		Dealer = "DealerCounter",
 		ChopShop = "ChopShop",
+		-- Dead Reckoning Arms in Slackwater (GunShopService): its counter, and the range behind it: the
+		-- box it all happens in, the mats to shoot from (facing down the lane) and the targets
+		GunCounter = "GunCounter",
+		RangeArea = "RangeArea",
+		RangeLane = "RangeLane",
+		RangeTarget = "RangeTarget",
 		-- v0.6 the marina and hangar offices that sell boats and planes (DealershipService)
 		CraftDealer = "CraftDealer",
 		-- v0.7 what can be robbed in Joule Junction (attributes Kind, Venue) and the lamps that

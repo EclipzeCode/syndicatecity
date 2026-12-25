@@ -22,6 +22,9 @@ type GunState = {
 	ammo: number,
 	lastShot: number,
 	reloading: boolean,
+	-- automatics: when anyone last heard it (os.clock), and hits on cars short of a whole one
+	heardAt: number,
+	carWear: number,
 }
 
 local CombatService = {}
@@ -56,6 +59,15 @@ export type PvpHooks = {
 }
 local pvp: PvpHooks? = nil
 
+-- The gun shop (GunShopService): the finish on a player's gun, and what a shot hits on its range (the
+-- target, and whether it went down).
+local finishOf: ((player: Player, weaponId: string) -> string?)? = nil
+local rangeHit: ((player: Player, instance: BasePart, damage: number) -> (Model?, boolean))? = nil
+-- how far behind its rate an automatic can fall and still catch up, so shots that arrive bunched up
+-- count, and how often its noise is a new one
+local AUTO_SLACK = 0.26
+local AUTO_NOISE = 0.5
+
 local shotFired = Remotes.event("ShotFired")
 local notice = Remotes.event("Notice")
 local swungEvent = Remotes.event("Swung")
@@ -79,7 +91,7 @@ local function stateOf(player: Player, weapon: Weapons.Def): GunState?
 	end
 	local state = mine[weapon.Id]
 	if not state then
-		state = { ammo = weapon.MagazineSize, lastShot = 0, reloading = false }
+		state = { ammo = weapon.MagazineSize, lastShot = 0, reloading = false, heardAt = -math.huge, carWear = 0 }
 		mine[weapon.Id] = state
 	end
 	return state
@@ -154,10 +166,14 @@ local function vehicleOf(instance: Instance): Model?
 	return nil
 end
 
+-- Somewhere shots are nobody else's business: the arena, the gun shop's range.
+local function indoors(player: Player): boolean
+	return player:GetAttribute("Arena") ~= nil or player:GetAttribute("Range") == true
+end
+
 -- Heat from shooting, for the player and whoever they're working with.
 local function addHeat(player: Player, amount: number)
-	-- (nobody hears about the arena)
-	if player:GetAttribute("Arena") then
+	if indoors(player) then
 		return
 	end
 	HeatService.add(player, amount)
@@ -294,7 +310,7 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude), rng)
 	elseif weapon.Scoped and os.clock() - (scopedAt[player] or math.huge) < weapon.SteadySeconds then
 		direction = SeatShooting.scatter(direction, weapon.HipSpread, rng)
-	elseif round > 1 then
+	elseif round > 1 or weapon.Auto then
 		direction = SeatShooting.scatter(direction, weapon.Spread, rng)
 	end
 
@@ -312,7 +328,18 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		local person, car = false, nil :: Model?
 		if result then
 			local damage = Weapons.damageAt(weapon, result.Distance)
-			person, car = strike(player, weapon, result.Instance, damage, result.Position, hits)
+			local target, down = nil :: Model?, false
+			if rangeHit and player:GetAttribute("Range") then
+				target, down = rangeHit(player, result.Instance, damage)
+			end
+			if target then
+				local hit = hits[target] or { at = result.Position, amount = 0, down = false, kind = "target" }
+				hit.amount += damage
+				hit.down = hit.down or down
+				hits[target] = hit
+			else
+				person, car = strike(player, weapon, result.Instance, damage, result.Position, hits)
+			end
 			if car then
 				local on = cars[car] or { damage = 0, at = result.Position }
 				on.damage += damage
@@ -325,18 +352,27 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		table.insert(shots, { hit = if result then result.Position else origin + way, person = person, car = car })
 	end
 	for car, on in cars do
-		strikeCar(player, weapon, car, on.damage, round == 1, on.at, hits)
+		local whole = round == 1
+		if weapon.Auto then
+			-- (its little rounds add up to a hit now and then)
+			state.carWear += weapon.CarHits
+			whole = state.carWear >= 1
+			state.carWear -= if whole then 1 else 0
+		end
+		strikeCar(player, weapon, car, on.damage, whole, on.at, hits)
 	end
 
 	-- (a burst is one noise)
 	if round == 1 then
-		addHeat(player, if isNearPolice(origin) then PISTOL.HeatPerShotNearPolice elseif seat then PISTOL.Seat.HeatPerShot else weapon.HeatPerShot)
+		addHeat(player, if isNearPolice(origin) then PISTOL.HeatPerShotNearPolice * (if weapon.Auto then 0.25 else 1) elseif seat then math.min(PISTOL.Seat.HeatPerShot, weapon.HeatPerShot * 0.4) else weapon.HeatPerShot)
 	end
 	local main = shots[1]
 	tell(player, hits)
 	shotFired:FireAllClients(origin, main.hit, main.person, character, if main.car then "car" else nil, main.car, if #shots > 1 then shots else nil)
 	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
-	if round == 1 and not player:GetAttribute("Arena") then
+	local now = os.clock()
+	if round == 1 and not indoors(player) and (not weapon.Auto or now - state.heardAt >= AUTO_NOISE) then
+		state.heardAt = now
 		for _, listener in shotListeners do
 			task.spawn(listener, player, origin, first)
 		end
@@ -374,7 +410,7 @@ local function onFire(player: Player, target: unknown, from: unknown)
 	end
 	local now = os.clock()
 	-- small tolerance for network jitter
-	if now - state.lastShot < weapon.FireInterval * 0.85 then
+	if now - state.lastShot < (if weapon.Auto then weapon.FireInterval - 0.02 else weapon.FireInterval * 0.85) then
 		return
 	end
 	if weapon.Kind == "melee" then
@@ -392,7 +428,8 @@ local function onFire(player: Player, target: unknown, from: unknown)
 		reload(player)
 		return
 	end
-	state.lastShot = now
+	-- (an automatic's next is due from when this one was, however late it came)
+	state.lastShot = if weapon.Auto then math.max(state.lastShot + weapon.FireInterval, now - AUTO_SLACK) else now
 	if not discharge(player, weapon, state, character, handle, target, from, 1) then
 		return
 	end
@@ -492,6 +529,14 @@ function CombatService.setPvp(hooks: PvpHooks)
 	pvp = hooks
 end
 
+function CombatService.setFinishOf(of: (player: Player, weaponId: string) -> string?)
+	finishOf = of
+end
+
+function CombatService.setRange(hit: (player: Player, instance: BasePart, damage: number) -> (Model?, boolean))
+	rangeHit = hit
+end
+
 -- Gives the player the tools for the gear they own, in order, and takes back what they've run out of.
 function CombatService.refreshGear(player: Player)
 	local character, backpack = player.Character, player:FindFirstChildOfClass("Backpack")
@@ -503,7 +548,7 @@ function CombatService.refreshGear(player: Player)
 		local count = if weapon.Item then (if pvp then pvp.count(player, weapon.Item) else 0) else 1
 		local tool = toolNamed(player, weapon.Id)
 		if count > 0 and not tool then
-			tool = GearTools.build(weapon)
+			tool = GearTools.build(weapon, finishOf and finishOf(player, weapon.Id))
 			local state = states[player][weapon.Id]
 			if state and weapon.Kind == "gun" then
 				(tool :: Tool):SetAttribute("Ammo", state.ammo)
@@ -512,6 +557,9 @@ function CombatService.refreshGear(player: Player)
 		elseif count <= 0 and tool then
 			tool:Destroy()
 			tool = nil
+		end
+		if tool and weapon.Kind == "gun" then
+			GearTools.finish(tool, weapon.Id, finishOf and finishOf(player, weapon.Id))
 		end
 		if tool and weapon.Kind == "throw" and tool:GetAttribute("Left") ~= count then
 			tool:SetAttribute("Left", count)

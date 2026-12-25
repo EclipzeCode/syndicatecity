@@ -120,6 +120,8 @@ export type MarketView = {
 	goods: { GoodsView },
 	cash: number,
 	-- server time the disguise wears off (0 when not wearing one)
+	-- where guns are sold (GunShopService), if it's there
+	guns: Vector3?,
 	disguiseUntil: number,
 }
 
@@ -434,9 +436,22 @@ local function rankName(id: string): string
 	return id
 end
 
+-- Where guns are sold, if it's standing.
+local function gunCounter(): Vector3?
+	for _, counter in CollectionService:GetTagged(Config.Tags.GunCounter) do
+		if counter:IsA("BasePart") and counter:IsDescendantOf(workspace) then
+			return counter.Position
+		end
+	end
+	return nil
+end
+
 function MarketService.view(player: Player): MarketView
 	local items = {}
 	for _, item in Items.List do
+		if item.shop then
+			continue
+		end
 		table.insert(items, {
 			id = item.id,
 			name = item.name,
@@ -486,6 +501,7 @@ function MarketService.view(player: Player): MarketView
 		vendors = vendors,
 		goods = goodsView(player),
 		cash = EconomyService.balance(player, "dirty"),
+		guns = gunCounter(),
 		disguiseUntil = (player:GetAttribute("DisguiseUntil") :: number?) or 0,
 	}
 end
@@ -501,6 +517,9 @@ function MarketService.buy(player: Player, id: unknown, quantity: unknown, maxTo
 	local item = Items.get(id)
 	if not item then
 		return false, "Unknown item"
+	end
+	if item.shop then
+		return false, `Guns are sold at {Config.GunShop.Name} in Slackwater`
 	end
 	if item.rank and not ProgressionService.hasRank(player, item.rank) then
 		return false, `They only sell that to a {rankName(item.rank)}`

@@ -11,6 +11,8 @@
 --   garage  the back-lot garage (Tags.ChopShop): the boost, tires and parts for the cars you own,
 --           for dirty cash. Tapping one shows what it does to the bars
 --   craft   a boat or plane office (Tags.CraftDealer): buy, repair, take out
+--   guns    Dead Reckoning Arms (Tags.GunCounter): every gun there is, for dirty cash, what each
+--           is like (Shared/GunStats), its finishes, and a go on the range (GunShopService)
 --   kiosk   a parking lot's car kiosk (Tags.CarKiosk): bring out any car you own
 -- The server decides everything (DealershipService and VehicleService check the player is standing
 -- there); this only shows what they say.
@@ -28,6 +30,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local VehicleStats = require(ReplicatedStorage.Shared.VehicleStats)
+local GunFinishes = require(ReplicatedStorage.Shared.GunFinishes)
+local GunStats = require(ReplicatedStorage.Shared.GunStats)
 local Feats = require(ReplicatedStorage.Shared.Feats)
 local Looks = require(ReplicatedStorage.Shared.Looks)
 local HornController = require(script.Parent.HornController)
@@ -48,6 +52,10 @@ local buyMod = Remotes.func("BuyMod")
 local repairCraft = Remotes.func("RepairCraft")
 local takeOutCraft = Remotes.func("TakeOutCraft")
 local kioskTakeOut = Remotes.func("KioskTakeOut")
+local getGuns = Remotes.func("GetGuns")
+local buyGun = Remotes.func("BuyGun")
+local setFinish = Remotes.func("SetFinish")
+local tryGun = Remotes.func("TryGun")
 
 local DealerController = {}
 
@@ -83,9 +91,11 @@ type DealerView = {
 	clean: number,
 	dirty: number,
 }
--- a vehicle on show
-type Item = { type: string, tag: string, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView? }
-type Mode = "dealer" | "garage" | "craft" | "kiosk"
+type GunView = { id: string, name: string, blurb: string, price: number, owned: boolean, needsRank: string?, finish: string }
+type GunShopView = { guns: { GunView }, finishes: { [string]: boolean }, dirty: number, range: boolean }
+-- a vehicle on show, or a gun (`type` is its name)
+type Item = { type: string, tag: string, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView?, gun: GunView? }
+type Mode = "dealer" | "garage" | "craft" | "kiosk" | "guns"
 
 local CRAFT_BLURB: { [string]: string } = {
 	Boat = "Fast hull, big hold. Water only, and boat contracts pay well over a van's.",
@@ -97,6 +107,7 @@ local ACCENT: { [string]: Color3 } = {
 	garage = Color3.fromRGB(255, 122, 66),
 	craft = Color3.fromRGB(88, 190, 255),
 	kiosk = Color3.fromRGB(120, 226, 150),
+	guns = Color3.fromRGB(255, 150, 72),
 }
 
 -- What the garage fits, in the order it lists them, and what each does in a line.
@@ -166,6 +177,9 @@ local index = 1
 -- what's being tried on: a paint (Palette.CarColors index) or a garage part
 local tryPaint: number? = nil
 local tryMod: string? = nil
+-- the gun shop: what it says, and the finish tried on
+local gunsView: GunShopView? = nil
+local tryFinish: string? = nil
 -- the looks: what the server says is theirs, the tab open ("paint" or a slot) and the one tried on
 local looksView: LooksView? = nil
 local lookTab = "paint"
@@ -225,8 +239,8 @@ local function setAction(text: string, ready: boolean, run: (() -> ())?)
 end
 
 local function paintStats(item: Item)
-	local before = VehicleStats.of(item.type, item.mods)
-	local after = if tryMod then VehicleStats.of(item.type, VehicleStats.with(item.mods, tryMod)) else before
+	local before = if item.gun then GunStats.of(item.gun.id) else VehicleStats.of(item.type, item.mods)
+	local after = if tryMod and not item.gun then VehicleStats.of(item.type, VehicleStats.with(item.mods, tryMod)) else before
 	for i, row in statRows do
 		local was, now = before[i], after[i]
 		row.frame.Visible = now ~= nil
@@ -593,6 +607,108 @@ local function paintKiosk(item: Item)
 	end)
 end
 
+-- A gun: its finishes, a tap each to see one on it, a go on the range, and the big button to buy the
+-- gun or (once it's theirs) the finish.
+local function paintGun(view: GunShopView, item: Item)
+	local gun = item.gun :: GunView
+	local chosen = GunFinishes.get(tryFinish or gun.finish) or GunFinishes.List[1]
+	local mine = view.finishes[chosen.id] == true
+	Theme.caption("Finish", { TextSize = 12, Size = UDim2.fromOffset(70, 14), Parent = extras })
+	Theme.label({
+		Name = "FinishName",
+		Text = if chosen.price == 0 then chosen.name elseif mine then `{chosen.name} · yours` else `{chosen.name} · {Theme.money(chosen.price)}`,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = if mine then C.Text else C.TextDim,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(1, -74, 0, 14),
+		Parent = extras,
+	})
+	local wide = (INNER - (#GunFinishes.List - 1) * 6) / #GunFinishes.List
+	for i, finish in GunFinishes.List do
+		local swatch = Theme.new("TextButton", {
+			Name = `Finish_{finish.id}`,
+			Text = "",
+			BackgroundColor3 = finish.body or C.PanelRaised,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(wide, 32),
+			Position = UDim2.fromOffset((i - 1) * (wide + 6), 21),
+			Parent = extras,
+		}, { Theme.corner(9), Theme.ink(if finish == chosen then 0 else 2) })
+		if finish == chosen then
+			local ring = swatch:FindFirstChildOfClass("UIStroke") :: UIStroke
+			ring.Color, ring.Thickness, ring.Transparency = Color3.new(1, 1, 1), 3, 0
+		end
+		-- its stripe and its wood, in a corner each; plain gunmetal has an amber one
+		for k, color in { finish.stripe or Color3.fromRGB(255, 184, 76), finish.wood or Color3.fromRGB(150, 100, 64) } do
+			Theme.new("Frame", { BackgroundColor3 = color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, if k == 1 then -7 else 7, 1, -6), Size = UDim2.fromOffset(12, 6), Parent = swatch }, { Theme.corner(3) })
+		end
+		swatch.Activated:Connect(function()
+			tryFinish = if finish.id == gun.finish then nil else finish.id
+			setStatus("")
+			paint()
+		end)
+	end
+	if view.range then
+		local range = Theme.button({ Name = "Try", Text = "Try it on the range", TextSize = 16, BackgroundColor3 = C.PanelRaised, TextColor3 = C.Text, Position = UDim2.fromOffset(0, 66), Size = UDim2.new(1, 0, 0, 38), Parent = extras })
+		range.Activated:Connect(function()
+			attempt(function()
+				return tryGun:InvokeServer(gun.id)
+			end, function()
+				DealerController.close()
+				-- (looking down the lane)
+				local character, camera = player.Character, workspace.CurrentCamera
+				if character and camera then
+					task.wait()
+					camera.CFrame = character:GetPivot() * CFrame.new(0, 3, 12)
+				end
+				HudController.notify("info", `The {string.lower(gun.name)}, on the range`, if gun.owned then "Shoot all you like. Nobody hears it in here." else "It's a loan. It goes back when you walk off the range.", 6)
+				return nil
+			end)
+		end)
+	end
+
+	if not gun.owned then
+		if gun.needsRank then
+			setAction(`{gun.needsRank}s and up`, false)
+		elseif view.dirty < gun.price then
+			setAction(`{Theme.money(gun.price)} · {Theme.money(gun.price - view.dirty)} short`, false)
+		else
+			setAction(`Buy · {Theme.money(gun.price)}`, true, function()
+				attempt(function()
+					return buyGun:InvokeServer(gun.id, gun.price)
+				end, function()
+					HudController.notify("cash", `Bought: {gun.name}`, `-{Theme.money(gun.price)} dirty. It's in your backpack.`, 6)
+					return "It's yours, and in your backpack"
+				end)
+			end)
+		end
+	elseif chosen.id == gun.finish then
+		setAction("It's yours", false)
+	elseif not mine and view.dirty < chosen.price then
+		setAction(`{Theme.money(chosen.price)} · {Theme.money(chosen.price - view.dirty)} short`, false)
+	else
+		setAction(if mine then "Put it on" else `Buy finish · {Theme.money(chosen.price)}`, true, function()
+			attempt(function()
+				return setFinish:InvokeServer(gun.id, chosen.id, if mine then nil else chosen.price)
+			end, function()
+				tryFinish = nil
+				return if mine then "It's on" else `{chosen.name} is yours, for every gun you own`
+			end)
+		end)
+	end
+end
+
+local function listGuns(view: GunShopView): { Item }
+	local list: { Item } = {}
+	for _, gun in view.guns do
+		local tag = if gun.owned then "Yours" elseif gun.needsRank then `{gun.needsRank}s` else "For sale"
+		table.insert(list, { type = gun.name, tag = tag, blurb = gun.blurb, mods = {}, gun = gun })
+	end
+	return list
+end
+
 -- What the mods fitted are called, for a kiosk's blurb.
 local function fittedLine(mods: { [string]: boolean }): string
 	local names = {}
@@ -654,8 +770,9 @@ paint = function()
 	tagChip.Text = string.upper(item.tag)
 	tagChip.TextColor3 = if item.tag == "Yours" then C.Cash else C.TextDim
 	blurbLabel.Text = item.blurb
-	wallet.Text = if mode == "garage" then `{Theme.money(view.dirty)} dirty` else `{Theme.money(view.clean)} clean`
-	wallet.TextColor3 = if mode == "garage" then C.HeatLow else C.Cash
+	local dirty = mode == "garage" or mode == "guns"
+	wallet.Text = if dirty then `{Theme.money(view.dirty)} dirty` else `{Theme.money(view.clean)} clean`
+	wallet.TextColor3 = if dirty then C.HeatLow else C.Cash
 	for _, arrow in arrows do
 		arrow.Visible = #items > 1
 	end
@@ -666,6 +783,11 @@ paint = function()
 	extras.Size = UDim2.new(1, 0, 0, if dressing then 306 else 118)
 	paintStats(item)
 	clearExtras()
+	if item.gun and gunsView then
+		paintGun(gunsView, item)
+		ShowroomStage.dressGun(item.gun.id, tryFinish or item.gun.finish)
+		return
+	end
 	if mode == "garage" then
 		paintMods(view, item)
 	elseif mode == "craft" then
@@ -684,9 +806,14 @@ local function show(at: number, from: number)
 		return
 	end
 	index = (at - 1) % #items + 1
-	tryMod, tryLook, tryPaint = nil, nil, nil
+	tryMod, tryLook, tryPaint, tryFinish = nil, nil, nil, nil
 	setStatus("")
 	local item = items[index]
+	if item.gun then
+		ShowroomStage.showGun(item.gun.id, item.gun.finish, from)
+		paint()
+		return
+	end
 	ShowroomStage.show(item.type, carColor(view, item), item.mods.aero == true, from, if item.car then wornNow(item) else nil)
 	paint()
 end
@@ -703,6 +830,9 @@ refresh = function()
 		return
 	end
 	local ok, view, looks = pcall(function()
+		if current == "guns" then
+			return getGuns:InvokeServer(), nil
+		end
 		return getDealer:InvokeServer(), getLooks:InvokeServer()
 	end)
 	if mode ~= current then
@@ -715,7 +845,8 @@ refresh = function()
 	local first = latest == nil
 	local held = items[index] and items[index].type
 	latest, looksView = view :: any, looks :: any
-	items = listItems(view :: any)
+	gunsView = if current == "guns" then view :: any else nil
+	items = if gunsView then listGuns(gunsView) else listItems(view :: any)
 	if #items == 0 then
 		nameLabel.Text = "Nothing here"
 		blurbLabel.Text = if current == "craft" then "The office is closed." else "You don't own a car yet. Buy one at Pinehaven Motors."
@@ -819,10 +950,12 @@ function DealerController.open(which: Mode, at: BasePart?)
 	mode, place = which, at
 	latest, items, index = nil, {}, 1
 	tryPaint, tryMod, tryLook, lookTab = nil, nil, nil, "paint"
+	tryFinish, gunsView = nil, nil
 	local shop = at and (at:GetAttribute("Shop") :: string?)
 	local lot = at and (at:GetAttribute("Lot") :: string?)
 	shopLabel.Text = string.upper(
 		if which == "garage" then "Auto repair"
+			elseif which == "guns" then Config.GunShop.Name
 			elseif which == "craft" then lot or "Office"
 			elseif which == "kiosk" then lot or "Parking"
 			else shop or Config.Dealership.DefaultShop
@@ -834,9 +967,9 @@ function DealerController.open(which: Mode, at: BasePart?)
 	clearExtras()
 	setAction("...", false)
 	setStatus("")
-	hint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Right stick to turn it" else "Drag to turn it"
+	hint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Right stick to turn it" elseif which == "guns" then "Swipe for the next, drag to turn it" else "Drag to turn it"
 	putBack = clearScreen()
-	height = if which == "dealer" or which == "garage" then TALL else SHORT
+	height = if which == "dealer" or which == "garage" or which == "guns" then TALL else SHORT
 	panel.Size = UDim2.fromOffset(WIDTH, height)
 	extras.Visible = height == TALL
 	layout()
@@ -844,6 +977,7 @@ function DealerController.open(which: Mode, at: BasePart?)
 	local exotics = shop ~= nil and shop ~= Config.Dealership.DefaultShop
 	ShowroomStage.open({
 		accent = ACCENT[if which == "dealer" and exotics then "exotics" else which],
+		den = which == "guns",
 		water = which == "craft" and at ~= nil and at:GetAttribute("VehicleType") == "Boat",
 	})
 	task.spawn(refresh)
@@ -892,9 +1026,12 @@ local function buildPanel()
 	Theme.padding(18, 16).Parent = panel
 	shopLabel = Theme.caption("", { TextSize = 13, Size = UDim2.new(1, -130, 0, 16), Parent = panel })
 	wallet = Theme.label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(150, 16), Parent = panel })
-	nameLabel = Theme.label({ Font = F.Display, TextSize = 38, Size = UDim2.new(1, -96, 0, 40), Position = UDim2.fromOffset(0, 24), Parent = panel })
+	-- (long names shrink to fit, here and under the stage)
+	nameLabel = Theme.label({ Font = F.Display, TextScaled = true, Size = UDim2.new(1, -96, 0, 40), Position = UDim2.fromOffset(0, 24), Parent = panel })
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 38, Parent = nameLabel })
 	tagChip = Theme.label({
 		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.None,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		BackgroundTransparency = 0,
 		BackgroundColor3 = C.Track,
@@ -938,9 +1075,11 @@ local function buildStageControls()
 	local pad = Theme.new("TextButton", { Name = "TurnPad", Text = "", AutoButtonColor = false, Selectable = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = gui })
 	local dragging: InputObject? = nil
 	local last = Vector3.zero
+	local began, beganAt = Vector3.zero, 0
 	pad.InputBegan:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging, last = input, input.Position
+			began, beganAt = input.Position, 0
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
@@ -952,12 +1091,18 @@ local function buildStageControls()
 		elseif held and (input == held or (held.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 			local moved = input.Position - last
 			last = input.Position
+			beganAt = if beganAt == 0 and moved.Magnitude > 1 then os.clock() else beganAt
 			ShowroomStage.turn(moved.X, moved.Y)
 			hint.Visible = false
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
 		if input == dragging or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			-- a quick flick across goes to the next gun (a slower drag turned it)
+			local flick = last - began
+			if dragging and mode == "guns" and os.clock() - beganAt < 0.45 and math.abs(flick.X) > 60 and math.abs(flick.X) > math.abs(flick.Y) * 2 then
+				turnTo(if flick.X < 0 then 1 else -1)
+			end
 			dragging = nil
 		end
 	end)
@@ -985,7 +1130,8 @@ local function buildStageControls()
 	-- under it: the arrows with its name between them
 	nav = Theme.new("Frame", { Name = "Nav", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(340, 72), Parent = gui })
 	navScale = Theme.new("UIScale", { Parent = nav })
-	navName = Theme.label({ Font = F.Display, TextSize = 32, TextStrokeTransparency = 0, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 34), Position = UDim2.fromOffset(60, 0), Parent = nav })
+	navName = Theme.label({ Font = F.Display, TextScaled = true, TextStrokeTransparency = 0, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 34), Position = UDim2.fromOffset(60, 0), Parent = nav })
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 32, Parent = navName })
 	navCount = Theme.label({ TextSize = 14, TextStrokeTransparency = 0.4, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 16), Position = UDim2.fromOffset(60, 34), Parent = nav })
 	hint = Theme.label({ TextSize = 13, TextColor3 = C.TextDim, TextStrokeTransparency = 0.5, TextStrokeColor3 = C.Ink, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -120, 0, 16), Position = UDim2.fromOffset(60, 53), Parent = nav })
 	for _, side in { -1, 1 } do
@@ -1054,6 +1200,7 @@ local TAG_OF: { [string]: string } = {
 	garage = Config.Tags.ChopShop,
 	craft = Config.Tags.CraftDealer,
 	kiosk = Config.Tags.CarKiosk,
+	guns = Config.Tags.GunCounter,
 }
 
 -- Anything that happens to the player while they look puts them back in the street.

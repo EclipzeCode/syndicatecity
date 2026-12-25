@@ -117,6 +117,9 @@ export type Data = {
 	-- look id): LooksService
 	looks: { [string]: boolean },
 	worn: { [string]: { [string]: string } },
+	-- gun finishes bought (Shared/GunFinishes id -> true), and which each gun has on (Shared/Weapons id
+	-- -> finish id): GunShopService
+	guns: { finishes: { [string]: boolean }, worn: { [string]: string } },
 	-- the investigation file (EvidenceService): its pieces, and os.time() when it was last faded
 	-- (what it fades by while the player is away is worked out from that when they come back)
 	evidence: { Evidence.Piece },
@@ -213,6 +216,7 @@ local TEMPLATE: Data = {
 	paints = {},
 	looks = {},
 	worn = {},
+	guns = { finishes = {}, worn = {} },
 	evidence = {},
 	evidenceAt = 0,
 	runs = {},

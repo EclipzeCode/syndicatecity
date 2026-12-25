@@ -1,6 +1,6 @@
 --!strict
 -- Weapon input: click to use what's in hand (Shared/Weapons) at the mouse/touch point, R to reload.
--- Works on foot, and the pistol from the passenger seat of a partner's car (shared: SeatShooting). The server validates every shot;
+-- Works on foot, and the pistol or the SMG from the passenger seat of a partner's car (shared: SeatShooting). The server validates every shot;
 -- the client only aims and shows feedback.
 
 local Players = game:GetService("Players")
@@ -44,7 +44,7 @@ end
 local function onActivated()
 	local _, weapon = Weapons.held(player.Character)
 	local now = os.clock()
-	if not weapon or now - (lastShot[weapon.Id] or -math.huge) < weapon.FireInterval then
+	if not weapon or (weapon.Auto and player:GetAttribute("Reloading") == true) or now - (lastShot[weapon.Id] or -math.huge) < weapon.FireInterval then
 		return
 	end
 	lastShot[weapon.Id] = now
@@ -66,9 +66,36 @@ end
 -- (a tool goes back and forth between the backpack and the hand)
 local watched: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
+-- the automatic whose trigger's being held
+local held: Tool? = nil
+
 local function watchTool(tool: Instance)
-	if tool:IsA("Tool") and Weapons.get(tool:GetAttribute("Weapon")) and not watched[tool] then
+	local weapon = if tool:IsA("Tool") then Weapons.get(tool:GetAttribute("Weapon")) else nil
+	if tool:IsA("Tool") and weapon and not watched[tool] then
 		watched[tool] = true
+		if weapon.Auto then
+			tool.Activated:Connect(function()
+				if held == tool then
+					return
+				end
+				held = tool
+				-- (onActivated keeps to its rate of fire)
+				while held == tool and tool.Parent == player.Character do
+					onActivated()
+					task.wait()
+				end
+				if held == tool then
+					held = nil
+				end
+			end)
+			tool.Deactivated:Connect(function()
+				held = nil
+			end)
+			tool.Unequipped:Connect(function()
+				held = nil
+			end)
+			return
+		end
 		tool.Activated:Connect(onActivated)
 	end
 end

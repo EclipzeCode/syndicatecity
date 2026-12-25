@@ -40,8 +40,17 @@ export type Def = {
 	-- how many rounds a click sends off (each does Damage and uses one up), and the time between them
 	Burst: number,
 	Gap: number,
-	-- worked by hand after each shot (a pump, a bolt), rather than a slide that snaps back
+	-- worked by hand after each shot (a pump, a bolt, a lever), rather than a slide that snaps back
 	Pump: boolean,
+	-- what its Slide part does: "slide" back and forth, a "lever" swung down, a cylinder that "spin"s,
+	-- barrels that "break" open to load
+	Action: string,
+	-- held out in both hands like a pistol, rather than in the shoulder
+	Sidearm: boolean,
+	-- loaded a round at a time
+	Shells: boolean,
+	-- keeps firing while it's held
+	Auto: boolean,
 	-- looked through, with a glint that gives it away: how long until it's steady, and how far shots
 	-- go off before that
 	Scoped: boolean,
@@ -52,6 +61,8 @@ export type Def = {
 }
 
 local Weapons = {}
+
+local ACTIONS: { [string]: string } = { Revolver = "spin", DoubleBarrel = "break", Lever = "lever" }
 
 local function def(id: string, name: string, kind: Kind, item: string?): Def
 	local cfg = (Config.Weapons :: any)[id]
@@ -74,7 +85,11 @@ local function def(id: string, name: string, kind: Kind, item: string?): Def
 		StunSeconds = cfg.StunSeconds or 0,
 		Burst = cfg.Burst or 1,
 		Gap = cfg.Gap or 0,
-		Pump = id == "Shotgun" or id == "Marksman",
+		Pump = id == "Shotgun" or id == "Marksman" or id == "Lever",
+		Action = ACTIONS[id] or "slide",
+		Sidearm = id == "Pistol" or id == "Revolver",
+		Shells = id == "Shotgun" or id == "Lever",
+		Auto = cfg.Auto == true,
 		Scoped = cfg.ScopeFov ~= nil,
 		SteadySeconds = cfg.SteadySeconds or 0,
 		HipSpread = cfg.HipSpread or 0,
@@ -85,9 +100,13 @@ end
 -- in the order they sit in the backpack
 Weapons.List = {
 	def("Pistol", "Pistol", "gun"),
+	def("Revolver", "Revolver", "gun", "revolver"),
 	def("Baton", "Stun baton", "melee", "baton"),
+	def("Smg", "Compact SMG", "gun", "smg"),
+	def("DoubleBarrel", "Double-barrel", "gun", "double"),
 	def("Shotgun", "Shotgun", "gun", "shotgun"),
 	def("Rifle", "Burst rifle", "gun", "rifle"),
+	def("Lever", "Lever-action", "gun", "lever"),
 	def("Marksman", "Marksman rifle", "gun", "marksman"),
 	def("Smoke", "Smoke", "throw", "smoke"),
 } :: { Def }

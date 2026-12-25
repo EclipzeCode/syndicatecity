@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local GunFinishes = require(ReplicatedStorage.Shared.GunFinishes)
 local Looks = require(ReplicatedStorage.Shared.Looks)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
 
@@ -34,11 +35,16 @@ local FLOOR = rgb(64, 52, 96)
 local WALL = rgb(58, 46, 104)
 local AMBIENT = rgb(142, 138, 158)
 
-type Look = { accent: Color3, water: boolean? }
+-- a gun room's: much darker
+local DEN_FLOOR, DEN_WALL, DEN_DISC = rgb(74, 58, 48), rgb(80, 60, 50), rgb(104, 84, 72)
+
+type Look = { accent: Color3, water: boolean?, den: boolean? }
 
 local room: Model? = nil
 local rim: { BasePart } = {}
 local glow: { BasePart } = {}
+local walls: { BasePart } = {}
+local floor: BasePart? = nil
 local lights: { Light } = {}
 local disc: BasePart? = nil
 local current: Model? = nil
@@ -50,6 +56,11 @@ local pitch, pitchGoal = 0, 0
 local zoom, zoomGoal = 1, 1
 local touchedAt = -math.huge
 local reach, tall = 9, 5
+-- how high the middle of it is, and whether it's a gun: held over a snugger turntable, and swung
+-- from side to side rather than all the way round
+local aim = 2.1
+local held, shownAt = false, 0
+local SWAY, SWAY_SPEED = 0.7, 0.55
 -- its paint, for a pearl finish (which turns with it)
 local pearl: Color3? = nil
 -- where on the screen it should sit: the middle (-1 to 1 across and up) and share of the free space
@@ -75,7 +86,7 @@ local UP = CFrame.Angles(0, 0, math.rad(90)) -- lays a cylinder's length along Y
 local function build(): Model
 	local model = Instance.new("Model")
 	model.Name = "ShowroomStage"
-	part(model, { Name = "Floor", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, ROOM * 2 + 8, ROOM * 2 + 8), CFrame = HOME * CFrame.new(0, -2.2, 0) * UP, Color = FLOOR, Reflectance = 0.12 })
+	floor = part(model, { Name = "Floor", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, ROOM * 2 + 8, ROOM * 2 + 8), CFrame = HOME * CFrame.new(0, -2.2, 0) * UP, Color = FLOOR, Reflectance = 0.12 })
 	part(model, { Name = "Ceiling", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, ROOM * 2 + 8, ROOM * 2 + 8), CFrame = HOME * CFrame.new(0, HEIGHT, 0) * UP, Color = rgb(24, 20, 44), CastShadow = true })
 	disc = part(model, { Name = "Turntable", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, 26, 26), CFrame = HOME * CFrame.new(0, -0.6, 0) * UP, Color = rgb(70, 62, 112), Reflectance = 0.1 })
 	-- the walls: tall panels, every other one a little proud of the rest, over a strip of light
@@ -83,7 +94,7 @@ local function build(): Model
 	for i = 0, SIDES - 1 do
 		local at = HOME * CFrame.Angles(0, i / SIDES * math.pi * 2, 0) * CFrame.new(0, 0, -ROOM)
 		local proud = i % 2 == 0
-		part(model, { Name = "Wall", Size = Vector3.new(wide, HEIGHT + 4, 2), CFrame = at * CFrame.new(0, HEIGHT / 2 - 2, if proud then 1.5 else 0), Color = if proud then WALL else WALL:Lerp(rgb(38, 32, 66), 0.35), CastShadow = true })
+		table.insert(walls, part(model, { Name = "Wall", Size = Vector3.new(wide, HEIGHT + 4, 2), CFrame = at * CFrame.new(0, HEIGHT / 2 - 2, if proud then 1.5 else 0), Color = if proud then WALL else WALL:Lerp(rgb(38, 32, 66), 0.35), CastShadow = true }))
 		table.insert(glow, part(model, { Name = "WallGlow", Size = Vector3.new(wide, 0.8, 0.5), CFrame = at * CFrame.new(0, 0.6, 3), Material = Enum.Material.Neon }))
 		if proud then
 			table.insert(glow, part(model, { Name = "WallGlow", Size = Vector3.new(0.7, HEIGHT * 0.62, 0.4), CFrame = at * CFrame.new(0, HEIGHT * 0.36, 2.8), Material = Enum.Material.Neon }))
@@ -120,7 +131,7 @@ end
 
 -- Sizes the turntable, rim and lights round a vehicle `reach` studs from its middle to its corners.
 local function fit()
-	local radius = reach + 3.5
+	local radius = if held then math.min(reach + 1, 6) else reach + 3.5
 	if disc then
 		disc.Size = Vector3.new(1.2, radius * 2, radius * 2)
 	end
@@ -128,7 +139,7 @@ local function fit()
 		bar.Size = Vector3.new(2 * radius * math.tan(math.pi / #rim) + 0.05, 0.35, 0.35)
 		bar.CFrame = HOME * CFrame.Angles(0, (i - 1) / #rim * math.pi * 2, 0) * CFrame.new(0, -0.35, -radius - 0.1)
 	end
-	local middle = HOME * Vector3.new(0, tall * 0.4, 0)
+	local middle = HOME * Vector3.new(0, if held then aim else tall * 0.4, 0)
 	local away = math.min(reach * 1.5 + 10, 50)
 	for i, from in { Vector3.new(0.75, 0.95, 0.9), Vector3.new(-1, 0.45, 0.75), Vector3.new(-0.3, 0.8, -1.1) } do
 		local lamp = lights[i].Parent :: BasePart
@@ -159,7 +170,7 @@ local function step(dt: number)
 		return
 	end
 	if os.clock() - touchedAt > IDLE_AFTER then
-		yawGoal += IDLE_TURN * dt
+		yawGoal += if held then SWAY * SWAY_SPEED * math.cos((os.clock() - shownAt) * SWAY_SPEED) * dt else IDLE_TURN * dt
 		pitchGoal += (0 - pitchGoal) * math.min(1, dt * 1.5)
 	end
 	local ease = 1 - math.exp(-9 * dt)
@@ -182,7 +193,7 @@ local function step(dt: number)
 	local across = up * size.X / math.max(size.Y, 1)
 	local back = math.max(reach * 1.04 / (across * spot.width), (tall * 0.75 + reach * 0.3) / (up * spot.height))
 	back = math.min((back + reach * 0.35) * zoom, ROOM - 8)
-	local middle = HOME * Vector3.new(0, tall * 0.42, 0)
+	local middle = HOME * Vector3.new(0, aim, 0)
 	local tip = math.rad(13) + pitch
 	local at = CFrame.new(middle) * CFrame.Angles(-tip, 0, 0) * CFrame.new(0, 0, back)
 	-- (slid sideways, so that it's off the screen's middle without being turned)
@@ -204,14 +215,22 @@ function ShowroomStage.open(look: Look)
 	local at = if character then character:GetPivot().Position else Vector3.zero
 	HOME = CFrame.new(at.X, math.min(at.Y, 60) - UNDER, at.Z)
 	model:PivotTo(HOME)
+	local wall = if look.den then DEN_WALL else WALL
 	for _, p in glow do
-		p.Color = look.accent:Lerp(WALL, 0.45)
+		p.Color = look.accent:Lerp(wall, if look.den then 0.6 else 0.45)
+	end
+	-- (every other one's proud of the rest: see build)
+	for i, p in walls do
+		p.Color = if i % 2 == 1 then wall else wall:Lerp(if look.den then rgb(40, 29, 26) else rgb(38, 32, 66), 0.35)
+	end
+	if floor then
+		floor.Color = if look.den then DEN_FLOOR else FLOOR
 	end
 	for _, p in rim do
 		p.Color = look.accent
 	end
 	if disc then
-		disc.Color = if look.water then rgb(46, 150, 190) else rgb(70, 62, 112)
+		disc.Color = if look.water then rgb(46, 150, 190) elseif look.den then DEN_DISC else rgb(70, 62, 112)
 		disc.Material = if look.water then Enum.Material.Glass else Enum.Material.SmoothPlastic
 	end
 	model.Parent = workspace
@@ -245,7 +264,8 @@ function ShowroomStage.close()
 end
 
 -- Puts a vehicle on the turntable (swinging in the way it came from: `from` 1 right, -1 left).
-function ShowroomStage.show(vehicleType: string, color: Color3, aero: boolean, from: number?, worn: Looks.Worn?)
+-- For a gun (server: GunShopService) `gun` is its Shared/Weapons id, and `finish` what it's in.
+local function put(vehicleType: string, color: Color3, aero: boolean, from: number?, worn: Looks.Worn?, gun: string?, finish: string?)
 	local stock = ReplicatedStorage:WaitForChild("Showroom", 5)
 	local source = stock and stock:FindFirstChild(vehicleType)
 	if not source or not room then
@@ -265,16 +285,38 @@ function ShowroomStage.show(vehicleType: string, color: Color3, aero: boolean, f
 		model.WorldPivot *= CFrame.new(0, 1, 0)
 		tall -= 1
 	end
+	aim = (model:GetAttribute("Aim") :: number?) or tall * 0.42
+	held, shownAt = gun ~= nil, os.clock()
 	current = model
 	fit()
-	yawGoal = math.rad(145)
+	yawGoal = math.rad((model:GetAttribute("Facing") :: number?) or 145)
 	yaw = yawGoal + (from or 1) * 1.6
 	pitch, pitchGoal = 0, 0
 	zoom, zoomGoal = 1.12, 1
 	touchedAt = os.clock() - IDLE_AFTER + 1
-	ShowroomStage.dress(color, aero, worn)
+	if gun then
+		GunFinishes.apply(model, gun, finish)
+	else
+		ShowroomStage.dress(color, aero, worn)
+	end
 	model:PivotTo(HOME * CFrame.Angles(0, yaw, 0))
 	model.Parent = room
+end
+
+function ShowroomStage.show(vehicleType: string, color: Color3, aero: boolean, from: number?, worn: Looks.Worn?)
+	put(vehicleType, color, aero, from, worn)
+end
+
+function ShowroomStage.showGun(id: string, finish: string?, from: number?)
+	pearl = nil
+	put(`Gun_{id}`, Color3.new(), false, from, nil, id, finish)
+end
+
+-- Puts a finish on the gun on show.
+function ShowroomStage.dressGun(id: string, finish: string?)
+	if current then
+		GunFinishes.apply(current, id, finish)
+	end
 end
 
 -- Repaints what's on show, puts its aero kit on or takes it off, and the looks it's wearing (a car's).

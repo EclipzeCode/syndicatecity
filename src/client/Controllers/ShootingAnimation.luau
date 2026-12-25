@@ -36,6 +36,11 @@ local SLIDE_BACK = 0.03
 local PUMP_FROM, PUMP_TO, PUMP_TRAVEL = 0.22, 0.6, 0.55
 -- a swing or a throw, start to finish
 local SWING_SECONDS = 0.42
+-- how hard each kicks, where that isn't the usual 1 (or 1.5 for a long one)
+local KICK: { [string]: number } = { Revolver = 1.6, DoubleBarrel = 2, Smg = 0.55 }
+-- a lever's swing, how far barrels drop open, and how a cylinder turns with each shot
+local LEVER_SWING, BREAK_OPEN = math.rad(56), math.rad(-32)
+local CYLINDER_TURN, CYLINDER_SECONDS = math.rad(60), 0.14
 local SLIDE_HOME = 0.08
 -- a predicted shot the server never confirmed is forgotten after this long
 local PREDICT_SECONDS = 1
@@ -342,14 +347,17 @@ local function aimPose(gun: Gun, root: BasePart, torso: BasePart, age: number, t
 		end
 	end
 	local k = kickAt(age)
-	if gun.weapon.Id ~= "Pistol" then
-		k *= 1.5
-		local pump = if gun.weapon.Pump then pumpAt(age) else 0
+	k *= KICK[gun.weapon.Id] or (if gun.weapon.Sidearm then 1 else 1.5)
+	if not gun.weapon.Sidearm then
+		local worked = if gun.weapon.Pump then pumpAt(age) else 0
+		-- (a lever's worked by the hand on the trigger, the rest by the one out front)
+		local swung = if gun.weapon.Action == "lever" then worked else 0
+		local pump = worked - swung
 		return {
 			-- the stock in the shoulder: the elbow back, the other arm out along the barrel
 			RightShoulder = rot(34 + pitch - k * 7, 10 - k * 2),
-			RightElbow = rot(56 + k * 16),
-			RightWrist = rot(k * 6, 0, gun.roll * k * 4),
+			RightElbow = rot(56 + k * 16 - swung * 16),
+			RightWrist = rot(k * 6 - swung * 30, 0, gun.roll * k * 4),
 			LeftShoulder = rot(76 + pitch + k * 6 - pump * 14, -44),
 			LeftElbow = rot(14 + k * 8 + pump * 34),
 			Waist = rot(-4 + k * 8, yaw - 12 - k * 4),
@@ -442,6 +450,23 @@ local function slideAt(gun: Gun, age: number, reload: number?): number
 	return if age < SLIDE_BACK + SLIDE_HOME then 1 - (age - SLIDE_BACK) / SLIDE_HOME else 0
 end
 
+-- How far the moving part is from where it sits, by what it does (Shared/Weapons' Action).
+local function moved(gun: Gun, age: number, reload: number?): CFrame
+	local action = gun.weapon.Action
+	if action == "lever" then
+		return CFrame.Angles(LEVER_SWING * slideAt(gun, age, reload), 0, 0)
+	elseif action == "spin" then
+		if reload then
+			return CFrame.Angles(0, 0, smooth(reload) * math.pi * 2)
+		end
+		return CFrame.Angles(0, 0, -CYLINDER_TURN * (1 - smooth(math.clamp(age / CYLINDER_SECONDS, 0, 1))))
+	elseif action == "break" then
+		local open = if reload then math.min(math.clamp(reload / 0.14, 0, 1), math.clamp((0.86 - reload) / 0.1, 0, 1)) else 0
+		return CFrame.Angles(BREAK_OPEN * smooth(open), 0, 0)
+	end
+	return CFrame.new(0, 0, (if gun.weapon.Pump then PUMP_TRAVEL else SLIDE_TRAVEL) * slideAt(gun, age, reload))
+end
+
 local function blend(gun: Gun, pose: Rig.Pose, weight: number)
 	for joint, target in pose do
 		local motor = gun.motors[joint]
@@ -486,8 +511,7 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 	end
 
 	if gun.slide then
-		local travel = if gun.weapon.Pump then PUMP_TRAVEL else SLIDE_TRAVEL
-		gun.slide.C0 = gun.slideHome * CFrame.new(0, 0, travel * slideAt(gun, age, reload))
+		gun.slide.C0 = gun.slideHome * moved(gun, age, reload)
 	end
 
 	-- sitting down, the hands are for the wheel; a partner in the passenger seat can lean out of the
@@ -509,9 +533,9 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 		end
 		return
 	end
-	local long = gun.weapon.Id ~= "Pistol"
+	local long = not gun.weapon.Sidearm
 	if reload then
-		blend(gun, if gun.weapon.Id == "Shotgun" then shellPose(reload) else along(RELOAD, if long then READY_LONG else READY, reload), out)
+		blend(gun, if gun.weapon.Shells then shellPose(reload) else along(RELOAD, if long then READY_LONG else READY, reload), out)
 		return
 	end
 	blend(gun, if long then READY_LONG else READY, out)

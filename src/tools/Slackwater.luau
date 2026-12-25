@@ -146,11 +146,11 @@ local HOUSES = {
 -- What stands about: { model, x, z, degrees }
 local PROPS = {
 	-- the alley behind the gun shop
-	{ "SlackDumpster", 3351, 1192, 90 },
-	{ "SlackDumpster", 3352, 1232, 90 },
-	{ "SlackJunk", 3349, 1250, 60 },
-	{ "SlackWreck", 3322, 1210, 14 },
-	{ "SlackJunk", 3312, 1272, -30 },
+	{ "SlackDumpster", 3356, 1192, 90 },
+	{ "SlackDumpster", 3357, 1232, 90 },
+	{ "SlackJunk", 3356, 1250, 60 },
+	{ "SlackWreck", 3324, 1291, 84 },
+	{ "SlackJunk", 3307, 1299, -30 },
 	{ "SlackDumpster", 3350, 1284, 90 },
 	-- behind the body shop, and the yard beside the bar
 	{ "SlackWreck", 3508, 1186, 4 },
@@ -410,6 +410,55 @@ function Slackwater.build(map: Instance, kit): Instance
 		{ -17.8, -3.4, 4.4, 3.6, 3 },
 		{ 17.6, 0, 4.4, 5.4, 3 },
 	}, { { -11, 9.5, 4 }, { 11, 9.5, 4 }, { 0, 9.5, -5 } }, { Vector3.new(0, 11.8, -19.05), Vector2.new(28, 3.4), "DEAD RECKONING ARMS", rgb(255, 208, 128) })
+	-- (its counter's there even before the shop's model is: it's the only place that sells them)
+	kit.counter(town, "Dead Reckoning Arms", "GunCounter", facing(3379, TOP, 1194, EAST) * Vector3.new(8, 0.28, -0.2), "Browse", rgb(255, 170, 90))
+	-- its range, out back: in from the north street, shooting south
+	if kit.buildingTemplate("GunRange") then
+		local range = Instance.new("Model")
+		range.Name = "GunRange"
+		local cf = CFrame.new(3328, TOP, 1224)
+		for _, p in (place(range, "GunRange", cf, { name = "Shell" }) :: Model):GetDescendants() do
+			if p:IsA("BasePart") then
+				p.CanCollide, p.CanTouch = false, false
+			end
+		end
+		solid(range, cf, Vector3.new(0, 0, -41), Vector3.new(43.4, 0.35, 21.6))
+		solid(range, cf, Vector3.new(0, 0, 11), Vector3.new(43.4, 0.2, 81.8))
+		solid(range, cf, Vector3.new(0, 0, 45), Vector3.new(41.2, 13, 14))
+		solid(range, cf, Vector3.new(0, 11.6, -40.7), Vector3.new(45.2, 0.6, 22))
+		solid(range, cf, Vector3.new(0, 2.9, -35), Vector3.new(41, 0.4, 2.2))
+		for _, side in { -1, 1 } do
+			solid(range, cf, Vector3.new(side * 21.3, 0, 0), Vector3.new(1.3, 11.8, 104))
+			solid(range, cf, Vector3.new(side * 14, 0, -51.4), Vector3.new(15.2, 5, 0.9))
+			solid(range, cf, Vector3.new(side * 10, 0.3, -36.6), Vector3.new(0.7, 7.9, 7.4))
+		end
+		solid(range, cf, Vector3.new(0, 0.3, -36.6), Vector3.new(0.7, 7.9, 7.4))
+		-- (nobody climbs over the benches; shots go over)
+		solid(range, cf, Vector3.new(0, 0, -35), Vector3.new(41, 3.3, 0.5))
+		local unseen = { Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+		CollectionService:AddTag(box(range, cf, "RangeArea", Vector3.new(0, -1, 0), Vector3.new(44, 18, 104), PAVING, unseen), "RangeArea")
+		for i, x in { -15, -5, 5, 15 } do
+			CollectionService:AddTag(box(range, cf * CFrame.new(x, 0.35, -40.2) * CFrame.Angles(0, math.pi, 0), "RangeLane", Vector3.zero, Vector3.new(5.4, 0.12, 4.4), PAVING, unseen), "RangeLane")
+			-- a near, a middling and a far one to each lane, clear of each other
+			for k, z in { -13, 9, 30 } do
+				local target = place(range, "RangeTarget", cf * CFrame.new(x + ({ -2.9, 2.9, 0 })[k], 0.2, z + (i % 2) * 3), { name = "RangeTarget" })
+				if target then
+					for _, p in target:GetDescendants() do
+						if p:IsA("BasePart") then
+							p.CanQuery = true
+						end
+					end
+					CollectionService:AddTag(target, "RangeTarget")
+				end
+			end
+			local holder = box(range, cf, "RoomLight", Vector3.new(x, 9, -39), Vector3.one * 0.2, WARM, unseen)
+			local light = Instance.new("PointLight")
+			light.Range, light.Brightness, light.Color = 20, 0.7, WARM
+			light.Parent = holder
+		end
+		letters(range, cf, Vector3.new(0, 13.0, -52.5), Vector2.new(22, 2.6), "FIRING RANGE", rgb(255, 208, 128))
+		range.Parent = town
+	end
 	shop("PawnShop", "SlackPawn", facing(3381, TOP, 1234, EAST), 26, 32, 12, { { 6.5, 6, 9 } }, {
 		{ 0, 6, 18.4, 9.4, 2.8 },
 		{ -11.1, -4, 2.2, 9.6, 14.6 },

@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
+local GunFinishes = require(ReplicatedStorage.Shared.GunFinishes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 
 local GearTools = {}
@@ -175,6 +176,89 @@ local function buildMarksman(tool: Tool)
 	point(handle, "Glint", Vector3.new(0, 0.6, -1.26))
 end
 
+-- (The next four, from art/blender/arms.py, are sold at the gun shop. Their Slide sits where it turns
+-- about: see Shared/Weapons' Action.)
+
+-- A long barrel, a swept wooden grip and a cylinder that turns with each shot.
+local function buildRevolver(tool: Tool)
+	tool.Grip = CFrame.new(0, -0.45, 0.4)
+	local wood = Color3.fromRGB(120, 70, 44)
+	local handle = newHandle(tool, Vector3.new(0.28, 0.2, 1.3), METAL)
+	gunPart(tool, handle, "Stock", Vector3.new(0.38, 1.1, 0.46), CFrame.new(0, -0.7, 0.78) * CFrame.Angles(math.rad(-20), 0, 0), wood)
+	gunPart(tool, handle, "Receiver", Vector3.new(0.28, 0.12, 1.1), CFrame.new(0, 0.58, -0.05), METAL)
+	gunPart(tool, handle, "Receiver", Vector3.new(0.28, 0.6, 0.3), CFrame.new(0, 0.3, 0.45), METAL)
+	gunPart(tool, handle, "Receiver", Vector3.new(0.28, 0.7, 0.16), CFrame.new(0, 0.24, -0.54), METAL)
+	gunPart(tool, handle, "Barrel", Vector3.new(0.32, 0.32, 1.7), CFrame.new(0, 0.4, -1.45), DARK)
+	gunPart(tool, handle, "Rod", Vector3.new(0.16, 0.16, 1), CFrame.new(0, 0.13, -1.1), DARK)
+	gunPart(tool, handle, "Stripe", Vector3.new(0.07, 0.16, 0.1), CFrame.new(0, 0.66, -2.06), AMBER)
+	gunPart(tool, handle, "Guard", Vector3.new(0.13, 0.09, 0.6), CFrame.new(0, -0.5, 0.04), DARK)
+	gunPart(tool, handle, "Hammer", Vector3.new(0.12, 0.3, 0.12), CFrame.new(0, 0.55, 0.72) * CFrame.Angles(math.rad(40), 0, 0), Color3.fromRGB(206, 210, 220))
+	local cylinder = gunPart(tool, handle, "Slide", Vector3.new(0.5, 0.5, 0.66), CFrame.new(0, 0.21, -0.08), Color3.fromRGB(98, 103, 120), true)
+	gunPart(tool, cylinder, "SlideFlat", Vector3.new(0.5, 0.5, 0.64), CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(98, 103, 120), true)
+	point(handle, "Muzzle", Vector3.new(0, 0.4, -2.34))
+end
+
+-- Two short barrels side by side, that drop open to load.
+local function buildDoubleBarrel(tool: Tool)
+	tool.Grip = CFrame.new(0, -0.4, 0.55)
+	local wood = Color3.fromRGB(120, 70, 44)
+	local handle = newHandle(tool, Vector3.new(0.5, 0.36, 1.3), Color3.fromRGB(98, 103, 120))
+	gunPart(tool, handle, "Stock", Vector3.new(0.34, 0.9, 0.46), CFrame.new(0, -0.62, 0.86) * CFrame.Angles(math.rad(-16), 0, 0), wood)
+	gunPart(tool, handle, "Stock", Vector3.new(0.34, 0.6, 1.4), CFrame.new(0, -0.24, 1.5) * CFrame.Angles(math.rad(-10), 0, 0), wood)
+	gunPart(tool, handle, "Butt", Vector3.new(0.39, 0.85, 0.16), CFrame.new(0, -0.38, 2.22), DARK)
+	gunPart(tool, handle, "Guard", Vector3.new(0.14, 0.1, 0.7), CFrame.new(0, -0.58, 0.2), DARK)
+	local hinge = gunPart(tool, handle, "Slide", Vector3.new(0.4, 0.2, 0.3), CFrame.new(0, -0.1, -0.66), DARK, true)
+	for _, x in { -0.155, 0.155 } do
+		gunPart(tool, hinge, "Barrel", Vector3.new(0.29, 0.29, 2.75), CFrame.new(x, 0.28, -0.98), DARK, true)
+	end
+	gunPart(tool, hinge, "SlideWood", Vector3.new(0.46, 0.26, 1.2), CFrame.new(0, 0.04, -0.7), wood, true)
+	gunPart(tool, hinge, "SlideStripe", Vector3.new(0.1, 0.12, 0.1), CFrame.new(0, 0.47, -2.26), AMBER, true)
+	point(handle, "Muzzle", Vector3.new(0, 0.18, -3.08))
+end
+
+-- Boxy, with a straight magazine and a wire stock.
+local function buildSmg(tool: Tool)
+	tool.Grip = CFrame.new(0, -0.45, 0.45)
+	local slate = Color3.fromRGB(70, 86, 104)
+	local steel = Color3.fromRGB(206, 210, 220)
+	local handle = newHandle(tool, Vector3.new(0.42, 0.42, 2.1), slate)
+	gunPart(tool, handle, "Lower", Vector3.new(0.36, 0.3, 1.8), CFrame.new(0, -0.2, 0), DARK)
+	gunPart(tool, handle, "Grip", Vector3.new(0.32, 0.85, 0.42), CFrame.new(0, -0.65, 0.72) * CFrame.Angles(math.rad(-14), 0, 0), DARK)
+	gunPart(tool, handle, "Mag", Vector3.new(0.27, 1.15, 0.42), CFrame.new(0, -0.9, -0.58) * CFrame.Angles(math.rad(-4), 0, 0), DARK)
+	gunPart(tool, handle, "Barrel", Vector3.new(0.32, 0.32, 0.76), CFrame.new(0, 0.2, -1.44), METAL)
+	gunPart(tool, handle, "Brake", Vector3.new(0.27, 0.27, 0.34), CFrame.new(0, 0.2, -1.98), DARK)
+	gunPart(tool, handle, "Stripe", Vector3.new(0.44, 0.11, 1), CFrame.new(0, 0.1, 0.3), AMBER)
+	for _, x in { -0.13, 0.13 } do
+		gunPart(tool, handle, "Wire", Vector3.new(0.08, 0.08, 0.95), CFrame.new(x, 0.18, 1.45), steel)
+		gunPart(tool, handle, "Wire", Vector3.new(0.08, 0.72, 0.08), CFrame.new(x, -0.14, 1.92), steel)
+	end
+	gunPart(tool, handle, "Slide", Vector3.new(0.24, 0.14, 0.14), CFrame.new(-0.31, 0.3, -0.86), steel, true)
+	point(handle, "Muzzle", Vector3.new(0, 0.2, -2.2))
+	point(handle, "Port", Vector3.new(0.24, 0.28, -0.36))
+end
+
+-- A long barrel over its tube, and a loop under it that's swung after each shot.
+local function buildLever(tool: Tool)
+	tool.Grip = CFrame.new(0, -0.35, 0.7)
+	local wood = Color3.fromRGB(156, 98, 54)
+	local handle = newHandle(tool, Vector3.new(0.36, 0.56, 1.6), Color3.fromRGB(98, 103, 120))
+	gunPart(tool, handle, "Stock", Vector3.new(0.32, 0.56, 1.7), CFrame.new(0, -0.24, 1.6) * CFrame.Angles(math.rad(-7), 0, 0), wood)
+	gunPart(tool, handle, "Brass", Vector3.new(0.35, 0.82, 0.14), CFrame.new(0, -0.38, 2.46), Color3.fromRGB(222, 178, 92))
+	gunPart(tool, handle, "Stock", Vector3.new(0.36, 0.34, 1.45), CFrame.new(0, -0.1, -1.55), wood)
+	gunPart(tool, handle, "Barrel", Vector3.new(0.23, 0.23, 3.2), CFrame.new(0, 0.17, -2.46), DARK)
+	gunPart(tool, handle, "Tube", Vector3.new(0.2, 0.2, 1.65), CFrame.new(0, -0.1, -3.02), METAL)
+	gunPart(tool, handle, "Brass", Vector3.new(0.385, 0.56, 0.14), CFrame.new(0, 0.02, -2.24), Color3.fromRGB(222, 178, 92))
+	gunPart(tool, handle, "Stripe", Vector3.new(0.38, 0.09, 1), CFrame.new(0, 0.18, -0.15), AMBER)
+	gunPart(tool, handle, "Sight", Vector3.new(0.08, 0.14, 0.08), CFrame.new(0, 0.36, -3.9), AMBER)
+	local steel = Color3.fromRGB(98, 103, 120)
+	local swing = gunPart(tool, handle, "Slide", Vector3.new(0.14, 0.1, 0.5), CFrame.new(0, -0.3, 0.02), steel, true)
+	gunPart(tool, swing, "Loop", Vector3.new(0.12, 0.1, 1.1), CFrame.new(0, -0.02, 0.6), steel, true)
+	gunPart(tool, swing, "Loop", Vector3.new(0.12, 0.62, 0.1), CFrame.new(0, -0.3, 1.2), steel, true)
+	gunPart(tool, swing, "Loop", Vector3.new(0.12, 0.1, 1.2), CFrame.new(0, -0.46, 0.62) * CFrame.Angles(math.rad(12), 0, 0), steel, true)
+	point(handle, "Muzzle", Vector3.new(0, 0.17, -4.1))
+	point(handle, "Port", Vector3.new(0.16, 0.36, -0.1))
+end
+
 -- A ribbed grip and two prongs with something blue between them.
 local function buildBaton(tool: Tool)
 	tool.Grip = CFrame.new(0, 0, 0.1) * CFrame.Angles(math.rad(-80), 0, 0)
@@ -211,6 +295,10 @@ local BUILD: { [string]: (Tool) -> () } = {
 	Marksman = buildMarksman,
 	Baton = buildBaton,
 	Smoke = buildSmoke,
+	Revolver = buildRevolver,
+	DoubleBarrel = buildDoubleBarrel,
+	Smg = buildSmg,
+	Lever = buildLever,
 }
 
 -- The imported mesh over the parts: they stay as they were (the slide still moves them), unseen.
@@ -244,7 +332,8 @@ local function dress(tool: Tool, weapon: string)
 	end
 end
 
-function GearTools.build(weapon: Weapons.Def): Tool
+-- `finish`: a Shared/GunFinishes id.
+function GearTools.build(weapon: Weapons.Def, finish: string?): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = weapon.Id
 	tool.ToolTip = weapon.Name
@@ -257,7 +346,16 @@ function GearTools.build(weapon: Weapons.Def): Tool
 		tool:SetAttribute("MagazineSize", weapon.MagazineSize)
 	end
 	dress(tool, weapon.Id)
+	GearTools.finish(tool, weapon.Id, finish)
 	return tool
+end
+
+-- Puts a finish on a gun that's already built (nil: as it comes).
+function GearTools.finish(tool: Tool, weaponId: string, finish: string?)
+	if tool:GetAttribute("Finish") ~= finish then
+		tool:SetAttribute("Finish", finish)
+		GunFinishes.apply(tool, weaponId, finish)
+	end
 end
 
 return GearTools
