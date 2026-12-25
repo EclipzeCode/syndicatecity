@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local ParkedCars = require(script.Parent.ParkedCars)
 
 local HideoutLots = {}
 
@@ -318,25 +319,9 @@ local BUILD: { [string]: (Model, CFrame) -> BasePart } = {
 	end,
 	-- a car nobody has driven in years; its trunk faces -Z
 	trunk = function(model, cf)
-		local template = asset("Sedan")
-		if template then
-			local car = template:Clone()
-			car.Name = "OldCar"
-			for _, piece in car:GetDescendants() do
-				if piece:IsA("BasePart") then
-					piece.Anchored = true
-					if piece.Name == "Body" then
-						piece.Color = rgb(150, 128, 104)
-					elseif piece.Name == "Chrome" or string.find(piece.Name, "Hub") then
-						piece.Color = rgb(140, 112, 92)
-					elseif string.find(piece.Name, "light") then
-						-- (its battery died long ago)
-						piece.Material = Enum.Material.SmoothPlastic
-						piece.Color = if string.find(piece.Name, "Tail") then rgb(110, 40, 38) else rgb(170, 164, 150)
-					end
-				end
-			end
-			car:PivotTo(cf * CFrame.new(0, 2.8, 0) * CFrame.Angles(0, math.pi, 0))
+		local car = ParkedCars.make("Sedan", cf * CFrame.Angles(0, math.pi, 0), Color3.new())
+		if car then
+			ParkedCars.age(car)
 			car.Parent = model
 		end
 		return part(model, { Name = "Trunk", Size = Vector3.new(6, 2.4, 0.4), CFrame = cf * CFrame.new(0, 3.2, -8.6), Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false })

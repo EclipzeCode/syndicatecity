@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fronts = require(script.Parent.Parent.Jobs.Fronts)
+local Approach = require(script.Parent.Approach)
 local PropKit = require(script.Parent.PropKit)
 
 local CFG = Config.Fronts
@@ -16,7 +17,7 @@ local part, rod, put = PropKit.part, PropKit.rod, PropKit.put
 local FrontProps = {}
 
 local rgb = Color3.fromRGB
-local ASPHALT, WHITE, CREAM, DARK = rgb(72, 74, 84), rgb(244, 244, 240), rgb(244, 236, 220), rgb(42, 42, 50)
+local ASPHALT, WHITE, CREAM, DARK = rgb(74, 76, 86), rgb(244, 244, 240), rgb(244, 236, 220), rgb(42, 42, 50)
 local STEEL, GLASS, WOOD, GOLD, GREEN = rgb(170, 174, 184), rgb(150, 206, 220), rgb(206, 152, 104), rgb(246, 190, 70), rgb(92, 158, 84)
 local FLOOR = 0.3
 
@@ -197,9 +198,11 @@ function FrontProps.build(home: Instance, index: number, front: Fronts.Front?, o
 	model.Name = `Lot{index}`
 	local slab = part(model, "Pavement", Vector3.new(size.X, FLOOR + 0.4, size.Z), base * CFrame.new(0, FLOOR / 2 - 0.2, 0), rgb(196, 192, 184), nil, Enum.Material.Concrete)
 	slab:SetAttribute("Surface", "paved")
-	local drive = part(model, "Drive", Vector3.new(20, 0.9, CFG.Out + 1), base * CFrame.new(11, 0.01, -size.Z / 2 - CFG.Out / 2 - 0.5), ASPHALT, nil, Enum.Material.Asphalt)
-	drive:SetAttribute("Surface", "paved")
-	local yard = part(model, "Yard", Vector3.new(20, 0.06, 19), base * CFrame.new(11, FLOOR + 0.03, -12.5), ASPHALT, nil, Enum.Material.Asphalt)
+	-- the drive, out to the road's edge with the curb opened for it
+	local edge = base * CFrame.new(11, 0, -size.Z / 2 - CFG.Out)
+	Approach.openCurb(edge.Position, 32)
+	Approach.lay(model, { edge.Position, (edge * CFrame.new(0, 0, CFG.Out)).Position }, { wide = 20, look = "asphalt", flare = 6, roadTop = 0.44, under = 2, endTop = FLOOR + 0.03, name = "Drive" })
+	local yard = part(model, "Yard", Vector3.new(20, 0.06, 19), base * CFrame.new(11, FLOOR + 0.03, -12.5), ASPHALT)
 	yard:SetAttribute("Surface", "paved")
 
 	if not front or front.kind == "" then

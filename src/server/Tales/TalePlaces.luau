@@ -3,9 +3,8 @@
 -- what has to go from where it's built. They're put up when a server starts (nothing's saved in the map).
 
 local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Palette = require(ReplicatedStorage.Shared.Palette)
+local Approach = require(script.Parent.Parent.Vehicles.Approach)
 local Pieces = require(script.Parent.Pieces)
 local PropKit = require(script.Parent.Parent.Vehicles.PropKit)
 
@@ -21,13 +20,20 @@ type Place = {
 	map: string?,
 	-- the first is the place itself: its spots are the place's
 	stands: { Stand },
-	-- a track from the road, and the words on the sign where it leaves
+	-- a track from the road (its first point's on the road's edge, its first stretch square to it), what
+	-- it's made of, how high the road is there (none: it doesn't start at one), and the words on the sign
+	-- where it leaves
 	track: { Vector3 }?,
+	look: Approach.Look?,
+	road: number?,
+	round: boolean?,
+	lift: number?,
+	signAt: Vector3?,
 	sign: string?,
 	-- words on the place's own board, and their size and color
 	board: { any }?,
-	-- ramps up onto it: from, to, wide
-	ramps: { { any } }?,
+	-- a ramp up onto it: its foot, the edge it meets, how wide
+	ramp: { any }?,
 }
 
 local function v(x: number, y: number, z: number): Vector3
@@ -42,12 +48,12 @@ TalePlaces.List = {
 	cottage = {
 		name = "Halden Cottage", map = "Halden Cottage", sign = "Halden",
 		stands = { { piece = "HaldenCottage", at = v(3400, 0, 420), yaw = 0 }, { piece = "HaldenDock", at = v(3488, 0, 370), yaw = -90, night = true } },
-		track = { v(3300, 0, 268), v(3310, 0, 340), v(3376, 0, 372), v(3476, 0, 370) },
+		track = { v(3300, 0, 270.3), v(3300, 0, 370), v(3476, 0, 370) }, road = 0.4,
 	},
 	boathouse = {
 		name = "Voss's boathouse", map = "Voss's Boathouse",
 		stands = { { piece = "VossBoathouse", at = v(3500, 0, -1290), yaw = 90 } },
-		track = { v(3400, 0, -1262), v(3440, 0, -1290), v(3466, 0, -1290) },
+		track = { v(3420, 0, -1250.5), v(3420, 0, -1290), v(3466, 0, -1290) }, road = 1.2,
 		board = { "HARBOR MASTER", v(9, 1.5, 0.1), Color3.fromRGB(56, 78, 118) },
 	},
 	skerry = {
@@ -57,28 +63,28 @@ TalePlaces.List = {
 	marlow = {
 		name = "Marlow House", map = "Marlow House",
 		stands = { { piece = "MarlowHouse", at = v(-1500, 0, 790), yaw = 0 }, { piece = "MarlowGrounds", at = v(-1500, 0, 790), yaw = 0, night = true } },
-		track = { v(-1513, 0, 534), v(-1500, 0, 600), v(-1500, 0, 676) },
+		track = { v(-1509.2, 0, 532.4), v(-1500, 0, 640), v(-1500, 0, 677) }, road = 0.48, look = "gravel",
 	},
 	visitors = {
 		name = "the visitors' building", map = "Visitors",
 		stands = { { piece = "VisitBuilding", at = v(-1770, 0, 365), yaw = 0 } },
-		track = { v(-1702, 0, 274), v(-1744, 0, 280), v(-1757, 0, 290.5) },
+		track = { v(-1708, 0, 331.4), v(-1734, 0, 330) }, road = 0.4, look = "asphalt",
 		board = { "VISITORS", v(14, 1.7, 0.1), Color3.fromRGB(240, 232, 214) },
 	},
 	mill = {
 		name = "Ada's Mill", map = "Ada's Mill", sign = "Tully's Mill",
 		stands = { { piece = "MillBurned", at = v(-2470, 0, -1700), yaw = -90 } },
-		track = { v(-2214, 0, -1512), v(-2300, 0, -1590), v(-2360, 0, -1672), v(-2424, 0, -1697) },
+		track = { v(-2196, 0, -1500), v(-2262, 0, -1508), v(-2310, 0, -1590), v(-2360, 0, -1672), v(-2424, 0, -1697) }, road = 0.25, round = true,
 	},
 	lookout = {
 		name = "the fire lookout", map = "Fire Lookout", sign = "Lookout",
 		stands = { { piece = "FireLookout", at = v(-2640, 14, -1500), yaw = -90 } },
-		track = { v(-2360, 0, -1668), v(-2440, 0, -1590), v(-2540, 0, -1530), v(-2600, 0, -1506) },
+		track = { v(-2290, 0, -1555), v(-2370, 0, -1580), v(-2470, 0, -1562), v(-2600, 0, -1506) }, lift = -0.05, round = true, signAt = v(-2322, 0, -1552),
 	},
 	cabin = {
 		name = "Boone's cabin", map = "Boone's Cabin", sign = "Tully",
 		stands = { { piece = "BooneCabin", at = v(-3190, 0, -490), yaw = 180 } },
-		track = { v(-3100, 0, -412), v(-3150, 0, -424), v(-3188, 0, -458) },
+		track = { v(-3133.5, 0, -391.5), v(-3180, 0, -448), v(-3189, 0, -466) }, road = 0.4, round = true, lift = 0.05,
 	},
 	camp = {
 		name = "the camp in the north woods",
@@ -87,14 +93,14 @@ TalePlaces.List = {
 	speedway = {
 		name = "the old speedway", map = "Old Speedway", sign = "Speedway",
 		stands = { { piece = "Speedway", at = v(-300, 0, 780), yaw = 180 } },
-		track = { v(-190, 0, 464), v(-190, 0, 560), v(-196, 0, 628) },
+		track = { v(-160, 0, 448), v(-160, 0, 519), v(-182.5, 0, 621.7) }, road = 0.48,
 		board = { "PRAIRIE SPEEDWAY", v(34, 2.6, 0.1), Color3.fromRGB(196, 84, 70) },
-		ramps = { { v(-198, 0, 626), v(-202.5, 5.85, 663.5), 15 } },
+		ramp = { v(-182.5, 0.2, 621.7), v(-192.1, 5.85, 665.7), 16 },
 	},
 	hives = {
 		name = "the hives", map = "The Hives",
 		stands = { { piece = "Hives", at = v(-2220, 0, -50), yaw = 0 } },
-		track = { v(-2256, 0, -146), v(-2236, 0, -110), v(-2216, 0, -89.5) },
+		track = { v(-2266, 0, -148), v(-2247, 0, -91) }, road = 0.4, round = true,
 		board = { "HONEY\nPLEASE KNOCK", v(4.6, 1.8, 0.1), Color3.fromRGB(150, 96, 40) },
 	},
 } :: { [string]: Place }
@@ -149,22 +155,6 @@ local function clear(box: CFrame, size: Vector3, tall: number): number
 		count += 1
 	end
 	return count
-end
-
-local function strip(parent: Instance, a: Vector3, b: Vector3, wide: number)
-	local flat = (b - a) * Vector3.new(1, 0, 1)
-	local steps = math.max(1, math.ceil(flat.Magnitude / 26))
-	local last = groundAt(a)
-	for i = 1, steps do
-		local at = groundAt(a:Lerp(b, i / steps))
-		-- (its top's just over the ground)
-		local line = CFrame.lookAt((last + at) / 2, at)
-		local p = PropKit.part(parent, "Track", Vector3.new(wide, 0.8, (at - last).Magnitude + 1.2), line * CFrame.new(0, -0.18, 0), Palette.Dirt, nil, Enum.Material.Ground)
-		p.CastShadow = false
-		last = at
-	end
-	local round = PropKit.part(parent, "Track", Vector3.new(0.8, wide, wide), CFrame.new(last - Vector3.new(0, 0.21, 0)) * CFrame.Angles(0, 0, math.rad(90)), Palette.Dirt, Enum.PartType.Cylinder, Enum.Material.Ground)
-	round.CastShadow = false
 end
 
 local function label(areas: Instance, text: string, at: Vector3)
@@ -246,25 +236,31 @@ function TalePlaces.build()
 				local a, b = track[i], track[i + 1]
 				local middle = groundAt((a + b) / 2)
 				clear(CFrame.lookAt(middle + Vector3.new(0, 1.2, 0), Vector3.new(b.X, middle.Y + 1.2, b.Z)), Vector3.new(15, 1, (b - a).Magnitude), 10)
-				strip(folder, a, b, 14)
 				if areas then
 					trackOnMap(areas, a, b)
 				end
 			end
+			local wide = if place.ramp then place.ramp[3] else 14
+			if place.road then
+				Approach.openCurb(track[1], wide + 14)
+			end
+			Approach.lay(folder, track, {
+				wide = wide, look = place.look, lift = place.lift, round = place.round,
+				roadTop = place.road, flare = if place.road then 7 else nil, under = if place.road then 2.5 else nil,
+				endTop = if place.ramp then place.ramp[1].Y else nil,
+			})
 			if place.sign then
 				local a, b = track[1], track[2]
 				local along = CFrame.lookAt(a, Vector3.new(b.X, a.Y, b.Z))
-				local foot = groundAt((along * CFrame.new(11, 0, -18)).Position)
+				local foot = groundAt(place.signAt or (along * CFrame.new(11, 0, -18)).Position)
 				-- (its point's to its left as it's read, coming from the road)
 				local sign = Pieces.make("TrailSign", CFrame.lookAt(foot, foot - along.LookVector), folder, { scale = 1.7 })
 				PropKit.words(sign.model, Vector3.new(3.2, 1.1, 0.1), sign.spots.Words * CFrame.new(0, 0, -0.06), place.sign, INK, "SignWords")
 				signs[id] = sign.model
 			end
 		end
-		for _, ramp in place.ramps or {} do
-			local a, b, wide = ramp[1], ramp[2], ramp[3]
-			local slope = PropKit.part(folder, "Ramp", Vector3.new(wide, 1.6, (b - a).Magnitude + 1), CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, -0.78, 0), Palette.Dirt, nil, Enum.Material.Ground)
-			slope.CastShadow = false
+		if place.ramp then
+			Approach.ramp(folder, place.ramp[1], place.ramp[2], place.ramp[3], place.look)
 		end
 		if place.board then
 			local at

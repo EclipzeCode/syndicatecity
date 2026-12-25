@@ -13,7 +13,7 @@ local RAMP = Config.Stunts.Ramp
 
 local StreetProps = {}
 
-local DIRT = Color3.fromRGB(150, 116, 84)
+local DIRT = Color3.new(0.745098, 0.580392, 0.4) -- (the dirt roads\')
 local ORANGE = Color3.fromRGB(255, 140, 40)
 local CREAM = Color3.fromRGB(244, 240, 228)
 local DARK = Color3.fromRGB(52, 54, 62)
@@ -189,7 +189,6 @@ function StreetProps.jump(at: Vector3, direction: Vector3): CFrame
 		local z = RAMP.Before - (i + 0.5) * length / 8
 		local spot = StreetProps.ground((foot * CFrame.new(0, 0, z)).Position)
 		local strip = part(model, "Track", Vector3.new(RAMP.Track, 1, length / 8 + 0.4), CFrame.lookAlong(spot + Vector3.new(0, -0.32 - i % 2 * 0.02, 0), direction), DIRT)
-		strip.Material = Enum.Material.Ground
 		strip:SetAttribute("Surface", "dirt")
 	end
 	-- what the wheels ride is always this wedge; the model over it is only looks
@@ -223,7 +222,6 @@ function StreetProps.pit(at: Vector3, radius: number)
 	local floor = StreetProps.ground(at)
 	local disc = part(model, "Track", Vector3.new(1, radius * 2, radius * 2), CFrame.new(floor + Vector3.new(0, -0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), DIRT)
 	;(disc :: Part).Shape = Enum.PartType.Cylinder
-	disc.Material = Enum.Material.Ground
 	disc:SetAttribute("Surface", "dirt")
 	StreetProps.tires(model, floor, radius + 4, 14)
 	model.Parent = home()

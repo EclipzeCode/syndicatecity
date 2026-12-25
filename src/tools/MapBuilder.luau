@@ -39,6 +39,8 @@ local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local Drylands = require(script.Parent.Drylands)
 local Curbs = require(script.Parent.Curbs)
+local Lanes = require(script.Parent.Lanes)
+local ParkedCars = require(script.Parent.ParkedCars)
 local CarKiosks = require(script.Parent.CarKiosks)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
@@ -3794,31 +3796,8 @@ end
 local function displayCar(parent: Instance, cf: CFrame, color: Color3, vehicleType: string?)
 	local kind = vehicleType or "Sedan"
 	local assets = ServerStorage:FindFirstChild("Assets")
-	local vehicles = assets and assets:FindFirstChild("Vehicles")
-	local template = vehicles and vehicles:FindFirstChild(kind) :: Model?
-	if template then
-		local car = template:Clone()
-		car.Name = "DisplayCar"
-		-- the template is laid out round the chassis center; drop it so the tires touch the floor
-		local bottom = math.huge
-		for _, p in car:GetChildren() do
-			if p:IsA("BasePart") then
-				bottom = math.min(bottom, p.Position.Y - p.Size.Y / 2)
-				p.Anchored = true
-				p.CanCollide = true
-				p.CanQuery = true
-				p.CanTouch = false
-				-- (v0.10 a supercar's aero kit is a garage upgrade: shown stock)
-				if string.sub(p.Name, 1, 8) == "AeroWing" or string.sub(p.Name, 1, 6) == "Livery" then
-					p:Destroy()
-				end
-			end
-		end
-		local body = car:FindFirstChild("Body") :: BasePart?
-		if body then
-			body.Color = color
-		end
-		car:PivotTo(cf * CFrame.new(0, -bottom, 0))
+	if assets and assets:FindFirstChild("Vehicles") and assets.Vehicles:FindFirstChild(kind) then
+		local car = ParkedCars.make(kind, cf, color)
 		local tuning = Config.Vehicles.Types[kind]
 		if tuning then
 			part(car, {
@@ -5112,6 +5091,7 @@ function MapBuilder.build()
 	Landscape.build(map, kit)
 	Farmstead.paint(kit.grassSlot)
 	buildDriveways(map)
+	Lanes.fix(map)
 	MapBuilder.roundCorners(map)
 	buildJobPoints(map)
 	Curbs.build(map)

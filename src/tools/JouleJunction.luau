@@ -882,7 +882,7 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?, townOnly
 			kit.nightWindows(shell)
 		end
 		if look.car then
-			kit.displayCar(town, frame * CFrame.new(-29 * m, 0.3, -10), look.car)
+			kit.displayCar(town, frame * CFrame.new(-29 * m, 0.3, -10), look.car, ({ "Kestrel", "Seraph", "Voltaic" })[(xi + zi) % 3 + 1])
 		end
 		-- the house
 		local at = frame * CFrame.new(11 * m, 0.2, 10)
