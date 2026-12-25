@@ -16,6 +16,7 @@
 -- road helpers (`plan`).
 
 local CollectionService = game:GetService("CollectionService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Palette = require(game:GetService("ReplicatedStorage").Shared.Palette)
 
@@ -34,6 +35,7 @@ local PAVING = rgb(88, 88, 96)
 local EARTH = rgb(94, 90, 86)
 local PLANKS = rgb(104, 88, 76)
 local WARM = rgb(255, 206, 146)
+local RACK = 16.5 -- how far back the gun shop's pegs are
 local NORTH, SOUTH, EAST, WEST = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0)
 
 Slackwater.CENTER = Vector3.new(X[2], 0, (Z[2] + Z[3]) / 2)
@@ -410,6 +412,56 @@ function Slackwater.build(map: Instance, kit): Instance
 		{ -17.8, -3.4, 4.4, 3.6, 3 },
 		{ 17.6, 0, 4.4, 5.4, 3 },
 	}, { { -11, 9.5, 4 }, { 11, 9.5, 4 }, { 0, 9.5, -5 } }, { Vector3.new(0, 11.8, -19.05), Vector2.new(28, 3.4), "DEAD RECKONING ARMS", rgb(255, 208, 128) })
+	-- what's on its racks, under the glass and on the turntable: the guns themselves, for looks
+	local gear = ServerStorage:FindFirstChild("Assets") and ServerStorage.Assets:FindFirstChild("Gear")
+	local gunShop = town:FindFirstChild("GunShop")
+	if gear and gunShop and gunShop:FindFirstChild("Shell") then
+		local cf, stock = facing(3379, TOP, 1194, EAST), Instance.new("Folder")
+		stock.Name = "Stock"
+		-- A gun broadside, its barrel toward the shop's +X and its middle at `at`; `flat` lays it on its side.
+		local function show(name: string, at: Vector3, flat: boolean?)
+			local template = gear:FindFirstChild(name)
+			if not template then
+				return
+			end
+			local model = Instance.new("Model")
+			model.Name = name
+			local near, far = math.huge, -math.huge
+			for _, p in template:GetChildren() do
+				if p:IsA("BasePart") then
+					near, far = math.min(near, p.Position.Z - p.Size.Z / 2), math.max(far, p.Position.Z + p.Size.Z / 2)
+				end
+			end
+			local frame = cf * CFrame.new(at) * CFrame.Angles(0, math.rad(-90), 0) * CFrame.Angles(0, 0, math.rad(if flat then 90 else 0)) * CFrame.new(0, 0, -(near + far) / 2)
+			for _, p in template:GetChildren() do
+				if p:IsA("BasePart") then
+					local c = p:Clone()
+					c.CFrame = frame * p.CFrame
+					c.Anchored, c.CanCollide, c.CanTouch, c.CanQuery, c.CastShadow = true, false, false, false, false
+					c.Parent = model
+				end
+			end
+			model.Parent = stock
+		end
+		local RACKS = {
+			{ 10.7, { "Lever", "Marksman", "Shotgun" } },
+			{ 8.7, { "DoubleBarrel", "Rifle", "Lever" } },
+			{ 4.8, { "Smg", "Shotgun", "Smg" } },
+		}
+		for _, row in RACKS do
+			for i, name in row[2] do
+				show(name, Vector3.new((i - 2) * 11.5, row[1], RACK))
+			end
+		end
+		for i, name in { "Revolver", "Pistol", "Pistol", "Revolver", "Revolver", "Pistol" } do
+			show(name, Vector3.new(((i - 1) // 2 - 1) * 11.5 + (if i % 2 == 0 then 2.6 else -2.6), 6.8, RACK))
+		end
+		for i, name in { "Pistol", "Revolver", "Smg", "Revolver", "Pistol" } do
+			show(name, Vector3.new(-12.4 + (i - 1) * 4.9, 2.95, 5.2), true)
+		end
+		show("Revolver", Vector3.new(0, 3.75, -4.8), true)
+		stock.Parent = gunShop
+	end
 	-- (its counter's there even before the shop's model is: it's the only place that sells them)
 	kit.counter(town, "Dead Reckoning Arms", "GunCounter", facing(3379, TOP, 1194, EAST) * Vector3.new(8, 0.28, -0.2), "Browse", rgb(255, 170, 90))
 	-- its range, out back: in from the north street, shooting south
@@ -417,9 +469,10 @@ function Slackwater.build(map: Instance, kit): Instance
 		local range = Instance.new("Model")
 		range.Name = "GunRange"
 		local cf = CFrame.new(3328, TOP, 1224)
-		for _, p in (place(range, "GunRange", cf, { name = "Shell" }) :: Model):GetDescendants() do
+		for _, p in (place(range, "GunRange", cf, { name = "Shell", tints = { RoofUnits = rgb(92, 90, 98), Plinth = rgb(92, 90, 94), Gravel = rgb(86, 82, 80) } }) :: Model):GetDescendants() do
 			if p:IsA("BasePart") then
-				p.CanCollide, p.CanTouch = false, false
+				-- (nor stop a shot: a mesh's rough shape fills in the gaps you shoot through)
+				p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
 			end
 		end
 		solid(range, cf, Vector3.new(0, 0, -41), Vector3.new(43.4, 0.35, 21.6))

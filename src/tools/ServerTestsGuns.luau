@@ -202,6 +202,12 @@ return function(helpers)
 			task.wait(0.6)
 			local loan = character:FindFirstChild("Marksman")
 			check("with it in hand, though it isn't theirs", loan ~= nil and data.inventory.marksman == nil and player:GetAttribute("Range") == true)
+			-- (the lever-action for the shooting: the marksman rifle's all over the place without its scope)
+			Guns.debugReset(player)
+			ok, why = Guns.try(player, "Lever")
+			task.wait(0.6)
+			loan = character:FindFirstChild("Lever")
+			check("and swap it for another", ok and loan ~= nil and backpack:FindFirstChild("Marksman") == nil, why)
 			local target, nearest = nil, math.huge
 			for _, model in CollectionService:GetTagged(Config.Tags.RangeTarget) do
 				local to = model:GetPivot().Position - character:GetPivot().Position
@@ -213,13 +219,14 @@ return function(helpers)
 			if target and loan then
 				local home = target:GetPivot()
 				local heat = services.HeatService.getHeat(player)
-				Combat.debugFire(player, home.Position + Vector3.new(0, 3.7, 0))
-				task.wait(2)
-				Combat.debugFire(player, home.Position + Vector3.new(0, 3.7, 0))
+				for _ = 1, 3 do
+					Combat.debugFire(player, home.Position + Vector3.new(0, 3.7, 0))
+					task.wait(0.9)
+				end
 				local fell = waitFor(1.5, function()
 					return target:GetPivot().UpVector.Y < 0.3
 				end)
-				check("two of those put it down", fell)
+				check("three of those put it down", fell)
 				check("and it gets back up", waitFor(5, function()
 					return target:GetPivot().UpVector.Y > 0.999
 				end))
@@ -227,7 +234,7 @@ return function(helpers)
 			end
 			teleport(player, workspace:FindFirstChildWhichIsA("SpawnLocation", true).Position + Vector3.new(0, 4, 0))
 			check("it goes back when they leave", waitFor(3, function()
-				return character:FindFirstChild("Marksman") == nil and backpack:FindFirstChild("Marksman") == nil and player:GetAttribute("Range") == nil
+				return character:FindFirstChild("Lever") == nil and backpack:FindFirstChild("Lever") == nil and player:GetAttribute("Range") == nil
 			end))
 		else
 			check("(no range in this map yet)", true)
