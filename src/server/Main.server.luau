@@ -85,6 +85,7 @@ local ArenaService = require(Services.ArenaService)
 local RivalsService = require(Services.RivalsService)
 local AdminService = require(Services.AdminService)
 local GunShopService = require(Services.GunShopService)
+local BodyShopService = require(Services.BodyShopService)
 
 PlayerDataService.init()
 EconomyService.init()
@@ -179,6 +180,7 @@ ArenaService.init()
 RivalsService.init()
 AdminService.init()
 GunShopService.init()
+BodyShopService.init()
 
 Remotes.event("ClientReady").OnServerEvent:Connect(function(player)
 	player:SetAttribute("ClientReady", true)
@@ -243,6 +245,20 @@ if game:GetService("RunService"):IsStudio() then
 			JobService.debugLoad(host)
 			car:FindFirstChild("DriverSeat"):Sit(host.Character:FindFirstChildOfClass("Humanoid"))
 			car:FindFirstChild("PassengerSeat"):Sit(mate.Character:FindFirstChildOfClass("Humanoid"))
+			return true
+		end
+		if command == "own" then
+			-- Invoke("own"): everyone owns every car, the boat and the plane
+			local dealership = require(game:GetService("ReplicatedStorage").Shared.Config).Dealership
+			for _, player in game:GetService("Players"):GetPlayers() do
+				local data = PlayerDataService.get(player)
+				for _, car in if data then dealership.Cars else {} do
+					(data :: any).cars[car.Type] = true
+				end
+				for craft in if data then dealership.Craft else {} do
+					(data :: any).cars[craft] = true
+				end
+			end
 			return true
 		end
 		if command == "gear" then

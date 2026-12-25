@@ -25,7 +25,7 @@ going. Agreed with the owner 2026-12-25; all prices are first suggestions.
    it. Smoke, vest and baton stay on the phone. New: revolver $4,000, double-barrel $9,000, compact SMG
    $10,000 (works from the passenger seat), lever-action $20,000. Different styles, not stronger. Dirty cash,
    by rank. A shooting range out back. Gun finishes are looks only. Never for Robux.
-3. **Body shop**: looks sold nowhere else (patterned liveries, tint, colored tire smoke, exhaust flames,
+3. **Body shop** (built; its wraps are in Wraps.fbx, and stay off the list until imported): looks sold nowhere else (patterned liveries, tint, colored tire smoke, exhaust flames,
    custom plates, pulsing underglow), and looks for boats and planes. Feat looks stay earned.
 4. **Compound** $600,000 solo ($1.5M cash, 300 slots) and **Stronghold** $750,000 for a syndicate. About five
    lots; when they're taken, other owners use a shared gatehouse.

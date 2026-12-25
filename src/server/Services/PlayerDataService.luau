@@ -117,6 +117,8 @@ export type Data = {
 	-- look id): LooksService
 	looks: { [string]: boolean },
 	worn: { [string]: { [string]: string } },
+	-- what each one's plate says, as typed (vehicle type -> words): only ever shown through the filter
+	plates: { [string]: string },
 	-- gun finishes bought (Shared/GunFinishes id -> true), and which each gun has on (Shared/Weapons id
 	-- -> finish id): GunShopService
 	guns: { finishes: { [string]: boolean }, worn: { [string]: string } },
@@ -216,6 +218,7 @@ local TEMPLATE: Data = {
 	paints = {},
 	looks = {},
 	worn = {},
+	plates = {},
 	guns = { finishes = {}, worn = {} },
 	evidence = {},
 	evidenceAt = 0,

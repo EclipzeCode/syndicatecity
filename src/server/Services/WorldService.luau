@@ -151,6 +151,9 @@ function WorldService.publishPlaces(): number
 	for _, p in tagged(T.ChopShop) do
 		add(p.Name, "garage", p.Position)
 	end
+	for _, p in tagged(T.BodyCounter) do
+		add(p.Name, "garage", p.Position)
+	end
 	-- v0.4 M5: the crash pads' doors
 	for _, p in tagged(T.CrashPad) do
 		add((p:GetAttribute("DisplayName") :: string?) or p.Name, "pad", p.Position)

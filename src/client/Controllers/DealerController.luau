@@ -13,6 +13,8 @@
 --   craft   a boat or plane office (Tags.CraftDealer): buy, repair, take out
 --   guns    Dead Reckoning Arms (Tags.GunCounter): every gun there is, for dirty cash, what each
 --           is like (Shared/GunStats), its finishes, and a go on the range (GunShopService)
+--   body    Midnight Body Shop (Tags.BodyCounter): paint, and looks sold nowhere else, for dirty cash,
+--           on the cars, boats and planes the player owns (BodyShopService)
 --   kiosk   a parking lot's car kiosk (Tags.CarKiosk): bring out any car you own
 -- The server decides everything (DealershipService and VehicleService check the player is standing
 -- there); this only shows what they say.
@@ -56,6 +58,9 @@ local getGuns = Remotes.func("GetGuns")
 local buyGun = Remotes.func("BuyGun")
 local setFinish = Remotes.func("SetFinish")
 local tryGun = Remotes.func("TryGun")
+local bodyLook = Remotes.func("BodyLook")
+local bodyPaint = Remotes.func("BodyPaint")
+local setPlate = Remotes.func("SetPlate")
 
 local DealerController = {}
 
@@ -74,11 +79,13 @@ type CarView = {
 type LooksView = {
 	enabled: boolean,
 	available: { [string]: boolean },
+	wraps: boolean,
+	plates: { [string]: string },
 	unlocked: { [string]: boolean },
 	progress: { [string]: number },
 	worn: { [string]: Looks.Worn },
 }
-type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number }
+type CraftView = { type: string, price: number, owned: boolean, rankName: string, rankOk: boolean, wrecked: boolean, repairPrice: number, paint: number, color: Color3 }
 type DealerView = {
 	shop: string?,
 	cars: { CarView },
@@ -95,7 +102,7 @@ type GunView = { id: string, name: string, blurb: string, price: number, owned: 
 type GunShopView = { guns: { GunView }, finishes: { [string]: boolean }, dirty: number, range: boolean }
 -- a vehicle on show, or a gun (`type` is its name)
 type Item = { type: string, tag: string, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView?, gun: GunView? }
-type Mode = "dealer" | "garage" | "craft" | "kiosk" | "guns"
+type Mode = "dealer" | "garage" | "craft" | "kiosk" | "guns" | "body"
 
 local CRAFT_BLURB: { [string]: string } = {
 	Boat = "Fast hull, big hold. Water only, and boat contracts pay well over a van's.",
@@ -108,6 +115,7 @@ local ACCENT: { [string]: Color3 } = {
 	craft = Color3.fromRGB(88, 190, 255),
 	kiosk = Color3.fromRGB(120, 226, 150),
 	guns = Color3.fromRGB(255, 150, 72),
+	body = Color3.fromRGB(110, 214, 255),
 }
 
 -- What the garage fits, in the order it lists them, and what each does in a line.
@@ -184,6 +192,9 @@ local tryFinish: string? = nil
 local looksView: LooksView? = nil
 local lookTab = "paint"
 local tryLook: string? = nil
+-- what's been typed for a plate, and where the list of looks was scrolled to
+local typed: string? = nil
+local scrolled = 0
 -- puts back what opening hid
 local putBack: (() -> ())? = nil
 
@@ -300,40 +311,141 @@ local function wornNow(item: Item): Looks.Worn
 	if look then
 		worn[look.slot] = look.id
 	end
+	if typed then
+		worn.plate = "plate.custom"
+	end
 	return worn
 end
+local function wordsNow(item: Item): string?
+	return typed or (looksView and looksView.plates[item.type])
+end
+-- Puts all of it on the one on show.
+local function dressStage(view: DealerView, item: Item)
+	local color = if tryPaint then Palette.CarColors[tryPaint] elseif item.car then item.car.color else view.color
+	local aero = if tryMod == "aero" then item.mods.aero ~= true else item.mods.aero == true
+	ShowroomStage.dress(color, aero, if item.car then wornNow(item) else nil, wordsNow(item), if mode == "body" then lookTab else nil)
+end
 
-local TAB_NAMES: { [string]: string } = { paint = "Paint", finish = "Finish", livery = "Livery", wheels = "Wheels", glow = "Glow", horn = "Horn" }
+local TAB_NAMES: { [string]: string } = { paint = "Paint", finish = "Finish", livery = "Livery", wheels = "Wheels", glow = "Glow", horn = "Horn", tint = "Tint", smoke = "Smoke", flame = "Flames", plate = "Plate" }
+-- what each shop does, in the order it lists them
+local SHOWROOM_TABS = { "finish", "livery", "wheels", "glow", "horn" }
+local BODY_TABS = { "finish", "livery", "tint", "glow", "smoke", "flame", "plate" }
+
+-- What this shop has for a slot: what it sells, and whatever's theirs already. (Feats' are shown at a
+-- showroom.)
+local function offers(l: LooksView, slot: string, carType: string): { Looks.Look }
+	local list = {}
+	for _, look in Looks.List do
+		local here = look.shop == (if mode == "body" then "body" else nil) or l.unlocked[look.id]
+		if look.slot == slot and here and Looks.fitsLook(look, carType) and (l.wraps or not look.wrap) then
+			table.insert(list, look)
+		end
+	end
+	return list
+end
+
+-- The words on a plate: a box to type in, and the big button to have it made (the server filters them).
+local function paintPlate(view: DealerView, item: Item, car: CarView, top: number, note: TextLabel)
+	local l = looksView :: LooksView
+	local look = Looks.get("plate.custom") :: Looks.Look
+	local price = look.price :: number
+	local mine = l.unlocked[look.id]
+	local craft = car.class == "craft"
+	local most = if craft then Config.BodyShop.NameLength else Config.BodyShop.PlateLength
+	local now = l.plates[item.type]
+	local on = Looks.on(l.worn[item.type], "plate") == look and now ~= nil
+	Theme.caption(if craft then "Its name" else "What it says", { TextSize = 12, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, top), Parent = extras })
+	local box = Theme.new("TextBox", {
+		Name = "PlateBox",
+		BackgroundColor3 = Color3.fromRGB(238, 238, 232),
+		BorderSizePixel = 0,
+		Font = F.Display,
+		TextSize = 30,
+		TextColor3 = Color3.fromRGB(30, 36, 60),
+		PlaceholderText = if craft then "NAME IT" else "ABC 123",
+		PlaceholderColor3 = Color3.fromRGB(160, 162, 168),
+		ClearTextOnFocus = false,
+		Text = typed or now or "",
+		Size = UDim2.new(1, 0, 0, 54),
+		Position = UDim2.fromOffset(0, top + 21),
+		Parent = extras,
+	}, { Theme.corner(10), Theme.ink(2) }) :: TextBox
+	note.Text = `Up to {most} letters and numbers. Buy it once, then change it whenever you like.`
+	local function button()
+		local words = string.gsub(string.gsub(box.Text, "%s+", " "), "^%s*(.-)%s*$", "%1")
+		if words == "" or (on and words == now) then
+			if on then
+				setAction("Take it off", true, function()
+					attempt(function()
+						return bodyLook:InvokeServer(item.type, "plate.blank")
+					end, function()
+						typed = nil
+						return "Blank again"
+					end)
+				end)
+			else
+				setAction("Type something", false)
+			end
+		elseif not mine and view.dirty < price then
+			setAction(`{Theme.money(price)} · {Theme.money(price - view.dirty)} short`, false)
+		else
+			setAction(if mine then "Put it on" else `Buy · {Theme.money(price)}`, true, function()
+				attempt(function()
+					return setPlate:InvokeServer(item.type, words, if mine then nil else price)
+				end, function()
+					typed = nil
+					return "It's on"
+				end)
+			end)
+		end
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		-- (only what can go on one, in capitals)
+		local clean = string.sub(string.gsub(string.upper(box.Text), "[^A-Z0-9 ]", ""), 1, most)
+		if clean ~= box.Text then
+			box.Text = clean
+			return
+		end
+		typed = if clean == (now or "") then nil else clean
+		setStatus("")
+		button()
+		dressStage(view, item)
+	end)
+	button()
+end
 
 -- The looks of a car they own: a tab for each kind, what there is in it, and the big button puts the
 -- one tapped on (or buys it).
 local function paintLooks(view: DealerView, item: Item, car: CarView)
 	local looks = looksView
+	local body = mode == "body"
 	local tabs = { "paint" }
-	for _, slot in Looks.Slots do
-		local none = car.class == "bike" and (slot == "livery" or slot == "wheels")
-		if looks and looks.enabled and looks.available[slot] and not none then
+	for _, slot in if body then BODY_TABS else SHOWROOM_TABS do
+		if looks and looks.enabled and looks.available[slot] and Looks.fits(slot, item.type) and #offers(looks, slot, item.type) > 1 then
 			table.insert(tabs, slot)
 		end
 	end
 	if not table.find(tabs, lookTab) then
 		lookTab = "paint"
 	end
-	local wide = (INNER - (#tabs - 1) * 4) / #tabs
+	-- (in one row, or two of four)
+	local across = if #tabs > 6 then 4 else #tabs
+	local wide = (INNER - (across - 1) * 4) / across
+	local under = math.ceil(#tabs / across) * 34 - 4
 	for i, tab in tabs do
 		local on = tab == lookTab
 		local button = Theme.button({
 			Name = `Tab_{tab}`,
-			Text = TAB_NAMES[tab],
+			Text = if tab == "plate" and car.class == "craft" then "Name" else TAB_NAMES[tab],
 			TextSize = 13,
 			Size = UDim2.fromOffset(wide, 30),
-			Position = UDim2.fromOffset((i - 1) * (wide + 4), 0),
+			Position = UDim2.fromOffset(((i - 1) % across) * (wide + 4), ((i - 1) // across) * 34),
 			BackgroundColor3 = if on then C.Accent else C.PanelRaised,
 			TextColor3 = if on then C.OnAccent else C.Text,
 			Parent = extras,
 		})
 		button.Activated:Connect(function()
-			lookTab, tryLook, tryPaint = tab, nil, nil
+			lookTab, tryLook, tryPaint, typed, scrolled = tab, nil, nil, nil, 0
 			setStatus("")
 			paint()
 		end)
@@ -341,35 +453,53 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 	local note = Theme.label({ Name = "Note", TextSize = 13, TextColor3 = C.TextDim, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 268), Parent = extras })
 
 	if lookTab == "paint" then
-		paintColors(view, car, 46)
+		paintColors(view, car, under + 16)
 		local pick = tryPaint
+		local price, money = if body then Config.BodyShop.PaintPrice else view.paintPrice, if body then "dirty" else "clean"
 		note.Text = "Police who saw it in the old color won't know it in the new one."
 		if not pick then
 			setAction("Tap a color to see it", false)
-		elseif view.clean < view.paintPrice then
-			setAction(`Paint costs {Theme.money(view.paintPrice)} clean`, false)
+		elseif (if body then view.dirty else view.clean) < price then
+			setAction(`Paint costs {Theme.money(price)} {money}`, false)
 		else
-			setAction(`Paint it · {Theme.money(view.paintPrice)}`, true, function()
+			setAction(`Paint it · {Theme.money(price)}`, true, function()
 				attempt(function()
-					return buyPaint:InvokeServer(pick, car.type)
+					return (if body then bodyPaint else buyPaint):InvokeServer(pick, car.type)
 				end, function()
 					tryPaint = nil
-					HudController.notify("cash", "New paint", `-{Theme.money(view.paintPrice)} clean. Your {car.type} comes in it next time you bring it out.`, 5)
+					HudController.notify("cash", "New paint", `-{Theme.money(price)} {money}. Your {car.type} comes in it next time you bring it out.`, 5)
 					return "Painted, for next time you bring it out"
 				end)
 			end)
 		end
 		return
+	elseif lookTab == "plate" then
+		paintPlate(view, item, car, under + 16, note)
+		return
 	end
 	local l = looks :: LooksView
 	local on = Looks.on(l.worn[item.type], lookTab)
 	local chosen = Looks.get(tryLook) or on
+	local offered = offers(l, lookTab, item.type)
+	local list = Theme.new("ScrollingFrame", {
+		Name = "List",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(-3, under + 8),
+		Size = UDim2.fromOffset(INNER + 14, 264 - under),
+		CanvasSize = UDim2.fromOffset(0, math.ceil(#offered / 2) * 49 + 2),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = C.TextDim,
+		Parent = extras,
+	}) :: ScrollingFrame
+	list.CanvasPosition = Vector2.new(0, scrolled)
+	list:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		scrolled = list.CanvasPosition.Y
+	end)
 	local cell = (INNER - 8) / 2
 	local i = 0
-	for _, look in Looks.List do
-		if look.slot ~= lookTab then
-			continue
-		end
+	for _, look in offered do
 		local mine = l.unlocked[look.id]
 		local feat = Feats.forLook(look.id)
 		local picked = chosen == look
@@ -377,14 +507,28 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 			Name = look.id,
 			Text = "",
 			Size = UDim2.fromOffset(cell, 42),
-			Position = UDim2.fromOffset((i % 2) * (cell + 8), 42 + (i // 2) * 49),
+			Position = UDim2.fromOffset(3 + (i % 2) * (cell + 8), 3 + (i // 2) * 49),
 			BackgroundColor3 = if picked then C.Accent else C.PanelRaised,
-			Parent = extras,
+			Parent = list,
 		})
 		i += 1
 		local left = 10
 		if look.color then
-			Theme.new("Frame", { BackgroundColor3 = look.color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(16, 16), Parent = tile }, { Theme.corner(8), Theme.ink(2) })
+			local dot = Theme.new("Frame", { BackgroundColor3 = look.color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(16, 16), Parent = tile }, { Theme.corner(8), Theme.ink(2) })
+			local other = look.second or look.pulse
+			if other or look.cycle then
+				-- (both its colors, or all of them)
+				dot.BackgroundColor3 = Color3.new(1, 1, 1)
+				local keys = {}
+				if look.cycle then
+					for k = 0, 6 do
+						table.insert(keys, ColorSequenceKeypoint.new(k / 6, Color3.fromHSV(k / 6 % 1, 0.7, 1)))
+					end
+				else
+					keys = { ColorSequenceKeypoint.new(0, look.color), ColorSequenceKeypoint.new(0.49, look.color), ColorSequenceKeypoint.new(0.51, other :: Color3), ColorSequenceKeypoint.new(1, other :: Color3) }
+				end
+				Theme.new("UIGradient", { Color = ColorSequence.new(keys), Parent = dot })
+			end
 			left = 34
 		end
 		Theme.label({ Text = look.name, TextSize = 14, TextColor3 = if picked then C.OnAccent else C.Text, Size = UDim2.new(1, -left - 6, 0, 18), Position = UDim2.fromOffset(left, 4), Parent = tile })
@@ -411,17 +555,17 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 	end
 	local feat = Feats.forLook(chosen.id)
 	local mine = l.unlocked[chosen.id]
-	note.Text = if not mine and feat then `{feat.text} to earn it. It's never sold.` else "Just for looks. Once it's yours, it goes on every car you own."
+	note.Text = if not mine and feat then `{feat.text} to earn it. It's never sold.` elseif lookTab == "flame" then "Shows on a boost, and when you lift off the gas at speed." elseif lookTab == "smoke" then (if car.class == "craft" then "Trails off the wingtips whenever you bank." else "Off the back tires whenever they slide.") elseif body then "Just for looks. Once it's yours, it goes on everything you own that takes it." else "Just for looks. Once it's yours, it goes on every car you own."
 	if chosen == on then
 		setAction("It's on", false)
 	elseif not mine and not chosen.price then
 		setAction("Not yours yet", false)
-	elseif not mine and view.clean < chosen.price :: number then
-		setAction(`{Theme.money(chosen.price :: number)} · {Theme.money(chosen.price :: number - view.clean)} short`, false)
+	elseif not mine and (if body then view.dirty else view.clean) < chosen.price :: number then
+		setAction(`{Theme.money(chosen.price :: number)} · {Theme.money(chosen.price :: number - (if body then view.dirty else view.clean))} short`, false)
 	else
 		setAction(if mine then "Put it on" else `Buy · {Theme.money(chosen.price :: number)}`, true, function()
 			attempt(function()
-				return setLook:InvokeServer(item.type, chosen.id, if mine then nil else chosen.price)
+				return (if body then bodyLook else setLook):InvokeServer(item.type, chosen.id, if mine then nil else chosen.price)
 			end, function()
 				tryLook = nil
 				return if mine then "It's on" else `{chosen.name} is yours, and on your {item.type}`
@@ -731,6 +875,14 @@ local function listItems(view: DealerView): { Item }
 		end
 		return list
 	end
+	if mode == "body" then
+		for _, c in view.craft or {} do
+			if c.owned then
+				local car: CarView = { type = c.type, price = c.price, owned = true, boost = false, class = "craft", paint = c.paint, color = c.color }
+				table.insert(list, { type = c.type, tag = "Yours", blurb = "Paint, wraps, glass and a name on the side.", mods = {}, car = car })
+			end
+		end
+	end
 	local here = view.shop or Config.Dealership.DefaultShop
 	for _, car in view.cars do
 		-- (v0.10 a showroom sells only its own cars: Pinehaven Motors, or Joule Exotics' supercars)
@@ -741,10 +893,15 @@ local function listItems(view: DealerView): { Item }
 				mods.boost = true
 			end
 			local fitted = fittedLine(mods)
-			table.insert(list, {
+			-- (cars before craft)
+			local at = #list + 1
+			while mode == "body" and at > 1 and (list[at - 1].car :: CarView).class == "craft" do
+				at -= 1
+			end
+			table.insert(list, at, {
 				type = car.type,
 				tag = if mode == "dealer" and car.owned then "Yours" elseif car.class == "supercar" then "Supercar" elseif car.class == "bike" then "Two wheels" elseif car.type == "Van" then "Hauler" else "Everyday",
-				blurb = if mode ~= "dealer" and fitted ~= "" then fitted else (car.blurb or ""),
+				blurb = if mode == "body" then "Looks you won't find at a showroom. Dirty cash only." elseif mode ~= "dealer" and fitted ~= "" then fitted else (car.blurb or ""),
 				-- a new one comes stock
 				mods = if mode == "dealer" then {} else mods,
 				car = car,
@@ -770,14 +927,14 @@ paint = function()
 	tagChip.Text = string.upper(item.tag)
 	tagChip.TextColor3 = if item.tag == "Yours" then C.Cash else C.TextDim
 	blurbLabel.Text = item.blurb
-	local dirty = mode == "garage" or mode == "guns"
+	local dirty = mode == "garage" or mode == "guns" or mode == "body"
 	wallet.Text = if dirty then `{Theme.money(view.dirty)} dirty` else `{Theme.money(view.clean)} clean`
 	wallet.TextColor3 = if dirty then C.HeatLow else C.Cash
 	for _, arrow in arrows do
 		arrow.Visible = #items > 1
 	end
 	-- (a car they own shows its looks where the stats go)
-	local dressing = mode == "dealer" and item.car ~= nil and item.car.owned
+	local dressing = (mode == "dealer" or mode == "body") and item.car ~= nil and item.car.owned
 	statsPane.Visible = not dressing
 	extras.Position = UDim2.fromOffset(0, if dressing then 106 else 308)
 	extras.Size = UDim2.new(1, 0, 0, if dressing then 306 else 118)
@@ -797,7 +954,7 @@ paint = function()
 	else
 		paintBuying(view, item)
 	end
-	ShowroomStage.dress(carColor(view, item), (if tryMod == "aero" then item.mods.aero ~= true else item.mods.aero == true), if item.car then wornNow(item) else nil)
+	dressStage(view, item)
 end
 
 local function show(at: number, from: number)
@@ -807,6 +964,7 @@ local function show(at: number, from: number)
 	end
 	index = (at - 1) % #items + 1
 	tryMod, tryLook, tryPaint, tryFinish = nil, nil, nil, nil
+	typed, scrolled = nil, 0
 	setStatus("")
 	local item = items[index]
 	if item.gun then
@@ -814,7 +972,7 @@ local function show(at: number, from: number)
 		paint()
 		return
 	end
-	ShowroomStage.show(item.type, carColor(view, item), item.mods.aero == true, from, if item.car then wornNow(item) else nil)
+	ShowroomStage.show(item.type, carColor(view, item), item.mods.aero == true, from, if item.car then wornNow(item) else nil, wordsNow(item))
 	paint()
 end
 
@@ -951,11 +1109,13 @@ function DealerController.open(which: Mode, at: BasePart?)
 	latest, items, index = nil, {}, 1
 	tryPaint, tryMod, tryLook, lookTab = nil, nil, nil, "paint"
 	tryFinish, gunsView = nil, nil
+	typed, scrolled = nil, 0
 	local shop = at and (at:GetAttribute("Shop") :: string?)
 	local lot = at and (at:GetAttribute("Lot") :: string?)
 	shopLabel.Text = string.upper(
 		if which == "garage" then "Auto repair"
 			elseif which == "guns" then Config.GunShop.Name
+			elseif which == "body" then Config.BodyShop.Name
 			elseif which == "craft" then lot or "Office"
 			elseif which == "kiosk" then lot or "Parking"
 			else shop or Config.Dealership.DefaultShop
@@ -967,9 +1127,9 @@ function DealerController.open(which: Mode, at: BasePart?)
 	clearExtras()
 	setAction("...", false)
 	setStatus("")
-	hint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Right stick to turn it" elseif which == "guns" then "Swipe for the next, drag to turn it" else "Drag to turn it"
+	hint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Right stick to turn it" elseif which == "guns" or which == "body" then "Swipe for the next, drag to turn it" else "Drag to turn it"
 	putBack = clearScreen()
-	height = if which == "dealer" or which == "garage" or which == "guns" then TALL else SHORT
+	height = if which == "dealer" or which == "garage" or which == "guns" or which == "body" then TALL else SHORT
 	panel.Size = UDim2.fromOffset(WIDTH, height)
 	extras.Visible = height == TALL
 	layout()
@@ -977,7 +1137,7 @@ function DealerController.open(which: Mode, at: BasePart?)
 	local exotics = shop ~= nil and shop ~= Config.Dealership.DefaultShop
 	ShowroomStage.open({
 		accent = ACCENT[if which == "dealer" and exotics then "exotics" else which],
-		den = which == "guns",
+		den = which == "guns" or which == "body",
 		water = which == "craft" and at ~= nil and at:GetAttribute("VehicleType") == "Boat",
 	})
 	task.spawn(refresh)
@@ -1098,9 +1258,9 @@ local function buildStageControls()
 	end)
 	UserInputService.InputEnded:Connect(function(input)
 		if input == dragging or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			-- a quick flick across goes to the next gun (a slower drag turned it)
+			-- a quick flick across goes to the next gun, or car at the body shop (a slower drag turned it)
 			local flick = last - began
-			if dragging and mode == "guns" and os.clock() - beganAt < 0.45 and math.abs(flick.X) > 60 and math.abs(flick.X) > math.abs(flick.Y) * 2 then
+			if dragging and (mode == "guns" or mode == "body") and os.clock() - beganAt < 0.45 and math.abs(flick.X) > 60 and math.abs(flick.X) > math.abs(flick.Y) * 2 then
 				turnTo(if flick.X < 0 then 1 else -1)
 			end
 			dragging = nil
@@ -1201,6 +1361,7 @@ local TAG_OF: { [string]: string } = {
 	craft = Config.Tags.CraftDealer,
 	kiosk = Config.Tags.CarKiosk,
 	guns = Config.Tags.GunCounter,
+	body = Config.Tags.BodyCounter,
 }
 
 -- Anything that happens to the player while they look puts them back in the street.
@@ -1250,7 +1411,8 @@ function DealerController.init()
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input)
-		local run = if mode then KEYS[input.KeyCode] else nil
+		-- (not while a plate's being typed)
+		local run = if mode and not UserInputService:GetFocusedTextBox() then KEYS[input.KeyCode] else nil
 		if run then
 			run()
 		end

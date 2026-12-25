@@ -59,6 +59,9 @@ export type CraftView = {
 	rankOk: boolean,
 	wrecked: boolean,
 	repairPrice: number,
+	-- (paint as in CarView)
+	paint: number,
+	color: Color3,
 }
 -- (v0.10 shop: the counter the player is standing at, if any)
 export type DealerView = {
@@ -244,6 +247,8 @@ function DealershipService.view(player: Player): DealerView
 				rankOk = rankOk,
 				wrecked = DealershipService.isWrecked(player, vehicleType),
 				repairPrice = deal.Repair,
+				paint = DealershipService.paintOf(player, vehicleType),
+				color = DealershipService.colorFor(player, vehicleType),
 			})
 		end
 	end
@@ -308,15 +313,16 @@ function DealershipService.buyCar(player: Player, carType: unknown): (boolean, s
 	return true, nil
 end
 
--- Paints the player's cars of a type they own.
-function DealershipService.buyPaint(player: Player, index: unknown, carType: unknown): (boolean, string?)
+-- Paints the player's cars of a type they own. `dirtyPrice`: at the body shop (BodyShopService), which
+-- takes dirty cash and does boats and planes too.
+function DealershipService.buyPaint(player: Player, index: unknown, carType: unknown, dirtyPrice: number?): (boolean, string?)
 	if player:GetAttribute("Jailed") then
 		return false, "Not from a jail cell"
 	end
 	if typeof(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #Palette.CarColors then
 		return false, "Bad request"
 	end
-	if typeof(carType) ~= "string" or DealershipService.isCraft(carType) or not DealershipService.owns(player, carType) then
+	if typeof(carType) ~= "string" or (DealershipService.isCraft(carType) and not dirtyPrice) or not DealershipService.owns(player, carType) then
 		return false, "You don't own that one"
 	end
 	if DealershipService.paintOf(player, carType) == index then
@@ -326,7 +332,11 @@ function DealershipService.buyPaint(player: Player, index: unknown, carType: unk
 	if err then
 		return false, err
 	end
-	if not EconomyService.spend(player, "clean", DEALER.PaintPrice, "dealership") then
+	if dirtyPrice then
+		if not EconomyService.spend(player, "dirty", dirtyPrice, "bodyShop") then
+			return false, "Not enough dirty cash"
+		end
+	elseif not EconomyService.spend(player, "clean", DEALER.PaintPrice, "dealership") then
 		return false, "Not enough clean money. Deposit some at the bank."
 	end
 	(PlayerDataService.get(player) :: PlayerDataService.Data).paints[carType] = index

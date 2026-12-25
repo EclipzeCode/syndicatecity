@@ -1161,6 +1161,7 @@ local Config = {
 			HideoutDoor = 35,
 			DealerCounter = 60,
 			GunCounter = 60,
+			BodyCounter = 50,
 			CraftDealer = 45,
 			ChopShop = 35,
 			VendorSpot = 28,
@@ -1291,6 +1292,19 @@ local Config = {
 		-- a target takes this much before it goes down, and is back up after DownSeconds
 		TargetHealth = 100,
 		DownSeconds = 2.2,
+	},
+
+	-- Slackwater's body shop (server: BodyShopService): looks sold nowhere else (Shared/Looks, the ones
+	-- with shop = "body") and paint, for dirty cash, on cars, boats and planes alike
+	BodyShop = {
+		Name = "Midnight Body Shop",
+		Reach = 16,
+		Cooldown = 0.5,
+		PaintPrice = 2000,
+		-- a plate: how long it can be, on a car and on a boat or plane, and how long between changes
+		PlateLength = 7,
+		NameLength = 12,
+		PlateSeconds = 60,
 	},
 
 	-- player saves (server: Services/PlayerDataService)
@@ -2564,6 +2578,8 @@ local Config = {
 		-- Dead Reckoning Arms in Slackwater (GunShopService): its counter, and the range behind it: the
 		-- box it all happens in, the mats to shoot from (facing down the lane) and the targets
 		GunCounter = "GunCounter",
+		-- Midnight Body Shop's counter, in Slackwater too (BodyShopService)
+		BodyCounter = "BodyCounter",
 		RangeArea = "RangeArea",
 		RangeLane = "RangeLane",
 		RangeTarget = "RangeTarget",

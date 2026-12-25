@@ -529,6 +529,8 @@ function Slackwater.build(map: Instance, kit): Instance
 		{ 22, -6, 10.4, 3.7, 3 },
 		{ 15.2, 12, 0.5, 12, 16 },
 	}, { { -18, 11, -9, 30 }, { 4, 11, -9, 30 }, { -18, 11, 9, 30 }, { 4, 11, 9, 30 }, { 22, 10, -8 } }, { Vector3.new(-7, 15.7, -22.05), Vector2.new(32, 3.4), "MIDNIGHT BODY SHOP", rgb(150, 224, 255) })
+	-- (in front of its desk; like the gun shop's, it's there before the model is)
+	kit.counter(town, "Midnight Body Shop", "BodyCounter", facing(3473, TOP, 1200, WEST) * Vector3.new(20.5, 0.28, -11), "Browse", rgb(120, 220, 255))
 	shop("Bar", "SlackBar", facing(3462, TOP, 1262, WEST), 38, 34, 12, { { 9, 6.4, 9.2 } }, {
 		{ 11.4, 5, 3.6, 4.2, 19.6 }, -- the bar, and the shelves behind it
 		{ 17.6, 5, 1.8, 11, 19.4 },

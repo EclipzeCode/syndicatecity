@@ -171,8 +171,15 @@ local function buildTrail(fx: CarFx)
 	end
 end
 
--- What a car's looks need done here: its underglow lit while it's near, and a pearl finish turning
--- with the way it's seen.
+-- Tires' smoke on pavement, in the color a car's wearing (Shared/Looks).
+local function slideLook(fx: CarFx): SurfaceLook
+	local look = Looks.get(fx.car:GetAttribute("Smoke"))
+	local color = look and Looks.colorAt(look, workspace:GetServerTimeNow())
+	return if color then { dust = color, track = LOOKS.slide.track, rate = 52, size = 6 } else LOOKS.slide
+end
+
+-- What a car's looks need done here: its underglow lit while it's near (and moving, if it's one that
+-- does), and a pearl finish turning with the way it's seen.
 local function paintLooks(fx: CarFx, eye: Vector3)
 	local body = fx.car:FindFirstChild("Body")
 	if not body or not body:IsA("BasePart") then
@@ -185,11 +192,18 @@ local function paintLooks(fx: CarFx, eye: Vector3)
 	end
 	if want ~= fx.glow then
 		local tire = (fx.car:FindFirstChild("WheelFL") or fx.car:FindFirstChild("WheelF")) :: BasePart?
-		if want and not tire then
+		local boat = fx.car:GetAttribute("VehicleType") == "Boat"
+		if want and not tire and not boat then
 			return
 		end
 		fx.glow = want
-		Looks.glow(body, if tire then body.CFrame:PointToObjectSpace(tire.Position).Y * -1 + tire.Size.Y / 2 else 2, want)
+		-- (a boat's lights the water round it)
+		local ground = if tire then body.CFrame:PointToObjectSpace(tire.Position).Y * -1 + tire.Size.Y / 2 elseif boat then body.CFrame:PointToObjectSpace(fx.chassis.Position).Y * -1 else 2
+		Looks.glow(body, ground, want)
+	end
+	local look = Looks.get(fx.glow)
+	if look and (look.pulse or look.cycle) then
+		Looks.glowColor(body, Looks.colorAt(look, workspace:GetServerTimeNow()) :: Color3)
 	end
 	local paint = fx.car:GetAttribute("Paint")
 	if fx.car:GetAttribute("Finish") == "finish.pearl" and typeof(paint) == "Color3" and offset.Magnitude > 1 then
@@ -368,7 +382,7 @@ local function update(dt: number)
 			local result = workspace:Raycast(cf.Position, -cf.UpVector * 8, rayParams)
 			fx.surface = if result then VehiclePhysics.surfaceOf(result) else "air"
 			local sliding = math.abs(velocity:Dot(cf.RightVector)) > SMOKE_SPEED and fx.surface ~= "air"
-			setTrail(fx, LOOKS[fx.surface] or (if sliding then LOOKS.slide else nil), if sliding then velocity.Magnitude else math.abs(forwardSpeed))
+			setTrail(fx, LOOKS[fx.surface] or (if sliding then slideLook(fx) else nil), if sliding then velocity.Magnitude else math.abs(forwardSpeed))
 			paintLooks(fx, eye)
 		end
 	end

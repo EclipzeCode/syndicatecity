@@ -150,6 +150,8 @@ local function applyMeshes(model: Model, chassis: BasePart, template: Model, col
 		p.CFrame = chassis.CFrame * source.CFrame
 		if p.Name == "Body" then
 			p.Color = color
+			-- (what goes on it later is measured from the chassis: Shared/Looks)
+			p:SetAttribute("Centre", p.CFrame:Inverse() * chassis.CFrame)
 		end
 		if isWheelPart(p.Name) then
 			-- car wheels are named ...FL / FR / RL / RR; the plane's are GearWheelN (nose), L and R

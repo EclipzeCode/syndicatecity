@@ -4020,6 +4020,8 @@ local RivalTests = require(script.Parent.ServerTestsRivals)({ check = check, tel
 -- later parts, by the name that runs them on their own ("rook tests"): ruleTests and liveTests, each
 -- leaving the player as it found them
 local MORE: { [string]: any } = {
+	-- car looks and the body shop (Debug:Invoke("looks tests"))
+	looks = LooksTests,
 	chapter = require(script.Parent.ServerTestsChapters)({ check = check, teleport = teleport, waitFor = waitFor }),
 	scene = require(script.Parent.ServerTestsScenes)({ check = check, teleport = teleport, waitFor = waitFor }),
 	places = require(script.Parent.ServerTestsPlaces)({ check = check, teleport = teleport, waitFor = waitFor }),
@@ -4270,7 +4272,6 @@ return function(services, mode: string?)
 		end
 	end
 	FeatTests.ruleTests()
-	LooksTests.ruleTests()
 	HeistTests.ruleTests()
 	reputationRuleTests()
 	paymentRuleTests()
@@ -4387,8 +4388,6 @@ return function(services, mode: string?)
 		ok, err = pcall(FeatTests.liveTests, services, player)
 		check("feat tests ran", ok, err)
 		services.JobService.debugFail(player)
-		ok, err = pcall(LooksTests.liveTests, services, player)
-		check("looks tests ran", ok, err)
 		ok, err = pcall(HeistTests.liveTests, services, player)
 		check("heist tests ran", ok, err)
 		services.HeistService.debugMinCrew(nil)

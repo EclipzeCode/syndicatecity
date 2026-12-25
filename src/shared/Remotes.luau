@@ -35,6 +35,10 @@ local FUNCTIONS = {
 	"BuyCar", -- (carType: string) -> (ok: boolean, err: string?)
 	"GetLooks", -- () -> LooksView (LooksService: which looks are theirs and what their cars have on)
 	"SetLook", -- (carType: string, look id, price: number?) -> ok, why not (buys it first if it isn't theirs)
+	-- the body shop (server: BodyShopService)
+	"BodyLook", -- (vehicleType: string, look id, price: number?) -> ok, why not (buys it first if it isn't theirs)
+	"BodyPaint", -- (index: number, vehicleType: string) -> (ok: boolean, err: string?)
+	"SetPlate", -- (vehicleType: string, text: string, price: number?) -> (ok: boolean, err: string?)
 	"BuyPaint", -- (index: number, carType: string) -> (ok: boolean, err: string?)
 	"BuyMod", -- (carType: string, mod: string) -> (ok: boolean, err: string?)  at the back-lot garage
 	-- the gun shop (server: GunShopService); a gun is a Shared/Weapons id
