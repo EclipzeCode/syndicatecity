@@ -45,6 +45,7 @@ local CarKiosks = require(script.Parent.CarKiosks)
 local Airfield = require(script.Parent.Airfield)
 local TimberCove = require(script.Parent.TimberCove)
 local Justice = require(script.Parent.Justice)
+local Slackwater = require(script.Parent.Slackwater)
 local PinehavenDetail = require(script.Parent.PinehavenDetail)
 local Interiors = require(script.Parent.Interiors)
 local Farmstead = require(script.Parent.Farmstead)
@@ -385,6 +386,7 @@ local function defineRoads()
 	Airfield.roads(plan)
 	TimberCove.roads(plan)
 	Justice.roads(plan)
+	Slackwater.roads(plan)
 end
 
 -- Where roads of different kinds meet, their ends overlap (each piece runs a little past its
@@ -3336,7 +3338,7 @@ local function buildGpsAreas(map: Instance)
 		end
 	end
 	-- the towns' names, for the map
-	for _, city in { { "Syndicate City", Vector3.new(0, 0, -240) }, { "Pinehaven", PINEHAVEN_CENTER }, { "Joule Junction", JouleJunction.CENTER }, { "Timber Cove", TimberCove.CENTER } } do
+	for _, city in { { "Syndicate City", Vector3.new(0, 0, -240) }, { "Pinehaven", PINEHAVEN_CENTER }, { "Joule Junction", JouleJunction.CENTER }, { "Timber Cove", TimberCove.CENTER }, { "Slackwater", Slackwater.CENTER } } do
 		local label = Instance.new("Vector3Value")
 		label.Name = city[1]
 		label.Value = city[2]
@@ -4486,6 +4488,15 @@ local MARINAS = {
 		office = Vector3.new(3452, SIDEWALK_TOP, -352),
 		officeFacing = Vector3.new(1, 0, 0),
 	},
+	{
+		lot = "Slackwater Moorings",
+		pad = Vector3.new(3925, -2, 1150),
+		jettyFrom = Vector3.new(3736, 0, 1150),
+		jettyTo = Vector3.new(3917, 0, 1150),
+		yaw = 0,
+		office = Vector3.new(3694, SIDEWALK_TOP, 1184),
+		officeFacing = Vector3.new(1, 0, 0),
+	},
 }
 local OFFICE_COLOR = { Boat = Color3.fromRGB(80, 200, 255), Plane = Color3.fromRGB(255, 190, 70) }
 
@@ -4924,6 +4935,23 @@ function MapBuilder.rebuildIronhold(): Instance
 	return Justice.build(map, builderKit())
 end
 
+-- Builds (or rebuilds) just Slackwater in the finished map; its roads come with rebuildRoads, and its
+-- moorings with buildWaterways.
+function MapBuilder.rebuildSlackwater()
+	local map = workspace:FindFirstChild("Map")
+	assert(map, "build the map first")
+	local old = map:FindFirstChild("Slackwater")
+	if old then
+		old:Destroy()
+	end
+	defineRoads()
+	-- (rounded on its own, so the rest of the map's corners aren't gone over again)
+	local town, holder = Slackwater.build(map, builderKit()), Instance.new("Folder")
+	town.Parent = holder
+	MapBuilder.roundCorners(holder)
+	town.Parent = map
+end
+
 -- v0.11 Rebuilds just the gas stations (Tools.GasStations) in the finished map, once their models
 -- are imported.
 function MapBuilder.rebuildGasStations(): string
@@ -5090,6 +5118,7 @@ function MapBuilder.build()
 	Landscape.materials()
 	Landscape.build(map, kit)
 	Farmstead.paint(kit.grassSlot)
+	Slackwater.build(map, kit)
 	buildDriveways(map)
 	Lanes.fix(map)
 	MapBuilder.roundCorners(map)

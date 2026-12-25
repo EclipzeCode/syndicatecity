@@ -37,6 +37,7 @@ local AREA_NAMES: { [string]: string } = {
 	CityBlocks = "City parking",
 	Industrial = "Industrial yard",
 	TimberCove = "Timber Cove parking",
+	Slackwater = "Slackwater parking",
 	Pinehaven = "Pinehaven parking",
 	JouleJunction = "Joule Junction parking",
 	Outskirts = "Roadside parking",

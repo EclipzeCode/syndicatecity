@@ -23,7 +23,7 @@ return function(helpers)
 		for _, zone in FuelZones.List do
 			kinds[zone.kind] = (kinds[zone.kind] or 0) + 1
 		end
-		check("somewhere for everything to fill up", kinds.car == 3 and kinds.plane == 2 and kinds.boat == 2)
+		check("somewhere for everything to fill up", kinds.car == 3 and kinds.plane == 2 and kinds.boat == 3)
 	end
 
 	local function liveTests(services, player)

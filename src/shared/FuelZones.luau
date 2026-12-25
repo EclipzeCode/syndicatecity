@@ -21,6 +21,7 @@ FuelZones.List = {
 	{ name = "Westwind Airfield", kind = "plane", at = Vector3.new(-2986, 0.5, 803), half = Vector2.new(30, 24) },
 	{ name = "Old Airstrip", kind = "plane", at = Vector3.new(2242, 0.5, 1415), half = Vector2.new(30, 24) },
 	{ name = "Harbor Moorings", kind = "boat", at = Vector3.new(3512, -8, -332), half = Vector2.new(24, 28) },
+	{ name = "Slackwater Moorings", kind = "boat", at = Vector3.new(3942, -8, 1150), half = Vector2.new(24, 28) },
 	{ name = "Riverside Marina", kind = "boat", at = Vector3.new(1188, -8, 700), half = Vector2.new(22, 30) },
 } :: { Zone }
 
