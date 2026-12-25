@@ -67,7 +67,7 @@ return function(helpers)
 		local across: { [string]: boolean } = {}
 		local sleepers = 0
 		for _, d in workspace:GetDescendants() do
-			if d.Name == "Sleeper" and d:IsA("BasePart") and d.Parent and d.Parent.Name == "SideTrack" then
+			if d.Name == "Sleeper" and d:IsA("BasePart") and d.Parent and (d.Parent.Name == "SideTrack" or d.Parent.Name == "RailTrack") then
 				sleepers += 1
 				for _, hit in workspace:GetPartBoundsInBox(d.CFrame + Vector3.new(0, 7, 0), Vector3.new(14, 14, 6), inTheWay) do
 					across[hit.Name] = true

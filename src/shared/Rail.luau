@@ -14,8 +14,10 @@ Rail.Length = Rail.To - Rail.From
 Rail.Speed = 42
 -- between runs, and before the first one
 Rail.Every, Rail.First = 11 * 60, 3 * 60
--- how long a tunnel mouth is: cars are only there between the two
+-- cars are only there between half this from each end: deep in the tunnels
 Rail.Mouth = 48
+-- and the tunnels open this far in from each end
+Rail.Portal = 84
 Rail.CarLong, Rail.CarWide, Rail.CarHigh, Rail.Gap = 34, 9, 12.6, 3
 -- the load's in the last one, which has no way up: get on further along and walk the roofs
 Rail.Cars = {
@@ -98,6 +100,12 @@ function Rail.isOut(along: number): boolean
 	return along > Rail.Mouth / 2 and along < Rail.Length - Rail.Mouth / 2
 end
 
+-- Whether a car there is clear of the tunnels altogether, so there's room to get on it.
+function Rail.isClear(along: number): boolean
+	local from = Rail.Portal + Rail.CarLong / 2
+	return along > from and along < Rail.Length - from - 36
+end
+
 -- How long the whole of it takes to go by.
 Rail.Seconds = (Rail.Length + #Rail.Cars * (Rail.CarLong + Rail.Gap)) / Rail.Speed
 
@@ -125,7 +133,7 @@ function Rail.canCut(now: number, start: number, cut: number): boolean
 			return false
 		end
 	end
-	return cut == 0 and along > Rail.Mouth and along < Rail.Length - 250
+	return cut == 0 and Rail.isClear(along) and along < Rail.Length - 250
 end
 
 return Rail

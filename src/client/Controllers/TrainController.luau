@@ -166,6 +166,14 @@ local function step()
 				if inside then
 					carried = true
 					root.CFrame = at * inside
+					-- (there's no room for anyone on the roof in the tunnel)
+					local mouth = Rail.Length - Rail.Portal - 46
+					if along - inside.Z > mouth then
+						root.CFrame = Rail.at(mouth) * CFrame.new(13, 3, 0)
+						root.AssemblyLinearVelocity = Vector3.zero
+						carried = false
+						HudController.notify("info", "The freight train", "You hopped off just before the tunnel", 4)
+					end
 				end
 			end
 		elseif before then
@@ -179,7 +187,7 @@ local function step()
 	-- (it comes to them: no jumping on while they're up there)
 	for _, car in cars do
 		if car.prompt then
-			car.prompt.Enabled = not carried
+			car.prompt.Enabled = not carried and Rail.isClear(Rail.along(car.index, now, start, cut))
 		end
 	end
 	if coupling then

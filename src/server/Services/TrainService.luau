@@ -178,7 +178,7 @@ function TrainService.act(player: Player, what: unknown, index: unknown): (boole
 			return false, "There's no way up there"
 		end
 		local along = Rail.along(index :: number, clock, start, cut)
-		if not Rail.isOut(along) or (Rail.at(along).Position - root.Position).Magnitude > JUMP_REACH then
+		if not Rail.isClear(along) or (Rail.at(along).Position - root.Position).Magnitude > JUMP_REACH then
 			return false, "Get alongside it"
 		elseif player:GetAttribute("HasCargo") then
 			return false, "Not with a load to look after"

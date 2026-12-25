@@ -153,7 +153,7 @@ for _, name in { "CactusTall", "CactusYoung", "CactusPear", "CactusBarrel", "Des
 	WILD[name] = true
 end
 -- ...but these are solid throughout: clipped hedges stand like a wall, and a dune is a hill
-local FIRM: { [string]: boolean } = { HedgeRow = true, Hedgerow = true, JouleTopiary = true, SandDuneA = true, SandDuneB = true, SideTrack = true, SideMouth = true, SideDoorway = true, SideRaft = true, SidePlane = true, SideCrate = true, SideCart = true, SideVaultDoor = true }
+local FIRM: { [string]: boolean } = { HedgeRow = true, Hedgerow = true, JouleTopiary = true, SandDuneA = true, SandDuneB = true, SideTrack = true, SideMouth = true, RailTrack = true, RailPortal = true, RailTunnel = true, SideDoorway = true, SideRaft = true, SidePlane = true, SideCrate = true, SideCart = true, SideVaultDoor = true }
 
 local function assetsFolder(): Folder
 	local assets = ServerStorage:FindFirstChild("Assets") :: Folder?

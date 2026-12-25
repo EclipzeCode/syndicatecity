@@ -4,11 +4,13 @@
 -- until then. Everything stands on the ground with its front toward -Z.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 
 local Rail = require(ReplicatedStorage.Shared.Rail)
 local Routes = require(ReplicatedStorage.Shared.Routes)
 local PropKit = require(script.Parent.PropKit)
+local RailEnds = require(script.Parent.RailEnds)
 local StreetProps = require(script.Parent.StreetProps)
 
 local rgb = Color3.fromRGB
@@ -46,15 +48,6 @@ local PLAIN: { [string]: (Model) -> () } = {
 		for _, s in { -1, 1 } do
 			part(m, "Rail", Vector3.new(0.4, 0.5, 40), CFrame.new(s * 2.6, 0.35, 0), STEEL)
 		end
-	end,
-	SideMouth = function(m)
-		for _, s in { -1, 1 } do
-			part(m, "Rock", Vector3.new(13, 23, 47), CFrame.new(s * 13, 10, 0.5), ROCK)
-			part(m, "Stone", Vector3.new(2.6, 18, 2), CFrame.new(s * 7.6, 8, -24), rgb(186, 180, 170))
-		end
-		part(m, "Rock", Vector3.new(26, 5, 47), CFrame.new(0, 19, 0.5), ROCK)
-		part(m, "Stone", Vector3.new(18, 2.6, 2), CFrame.new(0, 17.6, -24), rgb(186, 180, 170))
-		part(m, "Rock", Vector3.new(13, 18, 1), CFrame.new(0, 7.8, 23), ROCK)
 	end,
 	SideEngine = function(m)
 		bogies(m)
@@ -157,10 +150,19 @@ local put = SideProps.put
 
 local LENGTH = 40
 
+-- The remade model of something of the railway's (art/blender/rail.py), if it's been imported.
+local function newest(name: string): string
+	local remade = string.gsub(name, "^Side", "Rail")
+	local assets = ServerStorage:FindFirstChild("Assets")
+	local category = assets and assets:FindFirstChild("Environment")
+	return if category and category:FindFirstChild(remade) then remade else name
+end
+
 -- The whole line: track in short pieces (so far-off ones needn't be there), and a tunnel at each end.
 function SideProps.railway(parent: Instance)
-	local along = 0
-	while along < Rail.Length do
+	-- (it ends in the dark at the back of the tunnels)
+	local along = Rail.Portal - 44
+	while along < Rail.Length - Rail.Portal + 44 do
 		-- (each piece reaches from one point on the line to the next, `LENGTH` away in a straight line)
 		local from = Rail.at(along).Position
 		local step = LENGTH
@@ -168,7 +170,7 @@ function SideProps.railway(parent: Instance)
 			step *= LENGTH / (Rail.at(along + step).Position - from).Magnitude
 		end
 		local to = Rail.at(along + step).Position
-		local track = put(parent, "SideTrack", CFrame.lookAt((from + to) / 2, to))
+		local track = put(parent, newest("SideTrack"), CFrame.lookAt((from + to) / 2, to))
 		for _, p in track:GetChildren() do
 			if p:IsA("BasePart") then
 				-- (only the bank's solid, so wheels don't catch on the rails)
@@ -179,13 +181,7 @@ function SideProps.railway(parent: Instance)
 		end
 		along += step
 	end
-	for _, last in { false, true } do
-		local at = Rail.at(if last then Rail.Length - Rail.Mouth / 2 else Rail.Mouth / 2)
-		local look = if last then -at.LookVector else at.LookVector
-		local mouth = put(parent, "SideMouth", CFrame.lookAlong(at.Position, look))
-		local curtain = part(mouth, "Curtain", Vector3.new(13.4, 18, 0.6), CFrame.lookAlong(at.Position, look) * CFrame.new(0, 7.8, -17), rgb(8, 8, 12))
-		curtain.CastShadow = false
-	end
+	RailEnds.build(parent)
 end
 
 -- Where the line goes over a road: a flat bit to drive over with a slope up to it on each side, and on
@@ -277,7 +273,7 @@ local CARS: { [string]: string } = { engine = "SideEngine", tank = "SideTank", b
 
 -- One of the train's cars, its wheels on the track at `at` and its front along it.
 function SideProps.car(parent: Instance, kind: string, at: CFrame): Model
-	local car = put(parent, CARS[kind], at)
+	local car = put(parent, newest(CARS[kind]), at)
 	-- (what's solid is a plain block with a flat roof: easier to stand on, and to get out of the way of)
 	for _, p in car:GetChildren() do
 		if p:IsA("BasePart") then

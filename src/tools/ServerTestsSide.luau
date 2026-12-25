@@ -32,6 +32,8 @@ return function(helpers)
 		check("and the others don't", Rail.along(2, 60, 0, cut) == Rail.along(2, 60, 0, 0))
 		check("it can be let go once it's out", not Rail.canCut(2, 0, 0) and Rail.canCut(30, 0, 0) and not Rail.canCut(30, 0, 20))
 		check("but not into the tunnel", not Rail.canCut(Rail.Length / Rail.Speed, 0, 0))
+		check("trains come and go deep in the tunnels", Rail.Portal - Rail.Mouth / 2 - Rail.CarLong / 2 > 40)
+		check("nobody gets on in one", not Rail.isClear(Rail.Portal) and Rail.isClear(400) and not Rail.isClear(Rail.Length - Rail.Portal))
 		local crossing = Rail.Crossings[1]
 		local over = (crossing.x - Rail.From) / Rail.Speed
 		check("a crossing shuts in good time and opens after", not Rail.isClosed(crossing, over, 0, 0) and Rail.isClosed(crossing, 100 + over - 4, 100, 0) and Rail.isClosed(crossing, 100 + over + 2, 100, 0) and not Rail.isClosed(crossing, 100 + over + 14, 100, 0))
