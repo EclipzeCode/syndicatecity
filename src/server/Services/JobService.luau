@@ -419,8 +419,8 @@ local function pickTier(kind: JobKinds.Kind): Tier?
 end
 
 -- Deals a new contract (of `forceKind`, a Config.Jobs.Kinds id, if given; tests), or nil if
--- there are no routes for it.
-local function generateContract(forceKind: string?): Contract?
+-- there are no routes for it. `forceTier` picks its tier too.
+local function generateContract(forceKind: string?, forceTier: Tier?): Contract?
 	local kind
 	if forceKind then
 		kind = JobKinds.get(forceKind)
@@ -435,7 +435,7 @@ local function generateContract(forceKind: string?): Contract?
 	if not kind then
 		return nil
 	end
-	local tier = pickTier(kind)
+	local tier = forceTier or pickTier(kind)
 	if not tier then
 		return nil
 	end
@@ -2889,6 +2889,42 @@ end
 -- A new contract of one kind, as the board would deal it, but not put up. Tests only.
 function JobService.debugGenerate(kindId: string): Contract?
 	return generateContract(kindId)
+end
+
+-- What `count` fresh jobs of each kind are worth in cash, for balancing: kind, then tier or syndicate,
+-- how many, and the 5th percentile, average and 95th. (Before terms: upfront, goods and surprises.)
+-- The same number of each tier the kind has routes for, whatever's on the board.
+function JobService.debugPay(count: number): string
+	local lines = {}
+	for _, kind in Config.Jobs.Kinds do
+		local groups: { [string]: { number } } = {}
+		for _, tier in Config.Jobs.Tiers do
+			if not routesFor(kind, tier.Name) then
+				continue
+			end
+			for i = 1, count do
+				local contract = generateContract(kind.Id, tier) :: Contract
+				local base = secrets[contract.id].base
+				secrets[contract.id] = nil
+				for _, key in { tier.Name, `{tier.Name}, {contract.syndicate}` } do
+					groups[key] = groups[key] or {}
+					table.insert(groups[key], base)
+				end
+				if i % 100 == 0 then
+					task.wait()
+				end
+			end
+		end
+		for key, list in groups do
+			table.sort(list)
+			local sum = 0
+			for _, n in list do
+				sum += n
+			end
+			table.insert(lines, `{kind.Id} | {key} | {#list} | {list[math.ceil(#list * 0.05)]} | {math.round(sum / #list)} | {list[math.ceil(#list * 0.95)]}`)
+		end
+	end
+	return table.concat(lines, "\n")
 end
 
 -- The board's car jobs (see carBoard); debugFullBoard has every kind.

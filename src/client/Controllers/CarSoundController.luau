@@ -43,12 +43,12 @@ local SCREECH_SLIDE = 16
 -- big, so CrashSense then looks for what was hit. Other cars' velocities come over the network in
 -- steps, so theirs has to be bigger.
 local CRASH_WINDOW = 0.09
-local CRASH_DELTA_V = 16
-local CRASH_DELTA_V_OTHERS = 20
+local CRASH_DELTA_V = 40
+local CRASH_DELTA_V_OTHERS = 50
 -- the driver's own car also looks this far ahead, in seconds: long enough to make up for the time a
 -- sound takes to reach the speakers, too short to steer clear of anything
 local CRASH_AHEAD = 0.09
-local CRASH_CLOSING = 24
+local CRASH_CLOSING = 55
 -- a crash that turns out harder than its first frame gets louder for this long
 local CRASH_SWELL = 0.15
 local CRASH_COOLDOWN = 0.7
@@ -220,7 +220,7 @@ local CRASH_SOUNDS = { car = "CrashCar", nature = "CrashBuilding", building = "C
 local EFFECTS_RANGE = 250
 
 local function loudnessOf(change: number): number
-	return math.clamp(change / 45, 0.45, 1.3)
+	return math.clamp(change / 75, 0.5, 1.3)
 end
 
 local function crash(fx: CarSound, change: number, now: number, kind: string, other: Model?, where: Vector3)

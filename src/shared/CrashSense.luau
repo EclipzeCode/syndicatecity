@@ -7,7 +7,7 @@
 local CrashSense = {}
 
 -- slower into something than this (studs/s) is a nudge or a scrape: no crash
-CrashSense.MIN_CLOSING = 20
+CrashSense.MIN_CLOSING = 50
 -- how far off a thing can be by now, having thrown the car back
 local REACH = 2.5
 local BACK = 1.5
