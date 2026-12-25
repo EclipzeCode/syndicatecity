@@ -276,6 +276,7 @@ function FrontProps.build(home: Instance, index: number, front: Fronts.Front?, o
 	end
 	PropKit.words(model, plan.size, board, kind.Names[front.name] or kind.Names[1], accent:Lerp(WHITE, 0.25), "Sign")
 	PropKit.light(PropKit.hidden(model, "SignLight", Vector3.one, board * CFrame.new(0, -1, -5)), accent:Lerp(WHITE, 0.5), 20, 0.5)
+	part(model, "StatePlate", Vector3.new(3.3, 1.2, 0.12), at * CFrame.new(plan.door + Vector3.new(0, 6.2, -0.48)), rgb(44, 46, 66)).CanCollide = false
 	local state = PropKit.words(model, Vector3.new(3, 1, 0.1), at * CFrame.new(plan.door + Vector3.new(0, 6.2, -0.6)), "OPEN", rgb(140, 230, 150), "State")
 	for id, out in front.decor do
 		if out and DECOR[id] then
