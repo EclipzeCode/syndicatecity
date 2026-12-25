@@ -2,15 +2,19 @@
 -- Filling up without getting out: the glowing border round a gas station's forecourt (or an airfield's
 -- lot, or a mooring) for whoever's driving something that fills up there, and the prompt at the wheel
 -- once they're in it and slow. The server does the filling (VehicleService.fill). The border shows
--- from a little way off, brighter when the tank's low, and only to the driver.
+-- from a little way off, brighter when the tank's low, and only to the driver. While fuel's going in, at
+-- the wheel or with a pump on foot, a little tank fills beside the car (UI/FillGauge).
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FuelZones = require(ReplicatedStorage.Shared.FuelZones)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local FillGauge = require(script.Parent.Parent.UI.FillGauge)
 local VehicleController = require(script.Parent.VehicleController)
 
 local FuelController = {}
@@ -140,11 +144,102 @@ local function setPumps(on: boolean)
 	end
 end
 
+local player = Players.LocalPlayer
+
+-- the car the gauge is showing, and what was in it at the start
+local showing: Model? = nil
+local started: number? = nil
+-- Filling up on foot: the car, the pump, and when the pump's button was held long enough (nil while it's held).
+local atPump: { car: Model, pump: BasePart, paid: number? }? = nil
+
+local function isPump(p: ProximityPrompt): boolean
+	return p.Parent ~= nil and CollectionService:HasTag(p.Parent, Config.Tags.FuelPump)
+end
+
+-- The player's own car nearest a pump: the one the server will fill (VehicleService.refuel).
+local function carAt(pump: BasePart): Model?
+	local best: Model? = nil
+	local reach = FUEL.PumpReach
+	for _, car in CollectionService:GetTagged("Vehicle") do
+		local chassis = car:IsA("Model") and car:GetAttribute("OwnerUserId") == player.UserId and car.PrimaryPart
+		if chassis then
+			local far = (chassis.Position - pump.Position).Magnitude
+			if far <= reach then
+				best, reach = car, far
+			end
+		end
+	end
+	return best
+end
+
+local function watchPumps()
+	ProximityPromptService.PromptButtonHoldBegan:Connect(function(p)
+		if isPump(p) then
+			local car = carAt(p.Parent :: BasePart)
+			local fuel = car and car:GetAttribute("Fuel")
+			atPump = if car and typeof(fuel) == "number" and fuel < 99 then { car = car, pump = p.Parent :: BasePart, paid = nil } else nil
+		end
+	end)
+	ProximityPromptService.PromptTriggered:Connect(function(p)
+		if atPump and isPump(p) then
+			atPump.paid = os.clock()
+		end
+	end)
+	ProximityPromptService.PromptButtonHoldEnded:Connect(function(p)
+		-- (let go too soon: nothing went in. The trigger can come just after this)
+		local this = atPump
+		if this and isPump(p) then
+			task.delay(0.1, function()
+				if atPump == this and not this.paid then
+					atPump = nil
+				end
+			end)
+		end
+	end)
+end
+
+-- `car`: what they're driving, if they are.
+local function gauge(dt: number, car: Model?)
+	local filled = car
+	local going = car ~= nil and car:GetAttribute("Filling") == true
+	if car then
+		atPump = nil
+	elseif atPump then
+		filled, going = atPump.car, true
+		local paid = atPump.paid
+		if paid then
+			-- until what was bought is all in (or it turns out nothing was)
+			local fuel = filled:GetAttribute("Fuel")
+			local _, reads = FillGauge.reading()
+			local since = os.clock() - paid
+			if since > 2.5 or (since > 0.6 and typeof(fuel) == "number" and fuel - reads < 1) then
+				atPump, going = nil, false
+			end
+		end
+	end
+	-- (clear of the car, or of the pump they're standing at, and of the prompt)
+	local pump = if atPump then atPump.pump else nil
+	local by = pump or (filled and filled.PrimaryPart)
+	local fuel = filled and filled:GetAttribute("Fuel")
+	if going and by and typeof(fuel) == "number" then
+		FillGauge.show(player:WaitForChild("PlayerGui"), by, if pump then 3 else by.Size.X / 2 + 3.4, fuel)
+		if showing ~= filled or not started then
+			showing, started = filled, fuel
+		end
+	else
+		fuel = showing and showing:GetAttribute("Fuel")
+		FillGauge.finish(typeof(fuel) == "number" and started ~= nil and fuel - started >= 1)
+		started = nil
+	end
+	FillGauge.step(dt, if typeof(fuel) == "number" then fuel else nil)
+end
+
 local function update(dt: number)
 	local state = VehicleController.getState()
 	local car = state and state.isDriver and state.car or nil
 	local chassis = car and car.PrimaryPart
 	local fuel = car and car:GetAttribute("Fuel")
+	gauge(dt, car)
 	if not car or not chassis or typeof(fuel) ~= "number" then
 		setPumps(true)
 		setPrompt(nil, false, false, 0)
@@ -205,6 +300,7 @@ function FuelController.init()
 	end)
 	if not FuelController.started then
 		FuelController.started = true
+		watchPumps()
 		RunService.Heartbeat:Connect(update)
 	end
 end
