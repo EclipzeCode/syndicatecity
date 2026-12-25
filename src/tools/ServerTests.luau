@@ -4117,13 +4117,13 @@ return function(services, mode: string?)
 		services.JobService.debugPauseRuns(true)
 		services.SurpriseService.debugPause(true)
 		services.RetaliationService.debugPauseDispatch(true)
-		for _, part in { Runs.runRuleTests, Runs.streakRuleTests, PartnerTests.partnerRuleTests, paymentRuleTests, goodsRuleTests, bankRuleTests, balanceTests, balanceV04Tests, jobKindRuleTests } do
+		for _, part in { Runs.runRuleTests, Runs.streakRuleTests, PartnerTests.partnerRuleTests, paymentRuleTests, goodsRuleTests, bankRuleTests, balanceTests, balanceV04Tests, jobKindRuleTests, skimRuleTests, retaliationRuleTests } do
 			part()
 		end
 		local player = Players:GetPlayers()[1]
 		local rep, rank = services.ProgressionService.streetRep(player), services.ProgressionService.rank(player).Id
 		services.ProgressionService.debugSet(player, 900, "kingpin")
-		for name, part in { run = Runs.runTests, streak = Runs.streakTests, surprise = Surprises.surpriseTests, bank = bankTests, fence = fenceTests } do
+		for name, part in { run = Runs.runTests, streak = Runs.streakTests, surprise = Surprises.surpriseTests, bank = bankTests, fence = fenceTests, skim = skimTests, retaliation = retaliationTests } do
 			services.JobService.debugFail(player)
 			services.JobService.debugPauseRuns(true)
 			local ok, err = pcall(part, services, player)

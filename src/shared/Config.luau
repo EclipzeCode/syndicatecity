@@ -1661,7 +1661,7 @@ local Config = {
 		-- kept units are hot when the cargo's risk (tier risk x police priority) is at least this
 		HotRisk = 1,
 		-- street value of one unit of each tier's cargo
-		UnitValue = { Routine = 115, Standard = 140, ["High-value"] = 185 },
+		UnitValue = { Routine = 230, Standard = 280, ["High-value"] = 370 },
 		-- a caught skim: paid only for the units handed over, reputation lost (ReasonScale
 		-- skimmed), and the syndicate's grudge score goes up by (GrudgeScore + GrudgePerFraction x
 		-- the share kept) x (0.5 + vengefulness) (Config.Retaliation says what it leads to)

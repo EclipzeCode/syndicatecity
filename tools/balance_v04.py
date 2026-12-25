@@ -23,7 +23,7 @@ CFG = dict(
     vengefulness={"saltline": 0.2, "marlow": 0.9, "ridgeback": 0.5},
     police_priority={"saltline": 0.85, "marlow": 1.0, "ridgeback": 1.3},
     tier_risk={"Routine": 0.8, "Standard": 1.0, "High-value": 1.5},
-    unit_value={"Routine": 115, "Standard": 140, "High-value": 185},
+    unit_value={"Routine": 230, "Standard": 280, "High-value": 370},
     fence_cut=0.3, hot_scale=0.55,
     skim=dict(base=0.08, per_fraction=0.9, trust_relief=0.45, max_chance=0.95, grudge=10, grudge_per=60),
     rep_fail=6, rep_skimmed_scale=2,

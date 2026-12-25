@@ -132,9 +132,9 @@ Values are in `src/server/Market/Goods.luau`. The fence keeps 30% (Fence.Cut), a
 | Box of jewels | $11,000 | $7,700 | $4,250 | $750 | |
 | Old master | $17,500 | $12,250 | $6,750 | $1,200 | |
 | Gold bars | $36,000 | $25,200 | $13,850 | $2,500 | |
-| Skimmed cargo, each unit: Routine | $115 | $80 | $40 | | |
-| Skimmed cargo, each unit: Standard | $140 | $100 | $50 | | |
-| Skimmed cargo, each unit: High-value | $185 | $130 | $70 | | |
+| Skimmed cargo, each unit: Routine | $230 | $160 | $90 | | |
+| Skimmed cargo, each unit: Standard | $280 | $200 | $110 | | |
+| Skimmed cargo, each unit: High-value | $370 | $260 | $140 | | |
 
 The price drops 6% with each one you sell, and recovers. When a skim comes out, a rival may pay you 60% of what you kept.
 
