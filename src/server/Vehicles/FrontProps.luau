@@ -1,7 +1,7 @@
 --!strict
 -- What stands on a business lot (Config.Fronts.Lots): the pavement and its drive, and either a "for
 -- lease" sign or somebody's car wash, diner or arcade with whatever they've put outside it. Put up while
--- the game runs, so it needs no place in the map. The models are art/blender/front.py's; plain parts
+-- the game runs, so it needs no place in the map. The models are art/blender/businesses.py's; plain parts
 -- until they're in. Everything's set out round the middle of the lot, front toward -Z.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,8 +24,8 @@ local FLOOR = 0.3
 -- where each kind has its door, its name board and its roof star
 type Plan = { door: Vector3, board: Vector3, size: Vector3, star: Vector3 }
 local PLANS: { [string]: Plan } = {
-	wash = { door = Vector3.new(-9, 0, -2), board = Vector3.new(-9, 13.6, -1.6), size = Vector3.new(20, 3.6, 0.1), star = Vector3.new(11, 13.6, 9) },
-	diner = { door = Vector3.new(0, 0, -2), board = Vector3.new(0, 13.9, -1.6), size = Vector3.new(25, 3.8, 0.1), star = Vector3.new(16, 11.8, 8) },
+	wash = { door = Vector3.new(-9, 0, -2), board = Vector3.new(-9, 13.6, -1.6), size = Vector3.new(20, 3.6, 0.1), star = Vector3.new(11, 13.6, 6.4) },
+	diner = { door = Vector3.new(0, 0, -3), board = Vector3.new(0, 13.9, -1.6), size = Vector3.new(25, 3.8, 0.1), star = Vector3.new(16, 11.8, 8) },
 	arcade = { door = Vector3.new(0, 0, -2), board = Vector3.new(0, 13.2, -4.6), size = Vector3.new(27, 4, 0.1), star = Vector3.new(14, 16.6, 8) },
 }
 
@@ -72,6 +72,36 @@ function BUILD.arcade(m, at)
 	part(m, "Dark", Vector3.new(7, 8, 0.4), at * CFrame.new(0, 4, -2.15), DARK)
 end
 
+-- What's solid of each, as plain blocks nobody sees: { size, where its middle is }. (The car wash can be
+-- driven into.)
+local SOLID: { [string]: { { Vector3 } } } = {
+	wash = {
+		{ Vector3.new(22.6, 11.6, 22), Vector3.new(-8.8, 5.8, 9) },
+		{ Vector3.new(1.6, 10.6, 22), Vector3.new(20.2, 5.3, 9) },
+		{ Vector3.new(18, 10.6, 1.4), Vector3.new(11, 5.3, 19.2) },
+		{ Vector3.new(19, 1, 22), Vector3.new(11, 11.4, 9) },
+		{ Vector3.new(8, 1, 22), Vector3.new(11, 13, 9) },
+		{ Vector3.new(1.9, 3.8, 9), Vector3.new(-21.2, 1.9, 8) },
+	},
+	diner = {
+		{ Vector3.new(40, 11.7, 13), Vector3.new(0, 5.85, 9) },
+		{ Vector3.new(32, 11.7, 22), Vector3.new(0, 5.85, 9) },
+		{ Vector3.new(8.6, 10.4, 1), Vector3.new(0, 5.2, -2.4) },
+	},
+	arcade = { { Vector3.new(40, 16.8, 22), Vector3.new(0, 8.4, 9) } },
+}
+
+local function solid(parent: Instance, size: Vector3, at: CFrame, shape: Enum.PartType?)
+	local block = PropKit.hidden(parent, "Solid", size, at)
+	block.Shape = shape or Enum.PartType.Block
+	block.CanCollide, block.CanQuery = true, true
+end
+
+-- (standing on `at`)
+local function solidRound(parent: Instance, high: number, wide: number, at: CFrame)
+	solid(parent, Vector3.new(high, wide, wide), at * CFrame.new(0, high / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+end
+
 local MODEL = { wash = "FrontWash", diner = "FrontDiner", arcade = "FrontArcade" }
 
 local function planter(home: Instance, at: CFrame)
@@ -79,14 +109,17 @@ local function planter(home: Instance, at: CFrame)
 		part(m, "Wood", Vector3.new(2.6, 1.6, 2.6), at * CFrame.new(0, 0.8, 0), WOOD)
 		part(m, "Leaves", Vector3.new(2.8, 2.8, 2.8), at * CFrame.new(0, 2.6, 0), GREEN, Enum.PartType.Ball)
 	end)
+	solid(home, Vector3.new(2.8, 2, 2.8), at * CFrame.new(0, 1, 0))
 end
 
 -- What each thing is and where it goes.
 local DECOR: { [string]: (Instance, CFrame, Plan, Color3) -> () } = {}
 
 function DECOR.planters(home, base, plan)
+	-- (either side of the step, which is wider where there are two doors)
+	local out = if plan.door.X == 0 then 7.4 else 5
 	for _, s in { -1, 1 } do
-		planter(home, base * CFrame.new(plan.door.X + s * 5, FLOOR, -4.4))
+		planter(home, base * CFrame.new(plan.door.X + s * out, FLOOR, -4.4))
 	end
 end
 
@@ -124,6 +157,7 @@ function DECOR.tables(home, base, _plan, accent)
 				rod(m, "Dark", 1.6, 1.4, at * CFrame.Angles(0, k * math.pi * 2 / 3, 0) * CFrame.new(0, 0, 2.7), DARK)
 			end
 		end)
+		solidRound(home, 2.8, 4.2, at)
 	end
 end
 
@@ -139,6 +173,7 @@ function DECOR.tubeman(home, base, _plan, accent)
 			part(m, "Eye", Vector3.one * 0.5, at * CFrame.new(s * 0.4, 10.2, -0.85), WHITE, Enum.PartType.Ball)
 		end
 	end)
+	solidRound(home, 9, 2, at)
 end
 
 function DECOR.star(home, base, plan, accent)
@@ -158,6 +193,7 @@ function DECOR.statue(home, base)
 		part(m, "Gold", Vector3.new(2.6, 5, 3.4), at * CFrame.new(0, 4.6, 0), GOLD, Enum.PartType.Ball)
 		part(m, "Gold", Vector3.new(0.6, 2.4, 2.4), at * CFrame.new(0, 7, 0) * CFrame.Angles(math.rad(45), 0, 0), GOLD)
 	end)
+	solid(home, Vector3.new(4, 9, 4), at * CFrame.new(0, 4.5, 0))
 end
 
 function DECOR.fountain(home, base)
@@ -168,6 +204,8 @@ function DECOR.fountain(home, base)
 		rod(m, "Stone", 4, 1.2, at, CREAM)
 		rod(m, "Stone", 0.5, 4, at * CFrame.new(0, 3.6, 0), CREAM)
 	end)
+	solidRound(home, 1.9, 9.2, at)
+	solidRound(home, 4.4, 1.4, at)
 	-- the water, up and over
 	local jet = PropKit.hidden(home, "Jet", Vector3.new(0.4, 0.4, 0.4), at * CFrame.new(0, 4.6, 0))
 	local spray = Instance.new("ParticleEmitter")
@@ -215,6 +253,7 @@ function FrontProps.build(home: Instance, index: number, front: Fronts.Front?, o
 		end)
 		PropKit.words(model, Vector3.new(9.4, 2.2, 0.1), at * CFrame.new(0, 6.5, -0.26), "FOR LEASE", rgb(206, 74, 64))
 		PropKit.words(model, Vector3.new(9.4, 1.4, 0.1), at * CFrame.new(0, 4.4, -0.26), "Your business here", DARK)
+		solid(model, Vector3.new(13, 9, 1), at * CFrame.new(0, 4.5, 0.2))
 		local spot = PropKit.hidden(model, "Door", Vector3.one, at * CFrame.new(0, 3.5, -0.5))
 		model.Parent = home
 		return { model = model, door = spot }
@@ -226,6 +265,9 @@ function FrontProps.build(home: Instance, index: number, front: Fronts.Front?, o
 	put(model, MODEL[front.kind], at, { Main = main, Accent = accent }, function(m)
 		BUILD[front.kind](m, at)
 	end)
+	for _, block in SOLID[front.kind] do
+		solid(model, block[1], at * CFrame.new(block[2]))
+	end
 	local kind = Fronts.kind(front.kind)
 	-- its name, on a dark board
 	local board = at * CFrame.new(plan.board)
