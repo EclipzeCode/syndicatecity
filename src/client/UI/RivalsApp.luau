@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ConvoyText = require(ReplicatedStorage.Shared.ConvoyText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local AppKit = require(script.Parent.AppKit)
@@ -39,7 +40,7 @@ local function paintHunts()
 	for _, hunt in hunts do
 		local on = chosen == hunt.id
 		app.text(card, `{hunt.name} <font color="{hex(C.Cash)}">{Theme.money(hunt.amount or 0)}</font>`, 15, C.Text, F.Bold)
-		app.text(card, if hunt.kind == "price" then "Knock them out, and the price is yours." else "A convoy. Stop it and take the load.", 12, C.TextDim)
+		app.text(card, if hunt.kind == "price" then "Knock them out, and the price is yours." else ConvoyText.line(hunt) .. ".", 12, C.TextDim)
 		app.button(card, if on then "Call it off" else "Go after them", true, function()
 			onHunt(if on then nil else hunt.id)
 			app.repaint()

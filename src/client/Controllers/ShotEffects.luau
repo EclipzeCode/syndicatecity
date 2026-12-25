@@ -6,8 +6,8 @@
 --     windows shatter outward and crack, a police car's light bar bursts and shorts out, tires
 --     thud. The whole car flashes white so a hit is never in doubt
 --   * cars (the police's, the syndicates', and a player's who's fair game) wear their damage (the ShotDamage attribute, 0 to 1): smoke from the hood, then
---     darker smoke and stray sparks, and a big finish when it breaks down (BrokenDown). Repaired,
---     they're clean again
+--     darker smoke, stray sparks and flames, and a big finish when it breaks down (BrokenDown),
+--     which leaves a wreck (Wrecks). Repaired, they're clean again
 
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local CrashEffects = require(script.Parent.CrashEffects)
+local Wrecks = require(script.Parent.Wrecks)
 
 local ShotEffects = {}
 
@@ -291,9 +292,35 @@ end
 -- What it hits
 ---------------------------------------------------------------------------------------------------
 
--- A hit on a person is a bright white "pop", never blood.
+-- A hit on a person is a bright white "pop" with a ring and a few stars, never blood.
 function ShotEffects.hitCharacter(hit: Vector3)
 	CrashEffects.flash(hit, 2)
+	if not near(hit) then
+		return
+	end
+	local at = emitPoint(hit, Vector3.new(0.01, 1, 0), 0.8)
+	burst(at, {
+		Texture = TEXTURES.ring,
+		LightEmission = 0.6,
+		Lifetime = NumberRange.new(0.16),
+		Speed = NumberRange.new(0),
+		Size = size(0.4, 4.2),
+		Transparency = size(0.15, 1),
+		ZOffset = 1,
+	}, 1)
+	burst(at, {
+		Texture = TEXTURES.star,
+		Color = ColorSequence.new(HOT, Color3.fromRGB(255, 196, 70)),
+		LightEmission = 0.8,
+		Lifetime = NumberRange.new(0.25, 0.45),
+		Speed = NumberRange.new(10, 20),
+		SpreadAngle = Vector2.new(180, 180),
+		Drag = 3,
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-300, 300),
+		Size = size(0.9, 0.1),
+		ZOffset = 1,
+	}, 6)
 end
 
 local function sparks(at: Attachment, count: number, speed: number)
@@ -422,7 +449,20 @@ local function clearMarks(car: Model)
 	marks[car] = nil
 end
 
--- A round dark hole with a rim of bare metal.
+-- Bits of the panel knocked off it, tumbling away over the road.
+local function shards(position: Vector3, out: Vector3, carried: Vector3, color: Color3, count: number)
+	for _ = 1, count do
+		local p = ghostPart("Shard", Vector3.new(rng:NextNumber(0.2, 0.5), 0.08, rng:NextNumber(0.15, 0.4)), color, Enum.Material.SmoothPlastic)
+		p.Anchored = false
+		p.CFrame = CFrame.new(position + out * 0.3) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0)
+		p.Parent = folder
+		p.AssemblyLinearVelocity = carried * 0.6 + out * rng:NextNumber(9, 18) + Vector3.new(rng:NextNumber(-7, 7), rng:NextNumber(8, 17), rng:NextNumber(-7, 7))
+		p.AssemblyAngularVelocity = Vector3.new(rng:NextNumber(-25, 25), rng:NextNumber(-25, 25), rng:NextNumber(-25, 25))
+		Debris:AddItem(p, 0.85)
+	end
+end
+
+-- A round dark hole with a rim of bare metal, red hot for a moment.
 local function bulletHole(car: Model, on: BasePart, position: Vector3, normal: Vector3)
 	local model = Instance.new("Model")
 	model.Name = "BulletMark"
@@ -435,6 +475,13 @@ local function bulletHole(car: Model, on: BasePart, position: Vector3, normal: V
 		p.CFrame = facing
 		weldTo(p, on)
 		p.Parent = model
+		if i == 1 then
+			p.Color, p.Material = Color3.fromRGB(255, 150, 50), Enum.Material.Neon
+			TweenService:Create(p, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Color = Color3.fromRGB(120, 60, 50) }):Play()
+			task.delay(0.7, function()
+				p.Material, p.Color = Enum.Material.SmoothPlastic, ring[2] :: Color3
+			end)
+		end
 	end
 	model.Parent = car
 	keepMark(car, model)
@@ -522,7 +569,9 @@ function ShotEffects.hitCar(car: Model, origin: Vector3, hit: Vector3)
 		CrashEffects.flash(position, 0.9)
 		chips(at, ColorSequence.new(Color3.new(1, 1, 1), GLASS), 26, 0.24, 0.15)
 		puff(at, Color3.fromRGB(228, 242, 255), 3, 1.6)
-		crack(car, on :: BasePart, position, normal)
+		if not Wrecks.has(car) then
+			crack(car, on :: BasePart, position, normal)
+		end
 	elseif name == "SirenRed" or name == "SirenBlue" then
 		local color = (on :: BasePart).Color
 		Sounds.hit("BulletHitLights", position, nil, pitch)
@@ -547,12 +596,25 @@ function ShotEffects.hitCar(car: Model, origin: Vector3, hit: Vector3)
 			Sounds.hit("Ricochet", position, nil, 0.9 + rng:NextNumber() * 0.35)
 		end
 		glow(at, FLAME, 9, 4, 0.1)
-		CrashEffects.flash(position, 1)
-		sparks(at, 20, 52)
+		CrashEffects.flash(position, 1.3)
+		-- a hot star right on the metal, and a shower of sparks off it
+		burst(at, {
+			Texture = TEXTURES.star,
+			Color = ColorSequence.new(HOT, FLAME),
+			LightEmission = 1,
+			Brightness = 3,
+			Lifetime = NumberRange.new(0.08, 0.13),
+			Speed = NumberRange.new(0),
+			Rotation = NumberRange.new(0, 360),
+			Size = size(1.4, 3.4, 0.4),
+			ZOffset = 1,
+		}, 2)
+		sparks(at, 28, 62)
+		shards(position, out.Unit, if car.PrimaryPart then car.PrimaryPart.AssemblyLinearVelocity else Vector3.zero, if on then on.Color else Color3.fromRGB(150, 154, 164), 3)
 		local paint = if on then on.Color else Color3.new(1, 1, 1)
 		chips(at, ColorSequence.new(paint, Color3.fromRGB(150, 154, 164)), 7, 0.38, 0)
 		puff(at, Color3.fromRGB(200, 200, 206), 3, 1.5)
-		if on and not startsWith(name, "Hubcap") then
+		if on and not startsWith(name, "Hubcap") and not Wrecks.has(car) then
 			bulletHole(car, on, position, normal)
 		end
 	end
@@ -604,6 +666,24 @@ local function hoodPoint(car: Model): Attachment?
 	spit.Size = size(0.6, 0.1)
 	spit.Rate = 14
 	spit.Parent = made
+	-- (licking out from under the hood, once it's nearly done for)
+	local flames = Instance.new("ParticleEmitter")
+	flames.Name = "Flames"
+	flames.Enabled = false
+	flames.Texture = TEXTURES.smoke
+	flames.Color = ColorSequence.new(Color3.fromRGB(255, 214, 96), Color3.fromRGB(236, 84, 34))
+	flames.LightEmission = 0.9
+	flames.LightInfluence = 0
+	flames.Brightness = 2.4
+	flames.Lifetime = NumberRange.new(0.25, 0.5)
+	flames.Speed = NumberRange.new(2, 5)
+	flames.SpreadAngle = Vector2.new(35, 35)
+	flames.Acceleration = Vector3.new(0, 8, 0)
+	flames.Rotation = NumberRange.new(0, 360)
+	flames.Size = size(0.8, 1.2, 0.1)
+	flames.Transparency = size(0.3, 0.4, 1)
+	flames.Rate = 16
+	flames.Parent = made
 	return made
 end
 
@@ -629,10 +709,33 @@ local function showDamage(car: Model)
 	smoke.Transparency = if bad then size(0.25, 0.5, 1) else size(0.5, 0.75, 1)
 	smoke.Color = ColorSequence.new(if bad then Color3.fromRGB(72, 72, 80) else Color3.fromRGB(206, 206, 212))
 	spit.Enabled = bad
+	-- (a wreck has a fire of its own; one that's only broken down doesn't have any)
+	local broken = car:GetAttribute("BrokenDown") == true
+	local flames = at:FindFirstChild("Flames") :: ParticleEmitter
+	flames.Enabled = bad and not broken and not car:GetAttribute("Mild")
+	if broken and Wrecks.has(car) and not car:GetAttribute("Mild") then
+		smoke.Enabled, spit.Enabled = false, false
+	end
+end
+
+-- Something gives as it gets worse: steam bursting out from under the hood, then a pop and a flare.
+local function giveWay(car: Model, bad: boolean)
+	local at = hoodPoint(car)
+	if not at or not near(at.WorldPosition) then
+		return
+	end
+	local up = emitPoint(at.WorldPosition + Vector3.new(0, 0.3, 0), Vector3.new(0.01, 1, 0), 1.6)
+	Sounds.hit(if bad then "CarWrecked" else "BulletHitGlass", at.WorldPosition, if bad then 0.4 else 0.8, if bad then 1.7 else 0.8)
+	puff(up, if bad then Color3.fromRGB(70, 68, 74) else Color3.fromRGB(236, 238, 242), 14, if bad then 5 else 4)
+	sparks(up, if bad then 36 else 14, if bad then 60 else 40)
+	if bad then
+		CrashEffects.flash(at.WorldPosition, 3)
+		glow(up, FLAME, 24, 6, 0.3)
+	end
 end
 
 -- The shot that finishes it.
-local function wreck(car: Model)
+local function blast(car: Model)
 	local at = hoodPoint(car)
 	local chassis = car.PrimaryPart
 	if not at or not chassis or not near(at.WorldPosition) then
@@ -688,19 +791,69 @@ local function wreck(car: Model)
 	CrashEffects.word(up.Parent :: BasePart, WRECK_WORDS, 1.2)
 end
 
+-- How bad it is, for one that's been shot until it broke down (not one that's only stalled).
+local function wreckOf(car: Model): Wrecks.Level?
+	if car:GetAttribute("BrokenDown") ~= true or ((car:GetAttribute("ShotDamage") :: number?) or 0) < 1 then
+		return nil
+	elseif car:GetAttribute("Mild") then
+		return "mild"
+	end
+	return if car:GetAttribute("OwnerUserId") or car:GetAttribute("VehicleType") == "Police" then "hurt" else "wreck"
+end
+
 local function watchCar(instance: Instance)
 	if not instance:IsA("Model") then
 		return
 	end
 	local car = instance :: Model
-	car:GetAttributeChangedSignal("ShotDamage"):Connect(function()
-		showDamage(car)
-	end)
-	car:GetAttributeChangedSignal("BrokenDown"):Connect(function()
-		if car:GetAttribute("BrokenDown") == true then
-			wreck(car)
+	local before = (car:GetAttribute("ShotDamage") :: number?) or 0
+	-- (the two attributes change together, one after the other: looked at once both have)
+	local waiting = false
+	local function look()
+		if waiting then
+			return
 		end
+		waiting = true
+		task.defer(function()
+			waiting = false
+			if not car:IsDescendantOf(workspace) then
+				return
+			end
+			local level = wreckOf(car)
+			if level and not Wrecks.has(car) then
+				if level ~= "mild" then
+					blast(car)
+				end
+				Wrecks.show(car, level, true)
+			elseif not level then
+				Wrecks.clear(car)
+			end
+			showDamage(car)
+		end)
+	end
+	car:GetAttributeChangedSignal("ShotDamage"):Connect(function()
+		local damage = (car:GetAttribute("ShotDamage") :: number?) or 0
+		if damage < 1 and not car:GetAttribute("Mild") then
+			if before < BAD_AT and damage >= BAD_AT then
+				giveWay(car, true)
+			elseif before < SMOKE_AT and damage >= SMOKE_AT then
+				giveWay(car, false)
+			end
+		end
+		before = damage
+		look()
 	end)
+	car:GetAttributeChangedSignal("BrokenDown"):Connect(look)
+	-- one that was already a wreck when it came into sight
+	if wreckOf(car) then
+		task.delay(0.5, function()
+			local level = wreckOf(car)
+			if level and car:IsDescendantOf(workspace) then
+				Wrecks.show(car, level, false)
+				showDamage(car)
+			end
+		end)
+	end
 	-- its parts come and go as the world streams
 	car:GetPropertyChangedSignal("PrimaryPart"):Connect(function()
 		if car.PrimaryPart then
@@ -714,6 +867,7 @@ function ShotEffects.init()
 	folder = Instance.new("Folder")
 	folder.Name = "LocalEffects"
 	folder.Parent = workspace
+	Wrecks.init()
 	CollectionService:GetInstanceAddedSignal("Vehicle"):Connect(watchCar)
 	for _, car in CollectionService:GetTagged("Vehicle") do
 		watchCar(car)

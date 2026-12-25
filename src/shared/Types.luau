@@ -243,8 +243,13 @@ export type HuntView = {
 	color: Color3?,
 	-- server time it runs out
 	endsAt: number?,
-	-- a convoy that isn't going anywhere: its crew are out, and the load's there for the taking
+	-- a convoy: what it's driving, and whether a second car's guarding it
+	ride: string?,
+	escort: boolean?,
+	-- a convoy that isn't going anywhere: its crew are out (how many are still standing), and the
+	-- load's there for the taking
 	stopped: boolean?,
+	left: number?,
 }
 -- A district somebody holds, for the map; and a fight over one, for the two sides.
 export type TurfZone = { center: Vector3, size: Vector2, color: Color3, name: string, holder: string }

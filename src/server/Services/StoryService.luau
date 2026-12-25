@@ -561,6 +561,15 @@ local function setOff(run: Run, step: Missions.Step): boolean
 	end
 	local car = VehicleService.spawn(step.car :: string, if step.kind == "stop" then Color3.fromRGB(150, 116, 84) else Color3.fromRGB(138, 142, 152), spot.cframe)
 	car.Name = "StoryCar"
+	-- (broken down, it stalls and smokes: nobody's blown up in a story)
+	car:SetAttribute("Mild", true)
+	if step.kind == "stop" then
+		for player, theirs in runs do
+			if theirs == run then
+				car:SetAttribute("ShootFor", player.UserId)
+			end
+		end
+	end
 	if step.kind == "race" then
 		car:SetAttribute("Npc", true)
 	end

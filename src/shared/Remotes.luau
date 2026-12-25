@@ -114,6 +114,8 @@ local EVENTS = {
 	-- server -> all clients: (origin: Vector3, hit: Vector3, hitCharacter: boolean, shooter: Model?, hitKind: "car"?, car: Model?,
 	-- pellets: { { hit, person, car? } }?) for a shotgun, everywhere it went (the first is `hit`)
 	"ShotFired",
+	-- server -> client: (target: Model, at: Vector3, amount: number, down: boolean, kind: "person" | "car") your hit, and what it did
+	"HitLanded",
 	"Swung", -- server -> all clients: (who: Model, hit: Vector3?) a stun baton (and where it landed, if it did) or a throw
 	"Horn", -- client -> server: () the driver sounds it; server -> client: (car) one nearby
 	-- server -> client: ("open", { route, buyIn, host, startsAt }) | ("grid", RaceView) | ("place", { place, of, gate }) |

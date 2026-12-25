@@ -436,7 +436,7 @@ Missions.List = {
 			{ "Stop him. Hear him out. Then it's up to you. I mean that.", "" },
 		},
 		steps = {
-			{ kind = "stop", text = "Stop Lou's car", at = "layby", to = "sawmill", car = "Sedan", call = { "june", "Brown sedan, one suitcase on the roof. Box him in or stop his engine. Don't let him reach the sawmill." } },
+			{ kind = "stop", text = "Shoot Lou's car until it breaks down, or box it in", at = "layby", to = "sawmill", car = "Sedan", call = { "june", "Brown sedan, one suitcase on the roof. Box him in or stop his engine. Don't let him reach the sawmill." } },
 			{ kind = "talk", text = "Hear Lou out", who = "lou", at = "car", lines = {
 				{ "All right! All right. I'm too old to run and this car's too old to try.", "Why, Lou?" },
 				{ "I owed Corvina money. Then I owed her favors. You know how it goes. It never stops at one.", "Mags trusted you." },
@@ -574,7 +574,7 @@ Missions.Side = {
 		id = "casinoKeycard", side = true, name = "Pit Boss", about = "The floor manager never goes anywhere without his keycard.",
 		who = "mags", rank = "hauler", pay = 2000, rep = 4, intro = {},
 		steps = {
-			{ kind = "stop", text = "Make the floor manager pull over", at = "casino", to = "motel", car = "Sedan", call = { "mags", "He's leaving now, and he drives like he owns the road. Have a word." } },
+			{ kind = "stop", text = "Shoot the manager's car until it stops, or box it in", at = "casino", to = "motel", car = "Sedan", call = { "mags", "He's leaving now, and he drives like he owns the road. Have a word." } },
 			{ kind = "lose", text = "Lose the police", heat = 55 },
 		},
 		outro = "He's telling everyone he left it in his other jacket.",

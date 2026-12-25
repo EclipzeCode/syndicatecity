@@ -333,7 +333,7 @@ endSquad = function(squad: Squad, outcome: string)
 	if outcome == "disabled" then
 		car:SetAttribute("BrokenDown", true)
 	end
-	task.delay(if outcome == "caught" or outcome == "disabled" then 4 else 1, function()
+	task.delay(if outcome == "disabled" then 10 elseif outcome == "caught" then 4 else 1, function()
 		car:Destroy()
 	end)
 	if squad.onEnd then

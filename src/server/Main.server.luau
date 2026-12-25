@@ -281,7 +281,9 @@ if game:GetService("RunService"):IsStudio() then
 			if (value :: any) == "stop" then
 				RookService.debugStop()
 			else
-				RookService.debugStart()
+				-- (Invoke("rooks", "marlow armored"): whose it is, and in what)
+				local words = string.split(tostring(value or ""), " ")
+				RookService.debugStart(words[1], words[2])
 			end
 			local run = RookService.debugRun()
 			return run ~= nil and run.car:GetPivot().Position

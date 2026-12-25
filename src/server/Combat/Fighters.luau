@@ -30,6 +30,8 @@ export type Options = {
 	accuracy: number?,
 	damage: number?,
 	interval: number?,
+	-- whose side they're on, for the bar over their head (clients: TargetController)
+	color: Color3?,
 }
 export type Fighter = {
 	model: Model,
@@ -112,10 +114,11 @@ function Fighters.make(at: Vector3, stray: number, options: Options): Fighter
 	end
 	local person = humanoid :: Humanoid
 	person.MaxHealth, person.Health = options.health, options.health
-	person.DisplayName = options.name
-	person.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
-	person.NameDisplayDistance, person.HealthDisplayDistance = 60, 60
-	person.HealthDisplayType = Enum.HumanoidHealthDisplayType.DisplayWhenDamaged
+	-- (clients draw their name and health themselves: TargetController)
+	person.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	person.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	model:SetAttribute("Foe", options.name)
+	model:SetAttribute("FoeColor", options.color)
 	local pistol = Weapons.get("Pistol")
 	if pistol and model:FindFirstChild("RightHand") then
 		local tool = GearTools.build(pistol)

@@ -291,6 +291,7 @@ function RoadsideService.start(player: Player, id: string?, at: CFrame?): boolea
 		if d.id == "breakdown" then
 			-- (their car, off the road behind them with the hood smoking)
 			local broken = VehicleService.spawn("Sedan", Color3.fromRGB(196, 178, 148), spot * CFrame.new(-7, 2.4, 1) * CFrame.Angles(0, math.rad(90), 0))
+			broken:SetAttribute("Mild", true)
 			broken:SetAttribute("BrokenDown", true)
 			broken:SetAttribute("ShotDamage", 1)
 			broken.Name = "StrandedCar"

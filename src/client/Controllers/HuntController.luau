@@ -4,9 +4,11 @@
 -- they're somewhere in). Say no, or nothing, and that's the end of it, unless they change their mind
 -- in the Rivals app. One at a time.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local ConvoyText = require(ReplicatedStorage.Shared.ConvoyText)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Types = require(ReplicatedStorage.Shared.Types)
 local AskCard = require(script.Parent.Parent.UI.AskCard)
@@ -14,6 +16,7 @@ local GpsApp = require(script.Parent.Parent.UI.GpsApp)
 local RivalsApp = require(script.Parent.Parent.UI.RivalsApp)
 local Theme = require(script.Parent.Parent.UI.Theme)
 local HudController = require(script.Parent.HudController)
+local TargetController = require(script.Parent.TargetController)
 
 local C = Theme.Colors
 local ASK_SECONDS = 15
@@ -27,7 +30,7 @@ local function lineFor(hunt: Types.HuntView): string
 	if hunt.kind == "price" then
 		return `Find {hunt.name} · {Theme.money(hunt.amount or 0)} · {RunRules.clock(math.max(0, (hunt.endsAt or 0) - workspace:GetServerTimeNow()))}`
 	end
-	return if hunt.stopped then `Knock out {hunt.name}' crew and take the load from the van` else `Stop {if hunt.name and string.sub(hunt.name, -1) == "s" then hunt.name .. "'" else `{hunt.name}'s`} convoy and take the load`
+	return ConvoyText.line(hunt)
 end
 
 local function refresh()
@@ -40,6 +43,7 @@ local function refresh()
 		return a.id < b.id
 	end)
 	RivalsApp.setHunts(list, chosen)
+	TargetController.setHunt(chosen)
 	HudController.setEventLine(if hunt then lineFor(hunt) else nil, "hunt")
 	if not hunt or not hunt.position then
 		GpsApp.setMarks({}, "hunt")
@@ -67,6 +71,18 @@ function HuntController.choose(id: string?)
 	refresh()
 end
 
+-- The first time they're near the one they're after, how it's done.
+local toldHow: string? = nil
+local function tellHow(hunt: Types.HuntView)
+	local character = Players.LocalPlayer.Character
+	if hunt.kind ~= "convoy" or hunt.stopped or toldHow == hunt.id or not hunt.position or not character then
+		return
+	elseif (character:GetPivot().Position - hunt.position).Magnitude < 260 then
+		toldHow = hunt.id
+		HudController.notify("tip", ConvoyText.title(hunt), ConvoyText.How, 8)
+	end
+end
+
 local function ask(hunt: Types.HuntView)
 	local price = hunt.kind == "price"
 	AskCard.show(hunt.id, {
@@ -74,7 +90,7 @@ local function ask(hunt: Types.HuntView)
 		color = hunt.color or C.Danger,
 		body = if price
 			then `{hunt.name} is worth {Theme.money(hunt.amount or 0)} to whoever knocks them out.`
-			else `{hunt.name} {if hunt.name and string.sub(hunt.name, 1, 4) == "The " and string.sub(hunt.name, -1) == "s" then "are" else "is"} moving a big load. Take it, and it's worth {Theme.money(hunt.amount or 0)} to you.`,
+			else ConvoyText.ask(hunt, Theme.money(hunt.amount or 0)),
 		accept = "Go after them",
 		decline = "Not now",
 		expiresAt = workspace:GetServerTimeNow() + ASK_SECONDS,
@@ -92,6 +108,9 @@ local function onUpdate(hunt: Types.HuntView)
 	local before = hunts[hunt.id]
 	if hunt.over then
 		hunts[hunt.id] = nil
+		if toldHow == hunt.id then
+			toldHow = nil
+		end
 		AskCard.hide(hunt.id)
 		if chosen == hunt.id then
 			chosen = nil
@@ -117,6 +136,7 @@ function HuntController.init()
 			local hunt = if chosen then hunts[chosen] else nil
 			if hunt then
 				HudController.setEventLine(lineFor(hunt), "hunt")
+				tellHow(hunt)
 			end
 		end
 	end)

@@ -59,6 +59,17 @@ local pvp: PvpHooks? = nil
 local shotFired = Remotes.event("ShotFired")
 local notice = Remotes.event("Notice")
 local swungEvent = Remotes.event("Swung")
+local hitLanded = Remotes.event("HitLanded")
+
+-- What one shot did to each thing it hit, for whoever fired it: numbers and a mark (TargetController).
+type Hit = { at: Vector3, amount: number, down: boolean, kind: string }
+type Hits = { [Model]: Hit }
+
+local function tell(player: Player, hits: Hits)
+	for model, hit in hits do
+		hitLanded:FireClient(player, model, hit.at, hit.amount, hit.down, hit.kind)
+	end
+end
 
 -- The gun's state for this player (made the first time it's asked for).
 local function stateOf(player: Player, weapon: Weapons.Def): GunState?
@@ -156,8 +167,8 @@ local function addHeat(player: Player, amount: number)
 end
 
 -- What a shot (or a swing) did to `instance`: whoever it belongs to is hurt, if the rules allow it.
--- Returns whether it hit somebody, and the car it hit.
-local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, damage: number): (boolean, Model?)
+-- Returns whether it hit somebody, and the car it hit. `at` is where, for `hits`.
+local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, damage: number, at: Vector3, hits: Hits): (boolean, Model?)
 	local model = instance:FindFirstAncestorOfClass("Model")
 	local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 	if model and humanoid then
@@ -166,17 +177,25 @@ local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, d
 			return false, nil
 		end
 		local victim = Players:GetPlayerFromCharacter(model)
+		local before = humanoid.Health
 		if victim then
-			return pvp ~= nil and pvp.hurt(player, victim, damage, weapon), nil
+			if pvp == nil or not pvp.hurt(player, victim, damage, weapon) then
+				return false, nil
+			end
+		else
+			humanoid:TakeDamage(damage)
 		end
-		humanoid:TakeDamage(damage)
+		local hit = hits[model] or { at = at, amount = 0, down = false, kind = "person" }
+		hit.amount += before - math.max(0, humanoid.Health)
+		hit.down = humanoid.Health <= 0
+		hits[model] = hit
 		return true, nil
 	end
 	return false, vehicleOf(instance)
 end
 
 -- One shot's effect on a car, however many pellets of it hit.
-local function strikeCar(player: Player, weapon: Weapons.Def, car: Model, damage: number, first: boolean)
+local function wearCar(player: Player, weapon: Weapons.Def, car: Model, damage: number, first: boolean)
 	if weapon.CarHits <= 0 then
 		return
 	end
@@ -199,6 +218,16 @@ local function strikeCar(player: Player, weapon: Weapons.Def, car: Model, damage
 	end
 	if pvp then
 		pvp.hitCar(player, car, damage, weapon)
+	end
+end
+
+-- The same, and how much of it that used up (in hundredths), for `hits`.
+local function strikeCar(player: Player, weapon: Weapons.Def, car: Model, damage: number, first: boolean, at: Vector3, hits: Hits)
+	local before = (car:GetAttribute("ShotDamage") :: number?) or 0
+	wearCar(player, weapon, car, damage, first)
+	local worn = ((car:GetAttribute("ShotDamage") :: number?) or 0) - before
+	if worn > 0 then
+		hits[car] = { at = at, amount = worn * 100, down = before + worn >= 1, kind = "car" }
 	end
 end
 
@@ -234,7 +263,9 @@ local function swing(player: Player, weapon: Weapons.Def, character: Model, targ
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { character, best.Parent :: Instance }
 		if not workspace:Raycast(root.Position, best.Position - root.Position, params) then
-			hit = strike(player, weapon, best, weapon.Damage)
+			local hits: Hits = {}
+			hit = strike(player, weapon, best, weapon.Damage, best.Position, hits)
+			tell(player, hits)
 		end
 	end
 	swungEvent:FireAllClients(character, if best and hit then best.Position else nil)
@@ -273,16 +304,19 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 	-- where each pellet went, for the clients: position, whether it hit someone, the car it hit
 	local first: RaycastResult?
 	local shots: { { hit: Vector3, person: boolean, car: Model? } } = {}
-	local cars: { [Model]: number } = {}
+	local cars: { [Model]: { damage: number, at: Vector3 } } = {}
+	local hits: Hits = {}
 	for i = 1, weapon.Pellets do
 		local way = if i == 1 then direction else SeatShooting.scatter(direction, weapon.Spread, rng)
 		local result = workspace:Raycast(origin, way, params)
 		local person, car = false, nil :: Model?
 		if result then
 			local damage = Weapons.damageAt(weapon, result.Distance)
-			person, car = strike(player, weapon, result.Instance, damage)
+			person, car = strike(player, weapon, result.Instance, damage, result.Position, hits)
 			if car then
-				cars[car] = (cars[car] or 0) + damage
+				local on = cars[car] or { damage = 0, at = result.Position }
+				on.damage += damage
+				cars[car] = on
 			end
 		end
 		if i == 1 then
@@ -290,8 +324,8 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		end
 		table.insert(shots, { hit = if result then result.Position else origin + way, person = person, car = car })
 	end
-	for car, damage in cars do
-		strikeCar(player, weapon, car, damage, round == 1)
+	for car, on in cars do
+		strikeCar(player, weapon, car, on.damage, round == 1, on.at, hits)
 	end
 
 	-- (a burst is one noise)
@@ -299,6 +333,7 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		addHeat(player, if isNearPolice(origin) then PISTOL.HeatPerShotNearPolice elseif seat then PISTOL.Seat.HeatPerShot else weapon.HeatPerShot)
 	end
 	local main = shots[1]
+	tell(player, hits)
 	shotFired:FireAllClients(origin, main.hit, main.person, character, if main.car then "car" else nil, main.car, if #shots > 1 then shots else nil)
 	player:SetAttribute("LastShot", workspace:GetServerTimeNow())
 	if round == 1 and not player:GetAttribute("Arena") then

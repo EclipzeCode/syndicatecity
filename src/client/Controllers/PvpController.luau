@@ -6,12 +6,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = require(script.Parent.HudController)
+local HitMarks = require(script.Parent.Parent.UI.HitMarks)
 local Theme = require(script.Parent.Parent.UI.Theme)
 
 local C = Theme.Colors
@@ -170,36 +169,6 @@ local function showHurt(from: Vector3?)
 	end)
 end
 
--- Four short strokes around the pointer: it landed. Bigger and red when they go down.
-local function showHit(down: boolean)
-	local at = UserInputService:GetMouseLocation()
-	local color = if down then C.Danger else Color3.new(1, 1, 1)
-	local holder = Theme.new("Frame", {
-		Name = "Hit",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(at.X, at.Y),
-		Size = UDim2.fromOffset(if down then 40 else 26, if down then 40 else 26),
-		BackgroundTransparency = 1,
-		Rotation = 45,
-		Parent = gui,
-	})
-	local fade = TweenInfo.new(if down then 0.5 else 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	for i, spot in { Vector2.new(0.5, 0.12), Vector2.new(0.88, 0.5), Vector2.new(0.5, 0.88), Vector2.new(0.12, 0.5) } do
-		local stroke = Theme.new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(spot.X, spot.Y),
-			Size = if i % 2 == 1 then UDim2.new(0, 3, 0.3, 0) else UDim2.new(0.3, 0, 0, 3),
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-			Parent = holder,
-		})
-		TweenService:Create(stroke, fade, { BackgroundTransparency = 1 }):Play()
-	end
-	task.delay(fade.Time, function()
-		holder:Destroy()
-	end)
-end
-
 function PvpController.init()
 	gui = Theme.new("ScreenGui", {
 		Name = "Pvp",
@@ -216,7 +185,7 @@ function PvpController.init()
 		elseif kind == "hurt" then
 			showHurt(value)
 		elseif kind == "hit" then
-			showHit(value == true)
+			HitMarks.mark(nil, "person", value == true)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(other)

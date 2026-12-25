@@ -2791,14 +2791,32 @@ local Config = {
 			Pay = { 1400, 2400 },
 			-- how far it drives, how fast, and how long it's out for
 			Route = { 2500, 9000 },
-			Speed = 46,
 			Seconds = 420,
-			-- hits before it gives up, or this long with a car against it and nowhere to go
-			Health = 10,
+			-- it stops when it's been shot up (its ride's Health), or after this long with a car
+			-- against it and nowhere to go
 			BoxSeconds = 4,
 			StoppedSeconds = 150,
-			Crew = 2,
 			TellSeconds = 3,
+			-- whose it is: one of these at random, never the same twice running. Look is an Avatars
+			-- kind, Member what each of them's called; the rest is The Rooks' unless it says
+			Crews = {
+				{ Id = "rooks", Name = "The Rooks", Member = "Rook", Look = "marlow", Color = Color3.fromRGB(126, 92, 176), Weight = 3 },
+				{ Id = "saltline", Name = "Saltline Crew", Member = "Saltliner", Look = "saltline", Color = Color3.fromRGB(64, 170, 180), Weight = 2, Health = 70 },
+				-- (hard to put down)
+				{ Id = "marlow", Name = "Marlow Family", Member = "Marlow heavy", Look = "marlow", Color = Color3.fromRGB(176, 64, 78), Weight = 2, Health = 110 },
+				-- (they hit hard, when they hit)
+				{ Id = "ridgeback", Name = "Ridgeback Outfit", Member = "Ridgebacker", Look = "ridgeback", Color = Color3.fromRGB(196, 140, 52), Weight = 2, Accuracy = 0.2, Damage = 16 },
+				{ Id = "copperheads", Name = "The Copperheads", Member = "Copperhead", Look = "collector", Color = Color3.fromRGB(208, 102, 58), Weight = 2, Accuracy = 0.3, Damage = 9 },
+			},
+			-- and what they're moving it in: how many hits it takes, how many get out, how fast it
+			-- goes, and what that does to the pay. Escort: a second car behind, with as many more
+			-- in it (shot up first, it's left behind)
+			Rides = {
+				{ Id = "van", Name = "van", Vehicle = "Van", Health = 10, Crew = 2, Speed = 46, Pay = 1, Weight = 4 },
+				{ Id = "escort", Name = "van", Vehicle = "Van", Health = 10, Crew = 2, Speed = 46, Pay = 1.4, Weight = 2, Escort = { Vehicle = "Sedan", Health = 6, Crew = 2 } },
+				{ Id = "armored", Name = "armored van", Vehicle = "Van", Health = 16, Crew = 3, Speed = 40, Pay = 1.3, Weight = 2, Dark = true },
+				{ Id = "runner", Name = "getaway car", Vehicle = "Kestrel", Health = 7, Crew = 2, Speed = 60, Pay = 0.9, Weight = 2 },
+			},
 			-- whoever takes the load has to have a car this close
 			CarReach = 70,
 		},

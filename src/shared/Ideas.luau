@@ -5,6 +5,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ConvoyText = require(script.Parent.ConvoyText)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Goals = require(ReplicatedStorage.Shared.Goals)
 
@@ -84,10 +85,10 @@ function Ideas.list(state: State): { Idea }
 	for _, hunt in state.hunts do
 		add({
 			id = hunt.id,
-			title = if hunt.kind == "price" then `Go after {hunt.name}` else `Stop {hunt.name}{if string.sub(hunt.name, -1) == "s" then "'" else "'s"} convoy`,
+			title = if hunt.kind == "price" then `Go after {hunt.name}` else ConvoyText.title(hunt :: any),
 			body = if hunt.kind == "price"
 				then `There's {money(hunt.amount)} on their head.`
-				else `It's out on the road right now with a load worth {money(hunt.amount)} to you. Bring a car to put it in.`,
+				else `Break it down, knock out the crew, and the load's worth {money(hunt.amount)} to you. Bring a car to put it in.`,
 			button = "Go after them",
 			hunt = hunt.id,
 			weight = 90 + hunt.amount / 10000,

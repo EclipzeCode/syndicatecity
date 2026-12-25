@@ -20,7 +20,7 @@ return {
 				{ at = "lotShoes", action = "Tie together", name = "His spare shoes", hold = 1, say = { "nadia", "A classic. My compliments." } },
 				{ at = "lotLunch", action = "Eat", name = "His sandwich", hold = 1.4, say = { "nadia", "Was it the egg salad? Oh, good. He waits all morning for that." } },
 			}, call = { "nadia", "He's gone for a newspaper. You have about as long as it takes to be disappointed by one." } },
-			{ kind = "stop", text = "Make his car pull over", at = "parking", to = "truckstop", car = "Sedan", call = { "nadia", "He's found the other set. Box him in, spike his tires, whatever you think is polite." } },
+			{ kind = "stop", text = "Shoot his car until it stops, or box it in", at = "parking", to = "truckstop", car = "Sedan", call = { "nadia", "He's found the other set. Box him in, spike his tires, whatever you think is polite." } },
 			{ kind = "talk", text = "Hear him out", who = "teddy", at = "car", lines = {
 				{ "No! No. That's it. The keys, the shoes, my SANDWICH. I quit! You hear me? I quit!", "I didn't say anything." },
 				{ "Eighteen years I've driven for that man. You tell him Theodore's gone to his sister's!", "I'll pass it on." },

@@ -163,22 +163,25 @@ return function(helpers)
 		setUp(services, player)
 		local run = nil
 		for _ = 1, 6 do
-			run = run or Rooks.debugStart()
+			run = run or Rooks.debugStart("ridgeback", "escort")
 			if not run then
 				task.wait(1)
 			end
 		end
 		check("their van sets out", run ~= nil)
 		if run then
-			check("and is heard about", services.HuntService.get("convoy:rooks") ~= nil and #services.HuntService.known(player) == 1)
+			check("and is heard about", services.HuntService.get("convoy:crew") ~= nil and #services.HuntService.known(player) == 1)
 			local from = run.car:GetPivot().Position
 			task.wait(8)
 			check("it drives", (run.car:GetPivot().Position - from).Magnitude > 60, (run.car:GetPivot().Position - from).Magnitude)
-			for _ = 1, Config.Rooks.Convoy.Health do
+			local view = services.HuntService.get("convoy:crew")
+			check("it says whose it is, and what they're driving", view ~= nil and view.view.name == "Ridgeback Outfit" and view.view.ride == "van" and view.view.escort == true)
+			check("the second car keeps up", (run.escort.car:GetPivot().Position - run.car:GetPivot().Position).Magnitude < 140, (run.escort.car:GetPivot().Position - run.car:GetPivot().Position).Magnitude)
+			for _ = 1, run.ride.Health do
 				Combat.debugCarHit(run.car, player)
 			end
 			check("shooting it up stops it", waitFor(6, function()
-				return run.stopped and #run.crew == Config.Rooks.Convoy.Crew and run.prompt ~= nil
+				return run.stopped and #run.crew == run.ride.Crew + run.ride.Escort.Crew and run.prompt ~= nil
 			end))
 			local at = run.car:GetPivot()
 			teleport(player, (at * CFrame.new(0, 2, 18)).Position)
@@ -186,6 +189,7 @@ return function(helpers)
 				fighter.humanoid:TakeDamage(1000)
 			end
 			task.wait(0.4)
+			check("a wreck, with nobody left to guard it", run.car:GetAttribute("ShotDamage") == 1 and run.car:GetAttribute("BrokenDown") == true and services.HuntService.get("convoy:crew").view.left == 0)
 			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
 			humanoid.Health = humanoid.MaxHealth
 			for _, old in services.VehicleService.getPlayerVehicles(player) do
@@ -200,6 +204,33 @@ return function(helpers)
 			check("with one, the load's a job", ok and contract ~= nil and contract.stolen and contract.payout == run.pay and player:GetAttribute("HasCargo") == true, why)
 			check("no second one on top", not Jobs.startStolen(player, 100))
 			Jobs.debugFail(player)
+			Rooks.debugEnd()
+			-- somebody else each time, and the second car can be dealt with first
+			local names, last, same = {}, nil, 0
+			for _ = 1, 6 do
+				local other = Rooks.debugStart()
+				if other then
+					names[other.who.Id] = true
+					same += if other.who.Id == last then 1 else 0
+					last = other.who.Id
+				end
+			end
+			local kinds = 0
+			for _ in names do
+				kinds += 1
+			end
+			check("it isn't always the same crew", kinds >= 2 and same == 0, kinds)
+			local guarded = Rooks.debugStart("marlow", "escort")
+			if guarded then
+				for _ = 1, guarded.ride.Escort.Health do
+					Combat.debugCarHit(guarded.escort.car, player)
+				end
+				check("the second car can be shot out of it", guarded.escort.out and not guarded.stopped)
+				Rooks.debugStop()
+				check("which leaves fewer to fight", waitFor(6, function()
+					return #guarded.crew == guarded.ride.Crew
+				end))
+			end
 			Rooks.debugEnd()
 		end
 
