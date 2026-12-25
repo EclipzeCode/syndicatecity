@@ -90,7 +90,7 @@ Tips.List = {
 			return s.dirtyCash >= CFG.Cash and not s.wanted and not s.jailed
 		end,
 		title = "Your cash is dirty",
-		body = `An arrest takes {fine} of what you carry. Money in the bank is safe. Deposit it in person, less than {money(Config.Bank.LargeDeposit)} at a time, or the bank gets suspicious.`,
+		body = `An arrest takes {fine} of what you carry. Money in the bank is safe. Deposit it in person, less than {money(Config.Bank.Limits.courier.LargeDeposit)} at a time, or the bank gets suspicious.`,
 		app = "bank",
 		appName = "Bank",
 	},

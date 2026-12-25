@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Analytics = require(ServerScriptService.Server.Analytics)
 local Collectors = require(ServerScriptService.Server.Jobs.Collectors)
 local Reputation = require(ServerScriptService.Server.Jobs.Reputation)
@@ -117,7 +118,7 @@ return function(helpers)
 		check("the time to beat never gets shorter", run.target >= target, `{target} to {run.target}`)
 		local extra = math.round(worth * CFG.ReroutePay / 10) * 10
 		local paid = finish(contract)
-		check("and it pays extra on top of the bonuses", paid >= worth + extra and paid <= worth + extra + 3 * math.round(worth * Config.Runs.BonusShare / 10) * 10, `{paid} for {worth}`)
+		check("and it pays extra on top of the bonuses", paid >= worth + extra and paid <= worth + extra + RunRules.bonusesPay(worth, { "fast", "smooth", "unseen" }), `{paid} for {worth}`)
 		start()
 		Jobs.debugForceImpostor(player, nil)
 		teleport(player, points[(Jobs.debugActive(player)).dropoffName])
@@ -156,7 +157,7 @@ return function(helpers)
 		rep = data.reputation[offer.buyerId]
 		paid = finish(contract)
 		check("the buyer pays what they said", paid >= offer.price, `{paid} for {offer.price}`)
-		check("and likes you for it", data.reputation[offer.buyerId] > rep)
+		check("and likes you for it", (data.reputation[offer.buyerId] or 0) > (rep or 0))
 
 		data.grudges = {}
 		contract = start("upfront", "marlow")

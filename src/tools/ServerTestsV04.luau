@@ -804,12 +804,12 @@ return function(helpers)
 		-- v0.6 boats and planes are bought, so they pay well; each pays for itself in a fair number
 		-- of its best runs (a High-value job at the middle of its range)
 		check("a plane drop pays clearly more than a boat run", K.get("plane").PayScale / K.get("boat").PayScale >= 1.25)
-		local best = Config.Jobs.Tiers[#Config.Jobs.Tiers].Payout
+		local best = Config.Jobs.Tiers[#Config.Jobs.Tiers]
 		local function runsToPayOff(kind: string, vehicle: string): number
-			return Config.Dealership.Craft[vehicle].Price / ((best[1] + best[2]) / 2 * K.get(kind).PayScale)
+			return Config.Dealership.Craft[vehicle].Price / K.payout(K.get(kind) :: any, (best.Payout[1] + best.Payout[2]) / 2, best.Name)
 		end
 		local boatRuns, planeRuns = runsToPayOff("boat", "Boat"), runsToPayOff("plane", "Plane")
-		check("a boat pays for itself in 5 to 25 runs, a plane in more", boatRuns >= 5 and boatRuns <= 25 and planeRuns > boatRuns and planeRuns <= 30, `{boatRuns} {planeRuns}`)
+		check("a boat pays for itself in 2 to 25 runs, a plane in more", boatRuns >= 2 and boatRuns <= 25 and planeRuns > boatRuns and planeRuns <= 30, `{boatRuns} {planeRuns}`)
 		-- skims: one unit is a warning even for the most vengeful; greed is a fine from anyone
 		local mostVengeful, leastVengeful = 0, 1
 		for _, syndicate in require(ServerScriptService.Server.Jobs.Syndicates).List do

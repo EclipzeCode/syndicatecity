@@ -112,8 +112,17 @@ function RunRules.earned(run: Types.RunView, now: number): { Bonus }
 end
 
 -- One bonus on a job paying `pay`.
-function RunRules.bonusPay(pay: number): number
-	return math.max(0, math.round(pay * CFG.BonusShare / 10) * 10)
+function RunRules.bonusPay(pay: number, bonus: Bonus): number
+	return math.max(0, math.round(pay * CFG.BonusShares[bonus] / 10) * 10)
+end
+
+-- All of `bonuses` on it.
+function RunRules.bonusesPay(pay: number, bonuses: { Bonus }): number
+	local total = 0
+	for _, bonus in bonuses do
+		total += RunRules.bonusPay(pay, bonus)
+	end
+	return total
 end
 
 -- The share of its pay that delivery number `count` in a row adds to the streak's pot.

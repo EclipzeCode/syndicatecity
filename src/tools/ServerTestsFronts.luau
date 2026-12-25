@@ -165,13 +165,13 @@ return function(helpers)
 		check("nobody breaks into their own", S.debugBreak(player, player) == false)
 
 		-- The Rooks come round
-		data.front.till = 40000
+		data.front.till = 100000
 		check("The Rooks come for a cut", S.debugShake(player) and lot.trouble ~= nil and #lot.trouble.crew == CFG.Shakedown.Crew - 1)
 		check("no selling or painting with them there", not S.act(player, "sell") and not S.act(player, "paint", 2))
 		lot.trouble.endsAt = 0
 		check("left alone, they take it", waitFor(5, function()
 			return lot.trouble == nil
-		end) and data.front.till < 40000 and data.front.till >= 40000 - CFG.Shakedown.Most, data.front.till)
+		end) and data.front.till < 100000 and data.front.till >= 100000 - CFG.Shakedown.Most, data.front.till)
 		S.debugShake(player)
 		local till = data.front.till
 		for _, fighter in lot.trouble.crew do

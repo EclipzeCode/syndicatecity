@@ -5,7 +5,7 @@
 return {
 	{
 		id = "cards1", about = "Three ruined families. June has found the one thing they've got in common.",
-		who = "june", rank = "captain", pay = 6000, rep = 6,
+		who = "june", rank = "captain", pay = 30000, rep = 6,
 		intro = {
 			{ "You came. Good. I've done something I'm not proud of. I've been watching our own side of the road.", "What did you see?" },
 			{ "Three boards. One for each of them. Look at all three before you say anything. I want you to tell me I'm wrong.", "" },
@@ -28,7 +28,7 @@ return {
 	},
 	{
 		id = "cards2", about = "Mags always said not to look inside the box. It's time somebody did.",
-		who = "june", rank = "captain", pay = 8000, rep = 8,
+		who = "june", rank = "captain", pay = 40000, rep = 8,
 		intro = {
 			{ "You carried a box for her, once. First thing she ever asked you to do.", "'Don't look inside.'" },
 			{ "'Forty years of birthday cards.' I thought that was a joke. I don't think she makes jokes. Find it.", "" },
@@ -55,7 +55,7 @@ return {
 	},
 	{
 		id = "cards3", about = "Four people, one long table, and a box of cards.",
-		who = "june", rank = "captain", pay = 20000, rep = 20,
+		who = "june", rank = "captain", pay = 100000, rep = 20,
 		intro = {
 			{ "I've rung all three. Marlow House, the long table. They said they'd come. They didn't say what they'd do.", "And Mags?" },
 			{ "She's got her coat on. There's people out there who'd rather she never got to that table. She knows an awful lot of names.", "I'll drive her." },

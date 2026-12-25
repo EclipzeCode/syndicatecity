@@ -8,7 +8,7 @@ local NIGHT = 22
 return {
 	{
 		id = "salt1", about = "Voss owes Marina money. His collection boat goes round the harbor every day.",
-		who = "marina", rank = "courier", pay = 2500, rep = 4,
+		who = "marina", rank = "courier", pay = 12500, rep = 4,
 		intro = {
 			{ "You're the one who's been carrying for us. You didn't sink anything. That puts you ahead of most.", "You said it was about a debt." },
 			{ "Harlan Voss. Harbor master. He owes me money, and he's not a man who pays.", "So we collect." },
@@ -23,7 +23,7 @@ return {
 	},
 	{
 		id = "salt2", about = "Marina wants the key to Voss's boat. He keeps it in his office, and he keeps to his hours.",
-		who = "marina", rank = "courier", pay = 3000, rep = 4,
+		who = "marina", rank = "courier", pay = 15000, rep = 4,
 		intro = {
 			{ "He's got a red boat at the boathouse, down the far end of the Docks. I want the key to it.", "Is that another debt?" },
 			{ "Same one. He walks to the coffee cart at the same time every day. Stay behind him, stay out of his eye. I'll be on the phone.", "" },
@@ -53,7 +53,7 @@ return {
 	},
 	{
 		id = "salt3", about = "Voss's red boat, tonight, to the dock at Halden Cottage. Marina will be waiting.",
-		who = "marina", rank = "courier", pay = 3500, rep = 5,
+		who = "marina", rank = "courier", pay = 17500, rep = 5,
 		intro = {
 			{ "You've got the key, and he's gone home. Take the red boat out and bring it round to our dock. Halden Cottage.", "What's so special about it?" },
 			{ "Maybe nothing. I want to look at it with my own two hands. He runs searchlights over the water at night. Go round them.", "" },
@@ -68,7 +68,7 @@ return {
 	},
 	{
 		id = "salt4", about = "Every boat that's ever come in is in Voss's log. So is the one he said he never found.",
-		who = "marina", rank = "courier", pay = 4000, rep = 5,
+		who = "marina", rank = "courier", pay = 20000, rep = 5,
 		intro = {
 			{ "He writes it all down. Every boat, every night, thirty years. There's a page for the night they told us she was gone.", "And you want it." },
 			{ "I want to read it to him. It's on his desk. He'll have somebody there, after the boat.", "" },
@@ -94,7 +94,7 @@ return {
 	},
 	{
 		id = "salt5", about = "Marina's sitting on the pier with her hood up. It isn't raining.",
-		who = "marina", rank = "courier", pay = 3000, rep = 5,
+		who = "marina", rank = "courier", pay = 15000, rep = 5,
 		intro = {
 			{ "You came back. I thought you might not.", "He said to ask you." },
 			{ "I know what he said. I was seventeen. I had a job, that year. My first one. Fifteen dollars a night.", "Doing what?" },
@@ -116,7 +116,7 @@ return {
 	},
 	{
 		id = "salt6", about = "Danny's room is still locked. So is most of what Marina knows.",
-		who = "marina", rank = "courier", pay = 4500, rep = 5,
+		who = "marina", rank = "courier", pay = 22500, rep = 5,
 		intro = {
 			{ "There's a room at the cottage nobody goes into. Mum kept it. Then I did. I need something out of it, and I can't.", "What am I looking for?" },
 			{ "You'll know. Then there's a place I need to be, and I'd rather not go on my own.", "" },
@@ -151,7 +151,7 @@ return {
 	},
 	{
 		id = "salt7", about = "There's a storm coming in, and Voss is running.",
-		who = "marina", rank = "courier", pay = 9000, rep = 10,
+		who = "marina", rank = "courier", pay = 45000, rep = 10,
 		intro = {
 			{ "Pete told me. And somebody told Voss that Pete told me. He's loading a boat.", "He's running? In this?" },
 			{ "He knows the channel better than anyone. As long as there's a light to steer by.", "What did you do, Marina?" },

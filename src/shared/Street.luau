@@ -27,7 +27,13 @@ end
 -- What goes in the pot: every player's buy-in, a share from each computer-run racer (unless they've
 -- been cleaned out), and a bit more at night.
 function Street.pot(buyIn: number, players: number, racers: number, night: boolean): number
-	local pot = buyIn * players + buyIn * RACES.HouseShare * racers
+	local house = 0
+	for rank, each in RACES.BuyIn :: any do
+		if each == buyIn then
+			house = (RACES.HouseShare :: any)[rank]
+		end
+	end
+	local pot = buyIn * players + buyIn * house * racers
 	return math.floor(pot * (if night then 1 + RACES.NightBonus else 1) / 10 + 0.5) * 10
 end
 

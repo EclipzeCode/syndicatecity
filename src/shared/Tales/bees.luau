@@ -4,7 +4,7 @@
 return {
 	{
 		id = "bees1", about = "Every year, somebody sends Mr. Pell a jar of honey. He's terrified of it.",
-		who = "pell", rank = "courier", pay = 5000, rep = 5,
+		who = "pell", rank = "courier", pay = 25000, rep = 5,
 		map = {
 			title = "Mr. Pell's map", note = "I followed them once, as far as the gate. I did not go in.",
 			lines = { { { 0.06, 0.3 }, { 0.3, 0.32 }, { 0.5, 0.42 }, { 0.6, 0.6 }, { 0.78, 0.7 } } },

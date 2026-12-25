@@ -267,7 +267,7 @@ Missions.List = {
 
 	{
 		id = "favor", name = "A Favor for Mags", about = "A box of hers got left somewhere it shouldn't have.",
-		who = "mags", rank = "courier", pay = 1500, rep = 4,
+		who = "mags", rank = "courier", pay = 7500, rep = 4,
 		intro = {
 			{ "So you're the new courier. You drive like you've got somewhere to be. I like that.", "Who's asking?" },
 			{ "Mags. I find work for people, and people for work. I lost a strongbox over at Parking Lot B. Bring it back and don't look inside.", "" },
@@ -283,7 +283,7 @@ Missions.List = {
 	},
 	{
 		id = "van", name = "Somebody Else's Van", about = "The Rooks took a van off a friend of hers. Take it back.",
-		who = "mags", rank = "courier", pay = 2500, rep = 5,
+		who = "mags", rank = "courier", pay = 12500, rep = 5,
 		intro = {
 			{ "Heard of The Rooks? Purple jackets, no manners. They helped themselves to a friend's van.", "And you want it back." },
 			{ "It's sitting at the North Truck Stop with a few of them round it. Ask nicely. Then don't.", "" },
@@ -300,7 +300,7 @@ Missions.List = {
 	},
 	{
 		id = "eyes", name = "Eyes Open", about = "June sees everything. She'd like you to see it too.",
-		who = "june", rank = "courier", pay = 3000, rep = 6, joins = "june",
+		who = "june", rank = "courier", pay = 15000, rep = 6, joins = "june",
 		intro = {
 			{ "Don't wave. There's a man by the vending machine who's been buying the same soda for an hour.", "Mags sent me." },
 			{ "I know. I watched you leave. The Rooks are loading something at Cold Storage. Get close enough to see, not so close they see you.", "" },
@@ -317,7 +317,7 @@ Missions.List = {
 	},
 	{
 		id = "leak", name = "Slow Leak", about = "Benny can fix anything, if somebody gets his parts back.",
-		who = "benny", rank = "runner", pay = 4000, rep = 6, joins = "benny",
+		who = "benny", rank = "runner", pay = 20000, rep = 6, joins = "benny",
 		intro = {
 			{ "You're the one with the car that sounds like a kettle.", "It does not." },
 			{ "It does. I'd sort it, but The Rooks cleaned out my deliveries. Three crates. The yard, the turnout, the trains. Fetch them and I'll owe you.", "" },
@@ -333,7 +333,7 @@ Missions.List = {
 	},
 	{
 		id = "tail", name = "Tail Lights", about = "Follow a Rook home and see who they answer to.",
-		who = "june", rank = "runner", pay = 5000, rep = 7,
+		who = "june", rank = "runner", pay = 25000, rep = 7,
 		intro = {
 			{ "Same grey sedan leaves the truck stop every day. Never carries a thing.", "So what's it for?" },
 			{ "Messages. Follow it. Hang back, but don't lose the lights.", "" },
@@ -350,7 +350,7 @@ Missions.List = {
 	},
 	{
 		id = "loud", name = "Loud Neighbors", about = "The Rooks want the Ridge Road. Mags says no.",
-		who = "mags", rank = "runner", pay = 6000, rep = 8,
+		who = "mags", rank = "runner", pay = 30000, rep = 8,
 		intro = {
 			{ "They're setting up a toll at the Ridge Road turnout. A toll. On my road.", "It's a public road." },
 			{ "It's a public road I'm fond of. There'll be more than one carload. Take a friend if you have one.", "" },
@@ -367,7 +367,7 @@ Missions.List = {
 	},
 	{
 		id = "getaway", name = "The Getaway", about = "Tino wants to see you drive before he'll drive for you.",
-		who = "tino", rank = "runner", pay = 8000, rep = 8, joins = "tino",
+		who = "tino", rank = "runner", pay = 40000, rep = 8, joins = "tino",
 		intro = {
 			{ "Mags says you're good. Mags says that about toast.", "Try me." },
 			{ "My car's at the rest stop. The police would like a word with it. Get it to the Coast Overlook, and get there alone.", "" },
@@ -384,7 +384,7 @@ Missions.List = {
 	},
 	{
 		id = "nobody", name = "Nobody Knew", about = "A quiet pickup, that only four people were told about.",
-		who = "mags", rank = "runner", pay = 9000, rep = 9,
+		who = "mags", rank = "runner", pay = 45000, rep = 9,
 		intro = {
 			{ "Something small, at the farmstead barn. I've told you, June, Benny and Lou. Nobody else.", "Who's Lou?" },
 			{ "My oldest friend. We started this together. In and out, now.", "" },
@@ -402,7 +402,7 @@ Missions.List = {
 	},
 	{
 		id = "ledger", name = "The Ledger", about = "If The Rooks are paying somebody, it's written down.",
-		who = "june", rank = "hauler", pay = 10000, rep = 10,
+		who = "june", rank = "hauler", pay = 50000, rep = 10,
 		intro = {
 			{ "Corvina writes everything down. Purple book. It lives in Warehouse 9.", "With guards." },
 			{ "With guards. Be quick. She counts them every hour. The guards, not the pages.", "" },
@@ -416,7 +416,7 @@ Missions.List = {
 	},
 	{
 		id = "friends", name = "Old Friends", about = "Follow Lou, and hope you're wrong.",
-		who = "tino", rank = "hauler", pay = 12000, rep = 10,
+		who = "tino", rank = "hauler", pay = 60000, rep = 10,
 		intro = {
 			{ "Lou's car's out front of the truck stop. He never goes that far. He gets carsick.", "Then let's see where he's going." },
 			{ "Stay well back. He taught me to drive. He'll know a tail.", "" },
@@ -430,7 +430,7 @@ Missions.List = {
 	},
 	{
 		id = "face", name = "Say It to My Face", about = "Lou's leaving town. Catch him before he does.",
-		who = "mags", rank = "hauler", pay = 12000, rep = 12,
+		who = "mags", rank = "hauler", pay = 60000, rep = 12,
 		intro = {
 			{ "He's packed the car. June has him near the turnout, heading for the sawmill road.", "What do you want me to do?" },
 			{ "Stop him. Hear him out. Then it's up to you. I mean that.", "" },
@@ -450,7 +450,7 @@ Missions.List = {
 	},
 	{
 		id = "rooks", name = "Rook Takes Nothing", about = "Corvina's at the Old Airstrip with a bag and a plane.",
-		who = "mags", rank = "captain", pay = 25000, rep = 20,
+		who = "mags", rank = "captain", pay = 125000, rep = 20,
 		intro = {
 			{ "She's lost her road, her book and her man on the inside. She'll fly out tonight and start again somewhere else.", "Not if we get there first." },
 			{ "June's on the roof, Benny's under a truck and Tino's got the engine running. Go and finish it.", "" },
@@ -472,7 +472,7 @@ Missions.List = {
 	-- the hands' own stories, once they've been along for a while
 	{
 		id = "june2", name = "The Long Look", about = "There's something June's been watching for years.",
-		who = "june", hand = "june", level = 3, rank = "courier", pay = 8000, rep = 8,
+		who = "june", hand = "june", level = 3, rank = "courier", pay = 40000, rep = 8,
 		intro = {
 			{ "I didn't always do this. I took photographs. One of them got my brother out of trouble, and me into it.", "What happened?" },
 			{ "The casino has the only print. I'd like it back. Watch the doors first. I'll tell you when.", "" },
@@ -489,7 +489,7 @@ Missions.List = {
 	},
 	{
 		id = "benny2", name = "Barn Find", about = "Benny's father built one car. Benny's been looking for it ever since.",
-		who = "benny", hand = "benny", level = 3, rank = "courier", pay = 8000, rep = 8,
+		who = "benny", hand = "benny", level = 3, rank = "courier", pay = 40000, rep = 8,
 		intro = {
 			{ "My dad built a car, start to finish. Sold it the week I was born, to pay for me.", "And you want it back." },
 			{ "I've found it. In bits. Three bits. The Rooks have two of them and don't know what they've got.", "" },
@@ -505,7 +505,7 @@ Missions.List = {
 	},
 	{
 		id = "tino2", name = "One Last Lap", about = "Tino never finished one race. He'd like to.",
-		who = "tino", hand = "tino", level = 3, rank = "courier", pay = 8000, rep = 8,
+		who = "tino", hand = "tino", level = 3, rank = "courier", pay = 40000, rep = 8,
 		intro = {
 			{ "Nine years ago I was winning the coast race. I pulled over to help somebody change a tire.", "You were winning?" },
 			{ "By a mile. Never went back. Farm stand to Joule Heights. I kept the car. I'd like to know if I'd have made it.", "" },
@@ -556,7 +556,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoCase", side = true, name = "Look It Over", about = "See how the Golden Volt changes its guards.",
-		who = "mags", rank = "hauler", pay = 1000, rep = 3, intro = {},
+		who = "mags", rank = "hauler", pay = 5000, rep = 3, intro = {},
 		steps = {
 			{ kind = "watch", text = "Watch the Golden Volt from a distance", at = "casino", seconds = 30, near = 26, far = 120, call = { "mags", "Find a bench. Look bored. Count how many go in with keys." } },
 		},
@@ -564,7 +564,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoUniforms", side = true, name = "Dry Cleaning", about = "The Golden Volt sends its uniforms out to be cleaned.",
-		who = "mags", rank = "hauler", pay = 1500, rep = 3, intro = {},
+		who = "mags", rank = "hauler", pay = 7500, rep = 3, intro = {},
 		steps = {
 			{ kind = "drive", text = "Bring the laundry van to the back-lot garage", at = "rest", to = "garage", car = "Van", call = { "mags", "The laundry van stops at the highway rest stop. Every day. The driver likes the pie." } },
 		},
@@ -572,7 +572,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoKeycard", side = true, name = "Pit Boss", about = "The floor manager never goes anywhere without his keycard.",
-		who = "mags", rank = "hauler", pay = 2000, rep = 4, intro = {},
+		who = "mags", rank = "hauler", pay = 10000, rep = 4, intro = {},
 		steps = {
 			{ kind = "stop", text = "Shoot the manager's car until it stops, or box it in", at = "casino", to = "motel", car = "Sedan", call = { "mags", "He's leaving now, and he drives like he owns the road. Have a word." } },
 			{ kind = "lose", text = "Lose the police", heat = 55 },
@@ -581,7 +581,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoDrill", side = true, name = "Heavy Machinery", about = "The Rooks have a drill that goes through anything.",
-		who = "mags", rank = "hauler", pay = 2000, rep = 4, intro = {},
+		who = "mags", rank = "hauler", pay = 10000, rep = 4, intro = {},
 		steps = {
 			{ kind = "fetch", text = "Take the drill off The Rooks", item = "drill", spots = { "container" }, guards = 4, call = { "mags", "It's at the Container Yard. They're not using it for anything clever. We will." } },
 		},

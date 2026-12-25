@@ -2496,6 +2496,8 @@ local function goodsRuleTests()
 	check("unknown keys aren't goods", Goods.parse("scanner") == nil)
 	local good, count = Goods.pickPayment(2000)
 	check("a payment comes close to its promise", good.value * count >= 1000 and good.value * count <= 3000 and count <= Config.Fence.MaxUnits, `{count}x {good.name}`)
+	good, count = Goods.pickPayment(100_000)
+	check("so does a big one", good.value * count >= 85_000 and good.value * count <= 115_000 and count <= Config.Fence.MaxUnits, `{count}x {good.name}`)
 	check("a small promise still pays one unit", select(2, Goods.pickPayment(100)) == 1)
 	check("the fence takes a cut", Goods.offer(watch, "clean", 0) < watch.value)
 	check("hot goods fetch less", Goods.offer(watch, "hot", 0) < Goods.offer(watch, "clean", 0))
@@ -2673,30 +2675,48 @@ local function balanceTests()
 	check("the dishonest syndicate pays more but scams more", ridgeback.generosity > saltline.generosity and Payments.scamChance(ridgeback.honesty, 0, "disclosed") > Payments.scamChance(saltline.honesty, 0, "disclosed") * 3)
 	-- the bank lets a careful player launder a steady half hour of routine work
 	local routine = Config.Jobs.Tiers[1]
-	check("the bank's limit fits a few jobs' pay", Config.Bank.Threshold >= routine.Payout[2] * 4 and Config.Bank.LargeDeposit > Config.Bank.Amounts[#Config.Bank.Amounts])
-	check("the van costs more than a window of deposits", Config.Dealership.Cars[2].Price > Config.Bank.Threshold)
+	check("the bank's limit fits a few jobs' pay", Config.Bank.Limits.courier.Threshold >= routine.Payout[2] * 4)
+	local last: any = nil
+	local rising, buttons = true, true
+	for _, rank in Config.Progression.Ranks do
+		local limits = BankRules.limits(rank.Id)
+		buttons = buttons and limits.LargeDeposit < limits.Threshold
+		for _, amount in limits.Amounts do
+			buttons = buttons and not BankRules.assess({}, 1e5, amount, limits).flagged
+		end
+		if last then
+			rising = rising and limits.Threshold > last.Threshold and limits.LargeDeposit > last.LargeDeposit and limits.MaxDeposits > last.MaxDeposits
+		end
+		last = limits
+	end
+	check("every rank can bank more than the one below", rising)
+	check("and none of its deposit buttons is flagged on its own", buttons)
+	check("a rank the bank doesn't know is a Courier's", BankRules.limits(nil) == Config.Bank.Limits.courier)
+	local low, high = BankRules.limits("courier"), BankRules.limits("kingpin")
+	check("going over by as much, for its rank, is as much heat", math.abs(BankRules.assessWindow(low.Threshold, 1, low.Threshold * 0.2, low).heat - BankRules.assessWindow(high.Threshold, 1, high.Threshold * 0.2, high).heat) < 1e-6)
+	check("and as much on file", math.abs(BankRules.evidence(low.Threshold, low) - BankRules.evidence(high.Threshold, high)) < 1e-6)
 end
 
 -- Bank suspicion (pure).
 local function bankRuleTests()
-	local B = Config.Bank
+	local B, L = Config.Bank, Config.Bank.Limits.courier
 	local t = 100000
-	check("a small deposit is fine", not BankRules.assess({}, t, 500).flagged)
-	check("a large deposit is flagged", BankRules.assess({}, t, B.LargeDeposit).flagged)
+	check("a small deposit is fine", not BankRules.assess({}, t, 500, L).flagged)
+	check("a large deposit is flagged", BankRules.assess({}, t, L.LargeDeposit, L).flagged)
 	local steady = {}
 	for i = 1, 3 do
-		table.insert(steady, { at = t - i * 60, amount = (B.Threshold - 200) / 3, flagged = false })
+		table.insert(steady, { at = t - i * 60, amount = (L.Threshold - 200) / 3, flagged = false })
 	end
-	check("going over the limit is flagged", BankRules.assess(steady, t, 500).flagged)
+	check("going over the limit is flagged", BankRules.assess(steady, t, 500, L).flagged)
 	local many = {}
-	for i = 1, B.MaxDeposits do
+	for i = 1, L.MaxDeposits do
 		table.insert(many, { at = t - i * 30, amount = 100, flagged = false })
 	end
-	check("one deposit too many is flagged", BankRules.assess(many, t, 100).flagged)
-	check("flag heat is capped", BankRules.assess({}, t, 1e6).heat == B.MaxFlagHeat)
-	local old = { { at = t - B.WindowSeconds - 1, amount = B.Threshold, flagged = false } }
-	check("old deposits don't count", not BankRules.assess(old, t, 500).flagged and BankRules.current(old, t) == 0)
-	check("suspicion grows with what's gone through", BankRules.current(steady, t) > BankRules.current({ steady[1] }, t))
+	check("one deposit too many is flagged", BankRules.assess(many, t, 100, L).flagged)
+	check("flag heat is capped", BankRules.assess({}, t, 1e6, L).heat == B.MaxFlagHeat)
+	local old = { { at = t - B.WindowSeconds - 1, amount = L.Threshold, flagged = false } }
+	check("old deposits don't count", not BankRules.assess(old, t, 500, L).flagged and BankRules.current(old, t, L) == 0)
+	check("suspicion grows with what's gone through", BankRules.current(steady, t, L) > BankRules.current({ steady[1] }, t, L))
 	local kept = BankRules.prune({
 		{ at = t - B.WindowSeconds - 50, amount = 100, flagged = false },
 		{ at = t - B.WindowSeconds - 40, amount = 4000, flagged = true },
@@ -2779,6 +2799,9 @@ local function bankTests(services, player)
 	end
 	check("the map has a bank teller", teller ~= nil)
 	if teller then
+		-- (a Courier, for the smallest limits)
+		local rank = data.rank
+		data.rank = "courier"
 		teleport(player, teller.Position + Vector3.new(200, 0, 0))
 		task.wait(0.2)
 		check("deposits are made at the bank", not (Bank.deposit(player, 500)))
@@ -2794,7 +2817,7 @@ local function bankTests(services, player)
 		check("a small deposit isn't flagged", ok and not result.flagged and Heat.getHeat(player) == 0)
 		check("deposits have a cooldown", not (Bank.deposit(player, 500)))
 		Bank.debugReset(player)
-		ok, result = Bank.deposit(player, Config.Bank.LargeDeposit)
+		ok, result = Bank.deposit(player, Config.Bank.Limits.courier.LargeDeposit)
 		check("a large deposit is flagged", ok and result.flagged, result)
 		check("and draws heat", Heat.getHeat(player) > 0, Heat.getHeat(player))
 		check("it stays on record", #data.deposits == 2 and data.deposits[2].flagged)
@@ -2825,6 +2848,7 @@ local function bankTests(services, player)
 		check("no deposits while wanted", not (Bank.deposit(player, 500)))
 		check("nor withdrawals", not (Bank.withdraw(player, 500)))
 		Heat.clear(player)
+		data.rank = rank
 	end
 
 	-- the dealership
@@ -4080,6 +4104,32 @@ return function(services, mode: string?)
 		PvpTests.ruleTests()
 		local ok, err = pcall(PvpTests.liveTests, services, Players:GetPlayers()[1])
 		check("pvp tests ran", ok, err)
+		table.insert(results, `{failures} failure(s)`)
+		return table.concat(results, "\n")
+	end
+	if mode == "money" then
+		-- what jobs, extras and the bank pay, one player (Debug:Invoke("money tests")): run it after
+		-- changing any of Config's prices or pay
+		services.PlayerDataService.debugPauseBankroll(true)
+		services.ProgressionService.debugPauseTesterRank(true)
+		services.TipService.debugPause(true)
+		services.JobService.debugPauseImpostors(true)
+		services.JobService.debugPauseRuns(true)
+		services.SurpriseService.debugPause(true)
+		services.RetaliationService.debugPauseDispatch(true)
+		for _, part in { Runs.runRuleTests, Runs.streakRuleTests, PartnerTests.partnerRuleTests, paymentRuleTests, goodsRuleTests, bankRuleTests, balanceTests, balanceV04Tests, jobKindRuleTests } do
+			part()
+		end
+		local player = Players:GetPlayers()[1]
+		local rep, rank = services.ProgressionService.streetRep(player), services.ProgressionService.rank(player).Id
+		services.ProgressionService.debugSet(player, 900, "kingpin")
+		for name, part in { run = Runs.runTests, streak = Runs.streakTests, surprise = Surprises.surpriseTests, bank = bankTests, fence = fenceTests } do
+			services.JobService.debugFail(player)
+			services.JobService.debugPauseRuns(true)
+			local ok, err = pcall(part, services, player)
+			check(`{name} tests ran`, ok, err)
+		end
+		services.ProgressionService.debugSet(player, rep, rank)
 		table.insert(results, `{failures} failure(s)`)
 		return table.concat(results, "\n")
 	end

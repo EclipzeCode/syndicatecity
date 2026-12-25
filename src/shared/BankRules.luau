@@ -4,7 +4,7 @@
 --
 -- The bank looks at a rolling window of the player's recent deposits. Suspicion is how close they
 -- are to drawing attention: the bigger of the window's total over Threshold and its count over
--- MaxDeposits. A deposit is flagged when it pushes either past the limit, or is large on its own.
+-- MaxDeposits, which go by the player's rank (Config.Bank.Limits). A deposit is flagged when it pushes either past the limit, or is large on its own.
 -- A flagged deposit adds heat now, and is kept on record (the v0.3 evidence system reads it).
 
 local Config = require(script.Parent.Config)
@@ -12,6 +12,7 @@ local Config = require(script.Parent.Config)
 local BANK = Config.Bank
 
 export type Deposit = { at: number, amount: number, flagged: boolean }
+export type Limits = { Threshold: number, LargeDeposit: number, MaxDeposits: number, Amounts: { number } }
 export type Assessment = {
 	flagged: boolean,
 	-- suspicion after this deposit (0 = none, 1 = at the limit)
@@ -23,6 +24,11 @@ export type Assessment = {
 }
 
 local BankRules = {}
+
+-- What the bank puts up with from someone of that rank.
+function BankRules.limits(rank: string?): Limits
+	return (BANK.Limits :: any)[rank or "courier"] or BANK.Limits.courier
+end
 
 -- The deposits still inside the window: their total and how many.
 function BankRules.window(deposits: { Deposit }, now: number): (number, number)
@@ -36,36 +42,42 @@ function BankRules.window(deposits: { Deposit }, now: number): (number, number)
 	return total, count
 end
 
-function BankRules.suspicion(total: number, count: number): number
-	return math.max(total / BANK.Threshold, count / BANK.MaxDeposits)
+function BankRules.suspicion(total: number, count: number, limits: Limits): number
+	return math.max(total / limits.Threshold, count / limits.MaxDeposits)
 end
 
-function BankRules.current(deposits: { Deposit }, now: number): number
-	return BankRules.suspicion(BankRules.window(deposits, now))
+function BankRules.current(deposits: { Deposit }, now: number, limits: Limits): number
+	local total, count = BankRules.window(deposits, now)
+	return BankRules.suspicion(total, count, limits)
 end
 
 -- What depositing `amount` now would do.
-function BankRules.assess(deposits: { Deposit }, now: number, amount: number): Assessment
+function BankRules.assess(deposits: { Deposit }, now: number, amount: number, limits: Limits): Assessment
 	local total, count = BankRules.window(deposits, now)
-	return BankRules.assessWindow(total, count, amount)
+	return BankRules.assessWindow(total, count, amount, limits)
 end
 
 -- The same, from the window's total and count (what the phone knows).
-function BankRules.assessWindow(total: number, count: number, amount: number): Assessment
+function BankRules.assessWindow(total: number, count: number, amount: number, limits: Limits): Assessment
 	total += amount
 	count += 1
-	local suspicion = BankRules.suspicion(total, count)
-	local reason = if amount >= BANK.LargeDeposit
+	local suspicion = BankRules.suspicion(total, count, limits)
+	local reason = if amount >= limits.LargeDeposit
 		then "That's a lot of cash to walk in with"
-		elseif total > BANK.Threshold then "Too much cash through this account lately"
-		elseif count > BANK.MaxDeposits then "Too many deposits lately"
+		elseif total > limits.Threshold then "Too much cash through this account lately"
+		elseif count > limits.MaxDeposits then "Too many deposits lately"
 		else nil
 	local heat = 0
 	if reason then
-		local over = math.max(0, total - BANK.Threshold, amount - BANK.LargeDeposit)
-		heat = math.min(BANK.MaxFlagHeat, BANK.FlagHeat + over / 1000 * BANK.FlagHeatPerThousand)
+		local over = math.max(0, total - limits.Threshold, amount - limits.LargeDeposit)
+		heat = math.min(BANK.MaxFlagHeat, BANK.FlagHeat + over / limits.Threshold * BANK.FlagHeatPerLimit)
 	end
 	return { flagged = reason ~= nil, suspicion = suspicion, heat = heat, reason = reason }
+end
+
+-- How much a deposit counts for on the police file: what it is beside the player's own limit.
+function BankRules.evidence(amount: number, limits: Limits): number
+	return amount * BANK.EvidenceLimit / limits.Threshold
 end
 
 -- The deposits worth keeping: everything still in the window, and the most recent flagged ones

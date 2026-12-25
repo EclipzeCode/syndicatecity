@@ -48,9 +48,9 @@ return function(helpers)
 		check("then all of it", stash.dirty == 0 and next(stash.goods) == nil)
 
 		place = Hideouts.new()
-		place.till = 1000
+		place.till = 10_000
 		local clean, seen = Hideouts.launder(place, 60)
-		check("the till runs at its pace, less a cut", clean == math.floor(FRONT.Paces.quiet.PerMinute * (1 - FRONT.Paces.quiet.Cut)) and place.till == 1000 - FRONT.Paces.quiet.PerMinute and seen == 0, clean)
+		check("the till runs at its pace, less a cut", clean == math.floor(FRONT.Paces.quiet.PerMinute * (1 - FRONT.Paces.quiet.Cut)) and place.till == 10_000 - FRONT.Paces.quiet.PerMinute and seen == 0, clean)
 		Hideouts.launder(place, 1e6)
 		check("until it's empty", place.till == 0 and (Hideouts.launder(place, 60)) == 0)
 		place.pace, place.till = "busy", FRONT.Till
@@ -179,18 +179,19 @@ return function(helpers)
 		ok, err = H.fillTill(player, 1000)
 		check("filling the till", ok and office.till == 1000 and Economy.balance(player, "dirty") == dirty - 1000, err)
 		local clean = Economy.balance(player, "clean")
+		office.till = 10_000
 		H.debugStep(player, 60)
 		local earned = math.floor(FRONT.Paces.quiet.PerMinute * (1 - FRONT.Paces.quiet.Cut))
-		check("clean money comes out in the bank", Economy.balance(player, "clean") == clean + earned and office.till == 1000 - FRONT.Paces.quiet.PerMinute, Economy.balance(player, "clean") - clean)
+		check("clean money comes out in the bank", Economy.balance(player, "clean") == clean + earned and office.till == 10_000 - FRONT.Paces.quiet.PerMinute, Economy.balance(player, "clean") - clean)
 		check("changing the pace", H.setPace(player, "busy") and office.pace == "busy" and not (H.setPace(player, "warp")))
 		office.suspicion = 0
 		H.debugStep(player, 60)
 		check("busy draws suspicion", office.suspicion > 0)
-		office.till = 10_000
+		office.till = 100_000
 		clean = Economy.balance(player, "clean")
 		H.debugAway(player, 3600)
 		local quiet = math.floor(FRONT.Paces.quiet.PerMinute * 60 * FRONT.OfflineShare)
-		check("it runs on slowly while you're away", office.till == 10_000 - quiet and Economy.balance(player, "clean") == clean + math.floor(quiet * (1 - FRONT.Paces.quiet.Cut)) and office.pace == "busy", office.till)
+		check("it runs on slowly while you're away", office.till == 100_000 - quiet and Economy.balance(player, "clean") == clean + math.floor(quiet * (1 - FRONT.Paces.quiet.Cut)) and office.pace == "busy", office.till)
 		office.till = FRONT.Till
 		Economy.grant(player, "dirty", 5000, "test")
 		check("a full till takes no more", not (H.fillTill(player, 1000)))

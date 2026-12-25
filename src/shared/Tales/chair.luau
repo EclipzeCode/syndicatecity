@@ -4,7 +4,7 @@
 return {
 	{
 		id = "chair1", about = "There's a chair outside the Golden Volt nobody's allowed to sit in.",
-		who = "frankie", rank = "courier", pay = 6000, rep = 5,
+		who = "frankie", rank = "courier", pay = 30000, rep = 5,
 		map = {
 			title = "Frankie's map", note = "Three photos. He took them the week it happened, and left them where he took them.",
 			lines = { { { 0.06, 0.3 }, { 0.3, 0.34 }, { 0.56, 0.24 }, { 0.92, 0.3 } }, { { 0.2, 0.34 }, { 0.22, 0.6 }, { 0.2, 0.9 } } },

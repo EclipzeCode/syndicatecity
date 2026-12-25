@@ -8,7 +8,7 @@ local RED = Color3.fromRGB(196, 78, 96)
 return {
 	{
 		id = "marl1", about = "Vincent Crane's driver is about to have the worst day of his life.",
-		who = "nadia", rank = "courier", pay = 2500, rep = 4,
+		who = "nadia", rank = "courier", pay = 12500, rep = 4,
 		intro = {
 			{ "Thank you for coming. I'm Mr. Crane's assistant. I keep his calendar, his coffee, and his temper.", "And what do you need from me?" },
 			{ "His driver is at Parking Lot B. I'd like him to resign by lunchtime. Nobody's to be hurt. He should simply feel that the universe has made its position clear.", "Why?" },
@@ -31,7 +31,7 @@ return {
 	},
 	{
 		id = "marl2", about = "There's a party at Marlow House tonight, and nobody looks at the waiter.",
-		who = "nadia", rank = "courier", pay = 3000, rep = 4,
+		who = "nadia", rank = "courier", pay = 15000, rep = 4,
 		intro = {
 			{ "Mr. Crane is giving a judge an envelope tonight. It's a tradition. I'd like the judge to open a different one.", "What's in yours?" },
 			{ "His dry cleaning bill. There's a jacket for you in the kitchen garden. Carry the tray at chest height, walk slowly, and be nobody at all.", "" },
@@ -53,7 +53,7 @@ return {
 	},
 	{
 		id = "marl3", about = "Two more names on Nadia's list. One of them's running, and one of them isn't.",
-		who = "nadia", rank = "courier", pay = 3500, rep = 5,
+		who = "nadia", rank = "courier", pay = 17500, rep = 5,
 		intro = {
 			{ "Two more this week. Mr. Crispin sells paintings that were painted last Tuesday. He leaves the gallery at the same time every day.", "And the other one?" },
 			{ "Sal Dunne. He used to work in our accounts. I'd rather be there for that one.", "" },
@@ -74,7 +74,7 @@ return {
 	},
 	{
 		id = "marl4", about = "Nadia has an errand, and she doesn't need you for it.",
-		who = "nadia", rank = "courier", pay = 3500, rep = 5,
+		who = "nadia", rank = "courier", pay = 17500, rep = 5,
 		intro = {
 			{ "I won't need you today. I have an errand. The same one every month.", "Where do you go?" },
 			{ "I'm sorry, I have a call.", "The phone isn't ringing." },
@@ -96,7 +96,7 @@ return {
 	},
 	{
 		id = "marl5", about = "Nadia's at the gallery after closing, with the lights off.",
-		who = "nadia", rank = "courier", pay = 3000, rep = 5,
+		who = "nadia", rank = "courier", pay = 15000, rep = 5,
 		intro = {
 			{ "You went inside.", "She asked if you were eating." },
 			{ "...She taught me to add up. Did she tell you that? I had my own pencil.", "What happened, Nadia?" },
@@ -119,7 +119,7 @@ return {
 	},
 	{
 		id = "marl6", about = "Page forty is in the ledger room under Marlow House. Nadia knows every lock.",
-		who = "nadia", rank = "courier", pay = 5000, rep = 5,
+		who = "nadia", rank = "courier", pay = 25000, rep = 5,
 		intro = {
 			{ "There are two sets of ledgers under that house. The ones the court saw, and the ones my mother kept.", "And page forty's different." },
 			{ "Mr. Crane sleeps from eleven. I've made his cocoa for nine years. Tonight I made it strong.", "" },
@@ -134,7 +134,7 @@ return {
 	},
 	{
 		id = "marl7", about = "The family sits down to dinner at eight. This time Nadia won't be pouring.",
-		who = "nadia", rank = "courier", pay = 10000, rep = 10,
+		who = "nadia", rank = "courier", pay = 50000, rep = 10,
 		intro = {
 			{ "I have page forty. I have the bird. And I have a second page forty, that I made myself, last night. It's very good. I learned from the best.", "What's the second one for?" },
 			{ "I haven't decided. Dinner's at eight. He'll have men on the drive.", "And if I have an opinion?" },

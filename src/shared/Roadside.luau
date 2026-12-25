@@ -31,7 +31,7 @@ Roadside.List = {
 } :: { Scene }
 
 Roadside.Lift = {
-	Pay = 0.42, -- a stud
+	Pay = 0.84, -- a stud
 	Near = 900,
 	Far = 2800,
 	-- who they turn out to be, and how likely
@@ -42,9 +42,9 @@ Roadside.Lift = {
 		{ id = "officer", weight = 1, scale = 0.6, line = "I'm off duty. So I didn't see anything. Drive safe." },
 	},
 }
-Roadside.Breakdown = { Fixed = 700, Tools = 900, Heat = 18 }
-Roadside.Crate = { Keep = 1300, Tracked = 0.3, Heat = 40, Reward = 500 }
-Roadside.Bet = { Stake = 500, Win = 1500, Speed = 74, Near = 1100, Far = 2600 }
+Roadside.Breakdown = { Fixed = 1400, Tools = 1800, Heat = 18 }
+Roadside.Crate = { Keep = 2600, Tracked = 0.3, Heat = 40, Reward = 1000 }
+Roadside.Bet = { Stake = 500, Win = 2500, Speed = 74, Near = 1100, Far = 2600 }
 
 -- One of `list` by weight; `roll` is from 0 to 1.
 function Roadside.pick(list: { any }, roll: number): any

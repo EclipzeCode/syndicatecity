@@ -104,7 +104,8 @@ return function(helpers)
 		check("crashes don't hurt other cargo", R.condition(nil, 5, 999, 60) == 1 and R.condition("heavy", 5, 999, 60) == 1 and R.condition("timed", 5, 10, 60) == 1)
 		check("timed cargo loses 1% a second once late, down to 60%", R.condition("timed", 0, 60, 60) == 1 and math.abs(R.condition("timed", 0, 70.5, 60) - 0.9) < 1e-6
 			and R.condition("timed", 0, 900, 60) == 0.6)
-		check("what's lost and what a bonus adds", R.lost(1000, 0.8) == 200 and R.bonusPay(1234) == 120 and R.bonusPay(0) == 0)
+		check("what's lost and what a bonus adds", R.lost(1000, 0.8) == 200 and R.bonusPay(1234, "fast") == 120 and R.bonusPay(0, "fast") == 0)
+		check("never being followed is worth half the job again", R.bonusPay(1000, "unseen") == 500 and R.bonusesPay(1000, { "fast", "smooth", "unseen" }) == 700 and R.bonusesPay(1000, {}) == 0)
 
 		local function run(changes)
 			local view = { kind = "car", startedAt = 100, target = 60, crashes = 0, spotted = false }
@@ -177,8 +178,8 @@ return function(helpers)
 		local contract, run = start(nil)
 		check("loading the cargo starts the run", run and run.crashes == 0 and run.target == contract.targetSeconds and not run.arrivedAt)
 		local paid = finish(contract)
-		local bonus = RunRules.bonusPay(contract.payout)
-		check("a perfect run pays all three bonuses", paid == contract.payout + 3 * bonus, `{paid} for {contract.payout}`)
+		local bonus = RunRules.bonusesPay(contract.payout, { "fast", "smooth", "unseen" })
+		check("a perfect run pays all three bonuses", paid == contract.payout + bonus, `{paid} for {contract.payout}`)
 
 		contract, run = start("fragile")
 		Jobs.debugCrash(player)
@@ -188,13 +189,13 @@ return function(helpers)
 		Jobs.debugCrash(player)
 		check("a later one counts again", run.crashes == 2, run.crashes)
 		paid = finish(contract)
-		check("a battered fragile load pays less, with no smooth bonus", paid == math.round(contract.payout * 0.8) + 2 * RunRules.bonusPay(contract.payout), `{paid} for {contract.payout}`)
+		check("a battered fragile load pays less, with no smooth bonus", paid == math.round(contract.payout * 0.8) + RunRules.bonusesPay(contract.payout, { "fast", "unseen" }), `{paid} for {contract.payout}`)
 
 		contract, run = start("timed")
 		run.startedAt -= run.target + 20
 		paid = finish(contract)
-		check("a late timed load pays less, with no fast bonus", paid <= math.round(contract.payout * 0.8) + 2 * RunRules.bonusPay(contract.payout)
-			and paid >= math.round(contract.payout * 0.75) + 2 * RunRules.bonusPay(contract.payout), `{paid} for {contract.payout}`)
+		check("a late timed load pays less, with no fast bonus", paid <= math.round(contract.payout * 0.8) + RunRules.bonusesPay(contract.payout, { "smooth", "unseen" })
+			and paid >= math.round(contract.payout * 0.75) + RunRules.bonusesPay(contract.payout, { "smooth", "unseen" }), `{paid} for {contract.payout}`)
 
 		contract, run = start("heavy")
 		check("a heavy load is felt by the car", player:GetAttribute("HeavyCargo") == true)
@@ -208,7 +209,7 @@ return function(helpers)
 		contract = start(nil, "upfront")
 		check("a plain load isn't heavy", not player:GetAttribute("HeavyCargo"))
 		paid = finish(contract)
-		check("bonuses come on top of upfront pay", paid == 3 * RunRules.bonusPay(contract.payout), `{paid} for {contract.payout}`)
+		check("bonuses come on top of upfront pay", paid == RunRules.bonusesPay(contract.payout, { "fast", "smooth", "unseen" }), `{paid} for {contract.payout}`)
 
 		contract = start(nil)
 		Jobs.debugSetScam(player, true)
@@ -245,9 +246,9 @@ return function(helpers)
 	-- The hot streak's shares (pure).
 	local function streakRuleTests()
 		local R, S = RunRules, Config.Runs.Streak
-		check("the first delivery adds nothing, the second 10%", R.streakShare(0) == 0 and R.streakShare(1) == 0 and math.abs(R.streakShare(2) - 0.1) < 1e-6)
-		check("each one after adds more, up to 30%", math.abs(R.streakShare(3) - 0.15) < 1e-6 and math.abs(R.streakShare(6) - 0.3) < 1e-6 and R.streakShare(500) == S.MaxShare)
-		check("in whole tens", R.streakPay(2, 1234) == 120 and R.streakPay(1, 1234) == 0 and R.streakPay(9, 0) == 0)
+		check("the first delivery adds nothing, the second 30%", R.streakShare(0) == 0 and R.streakShare(1) == 0 and math.abs(R.streakShare(2) - 0.3) < 1e-6)
+		check("each one after adds more, up to 60%", math.abs(R.streakShare(3) - 0.4) < 1e-6 and math.abs(R.streakShare(5) - 0.6) < 1e-6 and R.streakShare(500) == S.MaxShare)
+		check("in whole tens", R.streakPay(2, 1234) == 370 and R.streakPay(1, 1234) == 0 and R.streakPay(9, 0) == 0)
 		S.Enabled = false
 		check("switched off, nothing's added", R.streakShare(9) == 0)
 		S.Enabled = true

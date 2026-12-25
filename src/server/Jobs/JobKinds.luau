@@ -61,9 +61,11 @@ function JobKinds.pointsOf(part: Instance): string
 	return if typeof(kind) == "string" and kind ~= "" then kind else "road"
 end
 
--- What a job of this kind pays, carries, risks and earns, from its tier's numbers.
-function JobKinds.payout(kind: Kind, base: number): number
-	return math.max(50, math.floor(base * kind.PayScale / 50 + 0.5) * 50)
+-- What a job of this kind pays, carries, risks and earns, from its tier's numbers. (Some kinds make
+-- less of a High-value job's own, much bigger, range: HighValueScale.)
+function JobKinds.payout(kind: Kind, base: number, tierName: string?): number
+	local scale = kind.PayScale * (if tierName == "High-value" then (kind :: any).HighValueScale or 1 else 1)
+	return math.max(50, math.floor(base * scale / 50 + 0.5) * 50)
 end
 
 -- How much more a route pays for its length (Config.Jobs.DistancePay).

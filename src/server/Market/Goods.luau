@@ -35,6 +35,11 @@ Goods.Payments = {
 	{ id = "laptops", name = "Laptops", value = 1600, icon = "L", color = Color3.fromRGB(150, 170, 200) },
 	{ id = "jewellery", name = "Jewelry", value = 2200, icon = "J", color = Color3.fromRGB(110, 210, 220) },
 	{ id = "painting", name = "Painting", value = 3500, icon = "P", color = Color3.fromRGB(220, 120, 90) },
+	-- what's worth robbing a place for, and what the biggest jobs pay with
+	{ id = "watch_tray", name = "Tray of watches", value = 4500, icon = "W", color = Color3.fromRGB(240, 196, 64) },
+	{ id = "jewel_box", name = "Box of jewels", value = 11000, icon = "J", color = Color3.fromRGB(110, 210, 220) },
+	{ id = "old_master", name = "Old master", value = 17500, icon = "P", color = Color3.fromRGB(220, 120, 90) },
+	{ id = "gold_bars", name = "Gold bars", value = 36000, icon = "G", color = Color3.fromRGB(255, 208, 84) },
 } :: { Good }
 
 -- one kind per cargo in Config.Jobs.Tiers, for units skimmed off a job (Config.Skim.UnitValue)

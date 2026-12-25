@@ -19,8 +19,8 @@ return function(helpers)
 		check("a heist pays per crate", Heists.total(6) == 6 * CFG.PayPerCrate and Heists.total(0) == 0 and Heists.total(-2) == 0)
 		check("split evenly", Heists.share(6, 3) == 2 * CFG.PayPerCrate and Heists.share(6, 1) == 6 * CFG.PayPerCrate, Heists.share(6, 3))
 		check("never by nobody", Heists.share(6, 0) == Heists.total(6))
-		local topHauler = 1950 * 1.7
-		check("about four or five top Hauler jobs, all of it", Heists.total(CFG.Crates) >= 4 * topHauler * 0.9 and Heists.total(CFG.Crates) <= 5 * topHauler * 1.1, Heists.total(CFG.Crates))
+		local topHauler = Config.Jobs.Tiers[#Config.Jobs.Tiers].Payout[2] * 1.7
+		check("about seven top Hauler jobs, all of it", Heists.total(CFG.Crates) >= 6 * topHauler and Heists.total(CFG.Crates) <= 8 * topHauler, Heists.total(CFG.Crates))
 		check("calls come every 20 to 30 minutes of play", Heists.nextCall(0) == 20 * 60 and Heists.nextCall(0.999) < 30 * 60 + 1)
 		check("only for a Hauler and up", Heists.whyNot("runner", 2, false) == "rank" and Heists.whyNot("hauler", 2, false) == nil and Heists.whyNot("kingpin", 4, false) == nil, Heists.whyNot("runner", 2, false))
 		check("with a crew", Heists.whyNot("hauler", 1, false) == "crew")

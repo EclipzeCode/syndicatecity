@@ -4,7 +4,7 @@
 return {
 	{
 		id = "lap1", about = "Two racers, one race, and a brake line. Neither of them ever drove again.",
-		who = "rae", rank = "courier", pay = 7000, rep = 5,
+		who = "rae", rank = "courier", pay = 35000, rep = 5,
 		map = {
 			title = "Rae's map", note = "It's all still out there. Nobody's touched it. Nobody's wanted to.",
 			lines = {

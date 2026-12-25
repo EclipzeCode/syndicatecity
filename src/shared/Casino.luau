@@ -30,7 +30,7 @@ Casino.Ways = {
 
 -- the bags in the vault, what's in each, how many one person can carry and how that slows them
 Casino.Bags = 10
-Casino.BagWorth = 2600
+Casino.BagWorth = 13000
 Casino.Carry = 3
 Casino.CarrySpeed = { 15, 13, 11 }
 -- nobody ever knew: a bit more for it

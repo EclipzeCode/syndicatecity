@@ -8,7 +8,7 @@ local FIRE = Color3.fromRGB(222, 146, 66)
 return {
 	{
 		id = "ridge1", about = "Fella called Cutter stole Boone's dog. Boone would like his whole camp stolen back.",
-		who = "boone", rank = "courier", pay = 2500, rep = 4,
+		who = "boone", rank = "courier", pay = 12500, rep = 4,
 		intro = {
 			{ "There they are! Sit down. Don't sit there, that's the broken one. Cutter Briggs. Quiet fella, wears gloves in July. He stole my dog.", "That's terrible." },
 			{ "It's the worst thing one man can do to another. He's camped up in the north woods. I want his tent flat, his canoe in the river, and his truck in my yard.", "That seems like a lot." },
@@ -32,7 +32,7 @@ return {
 	},
 	{
 		id = "ridge2", about = "Somebody at the races knows where Cutter went. They'll say, if you beat them.",
-		who = "boone", rank = "courier", pay = 3000, rep = 4,
+		who = "boone", rank = "courier", pay = 15000, rep = 4,
 		intro = {
 			{ "Cutter's moved on. But there's a fella called Slim, races trucks up the Ridge Road. He knows where everybody is.", "And he'll just tell me?" },
 			{ "If you beat him he will! I'd do it myself, but I'm not allowed. It's a long story. It's mostly a fence.", "" },
@@ -65,7 +65,7 @@ return {
 	},
 	{
 		id = "ridge3", about = "An early delivery for Boone, with company on the road.",
-		who = "boone", rank = "courier", pay = 4000, rep = 5,
+		who = "boone", rank = "courier", pay = 20000, rep = 5,
 		intro = {
 			{ "Got a load of timber that needs to be at the rest stop, and some folks who'd rather it wasn't. Be here before the sun is.", "I'll bring coffee." },
 			{ "No! No, I do the coffee. I always do the coffee.", "" },
@@ -86,7 +86,7 @@ return {
 	},
 	{
 		id = "ridge4", about = "Cutter's up at the old fire lookout. Boone would like him brought down.",
-		who = "boone", rank = "courier", pay = 4000, rep = 5,
+		who = "boone", rank = "courier", pay = 20000, rep = 5,
 		intro = {
 			{ "The lookout. Over the mill. That's where he's been this whole time, sitting up there, looking at it.", "Looking at what, Boone?" },
 			{ "...Just go and find him. Follow the signs. And be careful. He's a dangerous man. He's got a real mean stare.", "" },
@@ -111,7 +111,7 @@ return {
 	},
 	{
 		id = "ridge5", about = "Boone's out on his porch with nothing funny to say.",
-		who = "boone", rank = "courier", pay = 3500, rep = 5,
+		who = "boone", rank = "courier", pay = 17500, rep = 5,
 		intro = {
 			{ "It wasn't a dog.", "I know." },
 			{ "It was a good day, is the thing. That's what gets me. It was such a good day.", "Tell me about it." },
@@ -135,7 +135,7 @@ return {
 	},
 	{
 		id = "ridge6", about = "Jolene wants to walk through the mill with you, before Boone does something.",
-		who = "boone", rank = "courier", pay = 4500, rep = 5,
+		who = "boone", rank = "courier", pay = 22500, rep = 5,
 		intro = {
 			{ "Jolene's asking for you. She's down at the mill. She never goes down to the mill.", "What does she want?" },
 			{ "Wouldn't say. She had that voice on. The one from when I was nine and I broke the window.", "" },
@@ -157,7 +157,7 @@ return {
 	},
 	{
 		id = "ridge7", about = "Boone's truck is at the mill. So is Cutter, and he isn't running.",
-		who = "boone", rank = "courier", pay = 10000, rep = 10,
+		who = "boone", rank = "courier", pay = 50000, rep = 10,
 		intro = {
 			{ "There's one wall left standing down there. Did you know that? One wall. I've got a truck, and a chain.", "Boone, don't." },
 			{ "He'll be under it. I told him to come, and he said all right. He just said, 'All right.' Who says that?", "" },

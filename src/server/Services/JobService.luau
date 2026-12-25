@@ -456,7 +456,8 @@ local function generateContract(forceKind: string?, forceTier: Tier?): Contract?
 				* (if premium then premium.PayScale else 1)
 				* JobKinds.distancePay(route.seconds)
 				* (if trait then trait.PayScale else 1)
-		)
+		),
+		tier.Name
 	)
 
 	-- now and then the police wrote it: then it's no scam, and it has signs of its own
@@ -1056,7 +1057,7 @@ function JobService.worth(contract: Contract): number
 	end
 	for _, tier in Config.Jobs.Tiers do
 		if tier.Name == contract.tier then
-			return JobKinds.payout(JobKinds.of(contract.kind), (tier.Payout[1] + tier.Payout[2]) / 2)
+			return JobKinds.payout(JobKinds.of(contract.kind), (tier.Payout[1] + tier.Payout[2]) / 2, tier.Name)
 		end
 	end
 	return 0
@@ -1882,7 +1883,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 			end
 			if not noticed and not (secret.scam and terms ~= "items") then
 				bonuses = RunRules.earned(run, arrived)
-				bonusPaid = RunRules.bonusPay(pay) * #bonuses
+				bonusPaid = RunRules.bonusesPay(pay, bonuses)
 			end
 			amount += bonusPaid - cargoLost
 			Analytics.event(player, "RunBonuses", #bonuses, {

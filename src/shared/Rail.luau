@@ -29,7 +29,7 @@ Rail.Cargo = #Rail.Cars
 Rail.Slowing = 9
 
 Rail.Rank = "hauler"
-Rail.Pay = 6200
+Rail.Pay = 31000
 Rail.Heat = 45
 Rail.Guards = 3
 -- the load's there this long once it's stopped

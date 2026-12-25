@@ -49,6 +49,8 @@ type BankView = {
 	clearsIn: number,
 	nearBank: boolean,
 	flaggedOnRecord: number,
+	-- what the bank puts up with, by rank
+	limits: BankRules.Limits,
 }
 
 local player = Players.LocalPlayer
@@ -110,6 +112,11 @@ local function card(order: number, height: number): Frame
 	}, { Theme.corner(14), Theme.padding(12, 10) })
 end
 
+-- "$7.5K": what fits on a button.
+local function short(amount: number): string
+	return if amount >= 1000 then `${string.format("%g", amount / 1000)}K` else Theme.money(amount)
+end
+
 local function amountFor(entry: { button: TextButton, amount: number? }): number
 	local view = bank
 	if not view then
@@ -139,28 +146,30 @@ local function paint()
 	meterFill.Size = UDim2.fromScale(s, 1)
 	meterFill.BackgroundColor3 = C.Cash:Lerp(C.HeatHigh, s)
 	local clears = if view.clearsIn > 0 then ` · clears in {math.ceil(view.clearsIn / 60)}m` else ""
-	meterText.Text = `{Theme.money(view.windowTotal)}/{Theme.money(BANK.Threshold)} · {view.windowCount}/{BANK.MaxDeposits} deposits{clears}`
+	meterText.Text = `{Theme.money(view.windowTotal)}/{Theme.money(view.limits.Threshold)} · {view.windowCount}/{view.limits.MaxDeposits} deposits{clears}`
 
 	directions.Visible = not view.nearBank
-	for _, entry in depositButtons do
+	for i, entry in depositButtons do
+		-- (the last is "All")
+		entry.amount = view.limits.Amounts[i]
 		local amount = amountFor(entry)
 		local ok = view.nearBank and not busy and amount >= BANK.MinDeposit
-		local risky = ok and BankRules.assessWindow(view.windowTotal, view.windowCount, amount).flagged
+		local risky = ok and BankRules.assessWindow(view.windowTotal, view.windowCount, amount, view.limits).flagged
 		entry.button.Visible = view.nearBank
-		entry.button.Text = if entry.amount then Theme.money(entry.amount) else "All"
+		entry.button.Text = if entry.amount then short(entry.amount) else "All"
 		entry.button.BackgroundColor3 = if not ok then P.Hairline elseif risky then C.Danger else P.Accent
 		entry.button.TextColor3 = if ok then P.OnAccent else C.TextDim
 		entry.button.AutoButtonColor = ok
 		entry.button.Active = ok
 	end
 	depositHint.Text = if view.nearBank
-		then "Red means the bank will flag it: heat now, and a record the police can read later."
+		then "Red means the bank will flag it: heat now, and a police record. A higher rank can bank more."
 		else "Deposits are made in person at Island Savings Bank, downtown, across from the police."
 	for _, entry in withdrawButtons do
 		local amount = withdrawalFor(entry)
 		local ok = view.nearBank and not busy and amount >= BANK.MinWithdrawal
 		entry.button.Visible = view.nearBank
-		entry.button.Text = if entry.amount then Theme.money(entry.amount) else "All"
+		entry.button.Text = if entry.amount then short(entry.amount) else "All"
 		entry.button.BackgroundColor3 = if ok then P.Accent else P.Hairline
 		entry.button.TextColor3 = if ok then P.OnAccent else C.TextDim
 		entry.button.AutoButtonColor = ok
@@ -324,7 +333,7 @@ function BankApp.build(into: Frame)
 	section("Deposit", 3)
 	local depositCard = card(4, 92)
 	-- the fixed amounts, then "All" (no amount)
-	local slots = #BANK.Amounts + 1
+	local slots = #BANK.Limits.courier.Amounts + 1
 	for i = 1, slots do
 		local button = Theme.button({
 			TextSize = 13,
@@ -332,7 +341,7 @@ function BankApp.build(into: Frame)
 			Position = UDim2.new((i - 1) / slots, 0, 0, 0),
 			Parent = depositCard,
 		})
-		local entry = { button = button, amount = BANK.Amounts[i] }
+		local entry = { button = button, amount = BANK.Limits.courier.Amounts[i] }
 		table.insert(depositButtons, entry)
 		button.Activated:Connect(function()
 			onDeposit(entry)

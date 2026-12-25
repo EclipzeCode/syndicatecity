@@ -39,6 +39,7 @@ export type BankView = {
 	clearsIn: number,
 	nearBank: boolean,
 	flaggedOnRecord: number,
+	limits: BankRules.Limits,
 	wires: WireView,
 }
 
@@ -114,6 +115,7 @@ function BankService.view(player: Player): BankView
 	local deposits = if data then data.deposits else {}
 	local t = now()
 	local total, count = BankRules.window(deposits, t)
+	local limits = BankRules.limits(if data then data.rank else nil)
 	local clearsIn, flagged = 0, 0
 	for _, d in deposits do
 		if t - d.at < BANK.WindowSeconds and clearsIn == 0 then
@@ -124,7 +126,8 @@ function BankService.view(player: Player): BankView
 	return {
 		dirty = EconomyService.balance(player, "dirty"),
 		clean = EconomyService.balance(player, "clean"),
-		suspicion = BankRules.suspicion(total, count),
+		suspicion = BankRules.suspicion(total, count, limits),
+		limits = limits,
 		windowTotal = total,
 		windowCount = count,
 		clearsIn = clearsIn,
@@ -161,7 +164,8 @@ function BankService.deposit(player: Player, amount: unknown): (boolean, Deposit
 		return false, "You don't have that much dirty cash"
 	end
 	local t = now()
-	local assessment = BankRules.assess(data.deposits, t, value)
+	local limits = BankRules.limits(data.rank)
+	local assessment = BankRules.assess(data.deposits, t, value, limits)
 	if not EconomyService.convert(player, "dirty", "clean", value, "deposit") then
 		return false, "You don't have that much dirty cash"
 	end
@@ -172,7 +176,7 @@ function BankService.deposit(player: Player, amount: unknown): (boolean, Deposit
 		HeatService.add(player, assessment.heat)
 		EvidenceService.add(player, {
 			kind = "deposit",
-			strength = Evidence.depositStrength(value, Config.Evidence.Strength),
+			strength = Evidence.depositStrength(BankRules.evidence(value, limits), Config.Evidence.Strength),
 			place = "Island Savings Bank",
 		})
 	end

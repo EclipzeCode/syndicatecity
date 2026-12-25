@@ -416,7 +416,7 @@ local function contractCard(contract: Types.Contract, index: number)
 	-- what the cargo's rule means, and the time to beat
 	local trait = RunRules.get(contract.trait)
 	local beat = if contract.targetSeconds and not contract.starter and Config.Runs.Bonuses
-		then `Bonuses: under {RunRules.clock(contract.targetSeconds)}{if RunRules.isDriven(contract.kind) then ", no crashes" else ""}, never followed`
+		then `Bonuses: under {RunRules.clock(contract.targetSeconds)}{if RunRules.isDriven(contract.kind) then ", no crashes" else ""}, never followed (+{math.round(Config.Runs.BonusShares.unseen * 100)}%)`
 		else nil
 	if trait or beat then
 		local rule = if trait then `<font color="#{trait.Color:ToHex()}"><b>{string.upper(trait.Name)}</b></font>  {trait.Rule}` else nil

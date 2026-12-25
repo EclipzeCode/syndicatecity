@@ -54,7 +54,7 @@ local TALK_REACH = 18
 local TAIL_SPEED, RUN_SPEED = 44, 60
 local STOP_HEALTH, BOX_SECONDS = 8, 3
 local BOSS_HEALTH = 420
-local LOU_CASH = 5000
+local LOU_CASH = 25000
 
 local StoryService = {}
 

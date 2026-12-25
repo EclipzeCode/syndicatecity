@@ -5,9 +5,9 @@ import sys
 
 CFG = dict(
     tiers={  # name: (payout lo, hi, units lo, hi, minRep, typical route seconds by car)
-        "Routine": (350, 650, 4, 6, 0, 48),
-        "Standard": (650, 1150, 6, 9, 8, 80),
-        "High-value": (1200, 1950, 8, 12, 25, 130),
+        "Routine": (700, 1300, 4, 6, 0, 48),
+        "Standard": (1300, 2300, 6, 9, 8, 80),
+        "High-value": (3600, 5850, 8, 12, 25, 130),
     },
     rep_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Reputation.Gain (syndicate rep)
     street_gain={"Routine": 3, "Standard": 5, "High-value": 8},  # Progression.Gain
@@ -16,8 +16,8 @@ CFG = dict(
         "backpack": ("courier", ["Routine"], 0.55, 0.5, 1.0, 1.0),
         "car": ("runner", None, 1.0, 1.0, 1.0, 1.0),
         "van": ("hauler", ["Standard", "High-value"], 1.7, 1.8, 1.6, 1.15),
-        "boat": ("captain", None, 3.4, 2.5, 2.2, 1.1),
-        "plane": ("kingpin", None, 4.8, 3.0, 3.0, 0.8),
+        "boat": ("captain", None, 6.8, 2.5, 2.2, 1.1),
+        "plane": ("kingpin", None, 9.6, 3.0, 3.0, 0.8),
     },
     generosity=[0.85, 1.15, 1.4],
     vengefulness={"saltline": 0.2, "marlow": 0.9, "ridgeback": 0.5},

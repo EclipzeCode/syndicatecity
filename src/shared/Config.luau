@@ -184,8 +184,8 @@ local Config = {
 			Scale = { backpack = 1, car = 0.9, van = 0.95, boat = 1.1, plane = 1 } :: { [string]: number },
 			Grace = 20,
 		},
-		-- each bonus, as a share of the job's pay
-		BonusShare = 0.1,
+		-- each bonus, as a share of the job's pay (unseen: the police never followed you)
+		BonusShares = { fast = 0.1, smooth = 0.1, unseen = 0.5 } :: { [string]: number },
 		-- knocks closer together than this are one crash
 		CrashGapSeconds = 1.5,
 		-- The hot streak (server: StreakService): delivery number FromDelivery in a row adds
@@ -194,9 +194,9 @@ local Config = {
 		Streak = {
 			Enabled = true,
 			FromDelivery = 2,
-			FirstShare = 0.1,
-			Step = 0.05,
-			MaxShare = 0.3,
+			FirstShare = 0.3,
+			Step = 0.1,
+			MaxShare = 0.6,
 		},
 		-- Surprises on the way (server: SurpriseService): Chance of the road jobs (Kinds) get one,
 		-- never more, once the player has AfterJobs behind them, and never while they're wanted.
@@ -232,7 +232,7 @@ local Config = {
 			-- the buyer pays this many times the job's pay, and waits OfferSeconds for an answer.
 			-- Selling adds BetrayScore x (0.5 + vengefulness) to the syndicate's grudge and costs
 			-- reputation (Reputation.ReasonScale betrayed)
-			OfferPay = 1.6,
+			OfferPay = 2,
 			OfferSeconds = 20,
 			BetrayScore = 35,
 		},
@@ -244,9 +244,10 @@ local Config = {
 		Enabled = true,
 		-- the partner's share of the job's pay (for a job at most one size above their own rank) and
 		-- of its Street Rep, and what the host makes on top for bringing them
-		PayShare = 0.6,
+		-- (each of a pair makes twice what the host would alone: the host the job and as much again)
+		PayShare = 2,
 		RepShare = 0.5,
-		HostBonus = 0.1,
+		HostBonus = 1,
 		-- to be paid: within NearDistance of the host for RideShare of the trip, and at the handover;
 		-- and no more than MaxPerHour jobs an hour
 		NearDistance = 60,
@@ -310,7 +311,7 @@ local Config = {
 		-- the crates in the container and what each pays the crew altogether, split evenly between
 		-- them on delivery (about 4.5 top Hauler jobs for all six)
 		Crates = 6,
-		PayPerCrate = 2300,
+		PayPerCrate = 11500,
 		-- looking around first: a crew member within ScoutDistance of the container for ScoutSeconds
 		-- marks the guards and the cameras on everyone's map (nothing can be taken before)
 		ScoutDistance = 90,
@@ -520,7 +521,10 @@ local Config = {
 				Vehicle = "Boat",
 				Points = "boat",
 				-- (v0.6: boats are bought now, so they pay well over a van; see Dealership.Craft)
-				PayScale = 3.4,
+				-- (the pay rework: four times what they were in every tier, High-value ones included,
+				-- whose own range had already gone up more than the rest)
+				PayScale = 6.8,
+				HighValueScale = 2 / 3,
 				UnitScale = 2.5,
 				RiskScale = 1.1,
 				RepScale = 2.2,
@@ -536,7 +540,8 @@ local Config = {
 				-- (v0.4 M6 balance: 2.8 kept a Kingpin at about 1.5x a Captain's money per minute,
 				-- like the other rank steps; flights are short. v0.6: planes are bought now and cost
 				-- the most of anything, so drops pay the most by far)
-				PayScale = 4.8,
+				PayScale = 9.6,
+				HighValueScale = 2 / 3,
 				UnitScale = 3,
 				RiskScale = 0.7,
 				RepScale = 3,
@@ -584,7 +589,7 @@ local Config = {
 				Name = "Routine",
 				MinReputation = 0,
 				MaxSeconds = 75,
-				Payout = { 350, 650 },
+				Payout = { 700, 1300 },
 				Risk = 0.8,
 				Weight = 3,
 				-- how many units the cargo is (v0.4: the player can skim some at the dropoff)
@@ -595,7 +600,7 @@ local Config = {
 				Name = "Standard",
 				MinReputation = 8,
 				MaxSeconds = 105,
-				Payout = { 650, 1150 },
+				Payout = { 1300, 2300 },
 				Risk = 1,
 				Weight = 4,
 				Units = { 6, 9 },
@@ -605,7 +610,7 @@ local Config = {
 				Name = "High-value",
 				MinReputation = 25,
 				MaxSeconds = math.huge,
-				Payout = { 1200, 1950 },
+				Payout = { 3600, 5850 },
 				Risk = 1.5,
 				Weight = 2,
 				Units = { 8, 12 },
@@ -990,13 +995,13 @@ local Config = {
 		-- an arrest this soon after takes back what's left of the haul
 		SeizeSeconds = 300,
 		Kinds = {
-			display = { Action = "Smash and grab", Object = "Display case", Hold = 2.5, Heat = 18, Restock = 300, Goods = { "watch", "watch", "jewellery" }, Count = { 1, 1 } },
-			painting = { Action = "Cut from the frame", Object = "Painting", Hold = 6, Heat = 22, Restock = 600, Goods = { "painting" }, Count = { 1, 1 } },
-			jewelbox = { Action = "Empty", Object = "Jewelry box", Hold = 3, Heat = 10, Restock = 480, Goods = { "watch", "jewellery" }, Count = { 1, 1 } },
-			cash = { Action = "Empty", Object = "Cashier's drawer", Hold = 5, Heat = 25, Restock = 480, Cash = { 800, 1400 } },
-			deposit = { Action = "Drill open", Object = "Deposit boxes", Hold = 7, Heat = 18, Restock = 480, Cash = { 500, 1000 } },
-			safe = { Action = "Crack", Object = "Safe", Hold = 12, Heat = 25, Restock = 600, Cash = { 800, 1500 } },
-			vault = { Action = "Load up", Object = "Vault cash", Hold = 20, Heat = 50, Restock = 1200, Cash = { 4000, 6500 } },
+			display = { Action = "Smash and grab", Object = "Display case", Hold = 2.5, Heat = 18, Restock = 300, Goods = { "watch_tray", "watch_tray", "jewel_box" }, Count = { 1, 1 } },
+			painting = { Action = "Cut from the frame", Object = "Painting", Hold = 6, Heat = 22, Restock = 600, Goods = { "old_master" }, Count = { 1, 1 } },
+			jewelbox = { Action = "Empty", Object = "Jewelry box", Hold = 3, Heat = 10, Restock = 480, Goods = { "watch_tray", "jewel_box" }, Count = { 1, 1 } },
+			cash = { Action = "Empty", Object = "Cashier's drawer", Hold = 5, Heat = 25, Restock = 480, Cash = { 4000, 7000 } },
+			deposit = { Action = "Drill open", Object = "Deposit boxes", Hold = 7, Heat = 18, Restock = 480, Cash = { 2500, 5000 } },
+			safe = { Action = "Crack", Object = "Safe", Hold = 12, Heat = 25, Restock = 600, Cash = { 4000, 7500 } },
+			vault = { Action = "Load up", Object = "Vault cash", Hold = 20, Heat = 50, Restock = 1200, Cash = { 20000, 32500 } },
 		},
 		-- v0.10 quiet or loud. Every venue has a security box by its alarm: holding its prompt for
 		-- CutHold cuts the alarm and the cameras for Seconds (not while the alarm's already going).
@@ -1052,7 +1057,7 @@ local Config = {
 		-- cars or gear). Knocking out someone RankGap ranks below pays nothing, and each hit on
 		-- them brings BullyHeat; so does the same player again within RepeatSeconds
 		CashShare = 0.1,
-		CashMax = 2500,
+		CashMax = 10_000,
 		RankGap = 2,
 		RepeatSeconds = 900,
 		BullyHeat = 8,
@@ -1089,9 +1094,9 @@ local Config = {
 		-- at, pays them SurviveShare of it; it's dropped after LapseSeconds whatever happens. Hunters
 		-- are shown a circle of AreaRadius they're somewhere in, a new one every AreaSeconds
 		Price = {
-			First = 1500,
-			More = 1000,
-			Max = 6000,
+			First = 5000,
+			More = 2500,
+			Max = 20_000,
 			Knockouts = 3,
 			KnockoutSeconds = 600,
 			Seconds = 300,
@@ -1109,7 +1114,7 @@ local Config = {
 		Turf = {
 			Points = { backpack = 6, car = 10, van = 14, boat = 14, plane = 18 },
 			Need = 40,
-			PayShare = 0.1,
+			PayShare = 0.2,
 			GatherSeconds = 60,
 			FightSeconds = 150,
 			Score = 40,
@@ -1376,9 +1381,9 @@ local Config = {
 		-- in, times what the same run pays on the board; Members is how many the syndicate needs
 		Orgs = { "The Consortium", "Harrow Holdings", "The Quiet Table", "Northgate Freight" },
 		Ops = {
-			{ Id = "small", Name = "Small shipment", Loads = 3, Members = 1, Value = 1.9 },
-			{ Id = "medium", Name = "Big shipment", Loads = 6, Members = 3, Value = 2.3 },
-			{ Id = "large", Name = "Major operation", Loads = 10, Members = 6, Value = 2.8 },
+			{ Id = "small", Name = "Small shipment", Loads = 3, Members = 1, Value = 2.5 },
+			{ Id = "medium", Name = "Big shipment", Loads = 6, Members = 3, Value = 3 },
+			{ Id = "large", Name = "Major operation", Loads = 10, Members = 6, Value = 3.5 },
 		},
 		-- every load delivered and none lost: this much of the lot on top
 		SweepBonus = 0.15,
@@ -1401,8 +1406,8 @@ local Config = {
 			-- a fresh set of faces this often
 			Refresh = 3600,
 			RunSeconds = 15 * 60,
-			WageBase = 250,
-			WagePerSkill = 220,
+			WageBase = 750,
+			WagePerSkill = 500,
 			CheckPrice = 1500,
 			SuccessBase = 0.5,
 			SuccessPerSkill = 0.09,
@@ -1430,9 +1435,9 @@ local Config = {
 			Tiers = {
 				{ Name = "Ghost", Min = 0, Upkeep = 0, Heat = 0, Cars = 0, Chance = 0, Raids = 0, Reward = 0, Text = "The police don't know you exist." },
 				{ Name = "Rumored", Min = 12, Upkeep = 0.03, Heat = 8, Cars = 0, Chance = 0, Raids = 0, Reward = 0, Text = "There's talk. Members draw a little heat when they pick up a load." },
-				{ Name = "Known", Min = 35, Upkeep = 0.08, Heat = 14, Cars = 1, Chance = 0.15, Raids = 0.05, Reward = 2000, Text = "They have a name. Your headquarters can be raided, and arrested members are paid to talk." },
-				{ Name = "Wanted", Min = 70, Upkeep = 0.15, Heat = 20, Cars = 1, Chance = 0.35, Raids = 0.08, Reward = 4000, Text = "A full investigation. Patrols turn up at pickups." },
-				{ Name = "Untouchable", Min = 110, Upkeep = 0.28, Heat = 0, Cars = 2, Chance = 0.45, Raids = 0.1, Reward = 6000, Text = "Too big for the local police. The federal task force is another matter." },
+				{ Name = "Known", Min = 35, Upkeep = 0.08, Heat = 14, Cars = 1, Chance = 0.15, Raids = 0.05, Reward = 8000, Text = "They have a name. Your headquarters can be raided, and arrested members are paid to talk." },
+				{ Name = "Wanted", Min = 70, Upkeep = 0.15, Heat = 20, Cars = 1, Chance = 0.35, Raids = 0.08, Reward = 16_000, Text = "A full investigation. Patrols turn up at pickups." },
+				{ Name = "Untouchable", Min = 110, Upkeep = 0.28, Heat = 0, Cars = 2, Chance = 0.45, Raids = 0.1, Reward = 25_000, Text = "Too big for the local police. The federal task force is another matter." },
 			},
 		},
 		-- links between members: made by riding a load together, by signing off each other's money.
@@ -1504,15 +1509,22 @@ local Config = {
 	-- Shared/BankRules). Deposits are judged over a rolling window (real seconds).
 	Bank = {
 		WindowSeconds = 1800,
-		-- more than this through the account within the window, or more than MaxDeposits deposits,
-		-- or one deposit of LargeDeposit or more, and the deposit is flagged
-		Threshold = 5000,
-		MaxDeposits = 4,
-		LargeDeposit = 3000,
-		-- a flagged deposit adds FlagHeat, plus FlagHeatPerThousand per $1,000 over the limit, up to
-		-- MaxFlagHeat
+		-- by smuggler rank: more than Threshold through the account within the window, or more than
+		-- MaxDeposits deposits, or one deposit of LargeDeposit or more, and the deposit is flagged.
+		-- Amounts are the phone's deposit buttons (and "all")
+		Limits = {
+			courier = { Threshold = 10_000, LargeDeposit = 6_000, MaxDeposits = 4, Amounts = { 1000, 2500, 5000 } },
+			runner = { Threshold = 30_000, LargeDeposit = 16_000, MaxDeposits = 5, Amounts = { 2500, 7500, 15_000 } },
+			hauler = { Threshold = 75_000, LargeDeposit = 40_000, MaxDeposits = 6, Amounts = { 5000, 15_000, 35_000 } },
+			captain = { Threshold = 175_000, LargeDeposit = 90_000, MaxDeposits = 8, Amounts = { 10_000, 35_000, 75_000 } },
+			kingpin = { Threshold = 400_000, LargeDeposit = 200_000, MaxDeposits = 10, Amounts = { 25_000, 75_000, 150_000 } },
+		},
+		-- a flagged deposit adds FlagHeat, plus FlagHeatPerLimit for each whole limit it's over by,
+		-- up to MaxFlagHeat. What it adds to the police file (Evidence.Strength.DepositPerThousand)
+		-- is as if the limit were EvidenceLimit, so a bigger player's deposits aren't worse
 		FlagHeat = 15,
-		FlagHeatPerThousand = 5,
+		FlagHeatPerLimit = 25,
+		EvidenceLimit = 5000,
 		MaxFlagHeat = 45,
 		-- flagged deposits kept on record once they've left the window
 		KeepFlagged = 50,
@@ -1520,8 +1532,6 @@ local Config = {
 		-- how close to the teller (studs) and the seconds between deposits
 		Reach = 20,
 		Cooldown = 2,
-		-- the phone's deposit buttons (and "all")
-		Amounts = { 500, 1000, 2500 },
 		-- v0.6 withdrawals: clean money out at the teller as cash on you (which a bust can take),
 		-- MinWithdrawal at a time, never flagged; the phone's buttons (and "all")
 		MinWithdrawal = 100,
@@ -1552,7 +1562,7 @@ local Config = {
 			-- v0.10 supercars: sold only at Joule Exotics (its counter's Shop attribute)
 			{ Type = "Kestrel", Price = 45000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
 			{ Type = "Seraph", Price = 75000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
-			{ Type = "Voltaic", Price = 120000, Shop = "Joule Exotics", Blurb = "The fastest thing on four wheels." },
+			{ Type = "Voltaic", Price = 240000, Shop = "Joule Exotics", Blurb = "The fastest thing on four wheels." },
 		},
 		-- where a car without a Shop is sold
 		DefaultShop = "Pinehaven Motors",
@@ -1563,7 +1573,7 @@ local Config = {
 		-- before it goes out again.
 		Craft = {
 			Boat = { Price = 45000, Repair = 4500 },
-			Plane = { Price = 160000, Repair = 14000 },
+			Plane = { Price = 320000, Repair = 14000 },
 		},
 		-- picking a color from Palette.CarColors for one of your cars
 		PaintPrice = 1500,
@@ -1793,17 +1803,17 @@ local Config = {
 		-- leave, clean, a minute. Names: what the sign can say
 		Kinds = {
 			wash = {
-				Name = "Car wash", Price = 80_000, Till = 40_000, PerMinute = 450, Takings = 40,
+				Name = "Car wash", Price = 80_000, Till = 160_000, PerMinute = 1800, Takings = 200,
 				Text = "Cheap to buy, and nobody asks why it's always busy.",
 				Names = { "Suds & Sons", "The Clean Getaway", "Bubble Trouble", "Spotless", "Wash Your Hands" },
 			},
 			diner = {
-				Name = "Diner", Price = 180_000, Till = 90_000, PerMinute = 850, Takings = 75,
+				Name = "Diner", Price = 180_000, Till = 360_000, PerMinute = 3400, Takings = 400,
 				Text = "Pie, coffee, and a very generous tip jar.",
 				Names = { "The Greasy Spoon", "Second Helpings", "Mama's Books", "The Late Plate", "Cook the Books" },
 			},
 			arcade = {
-				Name = "Arcade", Price = 340_000, Till = 180_000, PerMinute = 1500, Takings = 120,
+				Name = "Arcade", Price = 340_000, Till = 720_000, PerMinute = 6000, Takings = 750,
 				Text = "All those quarters. Who's counting?",
 				Names = { "Lucky Tokens", "Insert Coin", "Extra Life", "High Score", "Game Over Easy" },
 			},
@@ -1811,7 +1821,7 @@ local Config = {
 		-- Share: of PerMinute. Notice: added for each $1,000, out of 100
 		Paces = {
 			steady = { Name = "Steady", Share = 1, Cut = 0.1, Notice = 0 },
-			hard = { Name = "Flat out", Share = 1.8, Cut = 0.15, Notice = 1.3 },
+			hard = { Name = "Flat out", Share = 1.8, Cut = 0.15, Notice = 0.33 },
 		},
 		NoticeFadePerHour = 20,
 		-- at 100 the tax inspector calls: shut this long, and this much of the till gone
@@ -1847,14 +1857,14 @@ local Config = {
 		},
 		SellShare = 0.6,
 		MinDrop = 100,
-		Amounts = { 1000, 10_000 },
+		Amounts = { 5000, 50_000 },
 		-- how close to the door
 		Reach = 16,
 		-- Breaking into a till. The owner has been here OwnerSeconds, with at least MinTill in it and
 		-- nobody at it for Again; Reach is how close the thief has to stay, and AwaySeconds how long
 		-- they can be off before it's called off
 		Break = {
-			MinTill = 2_000,
+			MinTill = 8_000,
 			Rank = "runner",
 			OwnerSeconds = 180,
 			Again = 15 * 60,
@@ -1865,19 +1875,19 @@ local Config = {
 			AwaySeconds = 5,
 			Share = 0.3,
 			SafeShare = 0.15,
-			Most = 15_000,
+			Most = 60_000,
 			Heat = 25,
 			Doorman = { Health = 110, Accuracy = 0.3, Damage = 12 },
 		},
 		-- in a quiet server (Rooks.QuietPlayers) The Rooks come round for a cut instead
 		Shakedown = {
 			Every = { 14 * 60, 24 * 60 },
-			MinTill = 6_000,
+			MinTill = 24_000,
 			Seconds = 170,
 			Crew = 2,
 			Share = 0.15,
-			Most = 8_000,
-			Reward = 700,
+			Most = 30_000,
+			Reward = 3500,
 		},
 		-- the middle of each lot and which way it faces: toward its road, Out studs from the lot's edge
 		LotSize = Vector3.new(64, 0, 44),
@@ -1936,7 +1946,7 @@ local Config = {
 		-- prize (clean), and how long before the same player can be paid for another
 		MeetWait = 40,
 		MeetVote = 30,
-		MeetPrize = 300,
+		MeetPrize = 1200,
 		MeetPrizeEvery = 20 * 60,
 	},
 	Patrol = {
@@ -1949,11 +1959,11 @@ local Config = {
 		Sight = 150,
 		Reach = 20,
 		Spikes = 4,
-		ArrestPay = 250,
-		ArrestPayPerHeat = 4,
+		ArrestPay = 1000,
+		ArrestPayPerHeat = 16,
 		-- the same player again only pays after this long
 		RepeatSeconds = 900,
-		CallPay = 220,
+		CallPay = 880,
 		CallEvery = { 14, 26 },
 		CallSeconds = 170,
 		CallSpeed = 80,
@@ -2303,12 +2313,12 @@ local Config = {
 		-- in the bank, less Cut. Suspicion: added per $1,000 (before the office's factor). While
 		-- the owner is away it runs at OfflineShare of the quiet pace
 		Front = {
-			Till = 60_000,
+			Till = 240_000,
 			MinDrop = 100,
-			Amounts = { 1000, 10_000 },
+			Amounts = { 5000, 50_000 },
 			Paces = {
-				quiet = { Name = "Quiet", PerMinute = 300, Cut = 0.1, Suspicion = 0 },
-				busy = { Name = "Busy", PerMinute = 900, Cut = 0.2, Suspicion = 1.5 },
+				quiet = { Name = "Quiet", PerMinute = 1200, Cut = 0.1, Suspicion = 0 },
+				busy = { Name = "Busy", PerMinute = 3600, Cut = 0.2, Suspicion = 0.375 },
 			},
 			OfflineShare = 0.25,
 			-- the staff swear you were there all along: the strongest sighting on file is dropped
@@ -2533,12 +2543,12 @@ local Config = {
 	Guide = {
 		Pickup = "Parking Lot B",
 		Dropoff = "Gas Station",
-		Payout = 350,
+		Payout = 700,
 		-- once they're ChaseAfter studs down the road with it, a rival's car turns up. It can't
 		-- catch them, and losing it pays Bonus on top
 		ChaseAfter = 90,
 		ChaseSpeed = 0.8,
-		Bonus = 150,
+		Bonus = 300,
 		Cargo = "Knockoff sneakers",
 		Note = "First one's easy. Show us you can drive.",
 	},
@@ -2611,7 +2621,7 @@ local Config = {
 		-- A valuable crate comes down somewhere. The first one there takes it to any of three
 		-- buyers; anyone can take it off them on the way.
 		HotDrop = {
-			Pay = 4000,
+			Pay = 20000,
 			-- each of the carrier's crew who's within MateDistance at the sale, on top
 			MateShare = 0.4,
 			MateDistance = 80,
@@ -2696,9 +2706,10 @@ local Config = {
 		AwaySeconds = 12,
 		-- what everyone puts in, by the rank of whoever starts it (dirty cash)
 		BuyIn = { courier = 100, runner = 200, hauler = 500, captain = 1000, kingpin = 2000 },
-		-- a computer-run racer only puts in this share, and once you've cleaned them out they won't
+		-- a computer-run racer puts in this many buy-ins, by the same rank (they're keen to race a
+		-- Courier), and once you've cleaned them out they won't
 		-- race you for money again for RestSeconds
-		HouseShare = 0.5,
+		HouseShare = { courier = 3, runner = 4 / 3, hauler = 4 / 3, captain = 4 / 3, kingpin = 4 / 3 },
 		RestSeconds = 240,
 		-- with Split or more on the grid, second place gets some of it
 		Split = 4,
@@ -2730,7 +2741,7 @@ local Config = {
 	-- each; after that they're for your own best and the server's.
 	Stunts = {
 		Enabled = true,
-		Pay = 500,
+		Pay = 2000,
 		-- a ramp's size, how its strip of track runs before and after it, and how much of gravity is
 		-- taken off a car that goes over one (Seconds at most)
 		Ramp = { Width = 16, Length = 28, Height = 9.5, Before = 150, After = 170, Track = 24, Float = 0.62, Seconds = 3.2, Kick = 0.42 },
@@ -2788,7 +2799,7 @@ local Config = {
 		Convoy = {
 			FirstSeconds = 5 * 60,
 			Every = { 11 * 60, 17 * 60 },
-			Pay = { 1400, 2400 },
+			Pay = { 7000, 12000 },
 			-- how far it drives, how fast, and how long it's out for
 			Route = { 2500, 9000 },
 			Seconds = 420,
