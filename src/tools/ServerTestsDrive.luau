@@ -133,6 +133,42 @@ return function(helpers)
 			end
 		end
 		check("no tire or rim can be seen through", open == nil, open)
+		-- what's a crash and what's only hard driving, up out of everything's way
+		do
+			local CrashSense = require(game:GetService("ReplicatedStorage").Shared.CrashSense)
+			local at = CFrame.new(0, 3000, 0)
+			local set = Instance.new("Folder")
+			set.Name = "CrashTest"
+			set.Parent = workspace
+			local function block(size: Vector3, cf: CFrame): Part
+				local b = Instance.new("Part")
+				b.Anchored, b.Size, b.CFrame, b.Parent = true, size, at * cf, set
+				return b
+			end
+			local body = block(Vector3.new(7.4, 2.4, 15), CFrame.identity)
+			local params = RaycastParams.new()
+			params.FilterDescendantsInstances = { body }
+			params.RespectCanCollide = true
+			local V = Vector3.new
+			-- (a wall 1 stud off its right side and one 1 stud ahead, then a curb and a slope ahead)
+			local side = block(V(1, 10, 60), CFrame.new(5.2, 0, 0))
+			check("a hard turn beside a wall isn't a crash", CrashSense.struck(body, V(0, 0, -109), V(-15, 0, 1), params) == nil)
+			check("nor is braking beside one", CrashSense.struck(body, V(0, 0, -109), V(0, 0, 16), params) == nil)
+			check("sliding into it is", CrashSense.struck(body, V(40, 0, -60), V(-42, 0, 5), params) ~= nil)
+			side:Destroy()
+			local wall = block(V(40, 10, 1), CFrame.new(0, 0, -9))
+			local hit, hard = CrashSense.struck(body, V(0, 0, -60), V(0, 0, 60), params)
+			check("driving into a wall is a crash", hit ~= nil and hard >= 59, hard)
+			check("nudging it isn't", CrashSense.struck(body, V(0, 0, -12), V(0, 0, 16), params) == nil)
+			check("it's seen coming", (CrashSense.ahead(body, V(0, 0, -60), 0.09, params)) ~= nil)
+			wall:Destroy()
+			local curb = block(V(40, 1, 8), CFrame.new(0, -1.2, -12))
+			check("a curb isn't one", CrashSense.struck(body, V(0, 0, -100), V(0, 0, 30), params) == nil and CrashSense.ahead(body, V(0, 0, -100), 0.09, params) == nil)
+			curb:Destroy()
+			block(V(40, 1, 40), CFrame.new(0, 1, -26) * CFrame.Angles(math.rad(22), 0, 0))
+			check("nor is a slope", CrashSense.struck(body, V(0, 0, -100), V(0, 0, 30), params) == nil and CrashSense.ahead(body, V(0, 0, -100), 0.09, params) == nil)
+			set:Destroy()
+		end
 
 		humanoid.Sit = false
 		task.wait(0.5)

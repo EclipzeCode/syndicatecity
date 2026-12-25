@@ -4,8 +4,8 @@
 --   * tires: a different loop on pavement, dirt, grass and sand, louder the faster the car goes
 --   * a tire screech when braking hard or sliding sideways
 --   * the police siren while a patrol car's Siren attribute is on
---   * crashes: a sudden knock plays a short bang (one for another car, one for anything else
---     solid) and cartoon effects at the point of impact (CrashEffects)
+--   * crashes: running into something (shared/CrashSense) plays a short bang (one for another car,
+--     one for anything else solid) and cartoon effects at the point of impact (CrashEffects)
 -- The local player's own throttle comes from their seat; for other cars (AI cars are simulated
 -- on the server) it's read from how the car is speeding up. Nothing here replicates.
 
@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local CrashEffects = require(script.Parent.CrashEffects)
+local CrashSense = require(ReplicatedStorage.Shared.CrashSense)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
@@ -37,11 +38,12 @@ local ROLL_SOUNDS: { [string]: string } = {
 local SCREECH_DECEL = 45
 local SCREECH_MIN_SPEED = 18
 local SCREECH_SLIDE = 16
--- A crash is a change in horizontal velocity this big within CRASH_WINDOW seconds, whatever the
--- frame rate (the physics spreads a knock over a few frames; hard braking is well under it). Other
--- cars' velocities come over the network in steps, so theirs has to be bigger.
+-- A change in horizontal velocity this big within CRASH_WINDOW seconds, whatever the frame rate (the
+-- physics spreads a knock over a few frames), might be a crash: a hard turn or the brakes can be as
+-- big, so CrashSense then looks for what was hit. Other cars' velocities come over the network in
+-- steps, so theirs has to be bigger.
 local CRASH_WINDOW = 0.09
-local CRASH_DELTA_V = 14
+local CRASH_DELTA_V = 16
 local CRASH_DELTA_V_OTHERS = 20
 -- the driver's own car also looks this far ahead, in seconds: long enough to make up for the time a
 -- sound takes to reach the speakers, too short to steer clear of anything
@@ -80,9 +82,6 @@ local cars: { [Model]: CarSound } = {}
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = false
-local overlapParams = OverlapParams.new()
-overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-overlapParams.RespectCanCollide = true
 
 local player = game:GetService("Players").LocalPlayer
 
@@ -159,15 +158,9 @@ local function isNature(instance: Instance): boolean
 	return false
 end
 
--- The ground, roads and other flat things a car drives on (lots, sidewalks, kerbs no higher
--- than `floor`): landing on them isn't a crash.
-local function isGround(instance: BasePart, floor: number): boolean
+-- The ground, roads and the edge of the map: running into those isn't a crash.
+local function isGround(instance: BasePart): boolean
 	if instance:IsA("Terrain") or instance:GetAttribute("Surface") ~= nil then
-		return true
-	end
-	local cf, size = instance.CFrame, instance.Size
-	local halfHeight = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
-	if cf.Position.Y + halfHeight < floor then
 		return true
 	end
 	local map = workspace:FindFirstChild("Map")
@@ -193,52 +186,32 @@ local function vehicleOf(instance: Instance): Model?
 	return nil
 end
 
--- An unseen part the size of what's being felt for (GetPartsInPart needs one in the world).
-local feelerPart: Part? = nil
-local function feeler(): Part
-	local p = feelerPart
-	if not p or not p.Parent then
-		p = Instance.new("Part")
-		p.Name = "CrashFeeler"
-		p.Anchored = true
-		p.Transparency = 1
-		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
-		p.Parent = workspace
-		feelerPart = p
+local hitParams = RaycastParams.new()
+hitParams.FilterType = Enum.RaycastFilterType.Exclude
+hitParams.RespectCanCollide = true
+hitParams.IgnoreWater = true
+
+local function paramsFor(fx: CarSound): RaycastParams
+	local ignored: { Instance } = { fx.car }
+	if player.Character then
+		table.insert(ignored, player.Character)
 	end
-	return p :: Part
+	hitParams.FilterDescendantsInstances = ignored
+	return hitParams
 end
 
--- What the car just hit: "car" (and which car), "nature", "building", or nil for nothing solid
--- (a hard landing, a person), and the part it hit.
-local function classifyHit(fx: CarSound): (string?, Model?, BasePart?)
-	local chassis = fx.chassis
-	overlapParams.FilterDescendantsInstances = { fx.car }
-	-- (by what's really there: a gas station canopy's box takes in the whole forecourt under it, so
-	-- a hard turn between the pumps used to count as hitting the roof)
-	local reach = feeler()
-	reach.Size = chassis.Size + Vector3.new(5, 1, 5)
-	reach.CFrame = chassis.CFrame
-	local parts = workspace:GetPartsInPart(reach, overlapParams)
-	-- anything that doesn't reach above the bottom of the body is driven over, not hit
-	local floor = chassis.Position.Y - chassis.Size.Y / 2 + 0.5
-	local found: string?, foundPart: BasePart? = nil, nil
-	for _, part in parts do
-		local other = vehicleOf(part)
-		if other then
-			return "car", other, part
-		end
-		local model = part:FindFirstAncestorOfClass("Model")
-		if isGround(part, floor) or (model and model:FindFirstChildOfClass("Humanoid")) then
-			continue
-		end
-		if isNature(part) then
-			found, foundPart = "nature", part
-		elseif found == nil then
-			found, foundPart = "building", part
-		end
+-- What something struck counts as: "car" (and which car), "nature", "building", or nil for what isn't
+-- a crash (a person, the ground).
+local function kindOf(part: BasePart): (string?, Model?)
+	local other = vehicleOf(part)
+	if other then
+		return "car", other
 	end
-	return found, nil, foundPart
+	local model = part:FindFirstAncestorOfClass("Model")
+	if isGround(part) or (model and model:FindFirstChildOfClass("Humanoid")) then
+		return nil, nil
+	end
+	return if isNature(part) then "nature" else "building", nil
 end
 
 -- trees and rocks thud like walls do
@@ -246,23 +219,11 @@ local CRASH_SOUNDS = { car = "CrashCar", nature = "CrashBuilding", building = "C
 -- effects only for crashes this close to the camera
 local EFFECTS_RANGE = 250
 
--- Where the car touched `part`: the point on the part's box nearest the car, at body height.
-local function contactPoint(chassis: BasePart, part: BasePart): Vector3
-	local rel = part.CFrame:PointToObjectSpace(chassis.Position)
-	local half = part.Size / 2
-	local nearest = part.CFrame:PointToWorldSpace(Vector3.new(
-		math.clamp(rel.X, -half.X, half.X),
-		math.clamp(rel.Y, -half.Y, half.Y),
-		math.clamp(rel.Z, -half.Z, half.Z)
-	))
-	return Vector3.new(nearest.X, chassis.Position.Y + 1, nearest.Z)
-end
-
 local function loudnessOf(change: number): number
 	return math.clamp(change / 45, 0.45, 1.3)
 end
 
-local function crash(fx: CarSound, change: number, now: number, kind: string, other: Model?, part: BasePart?)
+local function crash(fx: CarSound, change: number, now: number, kind: string, other: Model?, where: Vector3)
 	fx.lastCrash = now
 	fx.bang = nil
 	if other then
@@ -276,7 +237,8 @@ local function crash(fx: CarSound, change: number, now: number, kind: string, ot
 		end
 	end
 	local loudness = loudnessOf(change)
-	local at = if part then contactPoint(fx.chassis, part) else fx.chassis.Position
+	-- (where they touched, at body height)
+	local at = Vector3.new(where.X, fx.chassis.Position.Y + 1, where.Z)
 	fx.bang = Sounds.hit(CRASH_SOUNDS[kind], at, loudness, 0.92 + math.random() * 0.16)
 	fx.bangLoudness = loudness
 	if kind == "car" and loudness > 0.8 then
@@ -284,13 +246,13 @@ local function crash(fx: CarSound, change: number, now: number, kind: string, ot
 		Sounds.hit("CrashBuilding", at, loudness * 0.45, 0.8 + math.random() * 0.1)
 	end
 	local camera = workspace.CurrentCamera
-	if part and camera and (camera.CFrame.Position - fx.chassis.Position).Magnitude < EFFECTS_RANGE then
+	if camera and (camera.CFrame.Position - fx.chassis.Position).Magnitude < EFFECTS_RANGE then
 		CrashEffects.play(at, kind, loudness)
 	end
 end
 
--- `change`: the horizontal velocity change since the last frame.
-local function checkCrash(fx: CarSound, change: Vector3, now: number, own: boolean)
+-- `change`: the horizontal velocity change since the last frame, to `velocity`.
+local function checkCrash(fx: CarSound, velocity: Vector3, change: Vector3, now: number, own: boolean)
 	local changes = fx.changes
 	table.insert(changes, { at = now, change = change })
 	while changes[1].at < now - CRASH_WINDOW do
@@ -312,44 +274,26 @@ local function checkCrash(fx: CarSound, change: Vector3, now: number, own: boole
 	if total < (if own then CRASH_DELTA_V else CRASH_DELTA_V_OTHERS) then
 		return
 	end
-	local kind, other, part = classifyHit(fx)
-	if kind then
-		crash(fx, total, now, kind, other, part)
+	local hit = CrashSense.struck(fx.chassis, velocity * Vector3.new(1, 0, 1) - sum, sum, paramsFor(fx))
+	if hit then
+		local kind, other = kindOf(hit.Instance :: BasePart)
+		if kind then
+			crash(fx, total, now, kind, other, hit.Position)
+		end
 	end
 end
 
-local aheadParams = RaycastParams.new()
-aheadParams.FilterType = Enum.RaycastFilterType.Exclude
-aheadParams.RespectCanCollide = true
-aheadParams.IgnoreWater = true
-
 -- The driver's own car, about to hit something hard: crashes a frame or two early.
 local function checkAhead(fx: CarSound, velocity: Vector3, now: number)
-	local flat = Vector3.new(velocity.X, 0, velocity.Z)
-	if flat.Magnitude < CRASH_CLOSING or now - fx.lastCrash < CRASH_COOLDOWN then
+	if (velocity * Vector3.new(1, 0, 1)).Magnitude < CRASH_CLOSING or now - fx.lastCrash < CRASH_COOLDOWN then
 		return
 	end
-	local chassis = fx.chassis
-	local ignored: { Instance } = { fx.car }
-	if player.Character then
-		table.insert(ignored, player.Character)
-	end
-	aheadParams.FilterDescendantsInstances = ignored
-	-- (a little smaller than the body and clear of the ground)
-	local result = workspace:Blockcast(chassis.CFrame + Vector3.new(0, 0.6, 0), chassis.Size * Vector3.new(0.9, 0.5, 0.96), flat * CRASH_AHEAD, aheadParams)
-	if not result or not result.Instance:IsA("BasePart") then
-		return
-	end
-	local part = result.Instance :: BasePart
-	local other = vehicleOf(part)
-	local model = part:FindFirstAncestorOfClass("Model")
-	if not other and (isGround(part, chassis.Position.Y - chassis.Size.Y / 2 + 0.5) or (model and model:FindFirstChildOfClass("Humanoid"))) then
-		return
-	end
-	local theirs = if other then part.AssemblyLinearVelocity else Vector3.zero
-	local closing = -(flat - theirs):Dot(result.Normal)
-	if closing >= CRASH_CLOSING and math.abs(result.Normal.Y) < 0.5 then
-		crash(fx, closing, now, if other then "car" elseif isNature(part) then "nature" else "building", other, part)
+	local hit, closing = CrashSense.ahead(fx.chassis, velocity, CRASH_AHEAD, paramsFor(fx))
+	if hit and closing >= CRASH_CLOSING then
+		local kind, other = kindOf(hit.Instance :: BasePart)
+		if kind then
+			crash(fx, closing, now, kind, other, hit.Position)
+		end
 	end
 end
 
@@ -468,7 +412,7 @@ local function updateCar(fx: CarSound, dt: number, now: number, eye: Vector3)
 		end
 		fx.accel += (along - fx.accel) * math.min(1, dt * 6)
 		local own = ownThrottle(fx.car) ~= nil
-		checkCrash(fx, flatChange, now, own)
+		checkCrash(fx, velocity, flatChange, now, own)
 		if own then
 			checkAhead(fx, velocity, now)
 		end
