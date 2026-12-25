@@ -7,6 +7,7 @@
 
 local ContentProvider = game:GetService("ContentProvider")
 local Debris = game:GetService("Debris")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Sounds = {}
@@ -51,13 +52,13 @@ local DEFS: { [string]: Def } = {
 	Waves = { id = "rbxassetid://9119677305", volume = 0.7, near = 40, far = 300, looped = true },
 	-- the pistol, and a bullet striking a car's bodywork
 	Gunshot = { id = "rbxassetid://127604219525464", volume = 0.8, near = 15, far = 400, length = 1.2 },
-	BulletHitMetal = { id = "rbxassetid://7046481261", volume = 0.8, near = 8, far = 160 },
+	BulletHitMetal = { id = "rbxassetid://7046481261", volume = 0.8, near = 8, far = 160, start = 0.04 },
 	-- what else a bullet does to a car: singing off the metal, a window going, the light bar
 	-- shorting out, and the last one that finishes it
-	Ricochet = { id = "rbxassetid://9118168612", volume = 0.55, near = 10, far = 180 },
+	Ricochet = { id = "rbxassetid://9118168612", volume = 0.55, near = 10, far = 180, start = 0.18 },
 	BulletHitGlass = { id = "rbxassetid://9114614607", volume = 0.7, near = 10, far = 180 },
 	BulletHitLights = { id = "rbxassetid://9116279560", volume = 0.6, near = 10, far = 160 },
-	CarWrecked = { id = "rbxassetid://9120369181", volume = 0.9, near = 20, far = 350 },
+	CarWrecked = { id = "rbxassetid://9120369181", volume = 0.9, near = 20, far = 350, start = 0.24 },
 	-- a car horn, and a truck's (Shared/Looks makes tunes of them)
 	Horn = { id = "rbxassetid://9114402619", volume = 1.3, near = 14, far = 260, start = 0.42 },
 	HornTruck = { id = "rbxassetid://9114075649", volume = 0.7, near = 16, far = 260, start = 0.95 },
@@ -65,7 +66,7 @@ local DEFS: { [string]: Def } = {
 	PoolHit = { id = "rbxassetid://9120797834", volume = 0.7, near = 8, far = 70, length = 0.4 },
 	PoolPot = { id = "rbxassetid://117731873975344", volume = 0.7, near = 8, far = 70 },
 	-- a stun baton through the air
-	Swing = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, near = 6, far = 70 },
+	Swing = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, near = 6, far = 70, start = 0.42 },
 	-- a new magazine, and the slide
 	Reload = { id = "rbxassetid://9113104509", volume = 0.7, near = 6, far = 60 },
 	-- a car breaking down (a police car shot out of action): the engine dying, then a hiss from
@@ -173,9 +174,16 @@ function Sounds.hit(name: string, position: Vector3, loudness: number?, pitch: n
 end
 
 -- Loads every sound up front so the first crash or ring plays the moment it happens instead of
--- waiting for the download. Yields; call it from a spawned thread.
+-- waiting for the download. The copies it loads are kept: with none left in the game Roblox lets go
+-- of the clip, and the next one to play it is a quarter of a second late. Yields; call it from a
+-- spawned thread.
 function Sounds.preload()
+	if SoundService:FindFirstChild("LoadedSounds") then
+		return
+	end
 	local holder = Instance.new("Folder")
+	holder.Name = "LoadedSounds"
+	holder.Parent = SoundService
 	local list = {}
 	for name in DEFS do
 		local sound = Sounds.make(name, holder)
@@ -185,7 +193,6 @@ function Sounds.preload()
 		table.move(hitPool(name), 1, HITS, #list + 1, list)
 	end
 	ContentProvider:PreloadAsync(list)
-	holder:Destroy()
 end
 
 return Sounds

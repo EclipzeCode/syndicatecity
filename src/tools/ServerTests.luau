@@ -1549,6 +1549,19 @@ local function pinehavenTests(services)
 	check("every hall in Joule Junction and the Heights is finished inside", finished == 24, finished)
 	check("no part is lost under the world", lost == 0, lost)
 	check("the camera's panes don't show", cubes == 0, cubes)
+	-- (Roblox draws one that's in a square's stand-in as a gray block over the whole district. Which
+	-- models have stand-ins can't be read while the game runs, but Optimize marks its squares)
+	local blocks = 0
+	for _, d in map:GetDescendants() do
+		if d:IsA("SpecialMesh") and d.MeshId == "" and d.Scale == Vector3.zero then
+			local model = d:FindFirstAncestorWhichIsA("Model")
+			while model do
+				blocks += if model:GetAttribute("Square") then 1 else 0
+				model = model:FindFirstAncestorWhichIsA("Model")
+			end
+		end
+	end
+	check("nor in what's drawn far off", blocks == 0, blocks)
 	local overlaps = require(script.Parent.FaceScan).scan(map)
 	local first = overlaps[1]
 	check("no two faces overlap anywhere in the map", #overlaps == 0, if first then `{#overlaps}: {first.a:GetFullName()} / {first.b.Name} at {first.at}` else 0)

@@ -69,10 +69,11 @@ local function talk(said: any)
 	if typeof(said) ~= "table" then
 		return
 	end
-	-- the story's own people are filmed (SceneController), with what they say under the picture
+	-- the story's own people are filmed (SceneController), with what they say on the card over the answers
 	local function film(now: any)
 		if now.film and now.npc then
-			SceneController.film(now.npc, now.name, now.color, now.line)
+			SceneController.film(now.npc, now.line)
+			ContactController.showLine(now.line)
 		end
 	end
 	ContactController.talk(said, function(index: number)

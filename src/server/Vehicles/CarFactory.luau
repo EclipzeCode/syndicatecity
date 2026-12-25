@@ -831,6 +831,7 @@ if RunService:IsRunning() then
 	local vehicles = assets and assets:FindFirstChild("Vehicles")
 	for _, template in if vehicles then vehicles:GetChildren() else {} do
 		Looks.tuck(template)
+		Looks.mend(template)
 	end
 end
 

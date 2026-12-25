@@ -62,7 +62,7 @@ function Screen.say(name: string?, text: string?, color: Color3?)
 	speaker.TextSize = if big then 24 else 17
 end
 
--- Where the words go: over the answers in a conversation, on the lower bar in a scene.
+-- Where the words go: this far over the lower bar.
 function Screen.lift(pixels: number)
 	words.Position = UDim2.new(0.5, 0, 1 - BAR, -14 - pixels)
 end
@@ -110,11 +110,12 @@ end
 
 -- Buttons to pick from. Yields until one's picked.
 function Screen.ask(options: { string }): number
-	answers:ClearAllChildren()
-	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = answers })
+	Screen.unask()
+	local stack = Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = answers })
 	local picked: number? = nil
 	for i, option in options do
-		local button = Theme.button({ Name = `Answer{i}`, Text = option, TextSize = 18, LayoutOrder = i, Selectable = true, Size = UDim2.new(1, 0, 0, 48), Parent = answers })
+		local button = Theme.button({ Name = `Answer{i}`, Text = option, TextSize = 18, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, LayoutOrder = i, Selectable = true, Size = UDim2.new(1, 0, 0, 48), AutomaticSize = Enum.AutomaticSize.Y, Parent = answers })
+		Theme.padding(14, 8).Parent = button
 		button.Activated:Connect(function()
 			picked = picked or i
 		end)
@@ -123,15 +124,23 @@ function Screen.ask(options: { string }): number
 		end
 	end
 	answers.Visible = true
+	-- the question stays up, over the top answer however many there are (they start down on the lower bar)
 	while not picked and answers.Visible do
+		Screen.lift(math.max(0, stack.AbsoluteContentSize.Y + 18 - BAR * gui.AbsoluteSize.Y))
 		task.wait()
 	end
+	Screen.lift(0)
 	Screen.unask()
 	return picked or 0
 end
 function Screen.unask()
 	answers.Visible = false
-	answers:ClearAllChildren()
+	for _, old in answers:GetChildren() do
+		-- (not the limit on how wide it gets)
+		if not old:IsA("UISizeConstraint") then
+			old:Destroy()
+		end
+	end
 end
 
 function Screen.clear()
@@ -177,8 +186,8 @@ function Screen.init()
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 1 - BAR / 2), Size = UDim2.fromOffset(150, 44), ZIndex = 7, Parent = gui,
 	})
 	skipFill = Theme.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.new(0, 0, 1, -8), Size = UDim2.new(0, 0, 0, 3), ZIndex = 7, Parent = skip })
-	answers = Theme.new("Frame", { Name = "Answers", Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1 - BAR, -70), Size = UDim2.new(0.7, 0, 0, 170), ZIndex = 8, Parent = gui })
-	Theme.new("UISizeConstraint", { MaxSize = Vector2.new(460, 200), Parent = answers })
+	answers = Theme.new("Frame", { Name = "Answers", Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(0.7, 0, 0, 260), ZIndex = 8, Parent = gui })
+	Theme.new("UISizeConstraint", { MaxSize = Vector2.new(520, 260), Parent = answers })
 end
 
 return Screen

@@ -124,6 +124,15 @@ return function(helpers)
 			end
 		end
 		check("no rim stands out past its tire", proud == nil, proud)
+		local open: string? = nil
+		for _, template in game:GetService("ServerStorage").Assets.Vehicles:GetChildren() do
+			for _, p in template:GetChildren() do
+				if p:IsA("MeshPart") and (string.find(p.Name, "^Wheel") or string.find(p.Name, "^Hubcap")) and not (p :: any).DoubleSided then
+					open = `{template.Name}'s {p.Name}`
+				end
+			end
+		end
+		check("no tire or rim can be seen through", open == nil, open)
 
 		humanoid.Sit = false
 		task.wait(0.5)

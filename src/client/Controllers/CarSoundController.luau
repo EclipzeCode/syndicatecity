@@ -45,7 +45,7 @@ local CRASH_DELTA_V = 14
 local CRASH_DELTA_V_OTHERS = 20
 -- the driver's own car also looks this far ahead, in seconds: long enough to make up for the time a
 -- sound takes to reach the speakers, too short to steer clear of anything
-local CRASH_AHEAD = 0.05
+local CRASH_AHEAD = 0.09
 local CRASH_CLOSING = 24
 -- a crash that turns out harder than its first frame gets louder for this long
 local CRASH_SWELL = 0.15

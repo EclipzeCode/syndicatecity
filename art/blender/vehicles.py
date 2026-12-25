@@ -431,7 +431,11 @@ def voltaic():
     for sx in (1, -1):
         s = "L" if sx > 0 else "R"
         view = "left" if sx > 0 else "right"
-        c.ribbon(d, f"Headlight{s}", "Headlight", [(sx * 0.1, -0.2), (sx * 2.2, -0.2), (sx * 2.75, -0.12)], 0.11, "front", h=0.08, keep=True)
+        # (a straight bar of its own under the nose's lip, not laid on the skin: it folds in here)
+        lamp = d.part(f"Headlight{s}", style.box((2.5, 0.3, 0.13)), "Headlight", keep=True)
+        lamp.location = (sx * 1.4, -hy + 0.38, -0.2)
+        lamp.rotation_euler.z = sx * math.radians(10)
+        style.polish(lamp, width=0.04, segments=2)
         c.ribbon(d, f"Taillight{s}", "Taillight", [(sx * 0.05, 0.55), (sx * 2.6, 0.55), (sx * 3.2, 0.68)], 0.14, "rear", h=0.13, sink=-0.035, keep=True)
         c.patch(d, "Intake", "Carbon", c.rounded([(sx * 0.35, -0.84), (sx * 2.6, -0.8), (sx * 2.75, -0.5), (sx * 0.35, -0.5)], 0.1), "front", h=0.03, color=c.CARBON)
         c.patch(d, "Scoop", "Carbon", c.rounded([(0.6, -0.5), (2.9, -0.5), (3.15, 0.42), (1.8, 0.5)], 0.2), view, h=0.03, color=c.CARBON)

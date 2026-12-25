@@ -189,6 +189,36 @@ function Looks.tuck(template: Instance)
 	end
 end
 
+-- Puts right what's wrong with the cars modeled in December 2026 (models made since aren't changed by it).
+-- Their tires, rims and pipes have the faces of everything round turned inward, so they're drawn from
+-- both sides; and the Voltaic's front lamps, laid over a fold in its nose, came out ragged: each is a
+-- plain bar instead. Before anything clones a template: Studio's tools and CarFactory run it.
+local RAGGED = Vector3.new(2.654, 0.218, 0.432)
+function Looks.mend(template: Instance)
+	for _, p in template:GetChildren() do
+		if p:IsA("MeshPart") and (string.find(p.Name, "^Wheel") or string.find(p.Name, "^Hubcap") or p.Name == "Chrome") then
+			(p :: any).DoubleSided = true
+		end
+	end
+	for _, name in { "HeadlightL", "HeadlightR" } do
+		local old = template:FindFirstChild(name)
+		if old and old:IsA("MeshPart") and (old.Size - RAGGED).Magnitude < 0.02 then
+			local side = math.sign(old.Position.X)
+			local lamp = Instance.new("Part")
+			lamp.Name = name
+			lamp.Size = Vector3.new(2.5, 0.13, 0.3)
+			-- (under the lip of the nose, and swept back with it)
+			lamp.CFrame = CFrame.new(side * 1.4, -0.2, -7.62) * CFrame.Angles(0, math.rad(-10 * side), 0)
+			lamp.Color, lamp.Material = old.Color, old.Material
+			lamp.TopSurface, lamp.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+			lamp.Anchored, lamp.CastShadow = old.Anchored, false
+			lamp.CanCollide, lamp.CanTouch, lamp.CanQuery = false, false, false
+			lamp.Parent = template
+			old:Destroy()
+		end
+	end
+end
+
 -- Swaps the four rims for a kind out of `rims` (nil: back to its own). They're modeled facing right,
 -- for a tire 3 studs across, 0.3 in from its outer edge.
 local function fitWheels(model: Model, kind: string?, rims: Instance?)

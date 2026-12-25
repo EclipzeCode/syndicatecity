@@ -649,14 +649,23 @@ local function realHead(model: Model): Framing.Head?
 	local head = model:FindFirstChild("Head")
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if head and head:IsA("BasePart") and root and root:IsA("BasePart") then
-		return { eyes = head.Position + Vector3.new(0, 0.12, 0), facing = root.CFrame.LookVector }
+		local wide = head.Size.X / 2
+		for _, worn in model:GetChildren() do
+			local handle = worn:IsA("Accessory") and worn:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") and math.abs(handle.Position.Y - head.Position.Y) < 1.6 then
+				local off = ((handle.Position - head.Position) * Vector3.new(1, 0, 1)).Magnitude
+				wide = math.max(wide, off + math.max(handle.Size.X, handle.Size.Z) / 2)
+			end
+		end
+		return { eyes = head.Position + Vector3.new(0, 0.12, 0), facing = root.CFrame.LookVector, wide = math.min(wide, 2.6) }
 	end
 	return nil
 end
 
 -- Films whoever they're talking to saying `line`: past the player's shoulder first, then closer, and both of
--- them now and then. Starts it if it isn't going. `name` and `tint` are for the words.
-function SceneController.film(npc: Model, name: string, tint: Color3, line: string)
+-- them now and then. Starts it if it isn't going. (The words go on the card with the answers:
+-- ContactController.showLine.)
+function SceneController.film(npc: Model, line: string)
 	if playing then
 		return
 	end
@@ -670,6 +679,14 @@ function SceneController.film(npc: Model, name: string, tint: Color3, line: stri
 		local contact = player.PlayerGui:FindFirstChild("ContactDialogue")
 		film = { npc = npc, face = Face.of(npc), count = 0, view = nil, at = 0, push = 0 }
 		mine = film
+		-- (what's floating over their head is out of the picture)
+		local marks: { BillboardGui } = {}
+		for _, mark in player.PlayerGui:GetChildren() do
+			if mark:IsA("BillboardGui") and mark.Enabled and mark.Name == "TaleEmblem" and mark.Adornee and mark.Adornee:IsDescendantOf(npc) then
+				mark.Enabled = false
+				table.insert(marks, mark)
+			end
+		end
 		local started = Stage.start({
 			gui = Screen.gui(),
 			also = if contact then { contact :: ScreenGui } else nil,
@@ -697,16 +714,20 @@ function SceneController.film(npc: Model, name: string, tint: Color3, line: stri
 				depth.Enabled = false
 				Screen.say(nil, nil)
 				Screen.bars(false)
-				Screen.lift(0)
+				for _, mark in marks do
+					mark.Enabled = true
+				end
 			end,
 		})
 		if not started then
+			for _, mark in marks do
+				mark.Enabled = true
+			end
 			film = nil
 			return
 		end
 		filming = true
 		Screen.bars(true)
-		Screen.lift(170)
 	end
 	local f = mine :: any
 	f.count += 1
@@ -730,7 +751,6 @@ function SceneController.film(npc: Model, name: string, tint: Color3, line: stri
 	if f.face then
 		f.face:talk(Scenes.lineSeconds(line) * 0.8)
 	end
-	Screen.say(name, line, tint)
 end
 
 function SceneController.endFilm()

@@ -109,10 +109,36 @@ local SCENERY = {
 local SQUARE = 420
 local CollectionService = game:GetService("CollectionService")
 
+-- A colliding part drawn with an empty mesh (Tools.Meshes.unseen). Roblox makes a stand-in of one as a
+-- gray block hundreds of studs high, so none may be in a square.
+local function isUnseen(d: Instance): boolean
+	local mesh = d:IsA("BasePart") and d:FindFirstChildOfClass("SpecialMesh")
+	return mesh and mesh.MeshId == "" and mesh.Scale.Magnitude < 0.01 or false
+end
+
+-- Takes those out of what's in `root`, into a folder of the area's own; they stay where they are, and
+-- as solid. Returns how many.
+function Optimize.freeUnseen(root: Instance, area: Instance): number
+	local count = 0
+	for _, d in root:GetDescendants() do
+		if isUnseen(d) then
+			local folder = area:FindFirstChild("Unseen")
+			if not folder then
+				folder = Instance.new("Folder")
+				folder.Name = "Unseen"
+				folder.Parent = area
+			end
+			d.Parent = folder
+			count += 1
+		end
+	end
+	return count
+end
+
 -- Whether anything in it changes while the game runs (or has to be found where it is): a stand-in is a
 -- picture of how it was made.
 local function changes(d: Instance): boolean
-	if #CollectionService:GetTags(d) > 0 or d:GetAttribute("Cuttable") or d:GetAttribute("Open") or d:GetAttribute("Axle") then
+	if #CollectionService:GetTags(d) > 0 or d:GetAttribute("Cuttable") or d:GetAttribute("Open") or d:GetAttribute("Axle") or isUnseen(d) then
 		return true
 	elseif d:IsA("BasePart") then
 		return not d.Anchored or d.Transparency >= 1
@@ -159,6 +185,9 @@ function Optimize.group(map: Instance): string
 		end
 		local byPlace: { [string]: { Instance } } = {}
 		for i, child in area:GetChildren() do
+			if child:IsA("Model") and child.ModelStreamingMode ~= Enum.ModelStreamingMode.Persistent then
+				Optimize.freeUnseen(child, area)
+			end
 			local fits = (child:IsA("Model") or child:IsA("BasePart")) and still(child)
 			if fits and child:IsA("Model") then
 				fits = child:FindFirstChildWhichIsA("BasePart", true) ~= nil and child.ModelStreamingMode ~= Enum.ModelStreamingMode.Persistent

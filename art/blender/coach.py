@@ -726,7 +726,9 @@ def arch_span(d, wy, r):
 
 
 def lathe(profile, out, segments=40):
-    """[(x, radius), ...] spun round the axle; out = which side faces away from the car."""
+    """[(x, radius), ...] spun round the axle, from the back over the outside to the front; out = which
+    side faces away from the car. (Blender draws both sides of a face and Roblox only the front one, so
+    faces wound the wrong way don't show up in previews.)"""
     rings = [[(out * x, r * math.cos(t), r * math.sin(t)) for t in (k / segments * math.tau for k in range(segments))]
              for x, r in profile]
     bm = bmesh.new()
@@ -735,7 +737,7 @@ def lathe(profile, out, segments=40):
         for i in range(segments):
             j = (i + 1) % segments
             f = (a[i], a[j], b[j], b[i])
-            bm.faces.new(tuple(reversed(f)) if out > 0 else f)
+            bm.faces.new(f if out > 0 else tuple(reversed(f)))
     return bm
 
 

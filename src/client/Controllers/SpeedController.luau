@@ -1,7 +1,7 @@
 --!strict
 -- What going fast feels like at the wheel: the view widens, the camera drops back as a boost hits and
--- catches up again, a light shake, the picture's edges soft and streaked with the road ahead left clear,
--- and the wind. Only on this screen. The phone's Settings have it Full, Light (no blur or shake) or Off;
+-- catches up again, a light shake, and the picture's edges soft and streaked with the road ahead left
+-- clear. Only on this screen. The phone's Settings have it Full, Light (no blur or shake) or Off;
 -- Light to start with on a phone. What other people see of a boost is BoostFx.
 
 local Lighting = game:GetService("Lighting")
@@ -19,20 +19,19 @@ local VehicleController = require(script.Parent.VehicleController)
 local SpeedController = {}
 
 local STREAKS = 38
--- how much of each thing a kind of vehicle has: a van rattles, a motorcycle's all wind
-local FEEL: { [string]: { shake: number, wind: number } } = {
-	Van = { shake = 1.8, wind = 0.8 },
-	Motorcycle = { shake = 1.2, wind = 1.5 },
-	Plane = { shake = 0.4, wind = 0.6 },
-	Boat = { shake = 1.3, wind = 1.1 },
+-- how much of each thing a kind of vehicle has: a van rattles, a motorcycle's all streaks
+local FEEL: { [string]: { shake: number, streaks: number } } = {
+	Van = { shake = 1.8, streaks = 0.8 },
+	Motorcycle = { shake = 1.2, streaks = 1.5 },
+	Plane = { shake = 0.4, streaks = 0.6 },
+	Boat = { shake = 1.3, streaks = 1.1 },
 }
-local PLAIN = { shake = 1, wind = 1 }
+local PLAIN = { shake = 1, streaks = 1 }
 
 -- 1 full, 2 light, 3 off; nil until it's been picked
 local chosen: number? = nil
 local gui: ScreenGui
 local blur: BlurEffect
-local wind: Sound
 type Streak = { frame: Frame, angle: number, radius: number, speed: number, long: number }
 local streaks: { Streak } = {}
 local rng = Random.new()
@@ -138,16 +137,7 @@ local function step(dt: number)
 	local soft = if mode == 1 and live then boost * 1.5 + kick * 3.5 else 0
 	blur.Enabled = soft > 0.4
 	blur.Size = soft
-	drawStreaks(dt, if mode == 1 and live then math.clamp(math.max(0, fast - 0.55) * 0.9 * feel.wind + boost * 0.85, 0, 1) elseif mode == 2 and live then boost * 0.4 else 0)
-
-	local loud = if live and mode ~= 3 then (fast * fast * 0.3 + boost * 0.3) * feel.wind else 0
-	wind.Volume += (loud * 0.6 - wind.Volume) * math.min(1, dt * 5)
-	wind.PlaybackSpeed = 0.9 + fast * 0.35 + boost * 0.35
-	if wind.Volume > 0.01 and not wind.Playing then
-		wind:Play()
-	elseif wind.Volume <= 0.01 and loud == 0 and wind.Playing then
-		wind:Stop()
-	end
+	drawStreaks(dt, if mode == 1 and live then math.clamp(math.max(0, fast - 0.55) * 0.9 * feel.streaks + boost * 0.85, 0, 1) elseif mode == 2 and live then boost * 0.4 else 0)
 end
 
 function SpeedController.init()
@@ -155,9 +145,6 @@ function SpeedController.init()
 	blur.Name = "SpeedBlur"
 	blur.Enabled = false
 	blur.Parent = Lighting
-	wind = Sounds.make("Wind", SoundService)
-	wind.Name = "SpeedWind"
-	wind.Volume = 0
 	gui = Instance.new("ScreenGui")
 	gui.Name = "SpeedLines"
 	gui.IgnoreGuiInset = true

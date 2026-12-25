@@ -5,7 +5,8 @@
 
 local Framing = {}
 
-export type Head = { eyes: Vector3, facing: Vector3 }
+-- `wide`: how far out from the middle their hair or hat goes, if that's known
+export type Head = { eyes: Vector3, facing: Vector3, wide: number? }
 export type View = { from: Vector3, at: Vector3, fov: number, focus: number, blur: number }
 
 local FLAT = Vector3.new(1, 0, 1)
@@ -28,12 +29,24 @@ function Framing.close(who: Head, angle: number?, dist: number?, up: number?, fo
 	return { from = from, at = at, fov = fov or 28, focus = (who.eyes - from).Magnitude, blur = 1 }
 end
 
--- Past `a`'s shoulder at `b`. `side`: 1 for the right one.
+-- The least room (radians) left between the edge of the near one's hair and the middle of the far one's face.
+local CLEAR = math.rad(8)
+
+-- Past `a`'s shoulder at `b`. `side`: 1 for the right one. Further round the bigger `a`'s hair is.
 function Framing.over(a: Head, b: Head, side: number?, dist: number?, up: number?, fov: number?): View
 	local way = flat(b.eyes - a.eyes)
 	local right = way:Cross(Vector3.yAxis)
 	local s = side or 1
-	local from = a.eyes - way * (dist or 2.7) + right * s * 1.45 + Vector3.new(0, up or 0.35, 0)
+	local back, out = dist or 2.7, 1.45
+	local wide = a.wide
+	if wide then
+		back = dist or 4.2
+		local apart = ((b.eyes - a.eyes) * FLAT).Magnitude
+		while out < 6 and math.atan2(out, back) - math.atan2(out, back + apart) - math.asin(math.min(1, wide / math.sqrt(out * out + back * back))) < CLEAR do
+			out += 0.2
+		end
+	end
+	local from = a.eyes - way * back + right * s * out + Vector3.new(0, up or 0.35, 0)
 	local at = b.eyes + Vector3.new(0, -0.3, 0) - right * s * 0.35
 	return { from = from, at = at, fov = fov or 36, focus = (b.eyes - from).Magnitude, blur = 0.7 }
 end

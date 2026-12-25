@@ -4,7 +4,8 @@
 -- and runs the short dialogue the server opens (a line from the contact and three
 -- answers). The server decides everything; this only renders and forward the choice.
 -- What the contact says shows in a speech bubble over their head (UI/SpeechBubble); the panel
--- at the bottom holds only their name and the answers. So do their one-off lines ("NpcSay",
+-- at the bottom holds only their name and the answers, except in a filmed talk (SceneController.film),
+-- where it's on the panel too, over the answers (showLine). So do their one-off lines ("NpcSay",
 -- e.g. why they won't load the cargo yet).
 -- Answer with a click, a tap or a gamepad; Leave (Escape, gamepad B) closes it.
 
@@ -37,11 +38,15 @@ local activePickup = ""
 local activeDropoff = ""
 
 local panel: Frame
+local gui: ScreenGui
+local lineLabel: TextLabel
 local setPlate: (name: string, caption: string?, color: Color3?) -> ()
 -- the contact being talked to, whose bubble shows their lines
 local speaker: Model? = nil
 local buttons: { TextButton } = {}
 local isOpen = false
+-- a filmed talk: their lines are on the panel, not in the bubble
+local filmed = false
 local busy = false
 local version = 0
 -- someone other than a contact (StoryController): what answering them does. Returns what they say next, or nil
@@ -126,11 +131,30 @@ function ContactController.close(tellServer: boolean)
 	end)
 end
 
+-- What they've said, on the panel over the answers (nil: not there).
+function ContactController.showLine(line: string?)
+	lineLabel.Visible = line ~= nil
+	-- (down over the lower bar, out of the picture: the rest of the screen's put away)
+	gui.DisplayOrder = if line then 31 else 5
+	filmed = line ~= nil
+	if filmed then
+		SpeechBubble.clear(speaker)
+	end
+	TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Quint), { Position = UDim2.new(0.5, 0, 1, if line then -14 else -Theme.panelRise()) }):Play()
+	lineLabel.TextSize = if player:GetAttribute("BigSubtitles") == true then 26 else 19
+	if line then
+		Theme.typewrite(lineLabel, line)
+	end
+end
+
 local function open(contact: string, line: string, options: { string }, syndicate: string?, color: Color3?, npc: Model?)
 	version += 1
 	isOpen = true
 	busy = false
 	answers = nil
+	lineLabel.Visible = false
+	gui.DisplayOrder = 5
+	filmed = false
 	setPlate(contact, syndicate or "Contact", color or C.Pickup)
 	speaker = npc
 	SpeechBubble.say(speaker, `"{line}"`, { hold = true })
@@ -196,7 +220,9 @@ local function choose(index: number)
 			return
 		end
 		busy = false
-		SpeechBubble.say(speaker, `"{said.line}"`, { hold = true })
+		if not filmed then
+			SpeechBubble.say(speaker, `"{said.line}"`, { hold = true })
+		end
 		resetButtons()
 		for i, other in buttons do
 			other.Visible = said.options[i] ~= nil
@@ -252,7 +278,7 @@ local function choose(index: number)
 end
 
 local function build()
-	local gui = Theme.new("ScreenGui", {
+	gui = Theme.new("ScreenGui", {
 		Name = "ContactDialogue",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -291,13 +317,25 @@ local function build()
 		ContactController.close(true)
 	end)
 
-	-- (their line is in the bubble over their head)
-	Theme.caption("Your answer", { Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 2, Parent = panel })
+	-- (their line is in the bubble over their head, or here in a filmed talk)
+	lineLabel = Theme.label({
+		Name = "Line",
+		Visible = false,
+		TextSize = 19,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 2,
+		Parent = panel,
+	})
+	Theme.caption("Your answer", { Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 3, Parent = panel })
 
 	for i = 1, 3 do
 		local button = Theme.button({
 			Name = `Answer{i}`,
-			LayoutOrder = 2 + i,
+			LayoutOrder = 3 + i,
 			TextSize = 16,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextWrapped = true,
