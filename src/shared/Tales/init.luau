@@ -241,6 +241,17 @@ Tales.List = {
 		chapters = { { name = "The Beekeeper", line = "Eleven jars of honey.", recap = "He stole her recipe. She's been sending him corrections." } },
 		endings = { done = "Mr. Pell's honey cake has less clove in it now." }, wear = { name = "a beekeeper's hat", pieces = { "BeeHat" } }, keepsake = "Hive",
 	},
+	{
+		id = "kettle", legend = true, name = "Day Twenty-Nine", lead = "hester", syndicate = "", crew = "",
+		color = rgb(214, 126, 78), glyph = "♨",
+		about = "Hester Finch says the Copperheads keep robbing her pawn shop.", call = "", again = "",
+		chapters = {
+			{ name = "Never the Good Stuff", line = "One brick, once a month.", recap = "Everything the Copperheads took was a copper kettle. Each had 'Not it' chalked on the bottom." },
+			{ name = "Not It", line = "Four tons a week, and she turns every kettle over.", recap = "Sabine Cope is looking for her mother's kettle. She pawned it, and Hester told her it was stolen." },
+			{ name = "Day Twenty-Nine", line = "Thirty days is thirty days.", recap = "Sabine had pawned it to pay Hester's rent, and Hester sold it a day early. It was holding the umbrellas at the Drowned Anchor." },
+		},
+		endings = { tell = "You told Sabine who sold it. She'd always known.", quiet = "You covered for Hester. Sabine let you." }, keepsake = "TeaKettle",
+	},
 } :: { Tale }
 
 local byId: { [string]: Tale } = {}

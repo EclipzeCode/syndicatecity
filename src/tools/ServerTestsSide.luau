@@ -242,7 +242,7 @@ return function(helpers)
 		waitFor(12, function()
 			return not Route.debugRiding(player)
 		end)
-		check("three of them in the app", #Route.view(player) == 3)
+		check("all of them in the app", #Route.view(player) == #Routes.List)
 		services.VehicleService.impound(player)
 	end
 

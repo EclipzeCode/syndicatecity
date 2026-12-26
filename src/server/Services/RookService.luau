@@ -399,6 +399,16 @@ function RookService.init()
 	end)
 end
 
+-- Sets one off now, for somebody who's paid to hear about it (SlackwaterService). Returns what they're
+-- told, or nil if nobody's moving anything.
+function RookService.tip(): string?
+	if run or not Config.Rooks.Enabled or not start() then
+		return nil
+	end
+	local r = run :: Run
+	return `{r.who.Name}. One {r.ride.Name}, on its way to {r.place} right now, and {ConvoyText.their(r.who.Name)} driver talks too much. You didn't hear it from me.`
+end
+
 -- Whether one's on (GetIdeas).
 function RookService.isOut(): boolean
 	return run ~= nil

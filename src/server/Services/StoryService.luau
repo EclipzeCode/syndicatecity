@@ -792,6 +792,7 @@ function tick.tail(player, run, step, root, dt)
 	elseif arrived(run, step) then
 		VehicleService.setAIInput(run.car :: Model, { throttle = 0, steer = 0, parked = true })
 		run.driver = nil
+		run.carAt = (run.chassis :: BasePart).Position
 		nextStep(player, run)
 	end
 end
@@ -1017,6 +1018,11 @@ function StoryService.chat(player: Player, npc: Model, info: any, line: string, 
 	open(player, info.name, npc, { { line } }, options, onEnd, info)
 end
 
+-- The same with one of the story's own people, filmed as they are in it (SlackwaterService).
+function StoryService.deal(player: Player, who: string, npc: Model, line: string, options: { string }, onEnd: (number) -> string?)
+	open(player, who, npc, { { line } }, options, onEnd)
+end
+
 -- Answers whoever they're talking to. Returns what's said next, or false once it's over.
 function StoryService.answer(player: Player, index: unknown): any
 	local talk = talks[player]
@@ -1068,6 +1074,36 @@ local function keepSaid(player: Player, r: Run, choice: Missions.Choice)
 	Analytics.event(player, "StoryChoice", 1, { choice.key })
 end
 
+-- People who do business as well (SlackwaterService): what there is to say to get to it, and what happens.
+type Trade = { label: string, open: (Player, Model) -> () }
+local trades: { [string]: Trade } = {}
+function StoryService.setTrade(who: string, label: string, onOpen: (Player, Model) -> ())
+	trades[who] = { label = label, open = onOpen }
+end
+
+-- Something of the story's to be taken up, or business instead, if they do any.
+local function offer(player: Player, who: string, npc: Model, lines: { Missions.Line }, yes: string, take: () -> (boolean, string?))
+	local trade = trades[who]
+	local options = { yes, "Not now" }
+	if trade then
+		table.insert(options, 2, trade.label)
+	end
+	open(player, who, npc, lines, options, function(index)
+		if index == 1 then
+			local ok, why = take()
+			return if ok then nil else `{why}.`
+		elseif trade and index == 2 then
+			-- (once this one's closed)
+			task.delay(0.35, function()
+				if player.Parent and npc.Parent and not talks[player] then
+					trade.open(player, npc)
+				end
+			end)
+		end
+		return nil
+	end)
+end
+
 function StoryService.talkTo(player: Player, who: string)
 	local state = stateOf(player)
 	local r = runs[player]
@@ -1113,21 +1149,13 @@ function StoryService.talkTo(player: Player, who: string)
 			if mission.who ~= who then
 				continue
 			elseif state.holds[mission.id] then
-				open(player, who, npc, { { `Ready to get back to it? {mission.about}`, "" } }, { "Let's go", "Not now" }, function(index)
-					if index == 1 then
-						local ok, why = StoryService.resume(player, mission.id)
-						return if ok then nil else `{why}.`
-					end
-					return nil
+				offer(player, who, npc, { { `Ready to get back to it? {mission.about}`, "" } }, "Let's go", function()
+					return StoryService.resume(player, mission.id)
 				end)
 				return
 			else
-				open(player, who, npc, mission.intro, { "I'm in", "Not now" }, function(index)
-					if index == 1 then
-						local ok, why = StoryService.start(player, mission.id)
-						return if ok then nil else `{why}.`
-					end
-					return nil
+				offer(player, who, npc, mission.intro, "I'm in", function()
+					return StoryService.start(player, mission.id)
 				end)
 				return
 			end
@@ -1141,6 +1169,10 @@ function StoryService.talkTo(player: Player, who: string)
 				end
 			end
 		end
+	end
+	if trades[who] then
+		trades[who].open(player, npc)
+		return
 	end
 	if who == "june" and player:GetAttribute("Ending_cards") == "stand" then
 		sayEvent:FireClient(player, npc, "Two trucks. One van. Not now, all right?", info.name)

@@ -177,6 +177,10 @@ Missions.People = {
 	ellis = { name = "Ellis", does = "Used to play cards", color = rgb(176, 120, 104), place = nil :: string?, idle = {} :: { string } },
 	rae = { name = "Rae", does = "Fixes tractors", color = rgb(236, 146, 60), place = "raeSpot", idle = { "If it's got wheels, I can fix it. If it's got legs, I can try.", "That noise? That's normal. That other noise isn't.", "Corn's high this year." } },
 	pell = { name = "Mr. Pell", does = "Sells honey cake", color = rgb(232, 184, 80), place = "pellSpot", idle = { "Was that a buzzing noise? Did you hear buzzing?", "Everybody loves the honey cake. Everybody. I can't look at it.", "Mind the step." } },
+	-- Slackwater's (they do business too: SlackwaterService)
+	hester = { name = "Hester Finch", does = "Last Chance Pawn", color = rgb(150, 176, 128), place = "pawnSpot", idle = { "Touch it, you've bought it." } },
+	gil = { name = "Gil Moss", does = "The Drowned Anchor", color = rgb(110, 204, 178), place = "barSpot", idle = { "Mind the umbrellas." } },
+	sabine = { name = "Sabine Cope", does = "Runs the Copperheads", color = rgb(214, 126, 78), place = nil :: string?, idle = {} :: { string } },
 	keeper = { name = "The beekeeper", does = "Keeps bees", color = rgb(244, 204, 96), place = nil :: string?, idle = {} :: { string } },
 	corvina = { name = "Corvina", does = "Boss of The Rooks", color = rgb(150, 112, 206), place = nil :: string?, idle = {} :: { string } },
 }
@@ -260,6 +264,17 @@ Missions.Places = {
 	pellSpot = { at = Vector3.new(-2450, 1.2, 74.5), name = "the Pine Diner" },
 	jarA = { at = Vector3.new(-2250, 0.2, -146), name = "the hives" },
 	jarB = { at = Vector3.new(-2229, 0.2, -108), name = "the hives" },
+	-- Slackwater's. (`look`: which way whoever's there faces; the nearest road, if it doesn't say. Indoors,
+	-- `at` is under the floor, so it's looked for from below the ceiling)
+	pawnSpot = { at = Vector3.new(3371.4, -4, 1232), name = "Last Chance Pawn", look = Vector3.new(1, 0, 0) },
+	ledgerSpot = { at = Vector3.new(3380, -4, 1230), name = "Last Chance Pawn", look = Vector3.new(1, 0, 0) },
+	barSpot = { at = Vector3.new(3465, -4, 1247.2), name = "the Drowned Anchor", look = Vector3.new(0, 0, 1) },
+	barFloor = { at = Vector3.new(3457, -4, 1262), name = "the Drowned Anchor", look = Vector3.new(0, 0, -1) },
+	kettleSpot = { at = Vector3.new(3447.6, -4, 1259), name = "the Drowned Anchor", look = Vector3.new(1, 0, 0) },
+	kettleA = { at = Vector3.new(3346, 1.2, 1262), name = "the alley" },
+	kettleB = { at = Vector3.new(3512, 1.2, 1240), name = "behind the body shop" },
+	kettleC = { at = Vector3.new(3508, 1.2, 1040), name = "the back yards" },
+	kettleLot = { at = Vector3.new(3508, 1.2, 1052), name = "the back yards" },
 	restBench = { at = Vector3.new(-1950, 0.4, 556), name = "the highway rest stop" },
 }
 

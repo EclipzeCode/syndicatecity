@@ -3,6 +3,7 @@
 -- RouteService, RoadsideService): models from art/blender/side.py once they've been imported, plain ones
 -- until then. Everything stands on the ground with its front toward -Z.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
@@ -327,6 +328,25 @@ function SideProps.routeEnd(parent: Instance, route: Routes.Route, spot: Routes.
 		for _, x in { -6.4, 6.4 } do
 			local lamp = part(model, "Lamp", Vector3.new(0.8, 1, 0.8), base * CFrame.new(x, 9.6, 13), rgb(255, 214, 140), nil, Enum.Material.Neon)
 			PropKit.light(lamp, rgb(255, 206, 130), 18, 0.8)
+		end
+	elseif route.id == "undertow" then
+		-- (art/blender/slacknight.py's, or the mine's till that's in)
+		if not PropKit.building(model, "SmugglerDrain", base * CFrame.new(0, 0, 15)) then
+			put(model, "SideDoorway", base * CFrame.new(0, 0, 15))
+		end
+		for _, x in { -6.4, 6.4 } do
+			local lamp = PropKit.hidden(model, "Glow", Vector3.one * 0.4, base * CFrame.new(x, 9, 12.4))
+			PropKit.light(lamp, rgb(120, 240, 200), 20, 0.8)
+		end
+		-- (after dark, with the street lamps)
+		for _, lamp in model:GetDescendants() do
+			if lamp:IsA("BasePart") and lamp.Name == "Glow" then
+				local light = lamp:FindFirstChildWhichIsA("Light")
+				if light then
+					light.Enabled = false
+				end
+				CollectionService:AddTag(lamp, "StreetLight")
+			end
 		end
 	elseif route.id == "raft" then
 		put(model, "SideRaft", base * CFrame.new(0, 0, 21))

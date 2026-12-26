@@ -171,6 +171,10 @@ Prices rise a little as people buy, and by up to 30% with heat.
 
 Setting: Market.Items.
 
+## Slackwater: the night market (dirty)
+
+Four stalls on the quay, from dusk to dawn, with two things from the list above on each. Everything's 10% under the phone's list price, and one thing a night is 30% under. Demand and heat don't change it, and you get it on the spot. The same ranks and limits apply. Setting: Slackwater.NightMarket.
+
 ## Places to stay and stash
 
 | Place | Price | Paid in |
@@ -244,6 +248,8 @@ Setting: Outfits. All but the founding fee comes out of the treasury.
 | Route: The Raft (Runner) | $1,500 for 8 trips | dirty | `src/shared/Routes.luau` |
 | Route: The Old Mine Road (Hauler) | $4,000 for 8 trips | dirty | `src/shared/Routes.luau` |
 | Route: Dusty's Airstrip (Captain) | $9,000 for 6 trips | dirty | `src/shared/Routes.luau` |
+| Route: The Undertow (Hauler) | $6,000 for 8 trips | dirty | `src/shared/Routes.luau` |
+| A convoy tip at the Drowned Anchor (Runner) | $3,000, every 15 minutes | dirty | Slackwater.Bar |
 | Bent cop on the payroll | $1,500 for 20 minutes | dirty | Insider.HirePrice |
 | Making evidence disappear | $300 and up | dirty | Insider.KillBase |
 | Bribing a patrol | $300 to $1,800, double in a chase | dirty | Bribe |
@@ -272,6 +278,7 @@ Setting: Outfits. All but the founding fee comes out of the treasury.
 | Convoys | $18,900 to $50,400 | |
 | Robberies | $2,500 to $32,500, 1.3x with the alarm cut | |
 | Rival yards in Slackwater | $10,000 to $19,000 a stash | Hauler |
+| Gil's loads at the Drowned Anchor | 1.9x a car or van job, every 12 minutes | Runner |
 | Stories | $7,500 to $125,000 each, once | |
 | Your own business | $400 to $1,500 a minute | |
 | Breaking into someone's business | 30% of its till, up to $60,000 | |
@@ -311,6 +318,7 @@ A job's pay is: tier range x kind x syndicate x distance x cargo x (Joule Juncti
 | Long routes | up to 1.6x | Jobs.DistancePay |
 | Joule Junction | 1.3x | Jobs.Premium |
 | High-risk | 1.4x | Pvp.HighRisk.PayScale |
+| Gil's loads in Slackwater (always high-risk) | 1.9x, in place of the 1.4x | Slackwater.Bar |
 | Cargo: fragile, heavy | 1.15x | Runs.Traits, PayScale |
 | Cargo: timed | 1.2x | Runs.Traits, PayScale |
 | Cargo: hot | 1.25x | Runs.Traits, PayScale |
@@ -432,6 +440,8 @@ Values are in `src/server/Market/Goods.luau`. The fence keeps 30% (Fence.Cut), a
 
 The price drops 6% with each one you sell, and recovers.
 
+Hester at Last Chance Pawn in Slackwater buys everything you're carrying at once, for 15% more than this (Slackwater.Pawn).
+
 ## Stories (clean money, once each)
 
 | Story | Pays |
@@ -456,8 +466,9 @@ The price drops 6% with each one you sell, and recovers.
 | Ellis's chair | $30,000 |
 | The last lap at Prairie Speedway | $35,000 |
 | Mr. Pell's honey | $25,000 |
+| Day Twenty-Nine, parts 1 to 3 | $12,500 $15,000 $30,000 |
 
-Altogether $1,327,500. In `src/shared/Missions.luau` and `src/shared/Tales/`.
+Altogether $1,385,000. In `src/shared/Missions.luau` and `src/shared/Tales/`.
 
 ## Small things
 

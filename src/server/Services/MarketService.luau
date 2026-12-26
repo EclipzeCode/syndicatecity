@@ -765,6 +765,73 @@ function MarketService.sell(player: Player, id: unknown, variant: unknown, quant
 	return true, { sold = sold, paid = paid, fakes = fakes }
 end
 
+-- What Hester gives for everything the player's carrying, in one go (SlackwaterService): the fence's price
+-- times Config.Slackwater.Pawn.Scale. `sell` takes it; otherwise it's a quote, with any fakes at what they
+-- look like.
+local function pawnAll(player: Player, sell: boolean): SaleResult
+	local scale = Config.Slackwater.Pawn.Scale
+	local sold, paid, fakes = 0, 0, 0
+	for _, good in Goods.List do
+		local drift = fenceDriftOf(good.id)
+		for _, variant: "clean" | "hot" in { "clean" :: "clean", "hot" :: "hot" } do
+			for _, key in GoodsService.keys(player, good.id, variant) do
+				local _, is, worth = Goods.parse(key)
+				for _ = 1, GoodsService.count(player, key) do
+					if sell then
+						GoodsService.take(player, key, 1)
+						fakes += if is == "fake" then 1 else 0
+					end
+					paid += Goods.offer(good, if sell then is else variant, drift, worth) * scale
+					sold += 1
+					drift = Pricing.bump(drift, 1, FENCE_DRIFT)
+				end
+			end
+		end
+		if sell then
+			fenceDrift[good.id] = { value = drift, at = os.clock() }
+		end
+	end
+	return { sold = sold, paid = math.floor(paid / Config.Fence.RoundTo + 0.5) * Config.Fence.RoundTo, fakes = fakes }
+end
+
+function MarketService.pawnQuote(player: Player): (number, number)
+	local quote = pawnAll(player, false)
+	return quote.sold, quote.paid
+end
+
+function MarketService.pawn(player: Player): (boolean, SaleResult | string)
+	if player:GetAttribute("Jailed") or not PlayerDataService.get(player) then
+		return false, "Not right now"
+	elseif policeOnPlayer(player) then
+		return false, "Not with the police on you"
+	end
+	local sale = pawnAll(player, true)
+	if sale.sold == 0 then
+		return false, "You haven't got anything"
+	end
+	EconomyService.grant(player, "dirty", sale.paid, "pawn")
+	return true, sale
+end
+
+-- Buys one of an item over the counter for `price` (the night market): it's theirs there and then.
+function MarketService.buyHere(player: Player, id: string, price: number): (boolean, string?)
+	local item, data = Items.get(id), PlayerDataService.get(player)
+	if not item or not data or item.shop or player:GetAttribute("Jailed") then
+		return false, "Not right now"
+	elseif policeOnPlayer(player) then
+		return false, "Not with the police on you"
+	elseif item.rank and not ProgressionService.hasRank(player, item.rank) then
+		return false, `They only sell that to a {rankName(item.rank)}`
+	elseif owned(player, item.id) + ordered(player, item.id) >= item.maxOwned then
+		return false, if item.maxOwned == 1 then "You already have one" else `You can carry {item.maxOwned} at most`
+	elseif not EconomyService.spend(player, "dirty", price, "nightMarket") then
+		return false, "Not enough dirty cash"
+	end
+	data.inventory[item.id] = (data.inventory[item.id] or 0) + 1
+	Analytics.event(player, "NightMarketBuy", price, { item.id })
+	return true, nil
+end
+
 -- The hidden compartment covers cargo while the player drives the car it's fitted to.
 local function compartmentCovers(player: Player): boolean
 	if owned(player, "compartment") < 1 or not SettingsService.enabled(player, "compartment") then

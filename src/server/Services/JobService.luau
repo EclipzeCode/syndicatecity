@@ -1445,6 +1445,41 @@ function JobService.startConvoy(player: Player, name: string, color: Color3, sca
 	return contract, nil
 end
 
+-- The load going at the Drowned Anchor (SlackwaterService): high-risk, for `pay` times an ordinary one's
+-- worth. Only an offer, until takeBarJob.
+function JobService.makeBarJob(player: Player, pay: number, risk: number): Contract?
+	local rank = ProgressionService.rank(player).Id
+	local contract = generateContract(if JobKinds.allows(rank, "van") then "van" else "car")
+	if not contract then
+		return nil
+	end
+	local secret = secrets[contract.id]
+	secrets[contract.id] = nil
+	contract.payout = Payments.round((if secret then secret.base else contract.payout) * pay / (if contract.highRisk then Config.Pvp.HighRisk.PayScale else 1))
+	contract.risk *= risk / (if contract.highRisk then Config.Pvp.HighRisk.RiskScale else 1)
+	contract.syndicate, contract.syndicateId, contract.syndicateColor = "The Drowned Anchor", nil, Color3.fromRGB(110, 204, 178)
+	contract.terms, contract.note, contract.goodsName, contract.goodsCount = "disclosed", nil, nil, nil
+	contract.minReputation = 0
+	contract.highRisk = true
+	return contract
+end
+
+function JobService.takeBarJob(player: Player, contract: Contract): (boolean, string?)
+	if player:GetAttribute("Jailed") or player:GetAttribute("Arena") or player:GetAttribute("OnDuty") or player:GetAttribute("Heist") or player:GetAttribute("Racing") then
+		return false, "Not right now"
+	elseif activeJobs[player] or player:GetAttribute("Guide") == "active" then
+		return false, "Finish the job you're on first"
+	elseif not PlayerDataService.get(player) then
+		return false, "Still loading your save"
+	end
+	local riding = if partners then partners.refuse(player) else nil
+	if riding then
+		return false, riding
+	end
+	beginJob(player, contract)
+	return true, nil
+end
+
 -- whether someone's on a shift with the police (PatrolService): no jobs till it's over
 local onDuty: (Player) -> boolean = function()
 	return false

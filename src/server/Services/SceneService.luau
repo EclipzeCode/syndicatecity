@@ -52,6 +52,9 @@ end
 function SceneService.place(name: string, set: { [string]: CFrame }?, here: CFrame?): CFrame
 	local known = (Missions.Places :: any)[name]
 	if known then
+		if known.look then
+			return CFrame.lookAlong(StreetProps.ground(known.at), known.look)
+		end
 		return SceneService.standing(known.at)
 	end
 	local id, spot = string.match(name, "^(%a+):(.*)$")

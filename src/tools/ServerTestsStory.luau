@@ -173,7 +173,10 @@ return function(helpers)
 		local lost = {}
 		for who, info in Missions.People do
 			local npc = S.debugPerson(who)
-			if npc and math.abs(npc:GetPivot().Position.Y - Missions.Places[info.place].at.Y - 3) > 2 then
+			local at = info.place and Missions.Places[info.place].at
+			-- (one that's indoors is given from under the floor: Slackwater's, at street height)
+			local floor = if not at then 0 elseif at.Y < -1 then 1.4 else at.Y
+			if npc and math.abs(npc:GetPivot().Position.Y - floor - 3) > 2 then
 				table.insert(lost, `{who} {npc:GetPivot().Position}`)
 			end
 		end

@@ -550,6 +550,36 @@ function Slackwater.build(map: Instance, kit): Instance
 		{ -15, 5.5, 6.2, 2.6, 7.4 },
 		{ -1.5, 11, 5.4, 3, 5.4 },
 	}, { { -14.6, 7, -8 }, { -14.6, 7, 4 }, { 10, 7.6, 4 }, { -1.5, 8, 11 } }, { Vector3.new(-5.5, 11.0, -18.05), Vector2.new(19.5, 2.4), "THE DROWNED ANCHOR", rgb(172, 240, 214) })
+	-- the umbrella stand by the bar's door, which used to be a kettle (Shared/Tales/kettle), and the night
+	-- market's stalls on the quay (SlackwaterService). art/blender/slacknight.py's models (the SlackNight
+	-- bundle), or blocks until they're imported
+	local function plain(name: string, asset: string, cf: CFrame, blocks: (Model) -> ()): Model
+		local model = place(town, asset, cf, { name = name, light = { 26, 1.1, WARM } })
+		if not model then
+			model = Instance.new("Model")
+			model.Name = name
+			blocks(model)
+			model.WorldPivot = cf
+			model.Parent = town
+		end
+		return model
+	end
+	local stand = CFrame.new(3447.4, TOP + 0.28, 1259)
+	plain("UmbrellaKettle", "UmbrellaKettle", stand, function(model)
+		box(model, stand, "Copper", Vector3.zero, Vector3.new(1.8, 1.8, 1.8), rgb(206, 116, 72), { Shape = Enum.PartType.Cylinder })
+	end)
+	for i, at in { { 3656, 1066, EAST }, { 3656, 1090, EAST }, { 3706, 1066, WEST }, { 3706, 1090, WEST } } do
+		local cf = facing(at[1], TOP, at[2], at[3])
+		local stall = plain("NightStall", if i == 1 or i == 4 then "NightStallA" else "NightStallB", cf, function(model)
+			box(model, cf, "Table", Vector3.zero, Vector3.new(9.6, 3.1, 3), rgb(112, 80, 58))
+			box(model, cf, "Awning", Vector3.new(0, 8, -0.3), Vector3.new(11.4, 0.3, 5), if i % 2 == 1 then rgb(44, 104, 108) else rgb(96, 62, 108))
+			for _, s in { -1, 1 } do
+				box(model, cf, "Post", Vector3.new(s * 5.2, 0, 1.9), Vector3.new(0.3, 8, 0.3), rgb(58, 60, 70))
+			end
+		end)
+		stall:SetAttribute("Index", i)
+		CollectionService:AddTag(stall, "NightStall")
+	end
 	-- (the rooming house next to the pawn shop)
 	place(town, "SlackRooms", facing(3377, TOP, 1275, EAST), { light = PORCH })
 	kit.flush(town, map)

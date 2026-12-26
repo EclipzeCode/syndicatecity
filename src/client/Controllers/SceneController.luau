@@ -419,6 +419,14 @@ function SceneController.play(scene: Scenes.Scene, places: Places, owner: Player
 			table.insert(others, car)
 		end
 	end
+	-- (and what's in the scene as a prop of its own)
+	local map = workspace:FindFirstChild("Map")
+	for _, name in scene.hides or {} do
+		local real = map and map:FindFirstChild(name, true)
+		if real then
+			table.insert(others, real)
+		end
+	end
 	for _, model in others do
 		for _, d in model:GetDescendants() do
 			if d:IsA("BasePart") or d:IsA("Decal") then

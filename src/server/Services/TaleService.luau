@@ -54,6 +54,21 @@ function TaleService.init()
 	end
 	PropKit.part(hive, "Lid", Vector3.new(3.3, 0.4, 3.3), CFrame.new(0, 4.42, 0), Color3.fromRGB(150, 156, 168))
 	hive.Parent = props
+	-- (Sabine's mother's kettle)
+	local kettle = Instance.new("Model")
+	kettle.Name = "TeaKettle"
+	kettle.PrimaryPart = PropKit.hidden(kettle, "Handle", Vector3.one * 0.2, CFrame.new())
+	local copper, dull = Color3.fromRGB(206, 116, 72), Color3.fromRGB(150, 82, 56)
+	PropKit.rod(kettle, "Foot", 0.12, 1.02, CFrame.new(), dull)
+	PropKit.part(kettle, "Body", Vector3.new(1.26, 1.26, 1.26), CFrame.new(0, 0.66, 0), copper, Enum.PartType.Ball)
+	PropKit.rod(kettle, "Lid", 0.1, 0.66, CFrame.new(0, 1.2, 0), dull)
+	PropKit.part(kettle, "Knob", Vector3.one * 0.22, CFrame.new(0, 1.38, 0), dark, Enum.PartType.Ball)
+	PropKit.rod(kettle, "Spout", 0.72, 0.24, CFrame.new(0.5, 0.62, 0) * CFrame.Angles(0, 0, math.rad(-48)), copper)
+	for _, side in { -1, 1 } do
+		PropKit.rod(kettle, "Arm", 0.66, 0.1, CFrame.new(side * 0.46, 1.06, 0), dull)
+	end
+	PropKit.part(kettle, "Grip", Vector3.new(1.06, 0.17, 0.17), CFrame.new(0, 1.76, 0), dark, Enum.PartType.Cylinder)
+	kettle.Parent = props
 	props.Parent = ReplicatedStorage
 	task.spawn(function()
 		TalePlaces.build()

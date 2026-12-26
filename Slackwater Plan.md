@@ -33,8 +33,13 @@ going. Agreed with the owner 2026-12-25; all prices are first suggestions.
 5. **Rival yards** (built; its models are in SlackStash.fbx): a warning,
    then a fight; a guarded stash each, with a 25-minute cooldown. Slackwater as a turf district, fought over on the quay.
    Main Street is neutral. Players still can't attack each other freely.
-6. Bar (riskier jobs, convoy tips), night market (you always see what you're buying), pawn shop, smugglers'
-   tunnel, a Copperheads tale.
+6. **After dark** (built; its models are in SlackNight.fbx, and plain blocks stand in until it's imported):
+   - The Drowned Anchor: Gil has a high-risk load every 12 minutes for 1.9x the pay, and sells word of a rival's convoy for $3,000.
+   - Last Chance Pawn: Hester buys everything you're carrying at once, for 15% more than the phone's fence.
+   - The night market: four stalls on the quay from dusk to dawn, two things on each, new every night. 10% under the
+     phone's list price, and one thing 30% under. You see what you're buying, and it's yours there and then.
+   - The Undertow: a storm drain from the southwest edge of town to the east side of the city, $6,000 for 8 trips.
+   - "Day Twenty-Nine": the Copperheads' tale, in three chapters with two endings. It starts with Hester.
 
 Police rarely patrol, but heat fades slower here. The gun shop, body shop and compound doors are safe zones.
 Update Roblox's content questionnaire before release.

@@ -116,6 +116,9 @@ local CAST: { [string]: Outfit } = {
 	ellis = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[3], tall = 0.94, wear = { "GamblerHat", "Cardigan" } },
 	rae = { hair = "7193454569", shirt = 398633584, pants = 398634487, skin = SKIN[5], tall = 1, wear = { "DenimJacket" } },
 	pell = { hair = "62234425", shirt = 144076436, pants = 382538503, skin = SKIN[1], tall = 0.95, wear = { "Cardigan" } },
+	hester = { hair = "62234425", shirt = 398635081, pants = 382538503, skin = SKIN[2], tall = 0.93, wear = { "Cardigan" } },
+	gil = { hair = "1103003368", shirt = 144076358, pants = 382537569, skin = SKIN[4], tall = 1.05, wear = { "WaiterJacket" } },
+	sabine = { hair = "9244150641", shirt = 4047884046, pants = 382537569, skin = SKIN[5], tall = 1.03, wear = { "VossCoat" } },
 	keeper = { hair = "", shirt = 398634295, pants = 398634487, skin = SKIN[1], tall = 0.95, wear = { "BeeHat" } },
 }
 

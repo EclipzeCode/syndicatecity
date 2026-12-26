@@ -128,7 +128,7 @@ function TaleBook.finished(player: Player, mission: Missions.Mission)
 	end
 	local p = Tales.progress(state, tale.id)
 	p.done = math.max(p.done, mission.chapter or 0)
-	if tale.legend then
+	if tale.legend and tale.endings.done then
 		p.choice = "done"
 	end
 	if tale.syndicate ~= "" then

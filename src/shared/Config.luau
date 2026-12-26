@@ -1375,6 +1375,20 @@ local Config = {
 		},
 	},
 
+	-- Business in Slackwater, in person (server: SlackwaterService)
+	Slackwater = {
+		-- (for the GPS: outside each door, and between the stalls)
+		Places = { Pawn = Vector3.new(3402, 1.2, 1234), Bar = Vector3.new(3440, 1.2, 1262), Market = Vector3.new(3681, 1.2, 1078) },
+		-- a high-risk load for PayScale times an ordinary one, every JobSeconds; and word of a
+		-- convoy (Rooks.Convoy) for TipPrice in dirty cash, every TipSeconds
+		Bar = { Rank = "runner", PayScale = 1.9, RiskScale = 1.6, JobSeconds = 12 * 60, TipPrice = 3000, TipSeconds = 15 * 60 },
+		-- everything carried, for this many times what the phone's fence gives
+		Pawn = { Scale = 1.15 },
+		-- Off: of the phone's list price; one thing a night is DealOff instead. The rest is where
+		-- things go on a stall (art/blender/slacknight.py)
+		NightMarket = { EachStall = 2, Off = 0.1, DealOff = 0.3, Reach = 8, TellReach = 700, Gap = 4, TableHigh = 3.1, TableDeep = 3, SellerBack = 3.4 },
+	},
+
 	-- Slackwater's body shop (server: BodyShopService): looks sold nowhere else (Shared/Looks, the ones
 	-- with shop = "body") and paint, for dirty cash, on cars, boats and planes alike
 	BodyShop = {
@@ -2666,6 +2680,8 @@ local Config = {
 		CompoundLot = "CompoundLot",
 		-- what the rivals in Slackwater keep in their yards (attribute Yard; Tools.Slackwater)
 		YardStash = "YardStash",
+		-- the night market's stalls on the quay (attribute Index; SlackwaterService)
+		NightStall = "NightStall",
 		StashSpot = "StashSpot",
 		Pickup = "PickupPoint",
 		Dropoff = "DropoffPoint",

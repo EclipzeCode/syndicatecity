@@ -1,6 +1,6 @@
 --!strict
--- Ways round the police that a player pays to keep open (server: RouteService): a tunnel, a raft over the
--- river and an old airstrip. Each has two ends; go in at one with whatever you're driving and come out at
+-- Ways round the police that a player pays to keep open (server: RouteService): two tunnels, a raft over
+-- the river and an old airstrip. Each has two ends; go in at one with whatever you're driving and come out at
 -- the other, with nobody the wiser. Paying opens one for a number of trips. Trips never run out by
 -- themselves, however long somebody's away.
 
@@ -53,6 +53,15 @@ Routes.List = {
 		ends = {
 			{ at = Vector3.new(-3704, 0, 308), look = Vector3.new(0, 0, 1), name = "west field" },
 			{ at = Vector3.new(1800, 0, 1100), look = Vector3.new(-1, 0, 0), name = "east field" },
+		},
+	},
+	{
+		id = "undertow", name = "The Undertow", about = "An old storm drain, wide enough for a truck, from outside Slackwater to the east edge of the city.",
+		rank = "hauler", price = 6000, trips = 8, seconds = 7, color = Color3.fromRGB(96, 206, 180),
+		lines = { "If the tide's in, hold your breath.", "Follow the green lamps. Not the red one. There isn't meant to be a red one.", "Somebody drove a piano through here once." },
+		ends = {
+			{ at = Vector3.new(3180, 0, 1540), look = Vector3.new(0, 0, -1), name = "Slackwater end" },
+			{ at = Vector3.new(850, 0, 506), look = Vector3.new(0, 0, -1), name = "city end" },
 		},
 	},
 } :: { Route }

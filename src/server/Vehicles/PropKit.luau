@@ -67,6 +67,22 @@ function PropKit.put(parent: Instance, name: string, at: CFrame, colors: { [stri
 	return model
 end
 
+-- A copy of one of the buildings' models, its foot at `at`. False if it isn't in yet.
+function PropKit.building(parent: Instance, name: string, at: CFrame): boolean
+	local assets = ServerStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Buildings")
+	local source = folder and folder:FindFirstChild(name)
+	for _, child in if source then source:GetChildren() else {} do
+		if child:IsA("BasePart") then
+			local copy = child:Clone()
+			copy.Anchored = true
+			copy.CFrame = at * child.CFrame
+			copy.Parent = parent
+		end
+	end
+	return source ~= nil
+end
+
 -- Words on a board, facing -Z of `cframe`: returns the label.
 function PropKit.words(parent: Instance, size: Vector3, cframe: CFrame, text: string, color: Color3, name: string?): TextLabel
 	local face = PropKit.hidden(parent, name or "Words", size, cframe)

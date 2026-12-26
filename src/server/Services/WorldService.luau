@@ -157,6 +157,14 @@ function WorldService.publishPlaces(): number
 	for _, p in tagged(T.BodyCounter) do
 		add(p.Name, "garage", p.Position)
 	end
+	-- Slackwater's: where to sell, where there's work, and where the stalls are at night
+	local stalls = CollectionService:GetTagged(T.NightStall)
+	if #stalls > 0 then
+		local people = Config.Slackwater.Places
+		add("Last Chance Pawn", "market", people.Pawn)
+		add("The Drowned Anchor", "market", people.Bar)
+		add("Night market", "market", people.Market)
+	end
 	-- v0.4 M5: the crash pads' doors
 	for _, p in tagged(T.CrashPad) do
 		add((p:GetAttribute("DisplayName") :: string?) or p.Name, "pad", p.Position)
