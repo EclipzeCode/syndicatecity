@@ -438,12 +438,12 @@ local function deadEnd(id: string): boolean
 	return #RoadGraph.nodes[id].links <= 1
 end
 
--- A random next node that isn't straight back or down a dead end, unless there's no other way.
+-- A random next node that isn't straight back, down a dead end or somewhere quiet, unless there's no other way.
 function Driver.randomNext(state: State, rng: Random): string
 	local here = RoadGraph.nodes[state.to]
 	local options = {}
 	for _, id in here.links do
-		if id ~= state.from and not deadEnd(id) then
+		if id ~= state.from and not deadEnd(id) and not RoadGraph.nodes[id].quiet then
 			table.insert(options, id)
 		end
 	end
@@ -604,6 +604,10 @@ function Driver.findSpawn(rng: Random, options: SpawnOptions?): Spawn?
 		local node = nodes[id]
 		if opts.district == nil or node.district == opts.district then
 			for _, other in node.links do
+				-- (the quiet roads are only for what's sent after somebody)
+				if opts.around == nil and (node.quiet or nodes[other].quiet) then
+					continue
+				end
 				if not deadEnd(id) and not deadEnd(other) and (nodes[other].position - node.position).Magnitude >= SPAWN_NODE_MARGIN * 2 + 10 then
 					table.insert(segments, { from = id, to = other })
 				end

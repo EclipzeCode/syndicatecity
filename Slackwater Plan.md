@@ -22,8 +22,8 @@ going. Agreed with the owner 2026-12-25; all prices are first suggestions.
 1. Land, roads, harbor and buildings (built; its models are in Slackwater.fbx and SlackYards.fbx).
 2. **Gun shop** (built; its models are in Arms.fbx): a swipe-through screen like the car showroom's, one gun at a time turning on display with
    its stats. The shotgun, burst rifle and marksman rifle move here from the phone; anyone who has one keeps
-   it. Smoke, vest and baton stay on the phone. New: revolver $4,000, double-barrel $9,000, compact SMG
-   $10,000 (works from the passenger seat), lever-action $20,000. Different styles, not stronger. Dirty cash,
+   it. Smoke, vest and baton stay on the phone. New: revolver $8,000, double-barrel $18,000, compact SMG
+   $30,000 (works from the passenger seat), lever-action $25,000. Different styles, not stronger. Dirty cash,
    by rank. A shooting range out back. Gun finishes are looks only. Never for Robux.
 3. **Body shop** (built; its wraps are in Wraps.fbx, and stay off the list until imported): looks sold nowhere else (patterned liveries, tint, colored tire smoke, exhaust flames,
    custom plates, pulsing underglow), and looks for boats and planes. Feat looks stay earned.

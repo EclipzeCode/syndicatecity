@@ -75,6 +75,9 @@ local rgb = Color3.fromRGB
 local LOOKS: { [string]: any } = {
 	rain = { color = rgb(196, 204, 214), decay = rgb(168, 178, 192), density = 0.46, haze = 3.2, bright = 0.5, saturation = -0.12, contrast = 0.04, exposure = 0.16, tint = rgb(234, 240, 246), glare = 0, rays = 0 },
 	fog = { color = rgb(222, 226, 232), decay = rgb(204, 210, 220), density = 0.68, haze = 6, bright = 0.55, saturation = -0.16, contrast = 0.03, exposure = 0.18, tint = rgb(238, 240, 246), glare = 0, rays = 0 },
+	-- (these two aren't weather: how Slackwater and the docks always are, Shared/Mood)
+	gloom = { color = rgb(190, 197, 201), decay = rgb(164, 170, 174), density = 0.44, haze = 3.6, bright = 0.76, saturation = -0.18, contrast = 0.12, exposure = 0.3, tint = rgb(224, 233, 238), glare = 0, rays = 0 },
+	smog = { color = rgb(204, 196, 184), decay = rgb(150, 142, 140), density = 0.36, haze = 2.3, bright = 0.82, saturation = -0.06, contrast = 0.14, exposure = 0.02, tint = rgb(246, 238, 226), glare = 0.2, rays = 0.02 },
 	dust = { color = rgb(222, 168, 108), decay = rgb(214, 156, 98), density = 0.72, haze = 6, bright = 0.72, saturation = 0.04, contrast = 0.06, exposure = 0.12, tint = rgb(255, 226, 184), glare = 0, rays = 0 },
 }
 

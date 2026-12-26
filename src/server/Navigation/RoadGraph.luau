@@ -3,6 +3,10 @@
 -- Links, LinkKinds and District attributes. Police AI drives on it and JobService measures
 -- contract routes with it. (The phone GPS reads the same folder on the client.)
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
 local RoadGraph = {}
 
 export type Node = {
@@ -11,10 +15,20 @@ export type Node = {
 	links: { string },
 	kinds: { [string]: string }, -- road kind of the link to each neighbor
 	district: string,
+	quiet: boolean, -- nobody drives past by chance (Config.Traffic.Quiet)
 }
 
 RoadGraph.nodes = {} :: { [string]: Node }
 RoadGraph.ids = {} :: { string }
+
+local function isQuiet(id: string): boolean
+	for _, pattern in Config.Traffic.Quiet do
+		if string.match(id, pattern) then
+			return true
+		end
+	end
+	return false
+end
 
 function RoadGraph.load(): boolean
 	local map = workspace:FindFirstChild("Map")
@@ -38,6 +52,7 @@ function RoadGraph.load(): boolean
 				links = links,
 				kinds = kinds,
 				district = (value:GetAttribute("District") :: string?) or "Downtown",
+				quiet = isQuiet(value.Name),
 			}
 			table.insert(RoadGraph.ids, value.Name)
 		end

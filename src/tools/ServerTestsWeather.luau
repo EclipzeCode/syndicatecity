@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
+local Mood = require(ReplicatedStorage.Shared.Mood)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Weather = require(ReplicatedStorage.Shared.Weather)
 
@@ -31,6 +32,9 @@ return function(helpers)
 		local noon = LightingPresets.at(12)
 		check("clear leaves the light alone", Weather.grade(noon, { rain = 0, fog = 0, dust = 0 }) == noon)
 		local wet = Weather.grade(noon, { rain = 1 })
+		local town, plain = Mood.amounts(Vector3.new(3420, 10, 1240)), Mood.amounts(Vector3.new(0, 10, 0))
+		check("it's always gray in Slackwater, and nowhere near downtown", town.gloom == 1 and Weather.grade(noon, town).Saturation < 0 and Weather.grade(noon, plain) == noon)
+		check("nor from high over it", Mood.amounts(Vector3.new(3420, 600, 1240)).gloom == 0)
 		check("rain's darker and hazier", wet.Brightness < noon.Brightness and wet.Haze >= noon.Haze and noon.Haze == LightingPresets.at(12).Haze)
 
 		local now = RunRules.condition

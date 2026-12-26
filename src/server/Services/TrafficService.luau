@@ -32,11 +32,28 @@ local rng = Random.new()
 -- told whenever a player rams a traffic car (the driver is a witness: WitnessService)
 local ramListeners: { (player: Player, car: Model) -> () } = {}
 
--- Adds a car on a free stretch of road out of sight; false when there's no room right now.
+local function nearestPlayerDistance(position: Vector3): number
+	local nearest = math.huge
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			nearest = math.min(nearest, (root.Position - position).Magnitude)
+		end
+	end
+	return nearest
+end
+
+-- Adds a car on a free stretch of road out of sight; false when there's no room anywhere right now.
 local function spawnCivilian(): boolean
 	local spot = Driver.findSpawn(rng, { near = TRAFFIC.SpawnRange })
 	if not spot then
 		return false
+	end
+	-- (out in the quiet country the nearest road with cars on it can be too far off to bother: that
+	-- one's let go, and the rest still get their try)
+	if nearestPlayerDistance(spot.cframe.Position) > TRAFFIC.DespawnDistance then
+		return true
 	end
 	local vehicleType = if rng:NextNumber() < TRAFFIC.VanChance then "Van" else "Sedan"
 	local car = VehicleService.spawn(vehicleType, Palette.CarColors[rng:NextInteger(1, #Palette.CarColors)], spot.cframe)
@@ -53,18 +70,6 @@ local function removeCivilian(civilian: Civilian)
 		table.remove(civilians, index)
 	end
 	civilian.car:Destroy()
-end
-
-local function nearestPlayerDistance(position: Vector3): number
-	local nearest = math.huge
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			nearest = math.min(nearest, (root.Position - position).Magnitude)
-		end
-	end
-	return nearest
 end
 
 local function drive(civilian: Civilian, dt: number, now: number)

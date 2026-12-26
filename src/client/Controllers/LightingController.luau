@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local LightingPresets = require(ReplicatedStorage.Shared.LightingPresets)
+local Mood = require(ReplicatedStorage.Shared.Mood)
 local Weather = require(ReplicatedStorage.Shared.Weather)
 local WeatherController = require(script.Parent.WeatherController)
 
@@ -35,7 +36,13 @@ function LightingController.init()
 			return
 		end
 		timer = 0
-		LightingPresets.apply(Lighting, Weather.grade(LightingPresets.at(Lighting.ClockTime), WeatherController.amounts))
+		local preset = LightingPresets.at(Lighting.ClockTime)
+		local camera = workspace.CurrentCamera
+		if camera then
+			-- (the gloom that hangs over a place first, and the weather over that)
+			preset = Weather.grade(preset, Mood.amounts(camera.CFrame.Position))
+		end
+		LightingPresets.apply(Lighting, Weather.grade(preset, WeatherController.amounts))
 	end)
 end
 

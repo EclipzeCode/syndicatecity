@@ -148,29 +148,29 @@ return function(helpers)
 			Shop.debugReset(player)
 			return run(player, ...)
 		end
-		check("a tint, for dirty cash", go(Shop.look, "Sedan", "tint.limo", 3000) and data.dirtyCash == 57000 and data.cleanCash == 50000 and data.worn.Sedan.tint == "tint.limo")
-		check("it goes on their boat for nothing", go(Shop.look, "Boat", "tint.limo") and data.dirtyCash == 57000)
-		check("the showroom can't sell it", not Service.set(player, "Sedan", "tint.ruby", 5000) and data.cleanCash == 50000 and not data.looks["tint.ruby"])
+		check("a tint, for dirty cash", go(Shop.look, "Sedan", "tint.limo", 6000) and data.dirtyCash == 54000 and data.cleanCash == 50000 and data.worn.Sedan.tint == "tint.limo")
+		check("it goes on their boat for nothing", go(Shop.look, "Boat", "tint.limo") and data.dirtyCash == 54000)
+		check("the showroom can't sell it", not Service.set(player, "Sedan", "tint.ruby", 10000) and data.cleanCash == 50000 and not data.looks["tint.ruby"])
 		check("but puts on what's theirs", Service.set(player, "Sedan", "tint.stock") and Service.set(player, "Sedan", "tint.limo"))
-		check("nor does the body shop sell the showroom's", not go(Shop.look, "Sedan", "finish.matte", 4000) and data.dirtyCash == 57000)
+		check("nor does the body shop sell the showroom's", not go(Shop.look, "Sedan", "finish.matte", 4000) and data.dirtyCash == 54000)
 		check("feats aren't for sale here either", not go(Shop.look, "Sedan", "finish.pearl", 0) and not data.looks["finish.pearl"])
-		check("no smoke for a boat", not go(Shop.look, "Boat", "smoke.red", 6000) and data.dirtyCash == 57000)
-		check("not for a plane they haven't got", not go(Shop.look, "Plane", "smoke.red", 6000))
+		check("no smoke for a boat", not go(Shop.look, "Boat", "smoke.red", 12000) and data.dirtyCash == 54000)
+		check("not for a plane they haven't got", not go(Shop.look, "Plane", "smoke.red", 12000))
 		check("not without the right price", not go(Shop.look, "Sedan", "smoke.red", 1) and not go(Shop.look, "Sedan", "smoke.red"))
 		if not Service.stocked(Looks.get("livery.Kraken")) then
-			check("no wraps before there are models of them", not go(Shop.look, "Sedan", "livery.Kraken", 25000) and data.dirtyCash == 57000)
+			check("no wraps before there are models of them", not go(Shop.look, "Sedan", "livery.Kraken", 50000) and data.dirtyCash == 54000)
 		else
-			check("a wrap", go(Shop.look, "Sedan", "livery.Dazzle", 16000) and data.dirtyCash == 41000)
-			data.dirtyCash = 57000
+			check("a wrap", go(Shop.look, "Sedan", "livery.Dazzle", 32000) and data.dirtyCash == 22000)
+			data.dirtyCash = 54000
 		end
-		check("paint on a boat, for dirty cash", go(Shop.paint, 2, "Boat") and data.paints.Boat == 2 and data.dirtyCash == 57000 - Config.BodyShop.PaintPrice)
+		check("paint on a boat, for dirty cash", go(Shop.paint, 2, "Boat") and data.paints.Boat == 2 and data.dirtyCash == 54000 - Config.BodyShop.PaintPrice)
 		check("which a showroom won't do", not services.DealershipService.buyPaint(player, 3, "Boat"))
 
-		data.dirtyCash = 20000
-		check("no plate without words", not go(Shop.look, "Sedan", "plate.custom", 12000) and data.dirtyCash == 20000)
-		check("too long, too odd or empty", not go(Shop.plate, "Sedan", "TOOLONGFORIT", 12000) and not go(Shop.plate, "Sedan", "A-B", 12000) and not go(Shop.plate, "Sedan", "  ", 12000) and not go(Shop.plate, "Sedan", 7, 12000) and data.dirtyCash == 20000)
+		data.dirtyCash = 32000
+		check("no plate without words", not go(Shop.look, "Sedan", "plate.custom", 24000) and data.dirtyCash == 32000)
+		check("too long, too odd or empty", not go(Shop.plate, "Sedan", "TOOLONGFORIT", 24000) and not go(Shop.plate, "Sedan", "A-B", 24000) and not go(Shop.plate, "Sedan", "  ", 24000) and not go(Shop.plate, "Sedan", 7, 24000) and data.dirtyCash == 32000)
 		check("tidied up", Service.plateWords("  ab  12 ", "Sedan") == "AB 12" and Service.plateWords("SEA WITCH 2", "Boat") == "SEA WITCH 2" and Service.plateWords("SEA WITCH 2", "Sedan") == nil)
-		check("a plate", go(Shop.plate, "Sedan", "fast 1", 12000) and data.plates.Sedan == "FAST 1" and data.dirtyCash == 8000 and data.worn.Sedan.plate == "plate.custom")
+		check("a plate", go(Shop.plate, "Sedan", "fast 1", 24000) and data.plates.Sedan == "FAST 1" and data.dirtyCash == 8000 and data.worn.Sedan.plate == "plate.custom")
 		local again, why = Shop.plate(player, "Sedan", "OTHER")
 		check("one new one a minute", not again and why ~= nil and data.plates.Sedan == "FAST 1")
 		check("changes are free after that", go(Shop.plate, "Boat", "SEA WITCH") and data.plates.Boat == "SEA WITCH" and data.dirtyCash == 8000)

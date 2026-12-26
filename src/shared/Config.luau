@@ -1033,6 +1033,9 @@ local Config = {
 		-- cruising speed by road kind, studs/s (under the 80 limit)
 		Speeds = { street = 40, wide = 44, highway = 68, dirt = 28 },
 		VanChance = 0.3,
+		-- road graph nodes (name patterns) nobody drives past by chance: Slackwater and the two roads
+		-- out to it, which the town's own people have all but left. The police only go in after someone
+		Quiet = { "^SL%d", "^SA[2-4]$", "^SB%d$" },
 		-- after being rammed, a car stops for this long before carrying on
 		RamStopSeconds = 2,
 	},
@@ -1291,7 +1294,7 @@ local Config = {
 		Name = "Dead Reckoning Arms",
 		Reach = 16,
 		Cooldown = 0.5,
-		FinishPrices = { night = 2500, bone = 4000, tide = 6000, oxblood = 8000, gold = 25000 },
+		FinishPrices = { night = 5000, bone = 8000, tide = 12000, oxblood = 16000, gold = 50000 },
 		-- a target takes this much before it goes down, and is back up after DownSeconds
 		TargetHealth = 100,
 		DownSeconds = 2.2,
@@ -1770,13 +1773,13 @@ local Config = {
 			-- gear for fighting other players (Shared/Weapons, PvpService), each from a rank up
 			baton = { Price = 1200, MaxOwned = 1, Rank = "runner" },
 			smoke = { Price = 250, MaxOwned = 4, Rank = "runner" },
-			shotgun = { Price = 6500, MaxOwned = 1, Rank = "hauler" },
-			rifle = { Price = 14000, MaxOwned = 1, Rank = "captain" },
-			marksman = { Price = 30000, MaxOwned = 1, Rank = "kingpin" },
-			revolver = { Price = 4000, MaxOwned = 1, Rank = "runner" },
-			double = { Price = 9000, MaxOwned = 1, Rank = "hauler" },
-			smg = { Price = 10000, MaxOwned = 1, Rank = "hauler" },
-			lever = { Price = 20000, MaxOwned = 1, Rank = "captain" },
+			shotgun = { Price = 13000, MaxOwned = 1, Rank = "hauler" },
+			rifle = { Price = 28000, MaxOwned = 1, Rank = "captain" },
+			marksman = { Price = 60000, MaxOwned = 1, Rank = "kingpin" },
+			revolver = { Price = 8000, MaxOwned = 1, Rank = "runner" },
+			double = { Price = 18000, MaxOwned = 1, Rank = "hauler" },
+			smg = { Price = 30000, MaxOwned = 1, Rank = "captain" },
+			lever = { Price = 25000, MaxOwned = 1, Rank = "hauler" },
 			-- let go from the wheel (GadgetService, Pvp.Gadgets)
 			spikes = { Price = 500, MaxOwned = 4, Rank = "captain" },
 			emp = { Price = 1500, MaxOwned = 2, Rank = "kingpin" },

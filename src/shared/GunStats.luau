@@ -33,6 +33,11 @@ function GunStats.perMinute(weapon: Weapons.Def): number
 	return math.floor(60 / weapon.FireInterval * weapon.Burst + 0.5)
 end
 
+-- The same as it's shown: to a tenth of a round, "13 per sec" or "1.8 per sec".
+local function perSecond(weapon: Weapons.Def): string
+	return `{math.floor(weapon.Burst / weapon.FireInterval * 10 + 0.5) / 10} per sec`
+end
+
 -- The stats of a gun, in the order they're shown.
 function GunStats.of(id: string): { VehicleStats.Stat }
 	local weapon = Weapons.get(id)
@@ -45,7 +50,7 @@ function GunStats.of(id: string): { VehicleStats.Stat }
 	end
 	local once = weapon.Damage * weapon.Pellets * weapon.Burst
 	add("damage", "Damage", once, if weapon.Pellets > 1 then `{once} up close` elseif weapon.Burst > 1 then `{weapon.Burst} x {weapon.Damage}` else `{once} a shot`)
-	add("rate", "Fire rate", GunStats.perMinute(weapon), `{GunStats.perMinute(weapon)} a min`)
+	add("rate", "Fire rate", GunStats.perMinute(weapon), perSecond(weapon))
 	-- (one that loses its bite on the way counts from halfway through losing it)
 	local reach = (weapon.Near + weapon.Range) / 2
 	add("range", "Range", reach, `{math.floor(reach * FEET_PER_STUD / 10 + 0.5) * 10} ft`)

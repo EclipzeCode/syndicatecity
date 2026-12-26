@@ -8,6 +8,7 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 
 local WeatherController = require(script.Parent.WeatherController)
+local Mood = require(game:GetService("ReplicatedStorage").Shared.Mood)
 
 local SkyController = {}
 
@@ -235,7 +236,7 @@ local function update(dt: number)
 		tintTimer = 0
 		local day, dusk = daylight()
 		local color = CLOUD_NIGHT:Lerp(CLOUD_DAY, day):Lerp(CLOUD_DUSK, dusk * 0.6)
-		local gray = math.max(WeatherController.amounts.rain, WeatherController.amounts.fog * 0.6, WeatherController.amounts.dust * 0.5)
+		local gray = math.max(WeatherController.amounts.rain, WeatherController.amounts.fog * 0.6, WeatherController.amounts.dust * 0.5, Mood.amounts(workspace.CurrentCamera.CFrame.Position).gloom * 0.75)
 		color = color:Lerp(CLOUD_NIGHT:Lerp(CLOUD_GRAY, day), gray * 0.85)
 		local shade = color:Lerp(CLOUD_SHADE, 0.35)
 		for _, cloud in clouds do

@@ -38,6 +38,7 @@ local MapRooms = require(script.Parent.MapRooms)
 local CityBlocks = require(script.Parent.CityBlocks)
 local JouleJunction = require(script.Parent.JouleJunction)
 local Drylands = require(script.Parent.Drylands)
+local Moorland = require(script.Parent.Moorland)
 local Curbs = require(script.Parent.Curbs)
 local Lanes = require(script.Parent.Lanes)
 local ParkedCars = require(script.Parent.ParkedCars)
@@ -4960,6 +4961,12 @@ function MapBuilder.rebuildGasStations(): string
 	return GasStations.build(map, builderKit())
 end
 
+-- The same for the fen and cinders round Slackwater and the docks (Tools.Moorland).
+function MapBuilder.rebuildMoorland(): string
+	defineRoads()
+	return Moorland.build(workspace.Map, builderKit())
+end
+
 -- Rebuilds just the dry country round Joule Junction (Tools.Drylands) in the finished map.
 function MapBuilder.rebuildDrylands(): string
 	local map = workspace:FindFirstChild("Map")
@@ -5136,6 +5143,7 @@ function MapBuilder.build()
 	MapBuilder.buildHideouts()
 	MapBuilder.applyLighting()
 	MapBuilder.clearRoads()
+	print(Moorland.build(map, builderKit()))
 	print(Drylands.build(map, builderKit())) -- (late: it grows round whatever's there)
 	Meshes.stopCamera(map)
 	MapBuilder.applyStreaming()

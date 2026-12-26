@@ -2,11 +2,14 @@
 -- Life in the air round the camera, on each client: pollen and dust drifting in the sun by day,
 -- turning gold in the evening light, and fireflies over the grass at night, away from the city.
 -- A box of air follows the camera and gives them off; they stay where they're made, so they
--- drift past as you move, and the wind (Workspace.GlobalWind) carries them. Nothing replicates.
+-- drift past as you move, and the wind (Workspace.GlobalWind) carries them. Round Slackwater there's
+-- none of that: a low mist drifts over the ground there instead. Nothing replicates.
 
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local Mood = require(game:GetService("ReplicatedStorage").Shared.Mood)
 
 local AmbientController = {}
 
@@ -15,6 +18,8 @@ local UPDATE_EVERY = 0.25
 -- higher than this over the ground, there's nothing near enough to see
 local TOO_HIGH = 140
 -- motes a second, by day and in the golden hour; fireflies a second at night
+-- and puffs of mist
+local MIST = 5
 local MOTES_DAY, MOTES_GOLDEN, FIREFLIES = 7, 13, 9
 
 local GRASSY: { [Enum.Material]: boolean } = {
@@ -95,6 +100,24 @@ function AmbientController.init()
 	flies.Brightness = 3
 	flies.Parent = low
 
+	local bank = air("MistAir", Vector3.new(170, 3, 170))
+	local mist = Instance.new("ParticleEmitter")
+	mist.Name = "Mist"
+	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mist.Shape = Enum.ParticleEmitterShape.Box
+	mist.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	mist.Rate = 0
+	mist.Lifetime = NumberRange.new(8, 12)
+	mist.Speed = NumberRange.new(0.6, 1.8)
+	mist.SpreadAngle = Vector2.new(90, 4)
+	mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 14), NumberSequenceKeypoint.new(1, 30) })
+	mist.Squash = NumberSequence.new(-0.8)
+	mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.35, 0.9), NumberSequenceKeypoint.new(0.7, 0.91), NumberSequenceKeypoint.new(1, 1) })
+	mist.Color = ColorSequence.new(Color3.fromRGB(176, 186, 194))
+	mist.LightInfluence = 1
+	mist.RotSpeed = NumberRange.new(-3, 3)
+	mist.Parent = bank
+
 	local down = RaycastParams.new()
 	down.FilterType = Enum.RaycastFilterType.Include
 	down.FilterDescendantsInstances = { Workspace.Terrain }
@@ -112,7 +135,7 @@ function AmbientController.init()
 			return
 		end
 		if box.Parent ~= camera then
-			box.Parent, low.Parent = camera, camera
+			box.Parent, low.Parent, bank.Parent = camera, camera, camera
 		end
 		local at = camera.CFrame.Position
 		local hit = Workspace:Raycast(at + Vector3.new(0, 20, 0), Vector3.new(0, -(TOO_HIGH + 60), 0), down)
@@ -130,9 +153,12 @@ function AmbientController.init()
 		box.CFrame = CFrame.new(at + camera.CFrame.LookVector * 20)
 		low.CFrame = CFrame.new(Vector3.new(at.X, groundY + 4.5, at.Z) + camera.CFrame.LookVector * 18)
 		local rate = (MOTES_DAY * day + (MOTES_GOLDEN - MOTES_DAY) * golden) * (if country then 1 else 0.45)
-		motes.Rate = if near then rate else 0
+		local gloom = Mood.amounts(at).gloom
+		motes.Rate = if near then rate * (1 - gloom) else 0
 		motes.Color = ColorSequence.new(MOTE_DAY:Lerp(MOTE_GOLDEN, golden):Lerp(MOTE_DAWN, dawn * 0.7))
-		flies.Rate = if near and country then FIREFLIES * night else 0
+		flies.Rate = if near and country then FIREFLIES * night * (1 - gloom) else 0
+		bank.CFrame = CFrame.new(Vector3.new(at.X, groundY + 3, at.Z) + camera.CFrame.LookVector * Vector3.new(50, 0, 50))
+		mist.Rate = if near then MIST * gloom else 0
 	end)
 end
 

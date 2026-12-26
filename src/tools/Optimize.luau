@@ -103,7 +103,7 @@ end
 -- published, and need Team Create on; without them everything looks as it did.
 local SCENERY = {
 	"Beach", "Downtown", "Industrial", "SouthStrip", "Outskirts", "Pinehaven", "CityBlocks", "TimberCove", "DocksDetail",
-	"Mountains", "Riverbanks", "HarborShore", "Forecourts", "Greenery", "JouleHeights", "Farmstead", "Drylands",
+	"Mountains", "Riverbanks", "HarborShore", "Forecourts", "Greenery", "JouleHeights", "Farmstead", "Drylands", "Moorland",
 	"PinehavenDetail", "JouleJunction",
 }
 local SQUARE = 420
