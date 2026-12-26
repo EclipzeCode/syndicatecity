@@ -78,7 +78,7 @@ local function paintPlace(order: number, place: any)
 	end, true)
 	for _, upgrade in place.upgrades do
 		if upgrade.owned then
-			app.text(card, `<b>{upgrade.name}</b>  <font color="#{C.Cash:ToHex()}">Fitted</font>`, 12)
+			app.text(card, `<b>{upgrade.name}</b>  <font color="#{C.Cash:ToHex()}">{Theme.money(upgrade.price)}</font>`, 12)
 		else
 			app.text(card, `<b>{upgrade.name}</b> · {upgrade.text}`, 12, C.TextDim)
 			app.button(card, `Add a {string.lower(upgrade.name)} · {Theme.money(upgrade.price)}`, clean >= upgrade.price, function()

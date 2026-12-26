@@ -101,7 +101,8 @@ type DealerView = {
 type GunView = { id: string, name: string, blurb: string, price: number, owned: boolean, needsRank: string?, finish: string }
 type GunShopView = { guns: { GunView }, finishes: { [string]: boolean }, dirty: number, range: boolean }
 -- a vehicle on show, or a gun (`type` is its name)
-type Item = { type: string, tag: string, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView?, gun: GunView? }
+-- (`owned`: its tag is what it cost, in green)
+type Item = { type: string, tag: string, owned: boolean?, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView?, gun: GunView? }
 type Mode = "dealer" | "garage" | "craft" | "kiosk" | "guns" | "body"
 
 local CRAFT_BLURB: { [string]: string } = {
@@ -241,6 +242,12 @@ end
 
 -- The big button: what it says and does. `ready` false: it says why not, and does nothing.
 local onAction: (() -> ())? = nil
+-- What something costs. Shown in green (OWNED on a lit tile), it's theirs.
+local OWNED = Color3.fromRGB(0, 104, 52)
+local function priced(price: number?): string
+	return if price and price > 0 then Theme.money(price) else "Free"
+end
+
 local function setAction(text: string, ready: boolean, run: (() -> ())?)
 	action.Text = text
 	action.BackgroundColor3 = if ready then C.Cash else C.PanelRaised
@@ -533,13 +540,12 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 		end
 		Theme.label({ Text = look.name, TextSize = 14, TextColor3 = if picked then C.OnAccent else C.Text, Size = UDim2.new(1, -left - 6, 0, 18), Position = UDim2.fromOffset(left, 4), Parent = tile })
 		Theme.label({
-			Text = if look == on then "On it now"
-				elseif mine then "Yours"
-				elseif look.price then Theme.money(look.price)
-				elseif feat then `{l.progress[look.id] or 0}/{feat.goal} · {feat.name}`
-				else "",
+			-- (one that's theirs keeps its price, or its feat, and turns green)
+			Text = (if look.price or not feat then priced(look.price)
+				elseif mine then `{feat.goal}/{feat.goal} · {feat.name}`
+				else `{l.progress[look.id] or 0}/{feat.goal} · {feat.name}`) .. (if look == on then " · on" else ""),
 			TextSize = 11,
-			TextColor3 = if picked then C.OnAccent elseif mine then C.Cash else C.TextDim,
+			TextColor3 = if picked then (if mine then OWNED else C.OnAccent) elseif mine then C.Cash else C.TextDim,
 			Size = UDim2.new(1, -left - 6, 0, 14),
 			Position = UDim2.fromOffset(left, 22),
 			Parent = tile,
@@ -555,7 +561,7 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 	end
 	local feat = Feats.forLook(chosen.id)
 	local mine = l.unlocked[chosen.id]
-	note.Text = if not mine and feat then `{feat.text} to earn it. It's never sold.` elseif lookTab == "flame" then "Shows on a boost, and when you lift off the gas at speed." elseif lookTab == "smoke" then (if car.class == "craft" then "Trails off the wingtips whenever you bank." else "Off the back tires whenever they slide.") elseif body then "Just for looks. Once it's yours, it goes on everything you own that takes it." else "Just for looks. Once it's yours, it goes on every car you own."
+	note.Text = if not mine and feat then `{feat.text} to earn it. It's never sold.` elseif lookTab == "flame" then (if chosen.color then "Shows on a boost, and when you lift off the gas at speed." else "What it comes with. Shows on a boost.") elseif lookTab == "smoke" then (if car.class == "craft" then "Trails off the wingtips whenever you bank." else "Off the back tires whenever they slide.") elseif body then "Just for looks. Once it's yours, it goes on everything you own that takes it." else "Just for looks. Once it's yours, it goes on every car you own."
 	if chosen == on then
 		setAction("It's on", false)
 	elseif not mine and not chosen.price then
@@ -638,11 +644,16 @@ local function paintMods(view: DealerView, item: Item)
 			Parent = extras,
 		})
 		i += 1
+		-- (what's on the car has a green edge)
+		local edge = tile:FindFirstChildOfClass("UIStroke")
+		if has and edge then
+			edge.Color, edge.Transparency = C.Cash, 0
+		end
 		Theme.label({ Text = mod.name, TextSize = 13, TextColor3 = if chosen then C.OnAccent else C.Text, Size = UDim2.new(1, -62, 1, 0), Position = UDim2.fromOffset(10, 0), Parent = tile })
 		Theme.label({
-			Text = if has then "Fitted" elseif kept then "Yours" else Theme.money(modPrice(mod.id)),
+			Text = Theme.money(modPrice(mod.id)),
 			TextSize = 12,
-			TextColor3 = if chosen then C.OnAccent elseif has or kept then C.Cash else C.TextDim,
+			TextColor3 = if chosen then (if has or kept then OWNED else C.OnAccent) elseif has or kept then C.Cash else C.TextDim,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			Size = UDim2.fromOffset(56, 36),
 			Position = UDim2.new(1, -64, 0, 0),
@@ -760,10 +771,10 @@ local function paintGun(view: GunShopView, item: Item)
 	Theme.caption("Finish", { TextSize = 12, Size = UDim2.fromOffset(70, 14), Parent = extras })
 	Theme.label({
 		Name = "FinishName",
-		Text = if chosen.price == 0 then chosen.name elseif mine then `{chosen.name} · yours` else `{chosen.name} · {Theme.money(chosen.price)}`,
+		Text = if chosen.price == 0 then chosen.name else `{chosen.name} · {Theme.money(chosen.price)}`,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = if mine then C.Text else C.TextDim,
+		TextColor3 = if mine then C.Cash else C.TextDim,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.new(1, -74, 0, 14),
@@ -829,7 +840,7 @@ local function paintGun(view: GunShopView, item: Item)
 			end)
 		end
 	elseif chosen.id == gun.finish then
-		setAction("It's yours", false)
+		setAction("It's on", false)
 	elseif not mine and view.dirty < chosen.price then
 		setAction(`{Theme.money(chosen.price)} · {Theme.money(chosen.price - view.dirty)} short`, false)
 	else
@@ -847,8 +858,8 @@ end
 local function listGuns(view: GunShopView): { Item }
 	local list: { Item } = {}
 	for _, gun in view.guns do
-		local tag = if gun.owned then "Yours" elseif gun.needsRank then `{gun.needsRank}s` else "For sale"
-		table.insert(list, { type = gun.name, tag = tag, blurb = gun.blurb, mods = {}, gun = gun })
+		local tag = if gun.owned then priced(gun.price) elseif gun.needsRank then `{gun.needsRank}s` else "For sale"
+		table.insert(list, { type = gun.name, tag = tag, owned = gun.owned, blurb = gun.blurb, mods = {}, gun = gun })
 	end
 	return list
 end
@@ -870,7 +881,7 @@ local function listItems(view: DealerView): { Item }
 		local vehicleType = place and place:GetAttribute("VehicleType")
 		for _, c in view.craft or {} do
 			if c.type == vehicleType then
-				table.insert(list, { type = c.type, tag = if c.owned then "Yours" else `{c.rankName}s only`, blurb = CRAFT_BLURB[c.type] or "", mods = {}, craft = c })
+				table.insert(list, { type = c.type, tag = if c.owned then priced(c.price) else `{c.rankName}s only`, owned = c.owned, blurb = CRAFT_BLURB[c.type] or "", mods = {}, craft = c })
 			end
 		end
 		return list
@@ -879,7 +890,7 @@ local function listItems(view: DealerView): { Item }
 		for _, c in view.craft or {} do
 			if c.owned then
 				local car: CarView = { type = c.type, price = c.price, owned = true, boost = false, class = "craft", paint = c.paint, color = c.color }
-				table.insert(list, { type = c.type, tag = "Yours", blurb = "Paint, wraps, glass and a name on the side.", mods = {}, car = car })
+				table.insert(list, { type = c.type, tag = priced(c.price), owned = true, blurb = "Paint, wraps, glass and a name on the side.", mods = {}, car = car })
 			end
 		end
 	end
@@ -900,7 +911,8 @@ local function listItems(view: DealerView): { Item }
 			end
 			table.insert(list, at, {
 				type = car.type,
-				tag = if mode == "dealer" and car.owned then "Yours" elseif car.class == "supercar" then "Supercar" elseif car.class == "bike" then "Two wheels" elseif car.type == "Van" then "Hauler" else "Everyday",
+				owned = car.owned and (mode == "dealer" or mode == "body"),
+				tag = if car.owned and (mode == "dealer" or mode == "body") then priced(car.price) elseif car.class == "supercar" then "Supercar" elseif car.class == "bike" then "Two wheels" elseif car.type == "Van" then "Hauler" else "Everyday",
 				blurb = if mode == "body" then "Looks you won't find at a showroom. Dirty cash only." elseif mode ~= "dealer" and fitted ~= "" then fitted else (car.blurb or ""),
 				-- a new one comes stock
 				mods = if mode == "dealer" then {} else mods,
@@ -925,7 +937,7 @@ paint = function()
 	navName.Text = item.type
 	navCount.Text = if #items > 1 then `{index} of {#items}` else ""
 	tagChip.Text = string.upper(item.tag)
-	tagChip.TextColor3 = if item.tag == "Yours" then C.Cash else C.TextDim
+	tagChip.TextColor3 = if item.owned then C.Cash else C.TextDim
 	blurbLabel.Text = item.blurb
 	local dirty = mode == "garage" or mode == "guns" or mode == "body"
 	wallet.Text = if dirty then `{Theme.money(view.dirty)} dirty` else `{Theme.money(view.clean)} clean`

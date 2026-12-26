@@ -115,7 +115,7 @@ local function pipesOf(kind: string, size: Vector3): ({ Vector3 }, boolean)
 	return if pipes then pipes.at else { Vector3.new(0.35 * size.X, -size.Y / 2 + 0.35, size.Z / 2 + 0.35) }, pipes ~= nil and pipes.electric == true
 end
 
--- Flames burning on a model in the showroom: on `body`, whose chassis' middle is at `center` from it.
+-- Flames burning on a model in the showroom (its own, if the look has no color): on `body`, whose chassis' middle is at `center` from it.
 function BoostFx.showFlames(body: BasePart, center: CFrame, kind: string, look: Looks.Look)
 	local tuning = Config.Vehicles.Types[kind] :: any
 	local list, electric = pipesOf(kind, tuning.Size)

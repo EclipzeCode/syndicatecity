@@ -311,7 +311,7 @@ local function paintMoney(o: any)
 		app.text(base, "Members can go in at the door.", 12, C.TextDim)
 		for _, upgrade in (CFG.HQ :: any).Upgrades do
 			if hq.up[upgrade.Id] then
-				app.text(base, `<b>{upgrade.Name}</b>  {hex(C.Cash, "Built")}`, 12)
+				app.text(base, `<b>{upgrade.Name}</b>  {hex(C.Cash, Theme.money(upgrade.Price))}`, 12)
 			else
 				app.text(base, `<b>{upgrade.Name}</b> · {upgrade.Text}`, 12, C.TextDim)
 				if o.leader then

@@ -57,6 +57,8 @@ local yaw, yawGoal = 0, 0
 local pitch, pitchGoal = 0, 0
 local zoom, zoomGoal = 1, 1
 local touchedAt = -math.huge
+-- its back is to the camera, for its flames or smoke, and it stays that way rather than going round
+local behind = false
 local reach, tall = 9, 5
 -- how high the middle of it is, and whether it's a gun: held over a snugger turntable, and swung
 -- from side to side rather than all the way round
@@ -176,7 +178,7 @@ local function step(dt: number)
 		return
 	end
 	if os.clock() - touchedAt > IDLE_AFTER then
-		yawGoal += if held then SWAY * SWAY_SPEED * math.cos((os.clock() - shownAt) * SWAY_SPEED) * dt else IDLE_TURN * dt
+		yawGoal += if held or behind then SWAY * SWAY_SPEED * math.cos((os.clock() - shownAt) * SWAY_SPEED) * dt else IDLE_TURN * dt
 		pitchGoal += (0 - pitchGoal) * math.min(1, dt * 1.5)
 	end
 	local ease = 1 - math.exp(-9 * dt)
@@ -299,7 +301,7 @@ local function put(vehicleType: string, color: Color3, aero: boolean, from: numb
 		tall -= 1
 	end
 	aim = (model:GetAttribute("Aim") :: number?) or tall * 0.42
-	held, shownAt = gun ~= nil, os.clock()
+	held, behind, shownAt = gun ~= nil, false, os.clock()
 	current = model
 	fit(if vehicleType == "Boat" or vehicleType == "Plane" then 0.45 else 1)
 	yawGoal = math.rad((model:GetAttribute("Facing") :: number?) or 145)
@@ -332,7 +334,8 @@ function ShowroomStage.dressGun(id: string, finish: string?)
 	end
 end
 
--- Smoke off the back tires (a plane's: off its wingtips) of what's on show.
+-- Smoke off the back tires (a plane's: off its wingtips) of what's on show: in the look's color, or
+-- as it comes.
 local function showSmoke(model: Model, body: BasePart, center: CFrame, look: Looks.Look)
 	local spots: { CFrame } = {}
 	for _, name in { "WheelRL", "WheelRR", "WheelR" } do
@@ -363,6 +366,10 @@ local function showSmoke(model: Model, body: BasePart, center: CFrame, look: Loo
 		puff.Size = NumberSequence.new(if plane then 0.8 else 1.4, if plane then 2.6 else 4.4)
 		puff.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(0.6, 0.5), NumberSequenceKeypoint.new(1, 1) })
 		puff.Rate = if plane then 40 else 22
+		if plane and not look.color then
+			-- (without any, only thin streaks off the wingtips)
+			puff.Size = NumberSequence.new(0.35, 0.6)
+		end
 		puff.EmissionDirection = Enum.NormalId.Back
 		puff.Parent = point
 		point.Parent = body
@@ -379,6 +386,14 @@ function ShowroomStage.dress(color: Color3, aero: boolean, worn: Looks.Worn?, wo
 	end
 	pearl, moving = nil, nil
 	table.clear(puffs)
+	local back = fx == "smoke" or fx == "flame"
+	if back and not behind then
+		-- (the shorter way round)
+		local goal = math.rad(((model:GetAttribute("Facing") :: number?) or 145) + 195)
+		yawGoal = yaw + (goal - yaw + math.pi) % (math.pi * 2) - math.pi
+		shownAt = os.clock()
+	end
+	behind = back
 	if worn then
 		local stock = ReplicatedStorage.Showroom
 		Looks.dress(model, worn, color, stock:FindFirstChild("Rims"), stock:FindFirstChild("Wraps"), words)
@@ -394,7 +409,7 @@ function ShowroomStage.dress(color: Color3, aero: boolean, worn: Looks.Worn?, wo
 			Looks.glow(body, ground, glows.id)
 			moving = if glows.pulse or glows.cycle then glows else nil
 			local center, look = Looks.center(body), fx and Looks.on(worn, fx)
-			if center and look and look.color then
+			if center and look then
 				if fx == "smoke" then
 					showSmoke(model, body, center, look)
 					moving = if look.cycle then look else moving

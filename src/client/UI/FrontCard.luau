@@ -118,10 +118,10 @@ function FrontCard.paint(app: any, view: any, order: number)
 		app.meter(card, mine.notice / 100, C.Cash:Lerp(C.HeatHigh, math.clamp(mine.notice / 100, 0, 1)))
 	end
 	for _, upgrade in CFG.Upgrades do
+		local price = math.floor(kind.Price * upgrade.Share)
 		if mine.up[upgrade.Id] then
-			app.text(card, `<b>{upgrade.Name}</b>  {hex(C.Cash, "Yours")}`, 12)
+			app.text(card, `<b>{upgrade.Name}</b>  {hex(C.Cash, Theme.money(price))}`, 12)
 		else
-			local price = math.floor(kind.Price * upgrade.Share)
 			app.text(card, `<b>{upgrade.Name}</b> · {upgrade.Text}`, 12, C.TextDim)
 			app.button(card, `Add it · {Theme.money(price)}`, clean >= price, function()
 				act("Getting it set up…", "upgrade", upgrade.Id)
@@ -133,10 +133,10 @@ function FrontCard.paint(app: any, view: any, order: number)
 	app.text(looks, `Style {mine.style}: {math.floor(mine.style * CFG.StyleEach * 100 + 0.5)}% more custom. Everything you put outside adds to it.`, 12, C.TextDim)
 	for _, thing in CFG.Decor do
 		local has = mine.decor[thing.Id]
-		local label = if has then `✓ {thing.Name} · put it away` elseif has == false then `{thing.Name} · put it out` else `{thing.Name} · +{thing.Style} style · {Theme.money(thing.Price)}`
+		local label = if has ~= nil then `{thing.Name} · {hex(C.Cash, Theme.money(thing.Price))} · put it {if has then "away" else "out"}` else `{thing.Name} · +{thing.Style} style · {Theme.money(thing.Price)}`
 		app.button(looks, label, has ~= nil or clean >= thing.Price, function()
 			act("Moving things around…", "decor", thing.Id)
-		end, true)
+		end, true).RichText = true
 	end
 	app.text(looks, `Walls · {Theme.money(CFG.PaintPrice)} a color`, 12, C.TextDim)
 	swatches(looks, mine.paint, function(i)

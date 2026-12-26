@@ -230,8 +230,8 @@ local function paintMe()
 		local reached = i <= at
 		rung.dot.BackgroundTransparency = if reached then 0 else 1
 		rung.name.TextTransparency = if reached then 0 else 0.35
-		rung.need.Text = if i == at then "You" elseif reached then "Done" else `{RANKS[i].StreetRep} rep`
-		rung.need.TextColor3 = if i == at then RANKS[i].Color else C.TextDim
+		rung.need.Text = `{RANKS[i].StreetRep} rep`
+		rung.need.TextColor3 = if reached then C.Cash else C.TextDim
 	end
 end
 

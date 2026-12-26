@@ -123,6 +123,9 @@ end
 local function paint(card: Card)
 	local item = card.item
 	card.price.Text = Theme.money(item.price)
+	-- (theirs, and there's only the one to have: its price in green says so)
+	local got = item.maxOwned == 1 and item.owned > 0
+	card.price.TextColor3 = if got then C.Cash else C.Text
 	local markup = math.floor((item.price / item.basePrice - 1) * 100 + 0.5)
 	card.markup.Text = if markup > 0 then `+{markup}%` else ""
 
@@ -138,20 +141,20 @@ local function paint(card: Card)
 			card.owned.Text = string.format("Active · %d:%02d", left // 60, left % 60)
 			card.owned.TextColor3 = item.color
 		else
-			card.owned.Text = `Owned {item.owned}/{item.maxOwned}`
+			card.owned.Text = `{item.owned} of {item.maxOwned}`
 			card.owned.TextColor3 = if item.owned > 0 then C.Text else C.TextDim
 		end
 	elseif item.kind == "gear" and item.owned > 0 then
 		card.owned.Text = if item.maxOwned > 1 then `{item.owned}/{item.maxOwned} in your backpack` else "In your backpack"
 		card.owned.TextColor3 = C.Cash
 	elseif item.kind == "gadget" then
-		card.owned.Text = `Owned {item.owned}/{item.maxOwned}`
+		card.owned.Text = `{item.owned} of {item.maxOwned}`
 		card.owned.TextColor3 = if item.owned > 0 then C.Cash else C.TextDim
 	elseif item.owned > 0 then
-		card.owned.Text = if item.kind == "upgrade" then "Fitted to your car" else "Owned · always on"
+		card.owned.Text = if item.kind == "upgrade" then "Fitted to your car" else "Always on"
 		card.owned.TextColor3 = C.Cash
 	else
-		card.owned.Text = "Not owned"
+		card.owned.Text = ""
 		card.owned.TextColor3 = C.TextDim
 	end
 
@@ -160,7 +163,8 @@ local function paint(card: Card)
 		card.owned.TextColor3 = C.TextDim
 	end
 	local canBuy = not maxed and affordable and not busy and not item.needsRank
-	card.buy.Text = if item.needsRank then "Locked" elseif maxed then (if item.maxOwned == 1 then "Owned" else "Full") elseif not affordable then "Can't afford" else "Buy"
+	card.buy.Visible = not got
+	card.buy.Text = if item.needsRank then "Locked" elseif maxed then "Full" elseif not affordable then "Can't afford" else "Buy"
 	card.buy.BackgroundColor3 = if canBuy then P.Accent else P.Hairline
 	card.buy.TextColor3 = if canBuy then P.OnAccent else C.TextDim
 	card.buy.AutoButtonColor = canBuy
