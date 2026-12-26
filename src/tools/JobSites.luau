@@ -30,6 +30,8 @@ JobSites.Road = {
 	{ name = "Back Alley", tag = "Dropoff", district = "Downtown", position = Vector3.new(-400, WALK, 120) },
 	{ name = "Warehouse 9", tag = "Dropoff", district = "Industrial", position = Vector3.new(2750, ROAD + 0.1, -840) },
 	{ name = "Container Yard", tag = "Dropoff", district = "Docks", position = Vector3.new(3370, WALK, 120) },
+	{ name = "Slackwater Quay", tag = "Dropoff", district = "Slackwater", position = Vector3.new(3684, WALK, 1262) },
+	{ name = "Slackwater Fish Shed", tag = "Dropoff", district = "Slackwater", position = Vector3.new(3660, WALK, 1006) },
 	{ name = "Highway Rest Stop", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-1950, ROAD, 590) },
 	{ name = "Farmstead Barn", tag = "Dropoff", district = "Outskirts", position = Vector3.new(-900, GRASS + 0.3, 1860) },
 	{ name = "Old Airstrip", tag = "Dropoff", district = "Outskirts", position = Vector3.new(2100, ROAD + 0.1, 1330) },

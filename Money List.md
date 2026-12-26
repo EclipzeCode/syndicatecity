@@ -271,6 +271,7 @@ Setting: Outfits. All but the founding fee comes out of the treasury.
 | Freight train | $31,000 | |
 | Convoys | $18,900 to $50,400 | |
 | Robberies | $2,500 to $32,500, 1.3x with the alarm cut | |
+| Rival yards in Slackwater | $10,000 to $19,000 a stash | Hauler |
 | Stories | $7,500 to $125,000 each, once | |
 | Your own business | $400 to $1,500 a minute | |
 | Breaking into someone's business | 30% of its till, up to $60,000 | |
@@ -388,6 +389,17 @@ Casino groundwork pays clean money: Look It Over $5,000, Dry Cleaning $7,500, Pi
 | Any of those with the alarm cut | 1.3x | Robbery.Quiet.CashFactor |
 | Display case or jewelry box | A hot tray of watches or box of jewels ($1,750 or $4,250 at the fence) | Robbery.Kinds |
 | Painting | A hot old master ($6,750 at the fence) | Robbery.Kinds |
+
+## Rival yards in Slackwater (dirty cash)
+
+Knock out the guards, then empty the stash. Each fills up again after 25 minutes, and whoever emptied it has to wait that long on any server.
+
+| Yard | Guards | Pays | Setting |
+|---|---|---|---|
+| The Rooks | 4 | $14,000 to $19,000 | RivalYards.Yards |
+| The Copperheads | 4 | $13,000 to $18,000 | RivalYards.Yards |
+| The Saltline Crew | 3 | $10,000 to $14,000, and 8 reputation with them | RivalYards.Yards |
+| Friends helping, each | | 40% on top | RivalYards.MateShare |
 
 ## Skimming (dirty cash)
 

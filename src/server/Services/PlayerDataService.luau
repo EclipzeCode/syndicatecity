@@ -158,6 +158,8 @@ export type Data = {
 	contractsDone: number,
 	-- syndicate id -> what that syndicate holds against the player for skimming (v0.4 M1-M2)
 	grudges: { [string]: Grudge },
+	-- when they last emptied each rival's stash in Slackwater, os.time() (RivalYardService)
+	yards: { [string]: number },
 	-- the rented motel room or apartment the player spawns at, with its stash (v0.4 M5)
 	crashPad: CrashPad,
 	-- the hideouts, front business and small stashes (HideoutService)
@@ -239,6 +241,7 @@ local TEMPLATE: Data = {
 	rank = "courier",
 	contractsDone = 0,
 	grudges = {},
+	yards = {},
 	crashPad = { place = "", paidUntil = 0, dirtyRent = 0, stash = { dirty = 0, items = {}, goods = {} } },
 	hideouts = { owned = {}, home = "", caches = {}, at = 0, alibiAt = 0 },
 	outfit = { id = "", spawn = true },

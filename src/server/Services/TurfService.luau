@@ -1,5 +1,5 @@
 --!strict
--- Turf (Config.Pvp.Turf): five districts, each held by a player syndicate or by nobody. Members'
+-- Turf (Config.Pvp.Turf): six districts, each held by a player syndicate or by nobody. Members'
 -- deliveries earn points in the districts they start and end in; enough of them takes one that's
 -- free. One that's held goes to a short fight at a marked spot, unless none of its holders are here:
 -- whoever has more people in the ring scores, and in the ring the two sides can hurt each other
@@ -272,6 +272,16 @@ local function onDelivered(player: Player, contract: Types.Contract, paid: numbe
 	local extra = math.round(worth * CFG.PayShare / 10) * 10
 	if bonus and extra > 0 and EconomyService.grant(player, "dirty", extra, "turf") then
 		notice:FireClient(player, "turfPay", `${extra} extra. It's your turf.`)
+	end
+end
+
+-- Points for something done in a district that isn't a delivery (RivalYardService).
+function TurfService.award(player: Player, id: string, points: number)
+	local side = sideOf(player)
+	for _, district in districts do
+		if side and district.id == id then
+			earn(district, side, points)
+		end
 	end
 end
 

@@ -601,6 +601,41 @@ function Slackwater.build(map: Instance, kit): Instance
 	place(salt, "SaltHall", facing(3701, TOP, 1413.5, WEST))
 	place(salt, "SaltYard", facing(3690, TOP + 0.1, 1360, SOUTH))
 	place(salt, "SlackShed", facing(3690, TOP, 1470, NORTH))
+	-- What each keeps in its yard (RivalYardService): a Shell, a Lid that turns on its hinge, and the Loot
+	-- in it. art/blender/slackstash.py's models (the SlackStash bundle), or blocks until they're imported.
+	local function stash(yardModel: Model, asset: string, lidAsset: string, cf: CFrame, hinge: Vector2, floorAt: number, color: Color3, lidColor: Color3)
+		local model = Instance.new("Model")
+		model.Name = "Stash"
+		local function piece(name: string, which: string, at: CFrame, size: Vector3, off: Vector3, tint: Color3): Model
+			local made = place(model, which, at, { name = name })
+			if not made then
+				made = Instance.new("Model")
+				made.Name = name
+				box(made, at, "Block", off, size, tint)
+				made.WorldPivot = at
+				made.Parent = model
+			end
+			return made
+		end
+		piece("Shell", asset, cf, Vector3.new(6.4, hinge.X - 0.1, hinge.Y * 2), Vector3.zero, color)
+		local lid = piece("Lid", lidAsset, cf * CFrame.new(0, hinge.X, hinge.Y), Vector3.new(6.8, 0.8, hinge.Y * 2 + 0.4), Vector3.new(0, 0, -hinge.Y), lidColor)
+		local loot = piece("Loot", "StashLoot", cf * CFrame.new(0, floorAt, 0), Vector3.new(3.6, 1.2, 1.8), Vector3.zero, rgb(104, 152, 98))
+		for _, group in { lid, loot } do
+			for _, d in group:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CanCollide, d.CanQuery, d.CanTouch = false, false, false
+				end
+			end
+		end
+		model.WorldPivot = cf
+		model:SetAttribute("Yard", yardModel.Name)
+		CollectionService:AddTag(model, "YardStash")
+		model.Parent = yardModel
+	end
+	-- (hinges and floors: RIM in slackstash.py)
+	stash(rooks, "RookChest", "RookLid", facing(3290, TOP + 0.15, 1111, EAST), Vector2.new(3.5, 2.05), 0.9, rgb(44, 42, 54), rgb(112, 82, 164))
+	stash(copper, "CopperKettle", "CopperLid", facing(3292, TOP + 0.15, 1458, EAST), Vector2.new(3.9, 2.55), 1.65, rgb(196, 104, 62), rgb(74, 146, 134))
+	stash(salt, "SaltChest", "SaltLid", facing(3706, TOP + 0.15, 1446, WEST), Vector2.new(3.0, 1.9), 0.7, rgb(48, 116, 124), rgb(112, 80, 58))
 	-- the glow at a gate's lamps and a furnace's doors
 	for _, model in { rooks, copper, salt } do
 		for _, d in model:GetDescendants() do

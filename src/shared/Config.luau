@@ -1141,6 +1141,8 @@ local Config = {
 				{ Id = "Docks", Name = "The Docks", Districts = { "Industrial" }, Spot = "Container Yard", Map = true },
 				{ Id = "Pinehaven", Name = "Pinehaven", Districts = { "Pinehaven" }, Spot = "Pinehaven Gas", Map = true },
 				{ Id = "Joule", Name = "Joule Junction", Districts = { "Joule Junction" }, Spot = "Southwest Dunes", Map = true },
+				-- (on the quay: Main Street is neutral)
+				{ Id = "Slackwater", Name = "Slackwater", Districts = { "Slackwater" }, Spot = "Slackwater Quay", Map = true },
 				{ Id = "Country", Name = "The Countryside", Districts = { "Outskirts", "Highway" }, Spot = "Farm Stand", Map = false },
 			},
 		},
@@ -1315,6 +1317,62 @@ local Config = {
 		-- a target takes this much before it goes down, and is back up after DownSeconds
 		TargetHealth = 100,
 		DownSeconds = 2.2,
+	},
+
+	-- The rivals' yards in Slackwater (server: RivalYardService). Guards tell whoever walks in to leave,
+	-- and shoot at them after WarnSeconds or once one of them's hurt, until they've been gone for
+	-- CalmSeconds. One who's knocked out is back after ReturnSeconds, when it's quiet. With all of them
+	-- down a Rank or better can empty the stash (Pay, dirty); people working with them within MateReach
+	-- get MateShare of that on top, and their syndicate gets TurfPoints in Slackwater. It fills up again
+	-- after RestockSeconds
+	RivalYards = {
+		WarnSeconds = 8,
+		CalmSeconds = 20,
+		ReturnSeconds = 240,
+		RestockSeconds = 25 * 60,
+		Rank = "hauler",
+		Hold = 4,
+		Reach = 11,
+		MateShare = 0.4,
+		MateReach = 120,
+		TurfPoints = 14,
+		-- with the ones who have a name to lose (Syndicate): reputation gone each time
+		RepLoss = 8,
+		-- the guards are there while somebody's this close
+		WakeDistance = 300,
+		SleepDistance = 380,
+		-- how far they shoot, and wander from their posts
+		Range = 105,
+		Stray = 8,
+		-- Low and High are the corners of the ground inside the walls. Look is an Avatars kind
+		Yards = {
+			{
+				Id = "Rooks", Name = "The Rooks", Member = "Rook", Look = "marlow", Color = Color3.fromRGB(126, 92, 176),
+				Health = 90, Accuracy = 0.26, Damage = 11, Pay = { 14000, 19000 }, Stash = "the Rooks' strongbox",
+				Warning = "\"You're not a piece on this board. Walk away while you can.\"",
+				Fight = "The Rooks have had enough of you. Fight, or get out of their yard.",
+				Low = Vector3.new(3254, -4, 999), High = Vector3.new(3396, 50, 1126),
+				Posts = { Vector3.new(3376, 4, 1108), Vector3.new(3345, 4, 1016), Vector3.new(3304, 4, 1108), Vector3.new(3334, 4, 1104) },
+			},
+			{
+				-- (they shoot straight, and it doesn't hurt as much)
+				Id = "Copperheads", Name = "The Copperheads", Member = "Copperhead", Look = "collector", Color = Color3.fromRGB(208, 102, 58),
+				Health = 80, Accuracy = 0.32, Damage = 9, Pay = { 13000, 18000 }, Stash = "the Copperheads' kettle",
+				Warning = "\"Yard's closed. We only say it once.\"",
+				Fight = "The Copperheads are coming for you. Fight, or get out of their yard.",
+				Low = Vector3.new(3254, -4, 1349), High = Vector3.new(3396, 50, 1476),
+				Posts = { Vector3.new(3376, 4, 1424), Vector3.new(3326, 4, 1360), Vector3.new(3304, 4, 1454), Vector3.new(3340, 4, 1436) },
+			},
+			{
+				-- (fewer of them, and the back's open to the sea. They're also who pays for some of the jobs)
+				Id = "Saltline", Name = "The Saltline Crew", Member = "Saltliner", Look = "saltline", Color = Color3.fromRGB(64, 170, 180), Syndicate = "saltline",
+				Health = 75, Accuracy = 0.26, Damage = 10, Pay = { 10000, 14000 }, Stash = "the Saltline sea chest",
+				Warning = "\"Friendly word: this is our dock. Back the way you came.\"",
+				Fight = "The Saltline Crew are done being friendly. Fight, or get out of their yard.",
+				Low = Vector3.new(3634, -4, 1340), High = Vector3.new(3738, 50, 1487),
+				Posts = { Vector3.new(3648, 4, 1426), Vector3.new(3664, 4, 1384), Vector3.new(3690, 4, 1446) },
+			},
+		},
 	},
 
 	-- Slackwater's body shop (server: BodyShopService): looks sold nowhere else (Shared/Looks, the ones
@@ -2606,6 +2664,8 @@ local Config = {
 		HideoutDoor = "HideoutDoor",
 		-- the walled lots south of Slackwater (attributes Index, Size; Tools.SlackForts)
 		CompoundLot = "CompoundLot",
+		-- what the rivals in Slackwater keep in their yards (attribute Yard; Tools.Slackwater)
+		YardStash = "YardStash",
 		StashSpot = "StashSpot",
 		Pickup = "PickupPoint",
 		Dropoff = "DropoffPoint",

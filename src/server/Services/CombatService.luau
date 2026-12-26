@@ -40,6 +40,8 @@ local knockoutHandler: ((player: Player) -> boolean)? = nil
 local extraKnockoutHandlers: { (player: Player) -> boolean } = {}
 -- every car a player's shot hits (hit squads: RetaliationService)
 local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
+-- told when a player hurts somebody who isn't one
+local foeHitListeners: { (foe: Model, attacker: Player) -> () } = {}
 -- every shot that hits the police helicopter, and how many hits it counts as
 local craftHitListeners: { (craft: Model, shooter: Player, hits: number) -> () } = {}
 
@@ -170,9 +172,10 @@ local function vehicleOf(instance: Instance): Model?
 	return nil
 end
 
--- Somewhere shots are nobody else's business: the arena, the gun shop's range.
+-- Somewhere shots are nobody else's business: the arena, the gun shop's range, a rival's yard in
+-- Slackwater (RivalYardService), where the police don't bother going.
 local function indoors(player: Player): boolean
-	return player:GetAttribute("Arena") ~= nil or player:GetAttribute("Range") == true
+	return player:GetAttribute("Arena") ~= nil or player:GetAttribute("Range") == true or player:GetAttribute("RivalYard") ~= nil
 end
 
 -- Heat from shooting, for the player and whoever they're working with.
@@ -204,6 +207,9 @@ local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, d
 			end
 		else
 			humanoid:TakeDamage(damage)
+			for _, listener in foeHitListeners do
+				listener(model, player)
+			end
 		end
 		local hit = hits[model] or { at = at, amount = 0, down = false, kind = "person" }
 		hit.amount += before - math.max(0, humanoid.Health)
@@ -503,6 +509,22 @@ end
 -- Runs `listener` whenever a player's shot hits a car (any car; police cars also go to onCopHit).
 function CombatService.onCarHit(listener: (car: Model, shooter: Player) -> ())
 	table.insert(carHitListeners, listener)
+end
+
+-- Runs `listener` whenever a player hurts one of the computer-run crews (Combat/Fighters).
+function CombatService.onFoeHit(listener: (foe: Model, attacker: Player) -> ())
+	table.insert(foeHitListeners, listener)
+end
+
+-- As if `attacker` had hurt `foe`. Tests only.
+function CombatService.debugFoeHit(foe: Model, attacker: Player, damage: number)
+	local humanoid = foe:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:TakeDamage(damage)
+	end
+	for _, listener in foeHitListeners do
+		listener(foe, attacker)
+	end
 end
 
 -- As if `shooter` had shot `car` (tells the car-hit listeners). Tests only.

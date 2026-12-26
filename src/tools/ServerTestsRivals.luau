@@ -30,7 +30,7 @@ return function(helpers)
 		check("whoever's ahead when time's up has it", PvpRules.settled({ holder = 3, rival = 4 }, true) == "rival")
 		check("or whoever gets there first", PvpRules.settled({ holder = 0, rival = TURF.Score }, false) == "rival" and PvpRules.settled({ holder = TURF.Score, rival = 0 }, false) == "holder")
 		check("a fight can be won in time", TURF.FightSeconds > TURF.Score * 2)
-		check("there are five districts", #TURF.Districts == 5)
+		check("there are six districts", #TURF.Districts == 6)
 		for item in ARENA.Loadout do
 			local found = false
 			for _, weapon in Weapons.List do

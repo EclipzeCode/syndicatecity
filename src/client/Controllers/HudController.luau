@@ -131,6 +131,9 @@ local QUIET_NOTICES: { [string]: { kind: string, title: string } } = {
 	priceWon = { kind = "cash", title = "Paid" },
 	priceOver = { kind = "info", title = "It's over" },
 	turf = { kind = "info", title = "Turf" },
+	-- the rivals' yards in Slackwater (RivalYardService)
+	yard = { kind = "danger", title = "Rival yard" },
+	yardLoot = { kind = "cash", title = "Cleaned them out" },
 	turfPay = { kind = "cash", title = "Your turf" },
 	convoy = { kind = "info", title = "Convoy" },
 	convoyPaid = { kind = "cash", title = "Convoy" },

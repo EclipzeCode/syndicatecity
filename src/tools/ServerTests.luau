@@ -4044,6 +4044,8 @@ local MORE: { [string]: any } = {
 	story = require(script.Parent.ServerTestsStory)({ check = check, teleport = teleport, waitFor = waitFor }),
 	law = require(script.Parent.ServerTestsLaw)({ check = check, teleport = teleport, waitFor = waitFor }),
 	guns = require(script.Parent.ServerTestsGuns)({ check = check, teleport = teleport, waitFor = waitFor }),
+	-- (the rivals' yards in Slackwater: "yard" is the prison's)
+	rivals = require(script.Parent.ServerTestsYards)({ check = check, teleport = teleport, waitFor = waitFor }),
 	market = { ruleTests = marketRuleTests, liveTests = marketTests },
 	weather = require(script.Parent.ServerTestsWeather)({ check = check, teleport = teleport, waitFor = waitFor }),
 	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),
