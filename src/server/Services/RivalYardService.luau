@@ -37,6 +37,7 @@ local TurfService = require(script.Parent.TurfService)
 
 local CFG = Config.RivalYards
 local LID_OPEN = math.rad(105)
+local LOOT_SECONDS = 1.6
 
 type Def = typeof(CFG.Yards[1]) & { Syndicate: string? }
 type Post = { at: Vector3, guard: Fighters.Fighter?, downUntil: number }
@@ -131,13 +132,15 @@ local function showStash(yard: Yard, empty: boolean)
 	end
 	stash.prompt.Enabled = not empty
 	stash.model:SetAttribute("Empty", empty)
-	if stash.loot then
-		for _, part in stash.loot:GetDescendants() do
+	-- (it's seen for a moment before it's gone)
+	task.delay(if empty then LOOT_SECONDS else 0, function()
+		local gone = yard.emptyUntil > 0
+		for _, part in if stash.loot then stash.loot:GetDescendants() else {} do
 			if part:IsA("BasePart") then
-				part.Transparency = if empty then 1 else 0
+				part.Transparency = if gone then 1 else 0
 			end
 		end
-	end
+	end)
 	local lid, shut = stash.lid, stash.lidShut
 	if lid and shut then
 		task.spawn(function()

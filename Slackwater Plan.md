@@ -30,7 +30,7 @@ going. Agreed with the owner 2026-12-25; all prices are first suggestions.
 4. **Compound** (built; its models are in SlackForts.fbx) $600,000 solo ($1.5M cash, 300 slots) and **Stronghold** $750,000 for a syndicate (400 slots). Five
    lots down the road south of Main Street; when they're taken, other owners share the gatehouse and move
    in when a lot comes free. The gate opens for the owner, their syndicate and whoever they're working with.
-5. **Rival yards** (built; its models are in SlackStash.fbx, and plain blocks stand in until it's imported): a warning,
+5. **Rival yards** (built; its models are in SlackStash.fbx): a warning,
    then a fight; a guarded stash each, with a 25-minute cooldown. Slackwater as a turf district, fought over on the quay.
    Main Street is neutral. Players still can't attack each other freely.
 6. Bar (riskier jobs, convoy tips), night market (you always see what you're buying), pawn shop, smugglers'
