@@ -62,9 +62,9 @@ export type PvpHooks = {
 local pvp: PvpHooks? = nil
 
 -- The gun shop (GunShopService): the finish on a player's gun, and what a shot hits on its range (the
--- target, and whether it went down).
+-- target, whether it went down, and whether that was to its head).
 local finishOf: ((player: Player, weaponId: string) -> string?)? = nil
-local rangeHit: ((player: Player, instance: BasePart, damage: number) -> (Model?, boolean))? = nil
+local rangeHit: ((player: Player, instance: BasePart, damage: number, at: Vector3, headTimes: number) -> (Model?, boolean, boolean))? = nil
 -- how far behind its rate an automatic can fall and still catch up, so shots that arrive bunched up
 -- count, and how often its noise is a new one
 local AUTO_SLACK = 0.26
@@ -344,14 +344,15 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		local person, car = false, nil :: Model?
 		if result then
 			local damage = Weapons.damageAt(weapon, result.Distance)
-			local target, down = nil :: Model?, false
+			local target, down, plate = nil :: Model?, false, false
 			if rangeHit and player:GetAttribute("Range") then
-				target, down = rangeHit(player, result.Instance, damage)
+				target, down, plate = rangeHit(player, result.Instance, damage, result.Position, weapon.Head)
 			end
 			if target then
 				local hit = hits[target] or { at = result.Position, amount = 0, down = false, kind = "target" }
-				hit.amount += damage
+				hit.amount += if plate then damage * weapon.Head else damage
 				hit.down = hit.down or down
+				hit.head = hit.head or plate
 				hits[target] = hit
 			else
 				local head = Weapons.isHead(result.Instance, result.Position)
@@ -555,7 +556,7 @@ function CombatService.setFinishOf(of: (player: Player, weaponId: string) -> str
 	finishOf = of
 end
 
-function CombatService.setRange(hit: (player: Player, instance: BasePart, damage: number) -> (Model?, boolean))
+function CombatService.setRange(hit: (player: Player, instance: BasePart, damage: number, at: Vector3, headTimes: number) -> (Model?, boolean, boolean))
 	rangeHit = hit
 end
 

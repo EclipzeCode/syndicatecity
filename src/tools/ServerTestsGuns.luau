@@ -249,6 +249,16 @@ return function(helpers)
 				check("and it gets back up", waitFor(5, function()
 					return target:GetPivot().UpVector.Y > 0.999
 				end))
+				-- (once it's all the way up)
+				task.wait(0.5)
+				Combat.debugFire(player, home.Position + Vector3.new(0, 3.7, 0))
+				task.wait(0.9)
+				local body = Guns.debugTaken(target)
+				Combat.debugFire(player, home.Position + Vector3.new(0, 5.95, 0))
+				task.wait(0.2)
+				local head = Guns.debugTaken(target) - body
+				local times = require(ReplicatedStorage.Shared.Weapons).get("Lever").Head
+				check("its round plate counts as the head", body > 0 and math.abs(head - body * times) < body * 0.1, `{body} {head}`)
 				check("nobody hears it", services.HeatService.getHeat(player) <= heat)
 			end
 			teleport(player, workspace:FindFirstChildWhichIsA("SpawnLocation", true).Position + Vector3.new(0, 4, 0))

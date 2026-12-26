@@ -283,12 +283,15 @@ function GunShopService.try(player: Player, id: unknown): (boolean, string?)
 	return true, nil
 end
 
--- A shot on the range that hit `instance`: the target it's part of, and whether that was enough to
--- put it down for a while.
-local function hitTarget(_player: Player, instance: BasePart, damage: number): (Model?, boolean)
+-- how far up a target its round plate starts, which counts as the head (art/blender/arms.py)
+local HEAD_FROM = 5.1
+
+-- A shot on the range that hit `instance` at `at`: the target it's part of, whether that was enough to
+-- put it down for a while, and whether it was to the head, which does `headTimes` the damage.
+local function hitTarget(_player: Player, instance: BasePart, damage: number, at: Vector3, headTimes: number): (Model?, boolean, boolean)
 	local model = instance:FindFirstAncestorOfClass("Model")
 	if not model or not CollectionService:HasTag(model, TAGS.RangeTarget) then
-		return nil, false
+		return nil, false, false
 	end
 	local target = targets[model]
 	if not target then
@@ -296,11 +299,12 @@ local function hitTarget(_player: Player, instance: BasePart, damage: number): (
 		targets[model] = target
 	end
 	if target.down then
-		return nil, false
+		return nil, false, false
 	end
-	target.taken += damage
+	local head = target.home:PointToObjectSpace(at).Y >= HEAD_FROM
+	target.taken += if head then damage * headTimes else damage
 	if target.taken < CFG.TargetHealth then
-		return model, false
+		return model, false, head
 	end
 	target.down = true
 	task.spawn(function()
@@ -317,7 +321,7 @@ local function hitTarget(_player: Player, instance: BasePart, damage: number): (
 		model:PivotTo(target.home)
 		target.taken, target.down = 0, false
 	end)
-	return model, true
+	return model, true, head
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -355,6 +359,12 @@ local function stockShowroom()
 		model:SetAttribute("Facing", 90)
 		model.Parent = folder
 	end
+end
+
+-- What a target has taken since it last got up (tests).
+function GunShopService.debugTaken(model: Model): number
+	local target = targets[model]
+	return if target then target.taken else 0
 end
 
 function GunShopService.init()

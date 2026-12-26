@@ -284,7 +284,10 @@ local function onLanded(target: Model?, at: Vector3, amount: number, down: boole
 	-- (nothing got through a vest)
 	HitMarks.number(at, if amount < 0.5 then "VEST" else tostring(math.max(1, math.round(amount))), look, down)
 	if head and amount >= 0.5 then
-		HitMarks.number(at + Vector3.new(0, 1.2, 0), "HEADSHOT", look, false)
+		-- (clear of the number, which is as big on screen however far off it is)
+		local camera = workspace.CurrentCamera
+		local up = if camera then (camera.CFrame.Position - at).Magnitude * 0.065 else 0
+		HitMarks.number(at + Vector3.new(0, math.max(1.2, up), 0), "HEADSHOT", look, false)
 	end
 	if kind == "car" and target and target.Parent then
 		local entry = carBar(target)
