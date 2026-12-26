@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Compounds = require(script.Parent.Parent.Jobs.Compounds)
 local Hideouts = require(script.Parent.Parent.Jobs.Hideouts)
 local Analytics = require(script.Parent.Parent.Analytics)
 local CrewService = require(script.Parent.CrewService)
@@ -42,6 +43,7 @@ local rng = Random.new()
 
 -- which lot each owner has in this server: kind -> the door
 local lots: { [Player]: { [string]: BasePart } } = {}
+local friends: ((Player) -> { Player })? = nil
 -- raids whose cars have been sent
 local swarmed: { [Player]: { [string]: boolean } } = {}
 local lastAction: { [Player]: number } = {}
@@ -68,6 +70,21 @@ end
 
 -- The door of the player's place of this kind in this server.
 local function lotOf(player: Player, kindId: string): BasePart?
+	if kindId == "compound" then
+		-- (a lot to themselves, or the gatehouse once they're all taken)
+		local all = doors(kindId)
+		local data = PlayerDataService.get(player)
+		if #all == 0 or not data or not data.hideouts.owned.compound then
+			return all[1]
+		end
+		local name = Compounds.doorName("compound", Compounds.claim(`p{player.UserId}`))
+		for _, door in all do
+			if door.Name == name then
+				return door
+			end
+		end
+		return all[1]
+	end
 	local mine = lots[player]
 	if mine and mine[kindId] and mine[kindId].Parent then
 		return mine[kindId]
@@ -277,6 +294,9 @@ function HideoutService.sell(player: Player, kindId: unknown): (boolean, string?
 	end
 	if lots[player] then
 		lots[player][id] = nil
+	end
+	if id == "compound" then
+		Compounds.release(`p{player.UserId}`)
 	end
 	EconomyService.grant(player, "clean", price, "hideout")
 	Analytics.event(player, "HideoutSold", price, { id })
@@ -584,7 +604,7 @@ local function setupDoor(part: BasePart)
 			return `This {string.lower(kind.Name)} is for sale in your phone's Hideouts app.`
 		end
 		local mine = lotOf(player, kindId)
-		if mine ~= part then
+		if mine ~= part and mine then
 			return `Yours is {displayName(mine)}.`
 		end
 		local _, text = HideoutService.stash(player, kindId, action)
@@ -669,6 +689,11 @@ local ACTIONS: { [string]: (Player, unknown, unknown) -> (boolean, string?) } = 
 	dropSpot = HideoutService.dropSpot,
 }
 
+-- Who a player's gate opens for besides them (Main: the people they're working with).
+function HideoutService.setFriends(list: (Player) -> { Player })
+	friends = list
+end
+
 -- The door of the best place they own in this server, if they've got one.
 function HideoutService.doorOf(player: Player): BasePart?
 	local data = PlayerDataService.get(player)
@@ -691,6 +716,25 @@ function HideoutService.init()
 		end
 	end
 	CrewService.setHome(home)
+	Compounds.addSource(function()
+		local list: { Compounds.Owner } = {}
+		for _, player in Players:GetPlayers() do
+			local data = PlayerDataService.get(player)
+			local place = data and data.hideouts.owned.compound
+			if place then
+				table.insert(list, {
+					id = `p{player.UserId}`,
+					kind = "compound" :: "compound",
+					name = player.DisplayName,
+					vault = place.upgrades.vault == true,
+					lookout = place.upgrades.lookout == true,
+					raided = place.raidAt > 0 and place.raidAt - os.time() <= CFG.SwarmLead,
+					players = if friends then friends(player) else { player },
+				})
+			end
+		end
+		return list
+	end)
 	PlayerDataService.onLoaded(function(player, data)
 		local now = os.time()
 		local away = if data.hideouts.at > 0 then math.max(0, now - data.hideouts.at) else 0

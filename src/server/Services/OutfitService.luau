@@ -24,6 +24,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Analytics = require(script.Parent.Parent.Analytics)
 local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
+local Compounds = require(script.Parent.Parent.Jobs.Compounds)
 local Outfits = require(script.Parent.Parent.Jobs.Outfits)
 local CrewService = require(script.Parent.CrewService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -471,9 +472,14 @@ end
 
 -- An outfit's headquarters is always the same one of the city's doors of its kind.
 local function hqDoor(outfit: Outfit): BasePart?
+	-- (a stronghold's is on a lot of its own: Jobs/Compounds)
+	local named = if outfit.hq == "stronghold" then Compounds.doorName("stronghold", Compounds.claim(outfit.id)) else nil
 	local doors = {}
 	for _, part in CollectionService:GetTagged(Config.Tags.HideoutDoor) do
 		if part:IsA("BasePart") and part:GetAttribute("Kind") == outfit.hq then
+			if part.Name == named then
+				return part
+			end
 			table.insert(doors, part)
 		end
 	end
@@ -1181,6 +1187,25 @@ function OutfitService.init()
 	JobService.setLoads({ list = loadsFor, claim = claim, unclaim = unclaim, prefix = LOAD_PREFIX })
 	JobService.onStatus(onJob)
 	CrewService.setHome(home)
+	Compounds.addSource(function()
+		local list: { Compounds.Owner } = {}
+		for id, outfit in known do
+			local here = if outfit.hq == "stronghold" then membersHere(id) else {}
+			if #here > 0 then
+				table.insert(list, {
+					id = id,
+					kind = "stronghold" :: "stronghold",
+					name = outfit.name,
+					color = Config.Outfits.Colors[outfit.color],
+					vault = outfit.hqUp.vault == true,
+					lookout = outfit.hqUp.lookout == true,
+					raided = outfit.raidAt > 0 and outfit.raidAt - os.time() <= 30,
+					players = here,
+				})
+			end
+		end
+		return list
+	end)
 	InterrogationService.onSettled(function(player, choice)
 		if choice ~= "confess" then
 			return

@@ -83,12 +83,13 @@ return function(helpers)
 		end
 
 		-- the map
-		local doors, names = { cabin = 0, warehouse = 0, office = 0 }, {}
+		local doors, names = { cabin = 0, warehouse = 0, office = 0, compound = 0, stronghold = 0 }, {}
 		for _, part in CollectionService:GetTagged(Config.Tags.HideoutDoor) do
 			doors[part:GetAttribute("Kind")] += 1
 			names[part.Name] = true
 		end
 		check("the map has hideouts of every kind", doors.cabin >= 6 and doors.warehouse >= 6 and doors.office >= 6, `{doors.cabin} {doors.warehouse} {doors.office}`)
+		check("and a lot for five compounds, with the gatehouse", doors.compound == 6 and doors.stronghold == 6, `{doors.compound} {doors.stronghold}`)
 		local spots, unique = { locker = {}, buried = {}, trunk = {} }, true
 		for _, part in CollectionService:GetTagged(Config.Tags.StashSpot) do
 			table.insert(spots[part:GetAttribute("Kind")], part)
@@ -220,6 +221,62 @@ return function(helpers)
 		ok, err = H.sell(player, "warehouse")
 		check("selling an empty place", ok and Economy.balance(player, "clean") == clean + price and data.hideouts.owned.warehouse == nil and data.hideouts.home == "", err)
 
+		-- a compound, on a lot of its own
+		local Forts = services.CompoundService
+		local kind = CFG.Kinds.compound
+		Economy.grant(player, "clean", 1_000_000, "test")
+		ok, err = H.buy(player, "compound")
+		check("buying a compound", ok, err)
+		H.upgrade(player, "compound", "vault")
+		local fort = data.hideouts.owned.compound
+		local gate = H.debugLot(player, "compound")
+		local lotIndex = tonumber(string.match(gate.Name, "%d+$"))
+		check("it has a lot of its own", lotIndex ~= nil and gate:GetAttribute("Kind") == "compound", gate.Name)
+		away(gate)
+		task.wait(0.3)
+		Forts.debugSettle()
+		local lot = Forts.debugLot(lotIndex)
+		check("their name's over the gate", lot.sign.Text == string.upper(`{player.DisplayName}'s compound`), lot.sign.Text)
+		check("the house is up, with the vault but no tower", lot.parts.House.Parent == lot.model and lot.parts.Vault.Parent == lot.model and lot.parts.Tower.Parent ~= lot.model and lot.parts.Hall.Parent ~= lot.model)
+		H.upgrade(player, "compound", "lookout")
+		Forts.debugSettle()
+		check("the lookout's tower goes up", lot.parts.Tower.Parent == lot.model)
+		task.wait(Config.Compounds.GateHold + Config.Compounds.GateSeconds + 0.8)
+		check("the gate's shut with nobody there", not lot.open and (lot.leaf.Position - lot.shut.Position).Magnitude < 0.2)
+		teleport(player, (lot.frame * CFrame.new(0, 3, -9)).Position)
+		task.wait(Config.Compounds.GateSeconds + 0.8)
+		check("it opens for its owner", lot.open and (lot.leaf.Position - lot.shut.Position).Magnitude > 20, (lot.leaf.Position - lot.shut.Position).Magnitude)
+		at(gate)
+		Economy.grant(player, "dirty", 5000, "test")
+		check("its stash is at the door", H.stash(player, "compound", "put") and fort.stash.dirty > 0)
+		H.stash(player, "compound", "take")
+		-- the lots are one each, and whoever's left shares the gatehouse until one's free
+		local Compounds = require(game:GetService("ServerScriptService").Server.Jobs.Compounds)
+		local given = {}
+		for i = 1, 6 do
+			table.insert(given, Compounds.claim(`test{i}`))
+		end
+		local seen, shared = {}, 0
+		for _, n in given do
+			if n == 0 then
+				shared += 1
+			else
+				check("nobody's put on a lot that's taken", not seen[n] and n ~= lotIndex, n)
+				seen[n] = true
+			end
+		end
+		check("the rest are at the gatehouse", shared >= 2 and Compounds.doorName("compound", 0) == "compoundShared", shared)
+		Compounds.release("test1")
+		check("a free lot's taken up", Compounds.claim("test6") == given[1] and given[1] > 0)
+		Forts.debugSettle()
+		check("and theirs come free once they've gone", Compounds.claim("test7") > 0)
+		Compounds.release("test7")
+		clean = Economy.balance(player, "clean")
+		check("selling it", H.sell(player, "compound") and Economy.balance(player, "clean") > clean and data.hideouts.owned.compound == nil)
+		Forts.debugSettle()
+		check("the lot's for sale again, with its gate open", string.find(lot.sign.Text, "FOR SALE", 1, true) ~= nil and lot.open and lot.parts.Tower.Parent ~= lot.model, lot.sign.Text)
+		check("its price is the config's", kind.Price == 600_000 and string.find(lot.sign.Text, "600,000", 1, true) ~= nil)
+
 		-- small stashes
 		local locker = spots.locker[1]
 		check("you take a spot standing at it", not (H.rentSpot(player, locker.Name)))
@@ -244,7 +301,7 @@ return function(helpers)
 
 		-- the phone's view, and the front door for clients
 		local view = H.view(player)
-		check("the phone sees it all", #view.places == 3 and view.places[3].owned and view.places[3].till == 0 and not view.places[1].owned and #view.caches == CFG.MaxCaches - 1 and view.spot ~= nil and view.spot.near)
+		check("the phone sees it all", #view.places == #CFG.Order and view.places[3].owned and view.places[3].till == 0 and not view.places[1].owned and #view.caches == CFG.MaxCaches - 1 and view.spot ~= nil and view.spot.near)
 
 		-- put it all back
 		data.hideouts = saved.hideouts

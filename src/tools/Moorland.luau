@@ -20,7 +20,7 @@ local LIFT = 2
 local VOXEL = 4
 -- what's looked at: { x0, z0, x1, z1 }
 local AIRSTRIP = { 1430, 1370, 2420, 1700 }
-local REGION = { 1536, -1664, 4096, 2432 }
+local REGION = { 1536, -1664, 4096, 2688 }
 
 -- the grass, by how far gone it is
 local GROUND = {

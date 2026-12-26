@@ -27,8 +27,10 @@ going. Agreed with the owner 2026-12-25; all prices are first suggestions.
    by rank. A shooting range out back. Gun finishes are looks only. Never for Robux.
 3. **Body shop** (built; its wraps are in Wraps.fbx, and stay off the list until imported): looks sold nowhere else (patterned liveries, tint, colored tire smoke, exhaust flames,
    custom plates, pulsing underglow), and looks for boats and planes. Feat looks stay earned.
-4. **Compound** $600,000 solo ($1.5M cash, 300 slots) and **Stronghold** $750,000 for a syndicate. About five
-   lots; when they're taken, other owners use a shared gatehouse.
+4. **Compound** (built; its models are in SlackForts.fbx, and plain blocks stand in until it's imported)
+   $600,000 solo ($1.5M cash, 300 slots) and **Stronghold** $750,000 for a syndicate (400 slots). Five
+   lots down the road south of Main Street; when they're taken, other owners share the gatehouse and move
+   in when a lot comes free. The gate opens for the owner, their syndicate and whoever they're working with.
 5. **Rival yards**: a warning, then a fight; a guarded stash each, with a cooldown. Slackwater as a turf district.
    Main Street is neutral. Players still can't attack each other freely.
 6. Bar (riskier jobs, convoy tips), night market (you always see what you're buying), pawn shop, smugglers'

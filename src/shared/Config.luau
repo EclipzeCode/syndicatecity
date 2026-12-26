@@ -1042,7 +1042,7 @@ local Config = {
 		VanChance = 0.3,
 		-- road graph nodes (name patterns) nobody drives past by chance: Slackwater and the two roads
 		-- out to it, which the town's own people have all but left. The police only go in after someone
-		Quiet = { "^SL%d", "^SA[2-4]$", "^SB%d$" },
+		Quiet = { "^SL%d", "^SA[2-4]$", "^SB%d$", "^SC%d$" },
 		-- after being rammed, a car stops for this long before carrying on
 		RamStopSeconds = 2,
 	},
@@ -1537,6 +1537,8 @@ local Config = {
 			cabin = { Price = 60000, Slots = 40 },
 			warehouse = { Price = 180000, Slots = 200 },
 			office = { Price = 300000, Slots = 80 },
+			-- (on one of the lots south of Slackwater: Compounds)
+			stronghold = { Name = "Stronghold", Price = 750000, Slots = 400 },
 			SellShare = 0.5,
 			RaidWarning = 15 * 60,
 			RaidShare = 0.6,
@@ -2352,6 +2354,18 @@ local Config = {
 	-- Hideouts and stashes (server: Jobs/Hideouts, Services/HideoutService; the phone's Hideouts
 	-- app). Bought once with clean money and kept; every server gives the owner one of the map's
 	-- lots of that kind (Tags.HideoutDoor).
+	-- The walled lots south of Slackwater (server: CompoundService): a player's compound (Hideouts.Kinds)
+	-- or a syndicate's stronghold (Outfits.HQ). The gate slides GateSlide studs over GateSeconds for its
+	-- people within GateReach, and shuts GateHold seconds after the last of them.
+	Compounds = {
+		GateSlide = 24.8,
+		GateSeconds = 1.6,
+		GateReach = 36,
+		GateHold = 2.5,
+		WatchSeconds = 0.25,
+		SettleSeconds = 1,
+	},
+
 	Hideouts = {
 		-- StashCash and StashSlots: what it holds. Suspicion: how much of what the owner does there
 		-- is noticed. Floor: the suspicion a full stash settles at instead of fading to nothing.
@@ -2373,8 +2387,14 @@ local Config = {
 				Suspicion = 0.7, Floor = 20, StumblePerHour = 0, StumbleShare = 0,
 				Upgrades = { vault = 60_000, lookout = 30_000 }, Front = true,
 			},
+			-- walled, on a lot of its own south of Slackwater (Compounds)
+			compound = {
+				Name = "Compound", Price = 600_000, StashCash = 1_500_000, StashSlots = 300,
+				Suspicion = 0.5, Floor = 10, StumblePerHour = 0, StumbleShare = 0,
+				Upgrades = { vault = 150_000, lookout = 90_000 },
+			},
 		},
-		Order = { "cabin", "warehouse", "office" },
+		Order = { "cabin", "warehouse", "office", "compound" },
 		-- the vault: VaultRoom times the space, and a raid only gets VaultLoss of what's inside.
 		-- The lookout: only LookoutFactor of the suspicion, and LookoutWarning seconds' notice
 		Upgrades = {
@@ -2584,6 +2604,8 @@ local Config = {
 		CrashPad = "CrashPad",
 		-- hideouts' doors (attributes Kind, DisplayName) and small stashes (Tools.HideoutLots)
 		HideoutDoor = "HideoutDoor",
+		-- the walled lots south of Slackwater (attributes Index, Size; Tools.SlackForts)
+		CompoundLot = "CompoundLot",
 		StashSpot = "StashSpot",
 		Pickup = "PickupPoint",
 		Dropoff = "DropoffPoint",

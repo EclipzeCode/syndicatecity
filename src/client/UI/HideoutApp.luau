@@ -28,6 +28,7 @@ local sideAction = Remotes.func("SideAction")
 local ABOUT: { [string]: string } = {
 	cabin = "Out in the woods. Hard to notice, but now and then a hiker helps themselves.",
 	warehouse = "Holds the most. Comings and goings get noticed, and a full one more so.",
+	compound = "Walls, a gate that opens for you and whoever you're working with, and parking inside. South of Slackwater, where the police don't bother going.",
 	office = "A front business. It turns dirty cash into clean, and its staff will swear you were there.",
 }
 

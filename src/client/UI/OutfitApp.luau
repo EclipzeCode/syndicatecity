@@ -330,9 +330,9 @@ local function paintMoney(o: any)
 	else
 		app.text(base, "Somewhere for everyone to spawn, with a vault for goods. It comes out of the treasury.", 12, C.TextDim)
 		if o.leader then
-			for _, kind in { "cabin", "warehouse", "office" } do
+			for _, kind in { "cabin", "warehouse", "office", "stronghold" } do
 				local place = (CFG.HQ :: any)[kind]
-				app.button(base, `{(Config.Hideouts.Kinds :: any)[kind].Name} · {Theme.money(place.Price)} · holds {place.Slots}`, o.treasury >= place.Price, function()
+				app.button(base, `{place.Name or (Config.Hideouts.Kinds :: any)[kind].Name} · {Theme.money(place.Price)} · holds {place.Slots}`, o.treasury >= place.Price, function()
 					act("Signing the papers…", "buyHq", kind)
 				end)
 			end

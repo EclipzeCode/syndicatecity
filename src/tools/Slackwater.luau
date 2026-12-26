@@ -5,6 +5,7 @@
 --     the body shop and the bar across from them. The four shops can be walked into
 --   * a rival syndicate's place on three of the corners, each like nothing else: the Rooks' keep
 --     (northwest), the Copperheads' smelter (southwest) and the Saltline Crew's upturned ship (on the quay)
+--   * five walled lots down the road to the south (Tools.SlackForts)
 --   * houses on what's left, some kept up and some not, and a quay along the shore with moorings
 --     (MapBuilder's MARINAS) and a fish shed
 --
@@ -21,6 +22,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Palette = require(game:GetService("ReplicatedStorage").Shared.Palette)
 
 local Meshes = require(script.Parent.Meshes)
+local SlackForts = require(script.Parent.SlackForts)
 
 local Slackwater = {}
 
@@ -47,6 +49,8 @@ local WAYS = {
 	{ { 1687, 1180 }, { 2430, 1180 }, { 2450, 1300 }, { 2520, Z[4] }, { X[1], Z[4] } },
 	{ { 3300, 520 }, { X[2], 800 }, { X[2], Z[1] } },
 }
+-- the town, and the lots south of it
+local PLACES = { Slackwater.GROUND, SlackForts.GROUND }
 
 function Slackwater.roads(plan)
 	local function id(xi: number, zi: number): string
@@ -81,6 +85,7 @@ function Slackwater.roads(plan)
 	for _, pair in { { "I4_4", "SB1" }, { "SB1", "SB2" }, { "SB2", id(2, 1) } } do
 		plan.link(pair[1], pair[2], "street", true)
 	end
+	SlackForts.roads(plan)
 end
 
 -- the houses' paint, so no two neighbors match: tints for their Body (and Brick) and Trim
@@ -183,15 +188,17 @@ local FENCES = {
 	{ 3440, 1283, 3440, 1306 },
 	{ 3514, 1096, 3514, 1130 },
 	{ 3514, 1346, 3514, 1436 },
-	{ 3404, 1579, 3250, 1579 },
-	{ 3438, 1579, 3612, 1579 },
+	{ 3398, 1579, 3250, 1579 },
+	{ 3442, 1579, 3612, 1579 },
 }
 
 -- How far (x, z) is outside the town and the roads into it: 0 on them.
 local function outside(x: number, z: number): number
-	local g = Slackwater.GROUND
-	local dx, dz = math.max(g[1] + 4 - x, 0, x - g[3]), math.max(g[2] + 4 - z, 0, z - g[4] + 4)
-	local best = math.sqrt(dx * dx + dz * dz)
+	local best = math.huge
+	for _, g in PLACES do
+		local dx, dz = math.max(g[1] + 4 - x, 0, x - g[3]), math.max(g[2] + 4 - z, 0, z - g[4] + 4)
+		best = math.min(best, math.sqrt(dx * dx + dz * dz))
+	end
 	for _, way in WAYS do
 		for i = 1, #way - 1 do
 			local a, b = way[i], way[i + 1]
@@ -207,7 +214,7 @@ end
 -- comes down with them. It only ever lowers, so running it again changes nothing.
 function Slackwater.level(map: Instance, kit)
 	local SLOPE, REACH, VOXEL, LIFT = 0.32, 90, 4, 2
-	local x0, z0, x1, z1 = 2432, 768, 3392, 1664
+	local x0, z0, x1, z1 = 2432, 768, 3392, 2304
 	local ray = RaycastParams.new()
 	ray.FilterType = Enum.RaycastFilterType.Include
 	ray.FilterDescendantsInstances = { workspace.Terrain }
@@ -272,9 +279,12 @@ function Slackwater.build(map: Instance, kit): Instance
 	-- the woods come down, and the dunes where the quay goes
 	for _, d in map:GetDescendants() do
 		if d:IsA("Model") and d.Parent and (kit.isNature(d.Name) or string.sub(d.Name, 1, 4) == "Sand" or d.Name == "Starfish") then
-			local p, g = d:GetPivot().Position, Slackwater.GROUND
-			if p.X > g[1] and p.X < g[3] and p.Z > g[2] and p.Z < g[4] then
-				d:Destroy()
+			local p = d:GetPivot().Position
+			for _, g in PLACES do
+				if p.X > g[1] and p.X < g[3] and p.Z > g[2] and p.Z < g[4] then
+					d:Destroy()
+					break
+				end
 			end
 		end
 	end
@@ -327,7 +337,8 @@ function Slackwater.build(map: Instance, kit): Instance
 	local gap = X[2] + HALF
 	slab("Sidewalk", x0, z0 - DEPTH, x1, z0, TOP, 2.2, PAVING)
 	slab("Sidewalk", gap, z0 - DEPTH, X[3] + HALF, z0, TOP, 2.2, PAVING)
-	slab("Sidewalk", x0, z1, X[3] + HALF, z1 + DEPTH, TOP, 2.2, PAVING)
+	slab("Sidewalk", x0, z1, x1, z1 + DEPTH, TOP, 2.2, PAVING)
+	slab("Sidewalk", gap, z1, X[3] + HALF, z1 + DEPTH, TOP, 2.2, PAVING)
 	slab("Sidewalk", x0 - DEPTH, Z[2] + HALF, x0, Z[4] - HALF, TOP, 2.2, PAVING)
 	-- the quay: a wall down into the beach, planked along its edge
 	slab("Quay", QUAY[1], QUAY[2], QUAY[3], QUAY[4], TOP, 9, PAVING)
@@ -684,6 +695,7 @@ function Slackwater.build(map: Instance, kit): Instance
 	for _, z in { 985, 1080, 1210, 1300 } do
 		lamp(QUAY[3] - 3, z, WEST)
 	end
+	SlackForts.build(town, map, kit)
 	return town
 end
 

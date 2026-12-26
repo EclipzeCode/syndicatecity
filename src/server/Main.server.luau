@@ -41,6 +41,7 @@ local CrewService = require(Services.CrewService)
 local HideoutService = require(Services.HideoutService)
 local OutfitService = require(Services.OutfitService)
 local BailService = require(Services.BailService)
+local CompoundService = require(Services.CompoundService)
 local MatesService = require(Services.MatesService)
 local RobberyService = require(Services.RobberyService)
 local GuideService = require(Services.GuideService)
@@ -115,6 +116,17 @@ CameraService.init()
 WorldService.init()
 MarketService.init()
 CrewService.init()
+-- (who a compound's gate opens for)
+HideoutService.setFriends(function(player)
+	local host = PartnerService.hostOf(player) or player
+	local list = OutfitService.members(player)
+	for _, friend in { player, host, table.unpack(PartnerService.membersOf(host)) } do
+		if not table.find(list, friend) then
+			table.insert(list, friend)
+		end
+	end
+	return list
+end)
 HideoutService.init()
 RobberyService.init()
 GuideService.init()
@@ -123,6 +135,7 @@ RunStatsService.init()
 SurpriseService.init()
 PartnerService.init()
 OutfitService.init()
+CompoundService.init()
 PvpService.init()
 GadgetService.init()
 FeatService.init()

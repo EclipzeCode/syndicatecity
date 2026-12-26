@@ -7,7 +7,7 @@ local Mood = {}
 
 -- { x0, z0, x1, z1 }, all the way gloomy inside it and not at all `fade` studs outside
 local PLACES: { [string]: { box: { number }, fade: number } } = {
-	gloom = { box = { 3080, 830, 3900, 1640 }, fade = 640 },
+	gloom = { box = { 3080, 830, 3900, 2140 }, fade = 640 },
 	smog = { box = { 1960, -1190, 3760, 290 }, fade = 330 },
 }
 -- from this high up it starts to clear, and by the second it's gone

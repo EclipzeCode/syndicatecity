@@ -188,6 +188,15 @@ local function bay(screen: BasePart, cf: CFrame, painted: boolean?)
 	end
 end
 
+-- One put down by hand: the kiosk at `cf`, its screen to -Z, and its bays.
+function CarKiosks.put(parent: Instance, cf: CFrame, name: string, bays: { CFrame }): BasePart
+	local screen = kiosk(parent, cf, name)
+	for _, at in bays do
+		bay(screen, at)
+	end
+	return screen
+end
+
 -- Puts a kiosk and up to two bays on `lot`, if there's room. Returns whether it did.
 local function onLot(parent: Instance, lot: BasePart, name: string): boolean
 	local size = lot.Size

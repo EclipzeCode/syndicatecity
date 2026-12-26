@@ -189,6 +189,9 @@ Setting: Market.Items.
 | Office | $220,000 | clean |
 | ...its vault | $60,000 | clean |
 | ...its lookout | $30,000 | clean |
+| Compound (its own walled lot by Slackwater; holds $1,500,000 and 300 items) | $600,000 | clean |
+| ...its vault | $150,000 | clean |
+| ...its lookout | $90,000 | clean |
 
 Settings: Crew.CrashPads, Hideouts.Kinds and Hideouts.Caches. Hideouts sell back for 50%.
 
@@ -221,6 +224,7 @@ Setting: Fronts. Businesses sell back for 60%.
 | Cabin headquarters | $60,000 |
 | Warehouse headquarters | $180,000 |
 | Office headquarters | $300,000 |
+| Stronghold (its own walled lot by Slackwater; holds 400) | $750,000 |
 | Lounge | $25,000 |
 | Trophy room | $40,000 |
 | Lookout | $45,000 |

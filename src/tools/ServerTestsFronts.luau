@@ -209,6 +209,23 @@ return function(helpers)
 				o.treasury = 1000000
 			end)
 			check("no way in without one", not Hq.enter(player, "HQ"))
+			-- (a stronghold first: its hall goes up on a lot of the syndicate's own)
+			check("a stronghold's bought from the treasury", Outfit.act(player, "buyHq", "stronghold"))
+			local fort = Outfit.hqDoor(player)
+			local n = fort and tonumber(string.match(fort.Name, "^stronghold(%d+)$"))
+			check("it has a lot of its own", n ~= nil, fort and fort.Name)
+			if n then
+				services.CompoundService.debugSettle()
+				local lot = services.CompoundService.debugLot(n)
+				check("with its hall, its flag and its name", lot.parts.Hall.Parent == lot.model and lot.parts.Flag.Parent == lot.model and lot.parts.House.Parent ~= lot.model and lot.sign.Text == string.upper(Outfit.of(player).name), lot.sign.Text)
+				check("and nobody else's stash at the door", not lot.doors.compound.StashPut.Enabled)
+				Outfit.act(player, "sellHq")
+				services.CompoundService.debugSettle()
+				check("sold, it's a house for sale again", lot.parts.House.Parent == lot.model and lot.parts.Hall.Parent ~= lot.model and lot.doors.compound.StashPut.Enabled)
+			end
+			Outfit.debugChange(player, function(o)
+				o.treasury = 1000000
+			end)
 			Outfit.act(player, "buyHq", "warehouse")
 			Hq.debugTick()
 			local at = Outfit.hqDoor(player)
