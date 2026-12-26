@@ -554,7 +554,7 @@ function Slackwater.build(map: Instance, kit): Instance
 	-- market's stalls on the quay (SlackwaterService). art/blender/slacknight.py's models (the SlackNight
 	-- bundle), or blocks until they're imported
 	local function plain(name: string, asset: string, cf: CFrame, blocks: (Model) -> ()): Model
-		local model = place(town, asset, cf, { name = name, light = { 26, 1.1, WARM } })
+		local model = place(town, asset, cf, { name = name, light = { 24, 0.6, WARM } })
 		if not model then
 			model = Instance.new("Model")
 			model.Name = name
