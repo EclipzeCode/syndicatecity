@@ -32,6 +32,10 @@ end
 
 -- What's under the pointer, looking past the car the player is in (and everyone in it).
 local function pastCar(car: Model): Vector3
+	local aimed = ScopeController.aim()
+	if aimed then
+		return aimed
+	end
 	local ray = mouse.UnitRay
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude

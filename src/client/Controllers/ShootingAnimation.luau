@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SeatShooting = require(ReplicatedStorage.Shared.SeatShooting)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Rig = require(script.Parent.Rig)
+local ScopeController = require(script.Parent.ScopeController)
 local ShotEffects = require(script.Parent.ShotEffects)
 
 local ShootingAnimation = {}
@@ -57,6 +58,8 @@ type Gun = {
 	out: number,
 	shotAt: number,
 	target: Vector3?,
+	-- how far it's up because they're aiming down it, 0 to 1
+	aimed: number,
 	-- when the gun last started coming up, and this shot's random sideways roll
 	raisedAt: number,
 	roll: number,
@@ -202,6 +205,7 @@ local function gunOf(character: Model): Gun?
 		shotAt = -math.huge,
 		target = nil,
 		raisedAt = -math.huge,
+		aimed = 0,
 		roll = 0,
 		reloadAt = nil,
 		magDropped = false,
@@ -304,13 +308,16 @@ end
 -- What this character is turning to shoot at, if it just has.
 function ShootingAnimation.facing(character: Model): Vector3?
 	local gun = guns[character]
+	if gun and character == player.Character and ScopeController.aiming() then
+		return ScopeController.aim() or gun.target
+	end
 	return if gun and os.clock() - gun.shotAt < FACE_SECONDS then gun.target else nil
 end
 
 -- Whether the character is still up from a shot (leaning out, from a car).
 function ShootingAnimation.isShooting(character: Model): boolean
 	local gun = guns[character]
-	return gun ~= nil and os.clock() - gun.shotAt < AIM_SECONDS + AIM_OUT
+	return gun ~= nil and (gun.aimed > 0 or os.clock() - gun.shotAt < AIM_SECONDS + AIM_OUT)
 end
 
 -- Out of the window to shoot, turned to the target as a whole (the waist and arms do the rest on
@@ -533,14 +540,28 @@ local function updateGun(gun: Gun, owner: Player, dt: number)
 		end
 		return
 	end
+	-- held up for as long as they aim: at what's in the middle of their own view, or straight ahead of
+	-- anyone else (who turn to face it)
+	local aiming = held and (if owner == player then ScopeController.aiming() else owner:GetAttribute("Aiming") == true)
+	gun.aimed = math.clamp(gun.aimed + (if aiming then dt else -dt) / 0.14, 0, 1)
+	if aiming then
+		if owner == player then
+			gun.target = ScopeController.aim() or gun.target
+		elseif age > FACE_SECONDS then
+			gun.target = root.Position + root.CFrame.LookVector * 60
+		end
+	end
 	local long = not gun.weapon.Sidearm
 	if reload then
 		blend(gun, if gun.weapon.Shells then shellPose(reload) else along(RELOAD, if long then READY_LONG else READY, reload), out)
 		return
 	end
 	blend(gun, if long then READY_LONG else READY, out)
-	if age < AIM_SECONDS + AIM_OUT then
-		local up = math.clamp(0.45 + (now - gun.raisedAt) / AIM_IN, 0, 1) * (1 - smooth(math.clamp((age - AIM_SECONDS) / AIM_OUT, 0, 1)))
+	if gun.aimed > 0 or age < AIM_SECONDS + AIM_OUT then
+		local shot = if age < AIM_SECONDS + AIM_OUT
+			then math.clamp(0.45 + (now - gun.raisedAt) / AIM_IN, 0, 1) * (1 - smooth(math.clamp((age - AIM_SECONDS) / AIM_OUT, 0, 1)))
+			else 0
+		local up = math.max(shot, smooth(gun.aimed))
 		blend(gun, aimPose(gun, root, torso, age, seat ~= nil), up * out)
 		if seat and car then
 			local motor = gun.motors.Root

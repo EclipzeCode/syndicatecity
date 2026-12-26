@@ -220,13 +220,16 @@ return function(helpers)
 		check("and is three", rifle:GetAttribute("Ammo") == Config.Weapons.Rifle.MagazineSize - 3, rifle:GetAttribute("Ammo"))
 		Combat.debugScope(player, true)
 		check("it has no scope to look through", player:GetAttribute("Scoped") == nil)
+		check("but it can be aimed", player:GetAttribute("Aiming") == true)
 		humanoid:EquipTool(backpack.Marksman)
 		task.wait(0.3)
 		Combat.debugScope(player, true)
 		check("a marksman rifle has, and it gives them away", player:GetAttribute("Scoped") == true)
 		humanoid:UnequipTools()
 		task.wait(0.1)
-		check("until it's put away", player:GetAttribute("Scoped") == nil)
+		check("until it's put away", player:GetAttribute("Scoped") == nil and player:GetAttribute("Aiming") == nil)
+		Combat.debugScope(player, true)
+		check("there's no aiming empty hands", player:GetAttribute("Aiming") == nil)
 
 		-- car gadgets, somewhere they're allowed
 		local Gadgets, Vehicles = services.GadgetService, services.VehicleService

@@ -306,12 +306,14 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 		return false
 	end
 	direction = direction.Unit * weapon.Range
+	-- (aiming down it keeps shots closer together)
+	local loose = if player:GetAttribute("Aiming") then Config.Weapons.Aim.Spread else 1
 	if seat then
-		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude), rng)
+		direction = SeatShooting.scatter(direction, SeatShooting.spread(seat.AssemblyLinearVelocity.Magnitude) * loose, rng)
 	elseif weapon.Scoped and os.clock() - (scopedAt[player] or math.huge) < weapon.SteadySeconds then
 		direction = SeatShooting.scatter(direction, weapon.HipSpread, rng)
 	elseif round > 1 or weapon.Auto then
-		direction = SeatShooting.scatter(direction, weapon.Spread, rng)
+		direction = SeatShooting.scatter(direction, weapon.Spread * loose, rng)
 	end
 
 	local params = RaycastParams.new()
@@ -323,7 +325,7 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 	local cars: { [Model]: { damage: number, at: Vector3 } } = {}
 	local hits: Hits = {}
 	for i = 1, weapon.Pellets do
-		local way = if i == 1 then direction else SeatShooting.scatter(direction, weapon.Spread, rng)
+		local way = if i == 1 then direction else SeatShooting.scatter(direction, weapon.Spread * loose, rng)
 		local result = workspace:Raycast(origin, way, params)
 		local person, car = false, nil :: Model?
 		if result then
@@ -583,9 +585,14 @@ function CombatService.refill(player: Player)
 	CombatService.refreshGear(player)
 end
 
--- The player looks through their scope, or stops. Everyone sees the glint (the Scoped attribute).
+-- The player aims down their gun, or stops: everyone sees it held up (the Aiming attribute), and the
+-- glint if it's through a scope (Scoped).
 local function onScope(player: Player, on: unknown)
 	local _, weapon = Weapons.held(player.Character)
+	local aiming = on == true and weapon ~= nil and weapon.Kind == "gun" and not player:GetAttribute("Jailed")
+	if aiming ~= (player:GetAttribute("Aiming") == true) then
+		player:SetAttribute("Aiming", if aiming then true else nil)
+	end
 	local looking = on == true and weapon ~= nil and weapon.Scoped and not player:GetAttribute("Jailed")
 	if looking ~= (scopedAt[player] ~= nil) then
 		scopedAt[player] = if looking then os.clock() else nil

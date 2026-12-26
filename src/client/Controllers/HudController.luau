@@ -13,6 +13,7 @@ local SoundService = game:GetService("SoundService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -507,6 +508,17 @@ function HudController.init()
 	})
 	local ammoName = Theme.caption("Pistol", { Size = UDim2.new(1, -24, 0, 14), Position = UDim2.fromOffset(12, 8), Parent = ammo })
 	local ammoValue = Theme.label({ Font = F.Mono, TextSize = 18, Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 22), Parent = ammo })
+	-- the key that aims (ScopeController)
+	local aimKey = Theme.label({
+		Name = "AimKey",
+		TextSize = 12,
+		TextColor3 = C.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 25),
+		Size = UDim2.fromOffset(60, 18),
+		Parent = ammo,
+	})
 
 	local function refresh()
 		local heat = (player:GetAttribute("Heat") :: number?) or 0
@@ -544,6 +556,9 @@ function HudController.init()
 		if tool and weapon and weapon.Kind ~= "melee" then
 			ammo.Visible = true
 			ammoName.Text = string.upper(weapon.Name)
+			local input = UserInputService.PreferredInput
+			aimKey.Visible = weapon.Kind == "gun" and input ~= Enum.PreferredInput.Touch and player:GetAttribute("Reloading") ~= true
+			aimKey.Text = if input == Enum.PreferredInput.Gamepad then "LT · aim" else "Q · aim"
 			-- riding, the phone's open over its usual place: above the dashboard instead
 			local riding = SeatShooting.seatOf(player) ~= nil
 			ammo.AnchorPoint = Vector2.new(if riding then 0 else 1, 1)

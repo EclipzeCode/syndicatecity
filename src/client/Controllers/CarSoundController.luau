@@ -43,12 +43,12 @@ local SCREECH_SLIDE = 16
 -- big, so CrashSense then looks for what was hit. Other cars' velocities come over the network in
 -- steps, so theirs has to be bigger.
 local CRASH_WINDOW = 0.09
-local CRASH_DELTA_V = 40
-local CRASH_DELTA_V_OTHERS = 50
+local CRASH_DELTA_V = 70
+local CRASH_DELTA_V_OTHERS = 87
 -- the driver's own car also looks this far ahead, in seconds: long enough to make up for the time a
 -- sound takes to reach the speakers, too short to steer clear of anything
 local CRASH_AHEAD = 0.09
-local CRASH_CLOSING = 55
+local CRASH_CLOSING = 95
 -- a crash that turns out harder than its first frame gets louder for this long
 local CRASH_SWELL = 0.15
 local CRASH_COOLDOWN = 0.7

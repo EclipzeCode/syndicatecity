@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local ScopeController = require(script.Parent.ScopeController)
 
 local player = Players.LocalPlayer
 
@@ -21,10 +22,10 @@ local SPRINT = Config.Movement.SprintSpeed
 
 local sprintHeld = false
 
--- Holding something too heavy to run with.
+-- Holding something too heavy to run with, or aiming down it.
 local function weighedDown(): boolean
 	local _, weapon = Weapons.held(player.Character)
-	return weapon ~= nil and weapon.Heavy
+	return ScopeController.aiming() or (weapon ~= nil and weapon.Heavy)
 end
 
 local function apply()
@@ -93,6 +94,7 @@ end
 -- for how Shift is shared with it.
 function MovementController.init()
 	ContextActionService:BindAction("Sprint", onSprint, false, Enum.KeyCode.LeftShift, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL3)
+	ScopeController.onChanged(apply)
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)

@@ -1176,6 +1176,9 @@ local Config = {
 
 	-- (what each can do is in Shared/Weapons)
 	Weapons = {
+		-- Aiming down a gun (client: ScopeController), any of them: the view closes in to Fov, and shots
+		-- go off by only Spread of what they would. Nobody runs while they do it
+		Aim = { Fov = 46, Spread = 0.6 },
 		-- stops someone in their tracks, up close
 		Baton = { Damage = 18, FireInterval = 0.75, Range = 9, StunSeconds = 1.4, CarHits = 0 },
 		-- deadly close by, next to nothing at a distance: 7 pellets, full damage within Near
@@ -2215,7 +2218,7 @@ local Config = {
 		AbandonDistance = 260,
 		AbandonSeconds = 60,
 		UsedWindow = 10 * 60,
-		CrashSpeed = 35,
+		CrashSpeed = 61,
 		DamagedAt = 120,
 		-- witnesses: how far they can see what happens (with a clear line of sight), how long they
 		-- take to tell the police, and how long before the same witness reports the same player
