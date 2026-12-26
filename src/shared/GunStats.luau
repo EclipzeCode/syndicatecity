@@ -15,6 +15,7 @@ local FEET_PER_STUD = Config.Vehicles.MphPerStud * 5280 / 3600
 -- the figure that rates 1, and the one that rates 5
 local SCALE: { [string]: { number } } = {
 	damage = { 5, 55 },
+	dps = { 28, 75 },
 	rate = { 30, 420 },
 	range = { 40, 480 },
 	magazine = { 2, 24 },
@@ -33,7 +34,12 @@ function GunStats.perMinute(weapon: Weapons.Def): number
 	return math.floor(60 / weapon.FireInterval * weapon.Burst + 0.5)
 end
 
--- The same as it's shown: to a tenth of a round, "13 per sec" or "1.8 per sec".
+-- What it does in a second up close, if every round (or pellet) hits: reloading aside, like the rate.
+function GunStats.dps(weapon: Weapons.Def): number
+	return math.floor(weapon.Damage * weapon.Pellets * weapon.Burst / weapon.FireInterval + 0.5)
+end
+
+-- The rate as it's shown: to a tenth of a round, "13 per sec" or "1.8 per sec".
 local function perSecond(weapon: Weapons.Def): string
 	return `{math.floor(weapon.Burst / weapon.FireInterval * 10 + 0.5) / 10} per sec`
 end
@@ -51,6 +57,7 @@ function GunStats.of(id: string): { VehicleStats.Stat }
 	local once = weapon.Damage * weapon.Pellets * weapon.Burst
 	add("damage", "Damage", once, if weapon.Pellets > 1 then `{once} up close` elseif weapon.Burst > 1 then `{weapon.Burst} x {weapon.Damage}` else `{once} a shot`)
 	add("rate", "Fire rate", GunStats.perMinute(weapon), perSecond(weapon))
+	add("dps", "DPS", GunStats.dps(weapon), tostring(GunStats.dps(weapon)))
 	-- (one that loses its bite on the way counts from halfway through losing it)
 	local reach = (weapon.Near + weapon.Range) / 2
 	add("range", "Range", reach, `{math.floor(reach * FEET_PER_STUD / 10 + 0.5) * 10} ft`)

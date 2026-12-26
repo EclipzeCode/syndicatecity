@@ -1249,7 +1249,7 @@ local function buildPanel()
 	local stats: Frame = Theme.new("Frame", { Name = "Stats", BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 186), Position = UDim2.fromOffset(0, 110), Parent = panel }, { Theme.corner(12), Theme.padding(12, 9) })
 	statsPane = stats
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, VerticalFlex = Enum.UIFlexAlignment.SpaceBetween, Parent = stats })
-	for i = 1, 6 do
+	for i = 1, 7 do
 		local frame = Theme.new("Frame", { Name = `Stat{i}`, LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = stats })
 		local name = Theme.label({ TextSize = 15, Size = UDim2.fromOffset(104, 24), Parent = frame })
 		local segments = {}

@@ -70,11 +70,11 @@ return function(helpers)
 
 		for _, id in guns do
 			local stats = GunStats.of(id)
-			local fine = #stats == 6
+			local fine = #stats == 7
 			for _, stat in stats do
 				fine = fine and stat.bars >= 1 and stat.bars <= 5 and stat.bars % 1 == 0 and stat.text ~= ""
 			end
-			check(`{id} has six stats, each out of five`, fine)
+			check(`{id} has seven stats, each out of five`, fine)
 		end
 		local function bars(id: string, stat: string): number
 			for _, s in GunStats.of(id) do
@@ -86,6 +86,8 @@ return function(helpers)
 		end
 		check("the bars say what each is good at", bars("Marksman", "range") == 5 and bars("DoubleBarrel", "range") == 1 and bars("Smg", "rate") == 5 and bars("Marksman", "damage") > bars("Pistol", "damage"))
 		check("a scoped rifle's accurate and a shotgun isn't", bars("Marksman", "steady") >= 4 and bars("DoubleBarrel", "steady") <= 2, `{bars("Marksman", "steady")} {bars("DoubleBarrel", "steady")}`)
+
+		check("DPS is the damage times the fire rate", GunStats.dps(Weapons.get("Smg")) == 69 and GunStats.dps(Weapons.get("Pistol")) == 50 and GunStats.dps(Weapons.get("Rifle")) == 53, GunStats.dps(Weapons.get("Smg")))
 
 		-- finishes
 		for _, id in guns do

@@ -1261,7 +1261,7 @@ local Config = {
 		-- fires for as long as it's held (Auto), every round off by up to Spread degrees. The only one
 		-- besides the pistol that can be used from a passenger seat (Seat)
 		Smg = {
-			Damage = 7,
+			Damage = 9,
 			Auto = true,
 			Spread = 2.6,
 			Near = 45,

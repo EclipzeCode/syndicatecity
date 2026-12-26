@@ -126,16 +126,18 @@ In `src/shared/Looks.luau` (paint: BodyShop.PaintPrice).
 
 ## Slackwater: Dead Reckoning Arms (dirty)
 
-| Gun | Price | Rank | Fire rate |
-|---|---|---|---|
-| Pistol | Free, everyone has one | | 3.3 per sec |
-| Revolver | $8,000 | Runner | 1.6 per sec |
-| Shotgun | $13,000 | Hauler | 1.1 per sec |
-| Double-barrel | $18,000 | Hauler | 2.5 per sec |
-| Lever-action | $25,000 | Hauler | 1.2 per sec |
-| Burst rifle | $28,000 | Captain | 4.8 per sec |
-| Compact SMG | $30,000 | Captain | 7.7 per sec |
-| Marksman rifle | $60,000 | Kingpin | 0.6 per sec |
+| Gun | Price | Rank | Fire rate | DPS |
+|---|---|---|---|---|
+| Pistol | Free, everyone has one | | 3.3 per sec | 50 |
+| Revolver | $8,000 | Runner | 1.6 per sec | 48 |
+| Shotgun | $13,000 | Hauler | 1.1 per sec | 59 |
+| Double-barrel | $18,000 | Hauler | 2.5 per sec | 113 |
+| Lever-action | $25,000 | Hauler | 1.2 per sec | 40 |
+| Burst rifle | $28,000 | Captain | 4.8 per sec | 53 |
+| Compact SMG | $30,000 | Captain | 7.7 per sec | 69 |
+| Marksman rifle | $60,000 | Kingpin | 0.6 per sec | 31 |
+
+DPS is damage times fire rate, up close with every shot landing and reloading left out. The double-barrel's lasts two shots.
 
 A finish is bought once and goes on every gun.
 
