@@ -1,7 +1,9 @@
 --!strict
 -- Where a vehicle can fill up: anywhere inside a zone, without leaving the wheel (server:
 -- VehicleService.fill; client: FuelController draws the glowing border and offers it). Cars have the
--- three gas stations' whole forecourts, planes both airfields' lots, boats both moorings. Pure.
+-- gas stations' whole forecourts, planes both airfields' lots, boats both moorings. Pure.
+
+local Config = require(script.Parent.Config)
 
 local FuelZones = {}
 
@@ -18,6 +20,9 @@ FuelZones.List = {
 	{ name = "South Strip", kind = "car", at = Vector3.new(-330, 0.4, 238), half = Vector2.new(43, 28) },
 	{ name = "Highway Rest Stop", kind = "car", at = Vector3.new(-1950, 0.4, 584), half = Vector2.new(42, 28) },
 	{ name = "Pinehaven", kind = "car", at = Vector3.new(-2497, 1.4, 166), half = Vector2.new(38, 23) },
+	{ name = "Joule Junction", kind = "car", at = Vector3.new(-2405, 0.4, 1586), half = Vector2.new(42, 28) },
+	{ name = "Docks Road", kind = "car", at = Vector3.new(3115, 0.4, 312), half = Vector2.new(42, 28) },
+	{ name = "Slackwater", kind = "car", at = Vector3.new(3030, 0.4, 1444), half = Vector2.new(42, 28) },
 	{ name = "Westwind Airfield", kind = "plane", at = Vector3.new(-2986, 0.5, 803), half = Vector2.new(30, 24) },
 	{ name = "Old Airstrip", kind = "plane", at = Vector3.new(2242, 0.5, 1415), half = Vector2.new(30, 24) },
 	{ name = "Harbor Moorings", kind = "boat", at = Vector3.new(3512, -8, -332), half = Vector2.new(24, 28) },
@@ -27,6 +32,12 @@ FuelZones.List = {
 
 function FuelZones.kindOf(vehicleType: string?): string
 	return if vehicleType == "Boat" then "boat" elseif vehicleType == "Plane" then "plane" else "car"
+end
+
+-- What this vehicle pays for each percent of its tank.
+function FuelZones.priceOf(vehicleType: string?): number
+	local fuel = Config.Vehicles.Fuel
+	return (fuel.Prices :: any)[vehicleType or ""] or fuel.PricePerPercent
 end
 
 -- How far outside a zone a place is, along the ground (0 inside it).

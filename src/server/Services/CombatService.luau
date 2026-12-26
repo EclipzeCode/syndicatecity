@@ -40,6 +40,8 @@ local knockoutHandler: ((player: Player) -> boolean)? = nil
 local extraKnockoutHandlers: { (player: Player) -> boolean } = {}
 -- every car a player's shot hits (hit squads: RetaliationService)
 local carHitListeners: { (car: Model, shooter: Player) -> () } = {}
+-- every shot that hits the police helicopter, and how many hits it counts as
+local craftHitListeners: { (craft: Model, shooter: Player, hits: number) -> () } = {}
 
 -- who shares the heat from a player's gunfire, if anyone (PartnerService)
 local heatMate: ((player: Player) -> { Player })? = nil
@@ -74,12 +76,13 @@ local swungEvent = Remotes.event("Swung")
 local hitLanded = Remotes.event("HitLanded")
 
 -- What one shot did to each thing it hit, for whoever fired it: numbers and a mark (TargetController).
-type Hit = { at: Vector3, amount: number, down: boolean, kind: string }
+-- (`head`: any of it was to the head)
+type Hit = { at: Vector3, amount: number, down: boolean, kind: string, head: boolean? }
 type Hits = { [Model]: Hit }
 
 local function tell(player: Player, hits: Hits)
 	for model, hit in hits do
-		hitLanded:FireClient(player, model, hit.at, hit.amount, hit.down, hit.kind)
+		hitLanded:FireClient(player, model, hit.at, hit.amount, hit.down, hit.kind, hit.head)
 	end
 end
 
@@ -154,11 +157,12 @@ local function isNearPolice(position: Vector3): boolean
 	return false
 end
 
--- The car a part belongs to, if any (cars carry a VehicleType attribute on their model).
+-- The car a part belongs to, if any (cars carry a VehicleType attribute on their model), or the
+-- police helicopter (a Craft one: HelicopterService).
 local function vehicleOf(instance: Instance): Model?
 	local model = instance:FindFirstAncestorOfClass("Model")
 	while model do
-		if model:GetAttribute("VehicleType") then
+		if model:GetAttribute("VehicleType") or model:GetAttribute("Craft") then
 			return model
 		end
 		model = model:FindFirstAncestorOfClass("Model")
@@ -184,7 +188,7 @@ end
 
 -- What a shot (or a swing) did to `instance`: whoever it belongs to is hurt, if the rules allow it.
 -- Returns whether it hit somebody, and the car it hit. `at` is where, for `hits`.
-local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, damage: number, at: Vector3, hits: Hits): (boolean, Model?)
+local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, damage: number, at: Vector3, hits: Hits, head: boolean?): (boolean, Model?)
 	local model = instance:FindFirstAncestorOfClass("Model")
 	local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 	if model and humanoid then
@@ -204,6 +208,7 @@ local function strike(player: Player, weapon: Weapons.Def, instance: BasePart, d
 		local hit = hits[model] or { at = at, amount = 0, down = false, kind = "person" }
 		hit.amount += before - math.max(0, humanoid.Health)
 		hit.down = humanoid.Health <= 0
+		hit.head = hit.head or head
 		hits[model] = hit
 		return true, nil
 	end
@@ -213,6 +218,15 @@ end
 -- One shot's effect on a car, however many pellets of it hit.
 local function wearCar(player: Player, weapon: Weapons.Def, car: Model, damage: number, first: boolean)
 	if weapon.CarHits <= 0 then
+		return
+	end
+	if car:GetAttribute("Craft") then
+		if first then
+			addHeat(player, PISTOL.HeatForHittingCop)
+		end
+		for _, listener in craftHitListeners do
+			listener(car, player, weapon.CarHits)
+		end
 		return
 	end
 	-- (a burst counts once with the police and the syndicates)
@@ -340,7 +354,8 @@ local function discharge(player: Player, weapon: Weapons.Def, state: GunState, c
 				hit.down = hit.down or down
 				hits[target] = hit
 			else
-				person, car = strike(player, weapon, result.Instance, damage, result.Position, hits)
+				local head = Weapons.isHead(result.Instance, result.Position)
+				person, car = strike(player, weapon, result.Instance, if head then damage * weapon.Head else damage, result.Position, hits, head)
 			end
 			if car then
 				local on = cars[car] or { damage = 0, at = result.Position }
@@ -506,6 +521,11 @@ end
 -- hit (nil for a miss).
 function CombatService.onShot(listener: (player: Player, origin: Vector3, result: RaycastResult?) -> ())
 	table.insert(shotListeners, listener)
+end
+
+-- Runs `listener` for every shot that hits the police helicopter.
+function CombatService.onCraftHit(listener: (craft: Model, shooter: Player, hits: number) -> ())
+	table.insert(craftHitListeners, listener)
 end
 
 function CombatService.onCopHit(listener: (car: Model, shooter: Player) -> ())

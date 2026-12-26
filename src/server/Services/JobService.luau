@@ -1657,6 +1657,11 @@ local function unitsOf(contract: Contract): number
 	return math.max(1, contract.units or 1)
 end
 
+-- What the fence gives for one unit kept off this job: a share of what it pays.
+local function unitWorth(contract: Contract): number
+	return Goods.skimWorth(JobService.worth(contract), unitsOf(contract))
+end
+
 -- How many times the player has skimmed from this syndicate lately (caught or not).
 local function recentSkims(player: Player, syndicateId: string?): number
 	local data = PlayerDataService.get(player)
@@ -1698,7 +1703,7 @@ local function onDropoff(who: Player, part: BasePart, viaImpostor: boolean?)
 		-- (keeping some back is for the one whose job it is)
 		minHanded = if standIn then units else math.min(Config.Skim.MinHanded, units),
 		owner = if standIn then player.DisplayName else nil,
-		unitOffer = if good then Goods.offer(good, if hot then "hot" else "clean", 0) else 0,
+		unitOffer = if good then unitWorth(contract) else 0,
 		hot = hot,
 		line = pick(if impostor
 			then ContactLines.Collector.impostorOpen
@@ -1770,7 +1775,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		-- the player's)
 		local good = Goods.forCargo(contract.cargo)
 		if kept > 0 and good then
-			GoodsService.add(player, Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean"), kept)
+			GoodsService.add(player, Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean", unitWorth(contract)), kept)
 		end
 		holder:SetAttribute("HasCargo", false)
 		Analytics.event(who, "ImpostorHandover", handed, { contract.syndicateId or "", contract.tier or "" })
@@ -1837,14 +1842,14 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 	local data = PlayerDataService.get(player)
 	if kept > 0 then
 		if good then
-			GoodsService.add(player, Goods.key(good.id, if hot then "hot" else "clean"), kept)
+			GoodsService.add(player, Goods.key(good.id, if hot then "hot" else "clean", unitWorth(contract)), kept)
 		end
 		if data and contract.syndicateId then
 			local grudge = data.grudges[contract.syndicateId] or Skim.newGrudge()
 			data.grudges[contract.syndicateId] = Skim.record(grudge, {
 				at = os.time(),
 				units = kept,
-				value = (if good then good.value else 0) * kept,
+				value = (if good then unitWorth(contract) else 0) * kept,
 				caught = noticed,
 			})
 		end
@@ -1891,6 +1896,12 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 				run.trait or "plain",
 				JobKinds.of(contract.kind).Id,
 			})
+		end
+		-- what their rank adds, on the same terms (Config.Progression.PayBonus)
+		local rankPaid = 0
+		if not noticed and not contract.heist and not contract.starter and not runsPaused and not (secret.scam and terms ~= "items") then
+			rankPaid = math.round(pay * ProgressionService.payBonus(player) / 10) * 10
+			amount += rankPaid
 		end
 		-- what a surprise on the way was worth (on the same terms as the bonuses)
 		local surprisePaid = if not noticed and not (secret.scam and terms ~= "items") then job.extra or 0 else 0
@@ -1979,7 +1990,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 		end
 		-- the syndicate's grudge climbs, and its rivals hear about it (RetaliationService)
 		if noticed and contract.syndicateId then
-			RetaliationService.caught(player, contract.syndicateId, kept / units, (if good then good.value else 0) * kept)
+			RetaliationService.caught(player, contract.syndicateId, kept / units, (if good then unitWorth(contract) else 0) * kept)
 		end
 		if kept > 0 then
 			Analytics.event(player, "skim", kept, { contract.syndicateId or "", if noticed then "caught" else "unnoticed", contract.tier or "" })
@@ -2026,6 +2037,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 			cargoLost = if cargoLost > 0 then cargoLost else nil,
 			streakAdded = if streakAdded > 0 then streakAdded else nil,
 			surprisePaid = if surprisePaid > 0 then surprisePaid else nil,
+			rankPaid = if rankPaid > 0 then rankPaid else nil,
 			talkPaid = if talkPaid > 0 then talkPaid else nil,
 			partnerBonus = if partnerBonus > 0 then partnerBonus else nil,
 			finishedBy = if job.owner then holder.DisplayName else nil,

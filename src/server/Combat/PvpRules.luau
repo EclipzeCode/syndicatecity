@@ -68,9 +68,22 @@ function PvpRules.canHurt(attacker: Side, victim: Side, allies: boolean): (boole
 	return true, nil
 end
 
--- Whether a knockout pays: not for picking on someone well below, nor the same person again and again.
-function PvpRules.pays(attackerRank: number, victimRank: number, secondsSinceLast: number): boolean
-	return attackerRank - victimRank < Config.Pvp.RankGap and secondsSinceLast >= Config.Pvp.RepeatSeconds
+-- Whether a knockout pays: not for picking on someone well below, nor for the same person more than a
+-- few times a day (`paidToday`: how often they have already).
+function PvpRules.pays(attackerRank: number, victimRank: number, paidToday: number): boolean
+	return attackerRank - victimRank < Config.Pvp.RankGap and paidToday < Config.Pvp.PaysPerDay
+end
+
+-- Counts a paid knockout of `victimId` on `day` (days since 1970) in the attacker's save.
+export type Paid = { day: number, counts: { [string]: number } }
+function PvpRules.paidToday(paid: Paid, victimId: number, day: number): number
+	return if paid.day == day then paid.counts[tostring(victimId)] or 0 else 0
+end
+function PvpRules.countPaid(paid: Paid, victimId: number, day: number)
+	if paid.day ~= day then
+		paid.day, paid.counts = day, {}
+	end
+	paid.counts[tostring(victimId)] = (paid.counts[tostring(victimId)] or 0) + 1
 end
 
 -- The price on someone's head after they've done it again (0: there wasn't one).
@@ -99,9 +112,12 @@ function PvpRules.settled(scores: { holder: number, rival: number }, timeUp: boo
 	return nil
 end
 
--- What a knockout takes from the dirty cash someone's carrying.
-function PvpRules.taken(dirtyCash: number): number
-	return math.floor(math.clamp(dirtyCash * Config.Pvp.CashShare, 0, Config.Pvp.CashMax))
+-- What a knockout pays someone of this rank: what's taken from the dirty cash the other was carrying,
+-- and what their Bounty (net worth) adds, no more than the rank's allowed in all.
+function PvpRules.knockout(rankId: string, dirtyCash: number, bounty: number): (number, number)
+	local most = (Config.Pvp.KnockoutMax :: any)[rankId] or Config.Pvp.KnockoutMax.courier
+	local taken = math.floor(math.clamp(dirtyCash * Config.Pvp.CashShare, 0, most))
+	return taken, math.floor(math.clamp(bounty * Config.Pvp.BountyShare, 0, most - taken))
 end
 
 -- What's left to get through once a vest has taken its part: the damage, and the vest.

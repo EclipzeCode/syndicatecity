@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FuelZones = require(ReplicatedStorage.Shared.FuelZones)
 local CarFactory = require(script.Parent.Parent.Vehicles.CarFactory)
 
 local WorldService = {}
@@ -128,6 +129,8 @@ function WorldService.publishPlaces(): number
 	end
 	for i, middle in cluster(pumps, 90) do
 		local town = townName(middle)
+		local zone, gap = FuelZones.nearest("car", middle)
+		town = if zone and gap < 40 then zone.name else town
 		add(nearbyPointName(middle, 160) or (if town then `{town} Gas` else `Gas pumps {i}`), "gas", middle)
 	end
 	for _, p in tagged(T.Bank) do

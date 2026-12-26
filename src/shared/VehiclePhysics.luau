@@ -283,6 +283,9 @@ function VehiclePhysics.partsOn(car: Model): { any }
 	if car:GetAttribute("Aero") == true then
 		table.insert(list, PARTS.aero)
 	end
+	if car:GetAttribute("Tank") == true then
+		table.insert(list, PARTS.tank)
+	end
 	return list
 end
 

@@ -4,8 +4,9 @@
 -- Runners, away from safe places. This gathers the facts, does the damage CombatService asks about,
 -- and settles knockouts:
 --
---   money    a small share of the dirty cash they carried goes to whoever did it (never the bank,
---            cars or gear), unless it was someone well below them or the same person again
+--   money    a share of the dirty cash they carried goes to whoever did it (never the bank, cars or
+--            gear), and a share of their Bounty on top, up to a limit for the winner's rank. Not for
+--            someone well below them, or the same person more than a few times a day
 --   cargo    a high-risk load is dropped where they fell, for anyone to take (JobService: takeCargo)
 --   waking   nobody can touch them for a while
 --
@@ -24,6 +25,7 @@ local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Analytics = require(script.Parent.Parent.Analytics)
 local PvpRules = require(script.Parent.Parent.Combat.PvpRules)
+local BountyService = require(script.Parent.BountyService)
 local CombatService = require(script.Parent.CombatService)
 local EconomyService = require(script.Parent.EconomyService)
 local HeatService = require(script.Parent.HeatService)
@@ -47,8 +49,6 @@ local notice = Remotes.event("Notice")
 local attackerUntil: { [Player]: number } = {}
 local protectedUntil: { [Player]: number } = {}
 local lastBlocked: { [Player]: number } = {}
--- who last knocked out whom, for repeats: attacker's id -> victim's id -> when
-local knockouts: { [number]: { [number]: number } } = {}
 -- who dealt the blow that put each player down
 local downedBy: { [Player]: Player } = {}
 local cars: { [Model]: { hits: number, lastHit: number, stalledUntil: number? } } = {}
@@ -67,6 +67,11 @@ export type Ground = {
 local grounds: { Ground } = {}
 -- told about every knockout: (attacker, victim, how much was taken, whether it paid)
 local downListeners: { (Player, Player, number, boolean) -> () } = {}
+
+local function money(n: number): string
+	local text = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return "$" .. (string.gsub(text, "^,", ""))
+end
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
@@ -256,35 +261,37 @@ local function onDown(victim: Player): boolean
 	if not attacker or attacker.Parent ~= Players then
 		return false
 	end
-	local mine = knockouts[attacker.UserId] or {}
-	knockouts[attacker.UserId] = mine
-	local now = os.clock()
-	local since = now - (mine[victim.UserId] or -math.huge)
-	mine[victim.UserId] = now
-	local pays = PvpRules.pays(rankOf(attacker), rankOf(victim), since)
-	local took = 0
-	if pays then
-		took = EconomyService.take(victim, "dirty", PvpRules.taken(EconomyService.balance(victim, "dirty")), "knockout")
-		if took > 0 then
-			EconomyService.grant(attacker, "dirty", took, "knockout")
+	local data, theirs = PlayerDataService.get(attacker), PlayerDataService.get(victim)
+	local today = os.time() // 86400
+	local before = if data then PvpRules.paidToday(data.pvpPaid, victim.UserId, today) else math.huge
+	local pays = PvpRules.pays(rankOf(attacker), rankOf(victim), before)
+	local took, bounty = 0, 0
+	if pays and data then
+		took, bounty = PvpRules.knockout(ProgressionService.rank(attacker).Id, EconomyService.balance(victim, "dirty"), if theirs then BountyService.netWorth(theirs) else 0)
+		took = EconomyService.take(victim, "dirty", took, "knockout")
+		if took + bounty > 0 then
+			EconomyService.grant(attacker, "dirty", took + bounty, "knockout")
+			PvpRules.countPaid(data.pvpPaid, victim.UserId, today)
 		end
 	end
-	local lost = if took > 0 then ` and took ${took}` else ""
+	local won = took + bounty
+	local lost = if took > 0 then ` and took {money(took)}` else ""
+	local left = CFG.PaysPerDay - before - 1
 	notice:FireClient(victim, "ko", `Knocked out! {attacker.DisplayName} got you{lost}. You'll wake up at the motel.`)
-	notice:FireClient(attacker, "pvpWin", if took > 0
-		then `You knocked out {victim.DisplayName} and took ${took}.`
-		elseif not pays and since < CFG.RepeatSeconds then `You knocked out {victim.DisplayName} again. There's nothing left to take.`
+	notice:FireClient(attacker, "pvpWin", if won > 0
+		then `You knocked out {victim.DisplayName}: +{money(won)}{if bounty > 0 then ` ({money(bounty)} for their bounty)` else ""}. {if left > 0 then `They'll pay {left} more {if left == 1 then "time" else "times"} today.` else "That's all they'll pay today."}`
+		elseif not pays and before >= CFG.PaysPerDay then `You knocked out {victim.DisplayName}. They've paid you {CFG.PaysPerDay} times today, so nothing more until tomorrow.`
 		elseif not pays then `You knocked out {victim.DisplayName}. Picking on a small-timer pays nothing.`
 		else `You knocked out {victim.DisplayName}. They had nothing on them.`)
-	Analytics.event(attacker, "PlayerKnockout", took, { ProgressionService.rank(attacker).Id, ProgressionService.rank(victim).Id })
+	Analytics.event(attacker, "PlayerKnockout", won, { ProgressionService.rank(attacker).Id, ProgressionService.rank(victim).Id })
 	for _, listener in downListeners do
-		task.spawn(listener, attacker, victim, took, pays)
+		task.spawn(listener, attacker, victim, won, pays)
 	end
 	return true
 end
 
--- Runs `listener` for every player knocked out by another: who did it, to whom, what they took, and
--- whether it was a fair fight (not somebody well below them, or the same person again).
+-- Runs `listener` for every player knocked out by another: who did it, to whom, what they made, and
+-- whether it was a fair fight (not somebody well below them, or the same person all day).
 function PvpService.onKnockout(listener: (attacker: Player, victim: Player, took: number, fair: boolean) -> ())
 	table.insert(downListeners, listener)
 end
@@ -619,7 +626,6 @@ function PvpService.init()
 		protectedUntil[player] = nil
 		lastBlocked[player] = nil
 		downedBy[player] = nil
-		knockouts[player.UserId] = nil
 	end)
 	task.spawn(function()
 		while true do
@@ -639,7 +645,10 @@ end
 function PvpService.debugReset(player: Player)
 	protectedUntil[player] = nil
 	attackerUntil[player] = nil
-	knockouts[player.UserId] = nil
+	local data = PlayerDataService.get(player)
+	if data then
+		data.pvpPaid = { day = 0, counts = {} }
+	end
 	setVest(player, 0)
 end
 

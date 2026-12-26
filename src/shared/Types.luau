@@ -148,6 +148,8 @@ export type ContractDetails = {
 	streakAdded: number?,
 	-- with "delivered": extra pay for a surprise on the way (already in `paid`)
 	surprisePaid: number?,
+	-- with "delivered": what the player's rank added (already in `paid`)
+	rankPaid: number?,
 	-- a heist's Talker did the handover: the buyer's extra
 	talkPaid: number?,
 	-- with "failed": the rival syndicate that took the cargo

@@ -353,6 +353,7 @@ local function fitParts(player: Player, car: Model, vehicleType: string)
 		car:SetAttribute(slot, on)
 	end
 	car:SetAttribute("Brakes", if DealershipService.hasMod(player, vehicleType, "brakes") then true else nil)
+	car:SetAttribute("Tank", if DealershipService.hasMod(player, vehicleType, "tank") then true else nil)
 	-- v0.10 a supercar's engine tune and aero kit (whose wing shows)
 	car:SetAttribute("Tune", if DealershipService.hasMod(player, vehicleType, "tune") then true else nil)
 	local aero = DealershipService.hasMod(player, vehicleType, "aero")
@@ -764,8 +765,8 @@ local function burnFuel(car: Model, chassis: BasePart)
 end
 
 -- Dirty cash first, then clean.
-local function payForFuel(player: Player, percent: number)
-	local cost = percent * FUEL.PricePerPercent
+local function payForFuel(player: Player, percent: number, price: number)
+	local cost = percent * price
 	local fromDirty = math.min(cost, EconomyService.balance(player, "dirty"))
 	if fromDirty > 0 then
 		EconomyService.spend(player, "dirty", fromDirty, "fuel")
@@ -776,8 +777,8 @@ local function payForFuel(player: Player, percent: number)
 end
 
 -- Fills the player's car at `pump` with as much as they can pay for (dirty cash first, then
--- clean). Returns ok and the percent added, or false and why not.
-function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number | string)
+-- clean). Returns ok, the percent added and what it came to, or false and why not.
+function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number | string, number?)
 	if #VehicleService.getPlayerVehicles(player) == 0 then
 		return false, "You don't have a car here"
 	end
@@ -792,14 +793,15 @@ function VehicleService.refuel(player: Player, pump: BasePart): (boolean, number
 	end
 	local dirty = EconomyService.balance(player, "dirty")
 	local clean = EconomyService.balance(player, "clean")
-	local affordable = math.floor((dirty + clean) / FUEL.PricePerPercent)
+	local price = FuelZones.priceOf(car:GetAttribute("VehicleType") :: string?)
+	local affordable = math.floor((dirty + clean) / price)
 	local amount = math.min(wanted, affordable)
 	if amount < 1 then
 		return false, "You can't pay for any fuel"
 	end
-	payForFuel(player, amount)
+	payForFuel(player, amount, price)
 	setFuel(car, fuel + amount)
-	return true, amount
+	return true, amount, amount * price
 end
 
 -- Filling up from the driver's seat, anywhere in a fuel zone (Shared/FuelZones): the tank rises over a
@@ -821,13 +823,14 @@ local function slowEnough(car: Model): boolean
 end
 
 -- Starts it (or stops it, if it's under way). Returns whether it started, or false and why not.
--- `done` hears how much went in, and what stopped it.
-function VehicleService.fill(player: Player, done: ((number, string) -> ())?): (boolean, string?)
+-- `done` hears how much went in, what stopped it, and the price of a percent.
+function VehicleService.fill(player: Player, done: ((number, string, number) -> ())?): (boolean, string?)
 	if filling[player] then
 		filling[player] = nil
 		return false, nil
 	end
 	local car, zone = VehicleService.fillZone(player)
+	local price = FuelZones.priceOf(if car then car:GetAttribute("VehicleType") :: string? else nil)
 	if not car then
 		return false, nil
 	elseif not zone then
@@ -838,7 +841,7 @@ function VehicleService.fill(player: Player, done: ((number, string) -> ())?): (
 		return false, "Slow down to fill up"
 	elseif VehicleService.getFuel(car) > 99 then
 		return false, "The tank is full"
-	elseif EconomyService.balance(player, "dirty") + EconomyService.balance(player, "clean") < FUEL.PricePerPercent then
+	elseif EconomyService.balance(player, "dirty") + EconomyService.balance(player, "clean") < price then
 		return false, "You can't pay for any fuel"
 	end
 	filling[player] = true
@@ -862,13 +865,13 @@ function VehicleService.fill(player: Player, done: ((number, string) -> ())?): (
 			-- (whole percents are paid for as they come up)
 			local due = math.floor(owed + add + 0.001)
 			local money = EconomyService.balance(player, "dirty") + EconomyService.balance(player, "clean")
-			local affordable = math.floor(money / FUEL.PricePerPercent)
+			local affordable = math.floor(money / price)
 			if due > affordable then
 				add, due = math.max(0, affordable - owed), affordable
 				why = "broke"
 			end
 			if due > 0 then
-				payForFuel(player, due)
+				payForFuel(player, due, price)
 			end
 			owed = owed + add - due
 			total += add
@@ -882,7 +885,7 @@ function VehicleService.fill(player: Player, done: ((number, string) -> ())?): (
 			car:SetAttribute("Filling", nil)
 		end
 		if done and player.Parent then
-			done(math.floor(total + 0.5), why)
+			done(math.floor(total + 0.5), why, price)
 		end
 	end)
 	return true, nil
@@ -891,16 +894,16 @@ end
 local function setupPump(pump: BasePart)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Refuel"
-	prompt.ObjectText = `Fuel · ${FUEL.PricePerPercent} a percent`
+	prompt.ObjectText = "Fuel"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0.6
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = pump
 	prompt.Triggered:Connect(function(player)
-		local ok, result = VehicleService.refuel(player, pump)
+		local ok, result, cost = VehicleService.refuel(player, pump)
 		if ok then
-			notice:FireClient(player, "fuel", `+{result}% fuel for ${(result :: number) * FUEL.PricePerPercent}.`)
+			notice:FireClient(player, "fuel", `+{result}% fuel for ${cost or 0}.`)
 		else
 			notice:FireClient(player, "info", result :: string)
 		end
@@ -1245,11 +1248,11 @@ function VehicleService.init()
 		VehicleService.boost(player)
 	end)
 	Remotes.event("FillUp").OnServerEvent:Connect(function(player)
-		local ok, why = VehicleService.fill(player, function(percent, ended)
+		local ok, why = VehicleService.fill(player, function(percent, ended, price)
 			if percent < 1 then
 				return
 			end
-			local line = `+{percent}% fuel for ${percent * FUEL.PricePerPercent}.`
+			local line = `+{percent}% fuel for ${percent * price}.`
 			notice:FireClient(player, "fuel", if ended == "broke" then line .. " That's all you can pay for." else line)
 		end)
 		if not ok and why then

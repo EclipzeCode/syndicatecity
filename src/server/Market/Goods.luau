@@ -8,6 +8,8 @@
 --                floor (HeatService)
 --   "<id>:fake"  a scam's payment. It looks clean until the fence appraises it, and is worth next
 --                to nothing
+-- Units skimmed off a job (Config.Skim) are worth a share of what it paid, so their keys end in it:
+--   "<id>@<worth>", "<id>:hot@<worth>"   what the fence gives for one before its price drops
 -- The black market never sells goods, and the player never sees which units are fake.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -83,12 +85,26 @@ function Goods.get(id: unknown): Good?
 	return if typeof(id) == "string" then byId[id] else nil
 end
 
-function Goods.key(id: string, variant: Variant): string
-	return if variant == "clean" then id else `{id}:{variant}`
+function Goods.key(id: string, variant: Variant, worth: number?): string
+	return (if variant == "clean" then id else `{id}:{variant}`) .. (if worth then `@{worth}` else "")
 end
 
--- The good and variant a save key stands for, or nil for a key that isn't goods.
-function Goods.parse(key: string): (Good?, Variant)
+-- What the fence gives for one of `units` skimmed off a job that pays `pay`: Premium times its share.
+-- Rounded, so units from much the same job go together.
+function Goods.skimWorth(pay: number, units: number): number
+	local each = pay / math.max(1, units) * Config.Skim.Premium
+	local step = if each < 1000 then 10 elseif each < 10_000 then 50 else 250
+	return math.max(step, math.floor(each / step + 0.5) * step)
+end
+
+-- The good and variant a save key stands for (and what one's worth to the fence, if it says), or nil
+-- for a key that isn't goods.
+function Goods.parse(key: string): (Good?, Variant, number?)
+	local plain, worth = string.match(key, "^(.-)@(%d+)$")
+	if plain then
+		local good, variant = Goods.parse(plain)
+		return good, variant, tonumber(worth)
+	end
 	local id, variant = string.match(key, "^([%w_]+):(%a+)$")
 	if id and (variant == "hot" or variant == "fake") then
 		return byId[id], variant :: Variant
@@ -127,8 +143,11 @@ end
 
 -- What the fence pays for one unit: street value less the fence's cut, less again for hot goods
 -- (riskier to move) and for what's been sold to it lately (`drift`, 0..MaxDrift); fakes are
--- worth almost nothing.
-function Goods.offer(good: Good, variant: Variant, drift: number): number
+-- worth almost nothing. `worth`: from the key of skimmed units, which has all but the drift in it.
+function Goods.offer(good: Good, variant: Variant, drift: number, worth: number?): number
+	if worth then
+		return math.max(FENCE.RoundTo, math.floor(worth * (1 - math.clamp(drift, 0, FENCE.MaxDrift)) / FENCE.RoundTo + 0.5) * FENCE.RoundTo)
+	end
 	local scale = (1 - FENCE.Cut) * (1 - math.clamp(drift, 0, FENCE.MaxDrift))
 	if variant == "hot" then
 		scale *= FENCE.HotScale

@@ -17,32 +17,38 @@ To change something, just say it in chat. "Setting" is where the number lives: u
 | Sedan | Free |
 | Motorcycle | $6,500 |
 | Van | $8,000 |
-| Kestrel | $45,000 |
-| Seraph | $75,000 |
+| Kestrel | $65,000 |
+| Seraph | $105,000 |
 | Voltaic | $240,000 |
 | Boat (Captain) | $45,000, and $4,500 to repair a sunk one |
 | Plane (Kingpin) | $320,000, and $14,000 to repair a crashed one |
-| Gas | $1 for each 1% |
+| Gas, most cars | $1 for each 1% |
+| Gas, boats | $5 for each 1% |
+| Gas, supercars | $10 for each 1% |
+| Gas, planes | $100 for each 1% ($10,000 a tank) |
 
 Settings: Dealership.Cars, Dealership.Craft and Vehicles.Fuel.
 
 ## Car parts (dirty, for each car)
 
+At the repair shops in Pinehaven and Joule Junction, or under Upgrades at Midnight Body Shop in Slackwater.
+
 | Part | Price |
 |---|---|
-| Boost | $2,500 |
-| Improved brakes | $2,000 |
-| Off-road tires | $3,000 |
-| Sports tires | $3,500 |
-| Run-flat tires | $4,000 |
-| Lowered | $4,000 |
-| Lifted | $4,000 |
-| Torque engine | $4,500 |
-| Light shell | $5,000 |
-| Race engine | $6,000 |
-| Aero kit (supercars) | $6,000 |
-| Engine tune (supercars) | $7,500 |
-| Armor plates | $8,000 |
+| Improved brakes | $6,000 |
+| Boost | $7,500 |
+| Off-road tires | $9,000 |
+| Sports tires | $10,500 |
+| Run-flat tires | $12,000 |
+| Lowered | $12,000 |
+| Lifted | $12,000 |
+| Torque engine | $13,500 |
+| Light shell | $15,000 |
+| Race engine | $18,000 |
+| Aero kit (supercars) | $18,000 |
+| Engine tune (supercars) | $22,500 |
+| Armor plates | $24,000 |
+| Long-range tank (twice as far on a tank) | $25,000 |
 
 Settings: Dealership.Boost and Dealership.Parts.
 
@@ -149,17 +155,17 @@ Prices rise a little as people buy, and by up to 30% with heat.
 
 | Item | Price | Rank | Most you can hold |
 |---|---|---|---|
-| Smoke | $250 | Runner | 4 |
-| Disguise | $450 | | 3 |
-| Spikes | $500 | Captain | 4 |
-| Jerrycan | $600 | | 2 |
-| Fake plates | $700 | | 3 |
-| Vest | $900 | Hauler | 2 |
-| Burner phone | $900 | | 2 |
-| Baton | $1,200 | Runner | 1 |
-| EMP | $1,500 | Kingpin | 2 |
-| Police scanner | $2,500 | | 1 |
-| Hidden compartment | $4,000 | | 1 |
+| Smoke | $500 | Runner | 4 |
+| Disguise | $900 | | 3 |
+| Spikes | $1,000 | Captain | 4 |
+| Jerrycan | $1,200 | | 2 |
+| Fake plates | $1,400 | | 3 |
+| Vest | $1,800 | Hauler | 2 |
+| Burner phone | $1,800 | | 2 |
+| Baton | $2,400 | Runner | 1 |
+| EMP | $3,000 | Kingpin | 2 |
+| Police scanner | $5,000 | | 1 |
+| Hidden compartment | $8,000 | | 1 |
 
 Setting: Market.Items.
 
@@ -253,17 +259,18 @@ Setting: Outfits. All but the founding fee comes out of the treasury.
 | Van jobs | $3,000 to $24,450 | Hauler |
 | Boat jobs | $4,500 to $37,850 | Captain |
 | Plane jobs | $8,450 to $75,050 | Kingpin |
-| Skimming | $90 to $260 a unit | |
+| Skimming | 1.5x the share of the job's pay you keep | |
 | Heists | $46,000 to $75,900 for the crew | |
 | Casino vault | $130,000 to $149,500 for the crew | |
 | Freight train | $31,000 | |
-| Convoys | $6,300 to $16,800 | |
+| Convoys | $18,900 to $50,400 | |
 | Robberies | $2,500 to $32,500, 1.3x with the alarm cut | |
 | Stories | $7,500 to $125,000 each, once | |
-| Your own business | $200 to $750 a minute | |
+| Your own business | $400 to $1,500 a minute | |
 | Breaking into someone's business | 30% of its till, up to $60,000 | |
-| Street races | $700 to $7,000 for first | |
-| Player syndicate loads | $3,900 to $9,450 for the driver | |
+| Street races | $1,400 to $14,000 for first | |
+| Knocking out other players | up to $100,000 | Runner |
+| Player syndicate loads | $3,900 to $9,450 for each member on | |
 
 ## Contracts (dirty cash)
 
@@ -316,6 +323,7 @@ How it's paid:
 
 | Extra | Pays | Setting |
 |---|---|---|
+| Your rank: Courier / Runner / Hauler / Captain / Kingpin | 0% / 5% / 10% / 20% / 30% | Progression.PayBonus |
 | Fast, smooth | 10% each | Runs.BonusShares |
 | Never followed by the police | 50% | Runs.BonusShares |
 | Hot streak (goes in a pot) | 30% on the 2nd delivery, then 10% more each, up to 60% | Runs.Streak |
@@ -358,10 +366,10 @@ Casino groundwork pays clean money: Look It Over $5,000, Dry Cleaning $7,500, Pi
 
 | What | Pays | Setting |
 |---|---|---|
-| Van | $7,000 to $12,000 | Rooks.Convoy.Pay |
-| Van with a guard car | $9,800 to $16,800 (1.4x) | Rooks.Convoy.Rides |
-| Armored van | $9,100 to $15,600 (1.3x) | Rooks.Convoy.Rides |
-| Getaway car | $6,300 to $10,800 (0.9x) | Rooks.Convoy.Rides |
+| Van | $21,000 to $36,000 | Rooks.Convoy.Pay |
+| Van with a guard car | $29,400 to $50,400 (1.4x) | Rooks.Convoy.Rides |
+| Armored van | $27,300 to $46,800 (1.3x) | Rooks.Convoy.Rides |
+| Getaway car | $18,900 to $32,400 (0.9x) | Rooks.Convoy.Rides |
 
 ## Robberies
 
@@ -379,13 +387,15 @@ Casino groundwork pays clean money: Look It Over $5,000, Dry Cleaning $7,500, Pi
 
 Keep some of a load at the dropoff and sell it to the fence. The bigger the share you keep, the likelier you're caught.
 
-| Job size | Value of a unit | At the fence, clean | At the fence, hot |
-|---|---|---|---|
-| Routine | $230 | $160 | $90 |
-| Standard | $280 | $200 | $110 |
-| High-value | $370 | $260 | $140 |
+Each unit you keep is worth its share of the job's pay x 1.5, hot or not. Its price drops 6% with each one you sell, and recovers. If nobody notices, you're still paid for the whole job too.
 
-If it comes out, a rival may pay you 60% of what you kept. If you're caught, you're paid only for what you handed over, and owe a fine of 3x what you kept. Setting: Skim.UnitValue.
+| On a $10,000 job of 10 units | From the job | From the fence | In all |
+|---|---|---|---|
+| Hand it all over | $10,000 | | $10,000 |
+| Keep 3, not noticed | $10,000 | about $4,200 | about $14,200 |
+| Keep 3, caught | $7,000 | about $4,200, less a fine of about $1,800 | about $9,400 |
+
+If it comes out, a rival may pay you 20% of what you kept. If you're caught, you're paid only for what you handed over, lose reputation and owe a fine of 40% of what you kept. Settings: Skim.Premium and Retaliation.
 
 ## Selling goods to the fence (dirty cash)
 
@@ -453,40 +463,42 @@ Ducks, feats, pool, darts, the arcade machines and the arena pay nothing.
 
 ## Street races (dirty cash)
 
-Racing three computer-run racers. Prizes include your own buy-in, and the pot is 25% bigger at night.
+Racing three computer-run racers. The pot is twice what went in, your own buy-in included, and 25% bigger at night.
 
 | Your rank | Buy-in | First | Second |
 |---|---|---|---|
-| Courier | $100 | $700 | $300 |
-| Runner | $200 | $700 | $300 |
-| Hauler | $500 | $1,750 | $750 |
-| Captain | $1,000 | $3,500 | $1,500 |
-| Kingpin | $2,000 | $7,000 | $3,000 |
+| Courier | $100 | $1,400 | $600 |
+| Runner | $200 | $1,400 | $600 |
+| Hauler | $500 | $3,500 | $1,500 |
+| Captain | $1,000 | $7,000 | $3,000 |
+| Kingpin | $2,000 | $14,000 | $6,000 |
 
-Settings: Races.BuyIn, HouseShare, Second, NightBonus.
+Settings: Races.PrizeScale, BuyIn, HouseShare, Second, NightBonus.
 
 ## Other players (dirty cash)
 
 | What | Pays | Setting |
 |---|---|---|
-| Knocking someone out | 10% of their dirty cash, $10,000 at most | Pvp.CashShare, CashMax |
+| Knocking someone out | 20% of their dirty cash, plus 5% of their Bounty (net worth, on the leaderboard; it doesn't come out of their pocket) | Pvp.CashShare, BountyShare |
+| ...at most, by your rank | Runner $25,000, Hauler $45,000, Captain $70,000, Kingpin $100,000 | Pvp.KnockoutMax |
+| ...the same person | 3 times a day | Pvp.PaysPerDay |
 | Delivering a load you robbed | 50% of its worth | Pvp.StolenShare |
-| Price on a head | $5,000, up $2,500 each time, $20,000 at most | Pvp.Price |
+| Price on a head | $10,000, up $5,000 each time, $40,000 at most. On top of the knockout, $100,000 at most together | Pvp.Price |
 | Outlasting a price on your own head | 50% of it | Pvp.Price.SurviveShare |
 | Breaking into a till | 30% of it, $60,000 at most (15% with a floor safe) | Fronts.Break |
-| Stopping a Rooks shakedown | $3,500 | Fronts.Shakedown.Reward |
+| Stopping a Rooks shakedown | $7,000 | Fronts.Shakedown.Reward |
 | Informing on your syndicate | $8,000, $16,000 or $25,000 clean | Outfits.Notoriety |
 
 ## Player syndicates
 
-A load is worth an ordinary car job times the size of the operation. The driver gets 40%, 55% or 70%, and the rest goes to the treasury after running costs.
+A load is worth an ordinary car job times the size of the operation. Every member who was in the server when the load was taken gets 40%, 55% or 70% of it, whoever drives. The treasury gets the rest, once, after running costs.
 
-| Operation | Loads | Load worth | Driver gets | Bonus for a clean sweep |
+| Operation | Loads | Load worth | Each member gets | Bonus for a clean sweep |
 |---|---|---|---|---|
 | Small shipment | 3 | about $9,700 (2.5x) | $3,900 to $6,800 | about $4,350 |
 | Big shipment | 6 | about $11,600 (3x) | $4,650 to $8,100 | about $10,450 |
 | Major operation | 10 | about $13,500 (3.5x) | $5,400 to $9,450 | about $20,300 |
-| Player convoy | 1 | about $17,200 (2.2x a van job) | all of it | Each escort gets 35% on top (about $6,000) |
+| Player convoy | 1 | about $51,700 (6.6x a van job) | all of it, to whoever drives | Each escort gets 35% on top (about $18,100) |
 
 Settings: Outfits.Ops, PayShares, SweepBonus and Pvp.Convoy.
 
@@ -494,9 +506,9 @@ Settings: Outfits.Ops, PayShares, SweepBonus and Pvp.Convoy.
 
 | Business | Customers leave (clean) | Dirty cash it cleans | Its cut |
 |---|---|---|---|
-| Car wash | $200 a minute, stops at $8,000 | $1,800 a minute | 10% |
-| Diner | $400 a minute, stops at $16,000 | $3,400 a minute | 10% |
-| Arcade | $750 a minute, stops at $30,000 | $6,000 a minute | 10% |
+| Car wash | $400 a minute, stops at $16,000 | $1,800 a minute | 10% |
+| Diner | $800 a minute, stops at $32,000 | $3,400 a minute | 10% |
+| Arcade | $1,500 a minute, stops at $60,000 | $6,000 a minute | 10% |
 | Office hideout | none | $1,200 a minute, or $3,600 if busy | 10%, or 20% |
 
 "Flat out" cleans 1.8x as fast for a 15% cut. Settings: Fronts.Kinds, Fronts.Paces and Hideouts.Front.
@@ -510,8 +522,8 @@ Settings: Outfits.Ops, PayShares, SweepBonus and Pvp.Convoy.
 | Arrested | 25% of your dirty cash | dirty | Police.BustFinePercent |
 | Sent to jail | All the dirty cash you carry | dirty | |
 | Caught by a hit squad | 40% of your dirty cash | dirty | Retaliation.RobShare |
-| Caught skimming | A fine of 3x what you kept, $300 or more | next payouts | Retaliation.FineMultiplier |
-| Bounty on you | 6x what you kept, $1,500 or more | dirty | Retaliation.BountyMultiplier |
+| Caught skimming | A fine of 40% of what you kept is worth, $300 or more | next payouts | Retaliation.FineMultiplier |
+| Bounty on you | What you kept is worth, $1,500 or more | dirty | Retaliation.BountyMultiplier |
 
 ## Cleaning dirty cash at the bank
 

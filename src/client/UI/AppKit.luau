@@ -86,6 +86,21 @@ function AppKit.new(spec: Spec)
 	end
 
 	-- A meter from 0 to 1.
+	-- something that's theirs already: a line in a box with the green outline
+	function app.owned(parent: Instance, value: string): Frame
+		local box = Theme.new("Frame", {
+			BackgroundColor3 = P.Raised,
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			LayoutOrder = nextOrder(parent),
+			Parent = parent,
+		}, { Theme.corner(10), Theme.padding(10, 6) })
+		Theme.owned(box)
+		app.text(box, value, 12)
+		return box
+	end
+
 	function app.meter(parent: Instance, share: number, color: Color3)
 		local _, fill = Theme.bar({ Size = UDim2.new(1, 0, 0, 6), LayoutOrder = nextOrder(parent), Parent = parent }, color)
 		fill.Size = UDim2.fromScale(math.clamp(share, 0, 1), 1)

@@ -126,6 +126,7 @@ local function paint(card: Card)
 	-- (theirs, and there's only the one to have: its price in green says so)
 	local got = item.maxOwned == 1 and item.owned > 0
 	card.price.TextColor3 = if got then C.Cash else C.Text
+	Theme.owned(card.frame, item.owned > 0)
 	local markup = math.floor((item.price / item.basePrice - 1) * 100 + 0.5)
 	card.markup.Text = if markup > 0 then `+{markup}%` else ""
 

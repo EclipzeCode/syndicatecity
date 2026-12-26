@@ -407,10 +407,16 @@ local function goodsView(player: Player): { GoodsView }
 	local out = {}
 	for _, good in Goods.List do
 		local drift = fenceDriftOf(good.id)
-		local looksClean = GoodsService.count(player, Goods.key(good.id, "clean")) + GoodsService.count(player, Goods.key(good.id, "fake"))
-		local hot = GoodsService.count(player, Goods.key(good.id, "hot"))
-		for _, entry in { { "clean", looksClean }, { "hot", hot } } do
-			local variant, count = entry[1] :: "clean" | "hot", entry[2] :: number
+		for _, variant: "clean" | "hot" in { "clean" :: "clean", "hot" :: "hot" } do
+			-- (skimmed units can be worth different amounts: it says what they come to on average, with
+			-- fakes at what they look like)
+			local count, worth = 0, 0
+			for _, key in GoodsService.keys(player, good.id, variant) do
+				local n = GoodsService.count(player, key)
+				local _, _, each = Goods.parse(key)
+				count += n
+				worth += Goods.offer(good, variant, drift, each) * n
+			end
 			if count > 0 then
 				table.insert(out, {
 					id = good.id,
@@ -419,7 +425,7 @@ local function goodsView(player: Player): { GoodsView }
 					color = good.color,
 					variant = variant,
 					count = count,
-					offer = Goods.offer(good, variant, drift),
+					offer = math.floor(worth / count / Config.Fence.RoundTo + 0.5) * Config.Fence.RoundTo,
 				})
 			end
 		end
@@ -736,14 +742,14 @@ function MarketService.sell(player: Player, id: unknown, variant: unknown, quant
 	if now - (lastSale[player] or -math.huge) < Config.Fence.SellCooldown then
 		return false, "Slow down"
 	end
-	local keys = if variant == "hot" then { Goods.key(good.id, "hot") } else { Goods.key(good.id, "fake"), Goods.key(good.id, "clean") }
+	local keys = GoodsService.keys(player, good.id, variant :: any)
 	local want = (quantity :: number?) or math.huge
 	local sold, paid, fakes = 0, 0, 0
 	for _, key in keys do
-		local _, keyVariant = Goods.parse(key)
+		local _, keyVariant, worth = Goods.parse(key)
 		while sold < want and GoodsService.count(player, key) > 0 do
 			-- each unit sold lowers the next offer
-			local offer = Goods.offer(good, keyVariant, fenceDriftOf(good.id))
+			local offer = Goods.offer(good, keyVariant, fenceDriftOf(good.id), worth)
 			GoodsService.take(player, key, 1)
 			paid += offer
 			sold += 1

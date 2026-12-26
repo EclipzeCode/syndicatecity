@@ -19,6 +19,30 @@ function GoodsService.count(player: Player, key: string): number
 	return if data then data.goods[key] or 0 else 0
 end
 
+-- The keys of what the player holds of a kind, as they see it ("clean" has the fakes in with it),
+-- in the order the fence takes them: fakes, then the ones worth most.
+function GoodsService.keys(player: Player, id: string, variant: "clean" | "hot"): { string }
+	local data = PlayerDataService.get(player)
+	local found: { { key: string, fake: boolean, worth: number } } = {}
+	for key in if data then data.goods else {} do
+		local good, is, worth = Goods.parse(key)
+		if good and good.id == id and (is == "hot") == (variant == "hot") then
+			table.insert(found, { key = key, fake = is == "fake", worth = worth or good.value })
+		end
+	end
+	table.sort(found, function(a, b)
+		if a.fake ~= b.fake then
+			return a.fake
+		end
+		return if a.worth ~= b.worth then a.worth > b.worth else a.key < b.key
+	end)
+	local keys = {}
+	for i, one in found do
+		keys[i] = one.key
+	end
+	return keys
+end
+
 -- Adds `n` units under `key` (a Market/Goods key). False if the save isn't loaded.
 function GoodsService.add(player: Player, key: string, n: number): boolean
 	local data = PlayerDataService.get(player)

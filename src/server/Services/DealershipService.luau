@@ -2,7 +2,7 @@
 -- Pinehaven Motors, out west: legal cars and paint, bought in person at its counter (parts
 -- tagged Config.Tags.Dealer) with clean money (the bank's). Next door, the back-lot garage (parts
 -- tagged ChopShop) fits illegal mods for dirty cash: the boost (Config.Dealership.Boost), per
--- car type. What's on sale is Config.Dealership; what the player owns is in their save (cars,
+-- car type; Midnight Body Shop (BodyCounter) fits them too. What's on sale is Config.Dealership; what the player owns is in their save (cars,
 -- paint, mods). VehicleService asks here whether a player may take a car from a spawn pad, what
 -- color to paint it and what's fitted to it.
 --
@@ -503,8 +503,13 @@ function DealershipService.init()
 		return DealershipService.buyPaint(player, index, carType)
 	end
 	Remotes.func("BuyMod").OnServerInvoke = function(player: Player, carType: unknown, mod: unknown)
-		if not DealershipService.isAt(player, Config.Tags.ChopShop) then
-			return false, "Mods are fitted at a repair shop: Pinehaven or Joule Junction"
+		local body = DealershipService.isAt(player, Config.Tags.BodyCounter)
+		if not body and not DealershipService.isAt(player, Config.Tags.ChopShop) then
+			return false, "Mods are fitted at a repair shop: Pinehaven, Joule Junction or Slackwater"
+		end
+		local attention = player:GetAttribute("PoliceAttention")
+		if body and (player:GetAttribute("Wanted") == true or (typeof(attention) == "string" and attention ~= "")) then
+			return false, "Not with the police on you"
 		end
 		return DealershipService.buyMod(player, carType, mod)
 	end

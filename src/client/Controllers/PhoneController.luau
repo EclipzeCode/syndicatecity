@@ -1276,6 +1276,10 @@ local function onContractUpdated(status: Types.JobStatus, contract: Types.Contra
 			if bonuses and bonusPaid then
 				skimText ..= ` · +{Theme.money(bonusPaid)} bonus ({table.concat(bonuses, ", ")})`
 			end
+			local rankPaid = details and details.rankPaid
+			if rankPaid then
+				skimText ..= ` · +{Theme.money(rankPaid)} {rankName(player:GetAttribute("Rank") :: string?)} bonus`
+			end
 			local surprisePaid = details and details.surprisePaid
 			if surprisePaid then
 				skimText ..= ` · +{Theme.money(surprisePaid)} for the trouble`
@@ -1562,12 +1566,14 @@ local function buildContracts(page: Frame)
 			end
 		end
 		local nextRank = ranks[index + 1]
+		local share = (Config.Progression.PayBonus :: any)[ranks[index].Id] or 0
+		local perk = if share > 0 then ` · +{math.floor(share * 100 + 0.5)}% pay` else ""
 		if nextRank then
 			local from = ranks[index].StreetRep
-			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} / {nextRank.StreetRep} Street Rep to {nextRank.Name}`
+			rankLabel.Text = `{string.upper(ranks[index].Name)}{perk} · {rep} / {nextRank.StreetRep} Street Rep to {nextRank.Name}`
 			rankFill.Size = UDim2.fromScale(math.clamp((rep - from) / math.max(1, nextRank.StreetRep - from), 0, 1), 1)
 		else
-			rankLabel.Text = `{string.upper(ranks[index].Name)} · {rep} Street Rep · top rank`
+			rankLabel.Text = `{string.upper(ranks[index].Name)}{perk} · {rep} Street Rep · top rank`
 			rankFill.Size = UDim2.fromScale(1, 1)
 		end
 	end

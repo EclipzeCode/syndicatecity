@@ -33,6 +33,8 @@ export type Def = {
 	-- how many hits on a car one shot counts as
 	CarHits: number,
 	HeatPerShot: number,
+	-- how many times the damage a hit to the head does
+	Head: number,
 	-- usable from a partner's passenger seat
 	FromSeat: boolean,
 	-- melee: how long whoever's hit is slowed
@@ -81,6 +83,7 @@ local function def(id: string, name: string, kind: Kind, item: string?): Def
 		Near = cfg.Near or cfg.Range,
 		CarHits = cfg.CarHits or 1,
 		HeatPerShot = cfg.HeatPerShot or 0,
+		Head = cfg.Head or Config.Weapons.Headshot,
 		FromSeat = cfg.Seat ~= nil,
 		StunSeconds = cfg.StunSeconds or 0,
 		Burst = cfg.Burst or 1,
@@ -133,6 +136,16 @@ function Weapons.held(character: Instance?): (Tool?, Def?)
 		end
 	end
 	return nil, nil
+end
+
+-- Whether a hit on `part` (at `at`) is one to the head: the head itself, or something worn on it.
+function Weapons.isHead(part: BasePart, at: Vector3): boolean
+	if part.Name == "Head" then
+		return true
+	end
+	local worn = part:FindFirstAncestorOfClass("Accessory")
+	local head = worn and worn.Parent and worn.Parent:FindFirstChild("Head")
+	return head ~= nil and head:IsA("BasePart") and (head.Position - at).Magnitude <= head.Size.Magnitude * 0.75
 end
 
 -- What one pellet does from `distance` away: all of it up close, a quarter at the end of its range.

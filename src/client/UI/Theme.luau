@@ -122,6 +122,22 @@ function Theme.ink(thickness: number?): UIStroke
 	})
 end
 
+-- Puts the green outline on something that's the player's already (or, with `on` false, back to ink).
+-- Every shop and spawn menu marks what's owned with it.
+function Theme.owned(gui: GuiObject, on: boolean?)
+	local mine = on ~= false
+	local edge = gui:FindFirstChild("Ink") :: UIStroke?
+	if not edge and mine then
+		edge = Theme.ink(2.5)
+		edge.Parent = gui
+		edge:SetAttribute("Added", true)
+	end
+	if edge then
+		edge.Color = if mine then Theme.Colors.Cash else Theme.Colors.Ink
+		edge.Enabled = mine or not edge:GetAttribute("Added")
+	end
+end
+
 function Theme.padding(x: number, y: number?): UIPadding
 	return Theme.new("UIPadding", {
 		PaddingLeft = UDim.new(0, x),

@@ -20,8 +20,8 @@ local function goodsWorth(goods: { [string]: number }): number
 	local total = 0
 	for key, count in goods do
 		-- (at face value whatever their condition: this is public, and fakes are a secret)
-		local good = Goods.parse(key)
-		total += if good then good.value * count else 0
+		local good, _, worth = Goods.parse(key)
+		total += if good then (worth or good.value) * count else 0
 	end
 	return total
 end

@@ -6,6 +6,7 @@
 --   * a car you've been told to stop (a convoy you're after, a story's) has "SHOOT THE VAN" and
 --     what's left of it over the top, seen from a way off. Any other car shows a bar for a few
 --     seconds after you hit it
+--   * the police's cars show theirs while you're wanted, and so does their helicopter
 --   * each hit of yours leaves a mark and its damage where it landed (UI/HitMarks)
 -- The cars say what they are in attributes: Hunt (a hunt's id), ShootFor (a player's UserId), Ride.
 
@@ -26,7 +27,7 @@ local F = Theme.Fonts
 local player = Players.LocalPlayer
 
 -- how near somebody's bar shows, and how far off a car to be stopped can be seen
-local PERSON_RANGE, CAR_RANGE = 110, 520
+local PERSON_RANGE, CAR_RANGE, POLICE_RANGE = 110, 520, 190
 -- how long a car that isn't a target keeps its bar after a hit
 local CAR_SECONDS = 5
 -- health to a segment of a person's bar
@@ -48,7 +49,7 @@ type Bar = {
 	hitAt: number,
 }
 type Person = { model: Model, humanoid: Humanoid, bar: Bar, health: number }
-type Car = { car: Model, bar: Bar, target: boolean, shownUntil: number, brokenAt: number? }
+type Car = { car: Model, bar: Bar, target: boolean, police: boolean, shownUntil: number, brokenAt: number? }
 
 local people: { [Model]: Person } = {}
 local cars: { [Model]: Car } = {}
@@ -168,6 +169,11 @@ local function isTarget(car: Model): boolean
 	return (hunt ~= nil and car:GetAttribute("Hunt") == hunt) or car:GetAttribute("ShootFor") == player.UserId
 end
 
+-- After the player (or could be): a patrol car, or the helicopter.
+local function isPolice(car: Model): boolean
+	return player:GetAttribute("Wanted") == true and (car:GetAttribute("VehicleType") == "Police" or car:GetAttribute("Craft") ~= nil)
+end
+
 local function dropCar(entry: Car)
 	cars[entry.car] = nil
 	entry.bar.gui:Destroy()
@@ -179,11 +185,18 @@ local function carBar(car: Model): Car?
 	if entry or not chassis then
 		return entry
 	end
-	local target = isTarget(car)
+	local target, police = isTarget(car), isPolice(car)
+	local flies = car:GetAttribute("Craft") ~= nil
 	local bar = newBar(gui, {
-		Size = UDim2.fromOffset(168, if target then 54 else 24), StudsOffsetWorldSpace = Vector3.new(0, chassis.Size.Y / 2 + 7, 0),
-		MaxDistance = CAR_RANGE, AlwaysOnTop = target, Adornee = chassis,
-	}, C.HeatLow, 10)
+		Size = UDim2.fromOffset(if flies then 210 elseif police then 128 else 168, if target or flies then 54 else 24), StudsOffsetWorldSpace = Vector3.new(0, chassis.Size.Y / 2 + (if flies then 9.5 else 7), 0),
+		MaxDistance = if police and not flies then POLICE_RANGE else CAR_RANGE, AlwaysOnTop = target or flies, Adornee = chassis,
+	}, if police or flies then C.Police else C.HeatLow, if flies then 20 else 10)
+	if flies then
+		bar.label = Theme.new("TextLabel", {
+			Name = "Name", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 14), Font = F.Heavy, TextSize = 15,
+			Text = "POLICE HELICOPTER", TextColor3 = C.Police:Lerp(Color3.new(1, 1, 1), 0.6), Parent = bar.gui,
+		}, { Theme.new("UIStroke", { Color = C.Ink, Thickness = 2 }) })
+	end
 	if target then
 		local ride = (car:GetAttribute("Ride") :: string?) or "car"
 		local pill = Theme.new("Frame", { Name = "Pill", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.HeatHigh, BorderSizePixel = 0, Parent = bar.gui }, {
@@ -200,7 +213,7 @@ local function carBar(car: Model): Car?
 	end
 	bar.share = 1 - ((car:GetAttribute("ShotDamage") :: number?) or 0)
 	bar.pale = bar.share
-	local made: Car = { car = car, bar = bar, target = target, shownUntil = 0, brokenAt = nil }
+	local made: Car = { car = car, bar = bar, target = target, police = police, shownUntil = 0, brokenAt = nil }
 	cars[car] = made
 	return made
 end
@@ -213,6 +226,16 @@ local function findTargets()
 				dropCar(entry)
 			end
 			carBar(car)
+		elseif car:IsA("Model") and not cars[car] and isPolice(car) and not car:GetAttribute("BrokenDown") and car.PrimaryPart then
+			local camera = workspace.CurrentCamera
+			if camera and (camera.CFrame.Position - car.PrimaryPart.Position).Magnitude < POLICE_RANGE + 40 then
+				carBar(car)
+			end
+		end
+	end
+	for _, craft in CollectionService:GetTagged("PoliceHelicopter") do
+		if craft:IsA("Model") and not cars[craft] and isPolice(craft) and not craft:GetAttribute("BrokenDown") then
+			carBar(craft)
 		end
 	end
 end
@@ -236,10 +259,14 @@ local function updateCars(dt: number, now: number)
 			dropCar(entry)
 			continue
 		end
-		entry.bar.gui.Enabled = entry.target or now < entry.shownUntil
+		entry.bar.gui.Enabled = entry.target or (entry.police and isPolice(car)) or now < entry.shownUntil
 		if not entry.bar.gui.Enabled then
 			dropCar(entry)
 			continue
+		end
+		-- (its parts are new ones when it's streamed out and in again)
+		if car.PrimaryPart and entry.bar.gui.Adornee ~= car.PrimaryPart then
+			entry.bar.gui.Adornee = car.PrimaryPart
 		end
 		drawBar(entry.bar, 1 - ((car:GetAttribute("ShotDamage") :: number?) or 0), dt, now)
 		local pill = entry.bar.pill
@@ -251,10 +278,14 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
-local function onLanded(target: Model?, at: Vector3, amount: number, down: boolean, kind: string)
-	HitMarks.mark(at, kind, down)
+local function onLanded(target: Model?, at: Vector3, amount: number, down: boolean, kind: string, head: boolean?)
+	local look = if head then "head" else kind
+	HitMarks.mark(at, look, down)
 	-- (nothing got through a vest)
-	HitMarks.number(at, if amount < 0.5 then "VEST" else tostring(math.max(1, math.round(amount))), kind, down)
+	HitMarks.number(at, if amount < 0.5 then "VEST" else tostring(math.max(1, math.round(amount))), look, down)
+	if head and amount >= 0.5 then
+		HitMarks.number(at + Vector3.new(0, 1.2, 0), "HEADSHOT", look, false)
+	end
 	if kind == "car" and target and target.Parent then
 		local entry = carBar(target)
 		if entry then

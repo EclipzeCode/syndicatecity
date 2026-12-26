@@ -11,10 +11,10 @@ return function(helpers)
 	local RACES = Config.Races
 
 	local function ruleTests()
-		check("a pot is everyone's buy-in", Street.pot(200, 3, 0, false) == 600)
-		check("computer-run racers double what a winner takes home", Street.pot(200, 1, 3, false) == 1000)
-		check("and four times as much for a Courier", Street.pot(100, 1, 3, false) == 1000)
-		check("there's more in it at night", Street.pot(200, 2, 0, true) == 500)
+		check("a pot is twice everyone's buy-in", Street.pot(200, 3, 0, false) == 1200)
+		check("computer-run racers double what a winner takes home", Street.pot(200, 1, 3, false) == 2000)
+		check("and four times as much for a Courier", Street.pot(100, 1, 3, false) == 2000)
+		check("there's more in it at night", Street.pot(200, 2, 0, true) == 1000)
 		check("winner takes all of a small race", Street.prize(600, 1, 3) == 600 and Street.prize(600, 2, 3) == 0)
 		local fair = true
 		for _, pot in { 100, 250, 770, 5000 } do

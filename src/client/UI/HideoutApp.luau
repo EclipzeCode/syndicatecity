@@ -64,6 +64,7 @@ local function paintPlace(order: number, place: any)
 		end)
 		return
 	end
+	Theme.owned(card)
 	app.text(card, place.where, 16, C.Text, F.Bold)
 	if place.raidIn then
 		app.text(card, `<font color="#{C.Danger:ToHex()}"><b>The police get there in {clock(place.raidIn)}.</b> Whatever is still inside goes.</font>`, 13)
@@ -78,7 +79,7 @@ local function paintPlace(order: number, place: any)
 	end, true)
 	for _, upgrade in place.upgrades do
 		if upgrade.owned then
-			app.text(card, `<b>{upgrade.name}</b>  <font color="#{C.Cash:ToHex()}">{Theme.money(upgrade.price)}</font>`, 12)
+			app.owned(card, `<b>{upgrade.name}</b>  <font color="#{C.Cash:ToHex()}">{Theme.money(upgrade.price)}</font>`)
 		else
 			app.text(card, `<b>{upgrade.name}</b> · {upgrade.text}`, 12, C.TextDim)
 			app.button(card, `Add a {string.lower(upgrade.name)} · {Theme.money(upgrade.price)}`, clean >= upgrade.price, function()

@@ -24,6 +24,23 @@ return function(helpers)
 	end
 
 	local function ruleTests()
+		-- hits to the head
+		local body = Instance.new("Model")
+		local function part(name: string, at: Vector3, parent: Instance): Part
+			local p = Instance.new("Part")
+			p.Name, p.Size, p.Position, p.Parent = name, Vector3.new(1.2, 1.2, 1.2), at, parent
+			return p
+		end
+		local head, chest = part("Head", Vector3.new(0, 5, 0), body), part("UpperTorso", Vector3.new(0, 3, 0), body)
+		local hat, bag = Instance.new("Accessory"), Instance.new("Accessory")
+		hat.Parent, bag.Parent = body, body
+		local brim, strap = part("Handle", Vector3.new(0, 5.8, 0), hat), part("Handle", Vector3.new(0, 3, 1), bag)
+		check("the head, and a hat on it, is a headshot", Weapons.isHead(head, head.Position) and Weapons.isHead(brim, brim.Position))
+		check("the chest, and a backpack, isn't", not Weapons.isHead(chest, chest.Position) and not Weapons.isHead(strap, strap.Position))
+		body:Destroy()
+		for _, weapon in Weapons.List do
+			check(`{weapon.Name} does more to the head`, weapon.Head > 1 and weapon.Head <= 2, weapon.Head)
+		end
 		local guns = {}
 		for _, weapon in Weapons.List do
 			if weapon.Kind == "gun" then

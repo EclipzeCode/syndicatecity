@@ -60,7 +60,8 @@ local changing: { [string]: boolean } = {}
 type Offer = { name: string, color: number, by: string, formal: boolean, expires: number }
 local offers: { [Player]: { [string]: Offer } } = {}
 -- the load each player is on
-local working: { [Player]: { outfit: string, load: string, member: boolean, picked: boolean } } = {}
+-- (`crew`: the members who were on when they took it, who are all paid what they are)
+local working: { [Player]: { outfit: string, load: string, member: boolean, picked: boolean, crew: { Player } } } = {}
 -- an outside driver's chance to say how they were treated
 local mayRate: { [Player]: { outfit: string, name: string } } = {}
 local lastAction: { [Player]: number } = {}
@@ -369,7 +370,7 @@ local function claim(player: Player, contractId: string): (Types.Contract?, stri
 	end
 	local contract = table.clone(card(now, load, not load.outside))
 	contract.payout = load.pay
-	working[player] = { outfit = outfit.id, load = loadId, member = not load.outside, picked = false }
+	working[player] = { outfit = outfit.id, load = loadId, member = not load.outside, picked = false, crew = if load.outside then {} else OutfitService.members(player) }
 	return contract, nil, load.stiff == true
 end
 
@@ -393,6 +394,17 @@ local function drawAttention(player: Player, outfit: Outfit)
 	if tier.Cars > 0 and rng:NextNumber() < tier.Chance and player.Character then
 		PoliceService.swarm(player.Character:GetPivot().Position, tier.Cars, 45)
 		notice:FireClient(player, "taskForce", if tier.Name == "Untouchable" then "The federal task force knows this pickup. Get moving!" else `The police are watching {outfit.name}. Get moving!`)
+	end
+end
+
+-- A member's load got there: everyone who was on for it is paid as much as whoever drove.
+local function payCrew(driver: Player, id: string, crew: { Player }, pay: number)
+	for _, member in crew do
+		if member ~= driver and member.Parent == Players and OutfitService.idOf(member) == id and pay > 0 then
+			if EconomyService.grant(member, "dirty", pay, "outfit") then
+				notice:FireClient(member, "outfitMoney", `{driver.DisplayName} got a load through. {money(pay)} each.`)
+			end
+		end
 	end
 end
 
@@ -423,6 +435,9 @@ local function onJob(player: Player, status: string, contract: Types.Contract?, 
 		end)
 		if ok and raid then
 			tell(job.outfit, `The police will be at the headquarters in {(if known[job.outfit] then Outfits.raidWarning(known[job.outfit]) else CFG.HQ.RaidWarning) // 60} minutes. Clear the vault!`)
+		end
+		if ok and job.member then
+			payCrew(player, job.outfit, job.crew, contract.payout)
 		end
 		if ok and not job.member then
 			mayRate[player] = { outfit = job.outfit, name = contract.syndicate }

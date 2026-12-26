@@ -3123,6 +3123,15 @@ local function skimRuleTests()
 		paysCargo = paysCargo or table.find(Goods.Cargo, good) ~= nil
 	end
 	check("items jobs never pay in cargo", not paysCargo)
+	check("a unit kept is worth a share of the job, and more than handing it over pays", Goods.skimWorth(10000, 5) == 10000 / 5 * S.Premium and S.Premium > 1)
+	local worthy, how, each = Goods.parse(Goods.key("watch", "hot", 3000))
+	check("and its worth goes with it", worthy and worthy.id == "watch" and how == "hot" and each == 3000 and Goods.offer(worthy, "hot", 0, 3000) == 3000)
+	local last = -1
+	for _, rank in Config.Progression.Ranks do
+		local bonus = (Config.Progression.PayBonus :: any)[rank.Id]
+		check(`a {rank.Name} has a pay bonus, bigger than the last`, bonus and bonus > last, bonus)
+		last = bonus or last
+	end
 	check("bigger cargo is worth more a unit", S.UnitValue["High-value"] > S.UnitValue.Standard and S.UnitValue.Standard > S.UnitValue.Routine)
 end
 
@@ -3167,7 +3176,7 @@ local function skimTests(services, player)
 	end
 	local function goodsKey(contract)
 		local good = Goods.forCargo(contract.cargo)
-		return Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean")
+		return Goods.key(good.id, if Skim.isHot(contract.risk) then "hot" else "clean", Goods.skimWorth(Jobs.worth(contract), contract.units))
 	end
 
 	-- bad answers at the handover change nothing
@@ -3189,6 +3198,8 @@ local function skimTests(services, player)
 	check("an unnoticed skim is delivered", result and result.kept == 2 and not result.noticed and Jobs.debugActive(player) == nil)
 	check("and paid in full", Economy.balance(player, "dirty") == cash + contract.payout, Economy.balance(player, "dirty") - cash)
 	check("the units kept are goods for the fence", GoodsService.count(player, goodsKey(contract)) == 2, goodsKey(contract))
+	local _, _, each = Goods.parse(goodsKey(contract))
+	check("each worth more than its share of the pay", each and each > contract.payout / units * 1.2, each)
 	check("hot ones show on the HUD", not Skim.isHot(contract.risk) or player:GetAttribute("HotGoods") >= 2)
 	local grudge = data.grudges.marlow
 	check("the syndicate remembers the skim", grudge and #grudge.skims == 1 and grudge.skims[1].units == 2 and not grudge.skims[1].caught)

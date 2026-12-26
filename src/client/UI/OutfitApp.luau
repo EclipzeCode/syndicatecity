@@ -184,10 +184,10 @@ local function paintWork(o: any)
 		end
 		app.text(card, table.concat(parts, " · "), 13)
 		if s.open > 0 then
-			app.text(card, `{s.open} waiting for a driver, in the Contracts app.`, 12, C.TextDim)
+			app.text(card, `{s.open} up for grabs in the Contracts app. Whoever takes one, every member who's on gets paid.`, 12, C.TextDim)
 		end
 		if o.perms.post then
-			app.button(card, `Drivers get {percent(op.share)} of a load`, true, function()
+			app.button(card, `Everyone on gets {percent(op.share)} of a load`, true, function()
 				act("Changing the terms…", "terms", "share")
 			end, true)
 			app.button(card, if op.public then "Open to anyone" else "Members only", true, function()
@@ -284,6 +284,7 @@ local function paintMoney(o: any)
 	local base = app.card(21, "Headquarters")
 	local hq = o.hq
 	if hq then
+		Theme.owned(base)
 		app.text(base, hq.where, 16, C.Text, F.Bold)
 		if hq.raidIn then
 			app.text(base, hex(C.Danger, `<b>The police get there in {math.max(1, math.ceil(hq.raidIn / 60))} minutes.</b> Clear the vault.`), 13)
@@ -311,7 +312,7 @@ local function paintMoney(o: any)
 		app.text(base, "Members can go in at the door.", 12, C.TextDim)
 		for _, upgrade in (CFG.HQ :: any).Upgrades do
 			if hq.up[upgrade.Id] then
-				app.text(base, `<b>{upgrade.Name}</b>  {hex(C.Cash, Theme.money(upgrade.Price))}`, 12)
+				app.owned(base, `<b>{upgrade.Name}</b>  {hex(C.Cash, Theme.money(upgrade.Price))}`)
 			else
 				app.text(base, `<b>{upgrade.Name}</b> · {upgrade.Text}`, 12, C.TextDim)
 				if o.leader then

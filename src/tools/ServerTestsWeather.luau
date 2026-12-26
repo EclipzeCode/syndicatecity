@@ -233,6 +233,44 @@ return function(helpers)
 		check("and goes home", waitFor(12, function()
 			return Copter.debugCraft(player) == nil and craft.model.Parent == nil
 		end))
+
+		-- shot down: from the ground, with whatever they've got
+		Heat.raiseTo(player, 95)
+		craft = Copter.debugSend(player, true)
+		waitFor(20, function()
+			Heat.raiseTo(player, 95)
+			return craft.state == "on"
+		end)
+		local Combat = services.CombatService
+		local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+		humanoid.Sit = false
+		task.wait(0.4)
+		local pistol = player.Backpack:FindFirstChild("Pistol")
+		if pistol then
+			humanoid:EquipTool(pistol)
+			task.wait(0.4)
+			local full = craft.health
+			waitFor(8, function()
+				pistol:SetAttribute("Ammo", 5)
+				Combat.debugFire(player, craft.model.HitBox.Position)
+				task.wait(Config.Weapons.Pistol.FireInterval + 0.05)
+				return craft.health < full
+			end)
+			check("a shot at it tells", craft.health < full and craft.model:GetAttribute("ShotDamage") > 0, `{craft.health} {(craft.model.HitBox.Position - player.Character:GetPivot().Position).Magnitude}`)
+			check("but it takes plenty", full >= 40 and craft.state == "on", full)
+			craft.health = 1
+			waitFor(8, function()
+				pistol:SetAttribute("Ammo", 5)
+				Combat.debugFire(player, craft.model.HitBox.Position)
+				task.wait(Config.Weapons.Pistol.FireInterval + 0.05)
+				return craft.state == "down"
+			end)
+			check("then it's down", craft.state == "down" and not craft.sees)
+			check("and gone once it's hit the ground", waitFor(11, function()
+				return Copter.debugCraft(player) == nil and craft.model.Parent == nil
+			end))
+			humanoid:UnequipTools()
+		end
 		Heat.clear(player)
 		Police.debugReset(player)
 		Police.leaveAlone(player, false)

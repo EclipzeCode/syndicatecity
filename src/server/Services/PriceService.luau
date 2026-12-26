@@ -153,13 +153,17 @@ local function step(dt: number)
 	end
 end
 
-local function onKnockout(attacker: Player, victim: Player, _took: number, fair: boolean)
+local function onKnockout(attacker: Player, victim: Player, won: number, fair: boolean)
 	local price = prices[victim]
 	if price then
 		if fair then
-			EconomyService.grant(attacker, "dirty", price.amount, "price")
-			notice:FireClient(attacker, "priceWon", `The price on {victim.DisplayName} is yours: {money(price.amount)}.`)
-			Analytics.event(attacker, "PriceClaimed", price.amount)
+			-- (with what the knockout paid, it stops at TotalMax)
+			local paid = math.clamp(Config.Pvp.TotalMax - won, 0, price.amount)
+			if paid > 0 then
+				EconomyService.grant(attacker, "dirty", paid, "price")
+				notice:FireClient(attacker, "priceWon", `The price on {victim.DisplayName} is yours: {money(paid)}.`)
+			end
+			Analytics.event(attacker, "PriceClaimed", paid)
 		end
 		notice:FireClient(victim, "priceOver", if fair then `{attacker.DisplayName} collected on you.` else "The price on you is gone.")
 		clear(victim, if fair then "claimed" else "void", if fair then `{attacker.DisplayName} collected {money(price.amount)} for {victim.DisplayName}.` else nil)

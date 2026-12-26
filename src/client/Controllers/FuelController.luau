@@ -277,7 +277,7 @@ local function update(dt: number)
 	end
 	local inside = zone ~= nil and FuelZones.inside(kind, chassis.Position) ~= nil
 	local slow = chassis.AssemblyLinearVelocity.Magnitude <= FUEL.FillSpeed
-	setPrompt(car, inside and slow and (fillingUp or fuel <= 99), fillingUp, math.max(1, math.floor(100 - fuel)) * FUEL.PricePerPercent)
+	setPrompt(car, inside and slow and (fillingUp or fuel <= 99), fillingUp, math.max(1, math.floor(100 - fuel)) * FuelZones.priceOf(car:GetAttribute("VehicleType") :: string?))
 end
 
 function FuelController.init()

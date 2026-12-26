@@ -5,12 +5,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FuelZones = require(ReplicatedStorage.Shared.FuelZones)
+local VehiclePhysics = require(ReplicatedStorage.Shared.VehiclePhysics)
 
 return function(helpers)
 	local check, teleport, waitFor = helpers.check, helpers.teleport, helpers.waitFor
 	local F = Config.Vehicles.Fuel
 
 	local function ruleTests()
+		check("planes, boats and supercars pay more for it", FuelZones.priceOf("Plane") == 100 and FuelZones.priceOf("Boat") == 5 and FuelZones.priceOf("Seraph") == 10
+			and FuelZones.priceOf("Kestrel") == 10 and FuelZones.priceOf("Sedan") == F.PricePerPercent and FuelZones.priceOf(nil) == F.PricePerPercent)
 		check("a plane goes two and a half times as far", F.TankStuds.Plane == 225000)
 		local strip = FuelZones.List[1]
 		check("in the box is in", FuelZones.inside("car", strip.at + Vector3.new(strip.half.X - 1, 2, 0)) == strip)
@@ -23,7 +26,7 @@ return function(helpers)
 		for _, zone in FuelZones.List do
 			kinds[zone.kind] = (kinds[zone.kind] or 0) + 1
 		end
-		check("somewhere for everything to fill up", kinds.car == 3 and kinds.plane == 2 and kinds.boat == 3)
+		check("somewhere for everything to fill up", kinds.car == 6 and kinds.plane == 2 and kinds.boat == 3)
 	end
 
 	local function liveTests(services, player)
@@ -71,6 +74,9 @@ return function(helpers)
 		check("in a couple of seconds", took > 1 and took < 4, took)
 		check("dirty cash first, then clean", data.dirtyCash == 0 and math.abs(data.cleanCash - 980) <= 1, `{data.dirtyCash} {data.cleanCash}`)
 		check("a full tank takes no more", not Vehicles.fill(player))
+		car:SetAttribute("Tank", true)
+		check("the long-range tank goes twice as far", VehiclePhysics.factor(car, "Fuel") == 0.5, VehiclePhysics.factor(car, "Fuel"))
+		car:SetAttribute("Tank", nil)
 
 		Vehicles.debugSetFuel(car, 10)
 		got = nil

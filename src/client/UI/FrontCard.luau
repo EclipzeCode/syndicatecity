@@ -81,6 +81,7 @@ function FrontCard.paint(app: any, view: any, order: number)
 	elseif mine.shut > 0 then
 		app.text(card, hex(C.Danger, `<b>The tax inspector has it shut for {math.ceil(mine.shut / 60)} more minutes.</b>`), 13)
 	end
+	Theme.owned(card)
 	app.text(card, `{Theme.money(mine.till)} of {Theme.money(kind.Till)} in the till`, 14, C.Text, F.Bold)
 	app.meter(card, mine.till / kind.Till, C.Cash)
 	if mine.near then
@@ -120,7 +121,7 @@ function FrontCard.paint(app: any, view: any, order: number)
 	for _, upgrade in CFG.Upgrades do
 		local price = math.floor(kind.Price * upgrade.Share)
 		if mine.up[upgrade.Id] then
-			app.text(card, `<b>{upgrade.Name}</b>  {hex(C.Cash, Theme.money(price))}`, 12)
+			app.owned(card, `<b>{upgrade.Name}</b>  {hex(C.Cash, Theme.money(price))}`)
 		else
 			app.text(card, `<b>{upgrade.Name}</b> · {upgrade.Text}`, 12, C.TextDim)
 			app.button(card, `Add it · {Theme.money(price)}`, clean >= price, function()

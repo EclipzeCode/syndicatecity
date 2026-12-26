@@ -24,8 +24,8 @@ function Street.route(id: unknown): Route?
 	return nil
 end
 
--- What goes in the pot: every player's buy-in, a share from each computer-run racer (unless they've
--- been cleaned out), and a bit more at night.
+-- What's in the pot: every player's buy-in, a share from each computer-run racer (unless they've
+-- been cleaned out), a bit more at night, and all of it times PrizeScale.
 function Street.pot(buyIn: number, players: number, racers: number, night: boolean): number
 	local house = 0
 	for rank, each in RACES.BuyIn :: any do
@@ -33,7 +33,7 @@ function Street.pot(buyIn: number, players: number, racers: number, night: boole
 			house = (RACES.HouseShare :: any)[rank]
 		end
 	end
-	local pot = buyIn * players + buyIn * house * racers
+	local pot = (buyIn * players + buyIn * house * racers) * RACES.PrizeScale
 	return math.floor(pot * (if night then 1 + RACES.NightBonus else 1) / 10 + 0.5) * 10
 end
 

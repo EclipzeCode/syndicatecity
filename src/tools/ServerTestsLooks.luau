@@ -179,6 +179,15 @@ return function(helpers)
 		player:SetAttribute("PoliceAttention", nil)
 
 		local car = services.VehicleService.debugGive(player, "Sedan", player.Character:GetPivot() * CFrame.new(0, 3, -16))
+		-- (what the garage fits, it fits too: DealershipService)
+		local Dealer = services.DealershipService
+		local mods = data.mods
+		data.mods, data.dirtyCash = {}, 26000
+		Dealer.debugReset(player)
+		local fitted, no = Dealer.buyMod(player, "Sedan", "tank")
+		check("a long-range tank, for dirty cash", fitted and data.dirtyCash == 1000 and Dealer.hasMod(player, "Sedan", "tank"), no)
+		check("and it's in the car that's out", car:GetAttribute("Tank") == true)
+		data.mods = mods
 		check("the car comes out wearing it", car:FindFirstChild("PlateText") ~= nil and car.PlateText.SurfaceGui.TextLabel.Text == "FAST 1" and car.Windows.Color == (Looks.get("tint.limo") :: any).color)
 		check("and what's out changes at once", go(Shop.look, "Sedan", "plate.blank") and not car:FindFirstChild("PlateText"))
 		car:Destroy()

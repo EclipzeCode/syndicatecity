@@ -681,6 +681,8 @@ local Config = {
 			TankStuds = { Motorcycle = 42000, Sedan = 40500, Van = 33750, Boat = 45000, Plane = 225000, Kestrel = 36000, Seraph = 38000, Voltaic = 34000 },
 			MinStart = 20,
 			PricePerPercent = 1,
+			-- what these pay a percent instead (Shared/FuelZones: priceOf)
+			Prices = { Plane = 100, Boat = 5, Kestrel = 10, Seraph = 10, Voltaic = 10 },
 			PumpReach = 26,
 			-- at the wheel, anywhere in a fuel zone (Shared/FuelZones): an empty tank takes
 			-- FillSeconds, going no faster than FillSpeed
@@ -889,6 +891,11 @@ local Config = {
 			RestSeconds = 75,
 			Most = 2,
 			From = 800,
+			-- how many hits bring it down (a patrol car takes CarHealth), the heat for that, and how
+			-- long before another comes
+			Health = 60,
+			DownHeat = 25,
+			DownRestSeconds = 240,
 		},
 		PatrolSpeed = 42,
 		SightRange = 240,
@@ -1056,13 +1063,18 @@ local Config = {
 		AggressorSeconds = 60,
 		-- after waking up from a knockout nobody can touch them for this long
 		ProtectSeconds = 10,
-		-- a knockout takes CashShare of the dirty cash they carry, CashMax at most (never the bank,
-		-- cars or gear). Knocking out someone RankGap ranks below pays nothing, and each hit on
-		-- them brings BullyHeat; so does the same player again within RepeatSeconds
-		CashShare = 0.1,
-		CashMax = 10_000,
+		-- a knockout takes CashShare of the dirty cash they carry (never the bank, cars or gear), and
+		-- pays BountyShare of their Bounty on top (what they're worth, on the leaderboard: it doesn't
+		-- come out of their pocket), up to KnockoutMax for the rank of whoever did it. A price on
+		-- their head is extra, but it all stops at TotalMax. The same player pays PaysPerDay times a
+		-- day (it starts over at midnight UTC), and somebody RankGap ranks below pays nothing: each
+		-- hit on them brings BullyHeat
+		CashShare = 0.2,
+		BountyShare = 0.05,
+		KnockoutMax = { courier = 10_000, runner = 25_000, hauler = 45_000, captain = 70_000, kingpin = 100_000 },
+		TotalMax = 100_000,
+		PaysPerDay = 3,
 		RankGap = 2,
-		RepeatSeconds = 900,
 		BullyHeat = 8,
 		-- High-risk jobs: marked on the board, and the only ones other players can rob. They pay
 		-- PayScale times as much and the police look harder (RiskScale)
@@ -1097,9 +1109,9 @@ local Config = {
 		-- at, pays them SurviveShare of it; it's dropped after LapseSeconds whatever happens. Hunters
 		-- are shown a circle of AreaRadius they're somewhere in, a new one every AreaSeconds
 		Price = {
-			First = 5000,
-			More = 2500,
-			Max = 20_000,
+			First = 10_000,
+			More = 5000,
+			Max = 40_000,
 			Knockouts = 3,
 			KnockoutSeconds = 600,
 			Seconds = 300,
@@ -1137,7 +1149,7 @@ local Config = {
 		-- get EscortShare of the pay each, on top (Escorts of them at most)
 		Convoy = {
 			Members = 2,
-			PayScale = 2.2,
+			PayScale = 6.6,
 			EscortShare = 0.35,
 			Escorts = 4,
 			EscortReach = 160,
@@ -1182,10 +1194,14 @@ local Config = {
 		-- Aiming down a gun (client: ScopeController), any of them: the view closes in to Fov, and shots
 		-- go off by only Spread of what they would. Nobody runs while they do it
 		Aim = { Fov = 46, Spread = 0.6 },
+		-- a hit to the head does this many times the damage. The same gun's own Head goes first
+		-- (shotguns: less, with that many pellets)
+		Headshot = 2,
 		-- stops someone in their tracks, up close
 		Baton = { Damage = 18, FireInterval = 0.75, Range = 9, StunSeconds = 1.4, CarHits = 0 },
 		-- deadly close by, next to nothing at a distance: 7 pellets, full damage within Near
 		Shotgun = {
+			Head = 1.4,
 			Damage = 8,
 			Pellets = 7,
 			Spread = 4.5,
@@ -1230,6 +1246,7 @@ local Config = {
 		Revolver = { Damage = 30, FireInterval = 0.62, Range = 320, MagazineSize = 6, ReloadSeconds = 2.3, CarHits = 1.5, HeatPerShot = 6 },
 		-- both barrels one after the other, then it has to be broken open: right up close or not at all
 		DoubleBarrel = {
+			Head = 1.4,
 			Damage = 5,
 			Pellets = 9,
 			Spread = 6.5,
@@ -1453,7 +1470,8 @@ local Config = {
 		},
 		-- every load delivered and none lost: this much of the lot on top
 		SweepBonus = 0.15,
-		-- the share of a load's value its driver is paid
+		-- the share of a load's value that each member who's on for it is paid, whoever drives it. The
+		-- treasury gets the rest, once, after running costs
 		PayShares = { 0.4, 0.55, 0.7 },
 		-- a load someone took and never finished goes back up after this
 		LoadSeconds = 45 * 60,
@@ -1626,8 +1644,8 @@ local Config = {
 			{ Type = "Van", Price = 8000, Blurb = "Slow, but it hauls: van contracts need one, and they pay more." },
 			{ Type = "Motorcycle", Price = 6500, Blurb = "Quick, and thin enough for any alley. Small loads only, and hold on tight." },
 			-- v0.10 supercars: sold only at Joule Exotics (its counter's Shop attribute)
-			{ Type = "Kestrel", Price = 45000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
-			{ Type = "Seraph", Price = 75000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
+			{ Type = "Kestrel", Price = 65000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
+			{ Type = "Seraph", Price = 105000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
 			{ Type = "Voltaic", Price = 240000, Shop = "Joule Exotics", Blurb = "The fastest thing on four wheels." },
 		},
 		-- where a car without a Shop is sold
@@ -1646,13 +1664,13 @@ local Config = {
 		Cooldown = 1,
 		-- Pinehaven Motors (parts tagged Tags.Dealer) sells the cars and the paint, in person:
 		-- within Reach studs of its counter. The back-lot garage next door (Tags.ChopShop) fits
-		-- illegal mods for dirty cash.
+		-- illegal mods for dirty cash, and so does Midnight Body Shop in Slackwater (Tags.BodyCounter).
 		Reach = 16,
 		-- the boost mod: B at the wheel gives Seconds of SpeedMultiplier top speed and
 		-- AccelMultiplier acceleration, for FuelPerUse percent of the tank, once every Cooldown
 		-- seconds. Fitted per car type (Price, dirty cash); stock cars don't have it.
 		Boost = {
-			Price = 2500,
+			Price = 7500,
 			Seconds = 3,
 			SpeedMultiplier = 1.5,
 			AccelMultiplier = 1.8,
@@ -1665,24 +1683,26 @@ local Config = {
 		-- (TurnRate and Grip multiplied, but OffroadSpeed on grass and sand). Brakes multiply
 		-- Brake. Fitting the other tires swaps them.
 		Parts = {
-			offroad = { Name = "Off-road tires", Price = 3000, OffroadSpeed = 0.75, OffroadAccel = 0.9, RoadSpeed = 0.95 },
-			sports = { Name = "Sports tires", Price = 3500, TurnRate = 1.35, Grip = 1.6, OffroadSpeed = 0.25 },
-			brakes = { Name = "Improved brakes", Price = 2000, Brake = 1.6 },
+			offroad = { Name = "Off-road tires", Price = 9000, OffroadSpeed = 0.75, OffroadAccel = 0.9, RoadSpeed = 0.95 },
+			sports = { Name = "Sports tires", Price = 10500, TurnRate = 1.35, Grip = 1.6, OffroadSpeed = 0.25 },
+			brakes = { Name = "Improved brakes", Price = 6000, Brake = 1.6 },
 			-- v0.10 for supercars only (Vehicles.Types Class "supercar"): an engine tune (top
 			-- speed and acceleration multiplied) and an aero kit (a rear wing: grip and turning)
-			tune = { Name = "Engine tune", Price = 7500, MaxSpeed = 1.08, Acceleration = 1.18, Fuel = 1.25, Class = "supercar" },
-			aero = { Name = "Aero kit", Price = 6000, Grip = 1.25, TurnRate = 1.1, Class = "supercar" },
+			tune = { Name = "Engine tune", Price = 22500, MaxSpeed = 1.08, Acceleration = 1.18, Fuel = 1.25, Class = "supercar" },
+			aero = { Name = "Aero kit", Price = 18000, Grip = 1.25, TurnRate = 1.1, Class = "supercar" },
 			-- v0.13 one of each Slot at a time, and every one costs something: Fuel is how much more
 			-- it burns, Ride how much higher it sits (studs), OffroadScale what's left of its speed
 			-- on grass and sand, CarHealth how many shots it takes. NotBike: not for motorcycles.
 			-- What's taken off is kept, and goes back on for nothing.
-			race = { Name = "Race engine", Price = 6000, MaxSpeed = 1.07, Acceleration = 1.12, Fuel = 1.4 },
-			torque = { Name = "Torque engine", Price = 4500, Acceleration = 1.3, MaxSpeed = 0.94 },
-			runflat = { Name = "Run-flat tires", Price = 4000, Grip = 0.9, MaxSpeed = 0.97, SpikeProof = true },
-			low = { Name = "Lowered", Price = 4000, Grip = 1.2, TurnRate = 1.08, Ride = -0.4, OffroadScale = 0.6, NotBike = true },
-			high = { Name = "Lifted", Price = 4000, Grip = 0.88, Ride = 0.8, OffroadScale = 1.35, NotBike = true },
-			plates = { Name = "Armor plates", Price = 8000, CarHealth = 1.7, Acceleration = 0.86, MaxSpeed = 0.95, NotBike = true },
-			light = { Name = "Light shell", Price = 5000, CarHealth = 0.6, Acceleration = 1.1, TurnRate = 1.06, NotBike = true },
+			race = { Name = "Race engine", Price = 18000, MaxSpeed = 1.07, Acceleration = 1.12, Fuel = 1.4 },
+			torque = { Name = "Torque engine", Price = 13500, Acceleration = 1.3, MaxSpeed = 0.94 },
+			runflat = { Name = "Run-flat tires", Price = 12000, Grip = 0.9, MaxSpeed = 0.97, SpikeProof = true },
+			low = { Name = "Lowered", Price = 12000, Grip = 1.2, TurnRate = 1.08, Ride = -0.4, OffroadScale = 0.6, NotBike = true },
+			high = { Name = "Lifted", Price = 12000, Grip = 0.88, Ride = 0.8, OffroadScale = 1.35, NotBike = true },
+			plates = { Name = "Armor plates", Price = 24000, CarHealth = 1.7, Acceleration = 0.86, MaxSpeed = 0.95, NotBike = true },
+			light = { Name = "Light shell", Price = 15000, CarHealth = 0.6, Acceleration = 1.1, TurnRate = 1.06, NotBike = true },
+			-- (burns half as much for the same ground: twice the range)
+			tank = { Name = "Long-range tank", Price = 25000, Fuel = 0.5 },
 		},
 		-- which parts share a place on the car, and the order the garage lists them in
 		Slots = {
@@ -1691,7 +1711,7 @@ local Config = {
 			{ Id = "suspension", Name = "Ride", Parts = { "low", "high" } },
 			{ Id = "armor", Name = "Armor", Parts = { "plates", "light" } },
 			-- (these don't share: any of them together)
-			{ Id = "extras", Name = "Extras", Parts = { "boost", "brakes", "aero" } },
+			{ Id = "extras", Name = "Extras", Parts = { "boost", "brakes", "aero", "tank" } },
 		},
 	},
 
@@ -1711,7 +1731,8 @@ local Config = {
 
 	-- v0.4 skimming at the dropoff (server: Jobs/Skim, JobService; client: HandoverController).
 	-- The player hands the collector some of the cargo's units and keeps the rest as goods for
-	-- the fence (Market/Goods: one kind per cargo, worth UnitValue each by tier).
+	-- the fence (Market/Goods: one kind per cargo). Each unit is worth its share of what the job
+	-- pays, times Premium.
 	Skim = {
 		-- at least this many units must be handed over (keeping it all is walking off with it)
 		MinHanded = 1,
@@ -1726,7 +1747,10 @@ local Config = {
 		MaxChance = 0.95,
 		-- kept units are hot when the cargo's risk (tier risk x police priority) is at least this
 		HotRisk = 1,
-		-- street value of one unit of each tier's cargo
+		-- what the fence gives for a unit is this many times its share of the job's pay (so half of a
+		-- $10,000 load fetches $7,500), hot or not, before its price drops with each one sold
+		Premium = 1.5,
+		-- street value of a unit from before that, by tier
 		UnitValue = { Routine = 230, Standard = 280, ["High-value"] = 370 },
 		-- a caught skim: paid only for the units handed over, reputation lost (ReasonScale
 		-- skimmed), and the syndicate's grudge score goes up by (GrudgeScore + GrudgePerFraction x
@@ -1757,22 +1781,22 @@ local Config = {
 		-- per item: base price, the most a player can hold, and the item's own numbers
 		Items = {
 			-- keep once bought: patrol cars and what they're doing show on the GPS
-			scanner = { Price = 2500, MaxOwned = 1 },
+			scanner = { Price = 5000, MaxOwned = 1 },
 			-- one use: wipes your heat, but not while a patrol is watching, tailing or chasing you
-			plates = { Price = 700, MaxOwned = 3 },
+			plates = { Price = 1400, MaxOwned = 3 },
 			-- car upgrade: cargo in your own car draws no police suspicion while you drive it
-			compartment = { Price = 4000, MaxOwned = 1 },
+			compartment = { Price = 8000, MaxOwned = 1 },
 			-- one use: heat drains DecayMultiplier times as fast for Seconds
-			disguise = { Price = 450, MaxOwned = 3, Seconds = 180, DecayMultiplier = 3 },
+			disguise = { Price = 900, MaxOwned = 3, Seconds = 180, DecayMultiplier = 3 },
 			-- one use: set fire to your own car (within Reach studs, on foot) to wipe the evidence
 			-- about it. It burns for BurnSeconds, adds Heat, and anyone who sees it is a witness
-			jerrycan = { Price = 600, MaxOwned = 2, Reach = 14, BurnSeconds = 6, Heat = 25 },
+			jerrycan = { Price = 1200, MaxOwned = 2, Reach = 14, BurnSeconds = 6, Heat = 25 },
 			-- one use: a fresh burner. Wipes what witnesses and contacts said about you and the
 			-- phone's trail of past runs. Not in the middle of a job
-			burner = { Price = 900, MaxOwned = 2 },
+			burner = { Price = 1800, MaxOwned = 2 },
 			-- gear for fighting other players (Shared/Weapons, PvpService), each from a rank up
-			baton = { Price = 1200, MaxOwned = 1, Rank = "runner" },
-			smoke = { Price = 250, MaxOwned = 4, Rank = "runner" },
+			baton = { Price = 2400, MaxOwned = 1, Rank = "runner" },
+			smoke = { Price = 500, MaxOwned = 4, Rank = "runner" },
 			shotgun = { Price = 13000, MaxOwned = 1, Rank = "hauler" },
 			rifle = { Price = 28000, MaxOwned = 1, Rank = "captain" },
 			marksman = { Price = 60000, MaxOwned = 1, Rank = "kingpin" },
@@ -1781,10 +1805,10 @@ local Config = {
 			smg = { Price = 30000, MaxOwned = 1, Rank = "captain" },
 			lever = { Price = 25000, MaxOwned = 1, Rank = "hauler" },
 			-- let go from the wheel (GadgetService, Pvp.Gadgets)
-			spikes = { Price = 500, MaxOwned = 4, Rank = "captain" },
-			emp = { Price = 1500, MaxOwned = 2, Rank = "kingpin" },
+			spikes = { Price = 1000, MaxOwned = 4, Rank = "captain" },
+			emp = { Price = 3000, MaxOwned = 2, Rank = "kingpin" },
 			-- worn until it's stopped Armor's worth of damage
-			vest = { Price = 900, MaxOwned = 2, Rank = "hauler", Armor = 45 },
+			vest = { Price = 1800, MaxOwned = 2, Rank = "hauler", Armor = 45 },
 		},
 		-- each unit bought on the server raises that item's price by DriftPerPurchase (a fraction
 		-- of the base price), up to MaxDrift; the rise halves every DriftHalfLifeSeconds
@@ -1873,17 +1897,17 @@ local Config = {
 		-- leave, clean, a minute. Names: what the sign can say
 		Kinds = {
 			wash = {
-				Name = "Car wash", Price = 80_000, Till = 160_000, PerMinute = 1800, Takings = 200,
+				Name = "Car wash", Price = 80_000, Till = 160_000, PerMinute = 1800, Takings = 400,
 				Text = "Cheap to buy, and nobody asks why it's always busy.",
 				Names = { "Suds & Sons", "The Clean Getaway", "Bubble Trouble", "Spotless", "Wash Your Hands" },
 			},
 			diner = {
-				Name = "Diner", Price = 180_000, Till = 360_000, PerMinute = 3400, Takings = 400,
+				Name = "Diner", Price = 180_000, Till = 360_000, PerMinute = 3400, Takings = 800,
 				Text = "Pie, coffee, and a very generous tip jar.",
 				Names = { "The Greasy Spoon", "Second Helpings", "Mama's Books", "The Late Plate", "Cook the Books" },
 			},
 			arcade = {
-				Name = "Arcade", Price = 340_000, Till = 720_000, PerMinute = 6000, Takings = 750,
+				Name = "Arcade", Price = 340_000, Till = 720_000, PerMinute = 6000, Takings = 1500,
 				Text = "All those quarters. Who's counting?",
 				Names = { "Lucky Tokens", "Insert Coin", "Extra Life", "High Score", "Game Over Easy" },
 			},
@@ -1957,7 +1981,7 @@ local Config = {
 			Crew = 2,
 			Share = 0.15,
 			Most = 30_000,
-			Reward = 3500,
+			Reward = 7000,
 		},
 		-- the middle of each lot and which way it faces: toward its road, Out studs from the lot's edge
 		LotSize = Vector3.new(64, 0, 44),
@@ -2262,6 +2286,8 @@ local Config = {
 	-- sizes for good (a rank, once reached, is never taken away). Mirrored to the player
 	-- attributes StreetRep and Rank.
 	Progression = {
+		-- what each rank adds to the pay of every contract (heists are split evenly, so not those)
+		PayBonus = { courier = 0, runner = 0.05, hauler = 0.1, captain = 0.2, kingpin = 0.3 },
 		-- in order. Vehicle is what that rank's own jobs are carried in; Color and Shout (bold
 		-- capitals) are how it looks in text chat (client: ChatRankController)
 		Ranks = {
@@ -2422,19 +2448,19 @@ local Config = {
 	Retaliation = {
 		Levels = { 10, 35, 70, 110, 160 },
 		HalfLifeHours = 3,
-		-- the fine: FineMultiplier x the street value of what was kept (FineMin at least)
-		FineMultiplier = 3,
+		-- the fine: FineMultiplier x what the fence gives for what was kept (FineMin at least)
+		FineMultiplier = 0.4,
 		FineMin = 300,
-		-- the bounty: BountyMultiplier x the street value of what was kept (BountyMin at least)
-		BountyMultiplier = 6,
+		-- the bounty: BountyMultiplier x what the fence gives for what was kept (BountyMin at least)
+		BountyMultiplier = 1,
 		BountyMin = 1500,
 		-- confessing to the police (InterrogationService) puts a bounty this big on the player,
 		-- from the syndicate they were working for, and lifts its grudge to the bounty level
 		ConfessBounty = 1050,
-		-- a syndicate's rivals each pay RivalShare x the street value kept, RivalChance of the
+		-- a syndicate's rivals each pay RivalShare x the value kept, RivalChance of the
 		-- time, when a skim on it comes out (and like the player RivalRep more)
 		RivalChance = 0.5,
-		RivalShare = 0.6,
+		RivalShare = 0.2,
 		RivalRep = 2,
 		-- the hit squad (and bounty hunters): a car in the syndicate's colors. It comes out
 		-- SquadFirstDelay seconds after the phone call that warns of it, then every SquadCooldown
@@ -2792,6 +2818,8 @@ local Config = {
 		-- with Split or more on the grid, second place gets some of it
 		Split = 4,
 		Second = 0.3,
+		-- what's won is this many times what went in the pot
+		PrizeScale = 2,
 		-- at night there's more in it (of the pot), and halfway round somebody calls the police
 		NightBonus = 0.25,
 		NightHeat = 55,
@@ -2877,7 +2905,7 @@ local Config = {
 		Convoy = {
 			FirstSeconds = 5 * 60,
 			Every = { 11 * 60, 17 * 60 },
-			Pay = { 7000, 12000 },
+			Pay = { 21000, 36000 },
 			-- how far it drives, how fast, and how long it's out for
 			Route = { 2500, 9000 },
 			Seconds = 420,

@@ -70,6 +70,11 @@ function ProgressionService.rank(player: Player): Progression.Rank
 	return Progression.current(if data then data.streetRep else 0, if data then data.rank else nil)
 end
 
+-- What their rank adds to a contract's pay (0.1: 10%).
+function ProgressionService.payBonus(player: Player): number
+	return (Config.Progression.PayBonus :: any)[ProgressionService.rank(player).Id] or 0
+end
+
 -- Whether the player holds `rankId` or better.
 function ProgressionService.hasRank(player: Player, rankId: string): boolean
 	return Progression.atLeast(ProgressionService.rank(player).Id, rankId)

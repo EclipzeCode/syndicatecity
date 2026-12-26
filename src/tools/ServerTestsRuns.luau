@@ -175,11 +175,15 @@ return function(helpers)
 			end
 		end
 
+		-- (what their rank adds to a contract's pay, on top of the bonuses)
+		local function rankOn(contract): number
+			return math.round(contract.payout * services.ProgressionService.payBonus(player) / 10) * 10
+		end
 		local contract, run = start(nil)
 		check("loading the cargo starts the run", run and run.crashes == 0 and run.target == contract.targetSeconds and not run.arrivedAt)
 		local paid = finish(contract)
 		local bonus = RunRules.bonusesPay(contract.payout, { "fast", "smooth", "unseen" })
-		check("a perfect run pays all three bonuses", paid == contract.payout + bonus, `{paid} for {contract.payout}`)
+		check("a perfect run pays all three bonuses", paid == contract.payout + bonus + rankOn(contract), `{paid} for {contract.payout}`)
 
 		contract, run = start("fragile")
 		Jobs.debugCrash(player)
@@ -189,13 +193,13 @@ return function(helpers)
 		Jobs.debugCrash(player)
 		check("a later one counts again", run.crashes == 2, run.crashes)
 		paid = finish(contract)
-		check("a battered fragile load pays less, with no smooth bonus", paid == math.round(contract.payout * 0.8) + RunRules.bonusesPay(contract.payout, { "fast", "unseen" }), `{paid} for {contract.payout}`)
+		check("a battered fragile load pays less, with no smooth bonus", paid == math.round(contract.payout * 0.8) + RunRules.bonusesPay(contract.payout, { "fast", "unseen" }) + rankOn(contract), `{paid} for {contract.payout}`)
 
 		contract, run = start("timed")
 		run.startedAt -= run.target + 20
 		paid = finish(contract)
-		check("a late timed load pays less, with no fast bonus", paid <= math.round(contract.payout * 0.8) + RunRules.bonusesPay(contract.payout, { "smooth", "unseen" })
-			and paid >= math.round(contract.payout * 0.75) + RunRules.bonusesPay(contract.payout, { "smooth", "unseen" }), `{paid} for {contract.payout}`)
+		check("a late timed load pays less, with no fast bonus", paid <= math.round(contract.payout * 0.8) + RunRules.bonusesPay(contract.payout, { "smooth", "unseen" }) + rankOn(contract)
+			and paid >= math.round(contract.payout * 0.75) + RunRules.bonusesPay(contract.payout, { "smooth", "unseen" }) + rankOn(contract), `{paid} for {contract.payout}`)
 
 		contract, run = start("heavy")
 		check("a heavy load is felt by the car", player:GetAttribute("HeavyCargo") == true)
@@ -209,7 +213,7 @@ return function(helpers)
 		contract = start(nil, "upfront")
 		check("a plain load isn't heavy", not player:GetAttribute("HeavyCargo"))
 		paid = finish(contract)
-		check("bonuses come on top of upfront pay", paid == RunRules.bonusesPay(contract.payout, { "fast", "smooth", "unseen" }), `{paid} for {contract.payout}`)
+		check("bonuses come on top of upfront pay", paid == RunRules.bonusesPay(contract.payout, { "fast", "smooth", "unseen" }) + rankOn(contract), `{paid} for {contract.payout}`)
 
 		contract = start(nil)
 		Jobs.debugSetScam(player, true)

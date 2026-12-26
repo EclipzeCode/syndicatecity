@@ -5,6 +5,9 @@
 -- sight for a while (under a bridge or a roof, or in a dust storm), it goes round where it
 -- last had them, then gives up and goes home.
 --
+-- It can be shot down, with a lot of hits (Health; ShotDamage says how far along that is, and
+-- TargetController shows it): it comes down smoking, and it's a good while before there's another.
+--
 -- It's a body the server flies; each client turns its rotor and shines its light (HelicopterController,
 -- by the Aim and Sees attributes).
 
@@ -16,6 +19,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Weather = require(ReplicatedStorage.Shared.Weather)
 local OddProps = require(script.Parent.Parent.Vehicles.OddProps)
+local CombatService = require(script.Parent.CombatService)
 local FeatService = require(script.Parent.FeatService)
 local HeatService = require(script.Parent.HeatService)
 local PoliceService = require(script.Parent.PoliceService)
@@ -32,7 +36,9 @@ type Craft = {
 	root: BasePart,
 	move: AlignPosition,
 	turn: AlignOrientation,
-	state: "coming" | "on" | "searching" | "leaving",
+	state: "coming" | "on" | "searching" | "leaving" | "down",
+	-- hits it can still take
+	health: number,
 	-- where it last had them, and when
 	at: Vector3,
 	seen: number,
@@ -59,6 +65,20 @@ local function make(at: Vector3): Craft
 	local root = model.PrimaryPart :: BasePart
 	root.Massless = false
 	root.CFrame = CFrame.new(at)
+	model:SetAttribute("Craft", "helicopter")
+	model:SetAttribute("ShotDamage", 0)
+	-- what shots hit: its parts are only for looks
+	local body = Instance.new("Part")
+	body.Name = "HitBox"
+	body.Size = Vector3.new(6, 6.5, 13)
+	body.Transparency = 1
+	body.CanCollide, body.CanTouch, body.CanQuery, body.CastShadow = false, false, true, false
+	body.Massless = true
+	body.CFrame = root.CFrame
+	local hold = Instance.new("WeldConstraint")
+	hold.Part0, hold.Part1 = root, body
+	hold.Parent = body
+	body.Parent = model
 	local hook = Instance.new("Attachment")
 	hook.Parent = root
 	local move = Instance.new("AlignPosition")
@@ -78,7 +98,7 @@ local function make(at: Vector3): Craft
 	model.Parent = workspace
 	root:SetNetworkOwner(nil)
 	CollectionService:AddTag(model, "PoliceHelicopter")
-	return { model = model, root = root, move = move, turn = turn, state = "coming", at = at, seen = os.clock(), sees = false, leaveBy = 0, angle = rng:NextNumber(0, 6), told = false }
+	return { model = model, root = root, move = move, turn = turn, state = "coming", health = CFG.Health, at = at, seen = os.clock(), sees = false, leaveBy = 0, angle = rng:NextNumber(0, 6), told = false }
 end
 
 local sightParams = RaycastParams.new()
@@ -133,7 +153,68 @@ local function remove(player: Player)
 	end
 end
 
+-- Shot down: it spins into the ground, trailing smoke.
+local function bringDown(owner: Player, craft: Craft, shooter: Player)
+	craft.state, craft.sees = "down", false
+	craft.leaveBy = os.clock() + 9
+	craft.model:SetAttribute("Sees", false)
+	craft.model:SetAttribute("Aim", nil)
+	craft.model:SetAttribute("BrokenDown", true)
+	restUntil[owner] = os.clock() + CFG.DownRestSeconds
+	local smoke = Instance.new("Smoke")
+	smoke.Color = Color3.fromRGB(58, 58, 64)
+	smoke.Size, smoke.Opacity, smoke.RiseVelocity = 9, 0.6, 6
+	smoke.Parent = craft.root
+	local fire = Instance.new("Fire")
+	fire.Size, fire.Heat = 9, 12
+	fire.Parent = craft.root
+	craft.move.MaxVelocity = 46
+	craft.move.Responsiveness = 12
+	-- (where it's headed: on ahead a little, all the way to the ground)
+	sightParams.FilterDescendantsInstances = { craft.model, workspace:FindFirstChild("Vehicles") :: Instance }
+	local ahead = craft.root.Position + craft.root.AssemblyLinearVelocity * Vector3.new(0.5, 0, 0.5)
+	local ground = workspace:Raycast(ahead, Vector3.new(0, -400, 0), sightParams)
+	craft.at = if ground then ground.Position else ahead - Vector3.new(0, CFG.Height, 0)
+	HeatService.add(shooter, CFG.DownHeat)
+	notice:FireClient(shooter, "helicopterLost", "You shot the helicopter down! It'll be a while before they can send another.")
+	if owner ~= shooter then
+		notice:FireClient(owner, "helicopterLost", `{shooter.DisplayName} shot the helicopter down.`)
+	end
+end
+
+local function onHit(model: Model, shooter: Player, hits: number)
+	for owner, craft in crafts do
+		if craft.model == model and craft.state ~= "down" then
+			craft.health -= hits
+			model:SetAttribute("ShotDamage", 1 - math.max(0, craft.health) / CFG.Health)
+			if craft.health <= 0 then
+				bringDown(owner, craft, shooter)
+			end
+			return
+		end
+	end
+end
+
+local function fall(player: Player, craft: Craft, now: number)
+	craft.angle += 0.75
+	craft.turn.CFrame = CFrame.Angles(0, craft.angle, 0) * CFrame.Angles(-0.35, 0, 0.3)
+	craft.move.Position = craft.at
+	if (craft.root.Position - craft.at).Magnitude < 7 or now > craft.leaveBy then
+		local burst = Instance.new("Explosion")
+		-- (for show: it hurts nobody and breaks nothing)
+		burst.BlastPressure, burst.DestroyJointRadiusPercent, burst.BlastRadius = 0, 0, 14
+		burst.ExplosionType = Enum.ExplosionType.NoCraters
+		burst.Position = craft.root.Position
+		burst.Parent = workspace
+		remove(player)
+	end
+end
+
 local function update(player: Player, craft: Craft, dt: number, now: number)
+	if craft.state == "down" then
+		fall(player, craft, now)
+		return
+	end
 	local root = rootOf(player)
 	if craft.state == "leaving" then
 		-- (level: its nose is down when it's flying)
@@ -243,6 +324,7 @@ function HelicopterService.init()
 		return
 	end
 	PoliceService.addEyes(HelicopterService.sees)
+	CombatService.onCraftHit(onHit)
 	Players.PlayerRemoving:Connect(function(player)
 		remove(player)
 		hotFor[player], restUntil[player] = nil, nil

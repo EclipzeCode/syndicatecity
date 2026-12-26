@@ -14,7 +14,11 @@
 --   guns    Dead Reckoning Arms (Tags.GunCounter): every gun there is, for dirty cash, what each
 --           is like (Shared/GunStats), its finishes, and a go on the range (GunShopService)
 --   body    Midnight Body Shop (Tags.BodyCounter): paint, and looks sold nowhere else, for dirty cash,
---           on the cars, boats and planes the player owns (BodyShopService)
+--           on the cars, boats and planes the player owns (BodyShopService), and on its other side
+--           (Upgrades) everything the garage fits
+-- What's theirs already has a green outline: the vehicle or gun (the panel's), and each part, look and
+-- finish.
+
 --   kiosk   a parking lot's car kiosk (Tags.CarKiosk): bring out any car you own
 -- The server decides everything (DealershipService and VehicleService check the player is standing
 -- there); this only shows what they say.
@@ -134,6 +138,7 @@ local BLURBS: { [string]: string } = {
 	low = "Sits low and holds the road. Hates grass and sand.",
 	high = "Sits high and shrugs off rough ground. Rolls more in turns.",
 	plates = "Takes far more shots to stop. Heavy, so it's slower.",
+	tank = "Goes twice as far on a tank of gas.",
 	light = "Quicker and nimbler, and much easier to shoot up.",
 }
 local GARAGE_MODS: { { id: string, name: string, blurb: string, slot: string } } = {}
@@ -151,6 +156,8 @@ end
 -- the panel's own size: everything's laid out in it, and it's scaled to the screen
 -- (it's shorter where there's no paint or parts to pick)
 local WIDTH, TALL, SHORT = 368, 540, 424
+-- the body shop's row of looks or upgrades
+local SIDES = 40
 local height = TALL
 local INNER = WIDTH - 36
 
@@ -164,6 +171,8 @@ local tagChip: TextLabel
 local blurbLabel: TextLabel
 local extras: Frame
 local statsPane: Frame
+local sides: Frame
+local sideButtons: { [string]: TextButton } = {}
 local action: TextButton
 local statusLabel: TextLabel
 local nav: Frame
@@ -300,6 +309,7 @@ local function paintColors(view: DealerView, car: CarView, top: number)
 			ring.Thickness = 3
 		end
 		if owned then
+			Theme.owned(swatch)
 			local mark = Theme.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(15, 15), Parent = swatch })
 			Theme.check(mark, if color.R + color.G + color.B > 2.2 then C.Ink else Color3.new(1, 1, 1))
 		end
@@ -519,6 +529,7 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 			Parent = list,
 		})
 		i += 1
+		Theme.owned(tile, mine)
 		local left = 10
 		if look.color then
 			local dot = Theme.new("Frame", { BackgroundColor3 = look.color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(16, 16), Parent = tile }, { Theme.corner(8), Theme.ink(2) })
@@ -583,6 +594,8 @@ end
 -- The garage's parts: a tab for each place on the car, and what goes there. The one tapped shows in
 -- the bars; the big button fits it, or takes it off.
 local garageTab = "engine"
+-- at the body shop: whether it's the upgrades that are open, rather than the looks
+local upgrading = false
 local function paintMods(view: DealerView, item: Item)
 	local car = item.car :: CarView
 	discount = view.discount or 0
@@ -640,15 +653,12 @@ local function paintMods(view: DealerView, item: Item)
 			Text = "",
 			Size = UDim2.fromOffset(cell, 36),
 			Position = UDim2.fromOffset((i % 2) * (cell + 8), 36 + (i // 2) * 42),
-			BackgroundColor3 = if chosen then C.Accent else C.PanelRaised,
+			BackgroundColor3 = if chosen then C.Accent elseif has then C.PanelRaised:Lerp(C.Cash, 0.28) else C.PanelRaised,
 			Parent = extras,
 		})
 		i += 1
-		-- (what's on the car has a green edge)
-		local edge = tile:FindFirstChildOfClass("UIStroke")
-		if has and edge then
-			edge.Color, edge.Transparency = C.Cash, 0
-		end
+		-- (theirs, on the car or off it; tinted too while it's on)
+		Theme.owned(tile, has or kept)
 		Theme.label({ Text = mod.name, TextSize = 13, TextColor3 = if chosen then C.OnAccent else C.Text, Size = UDim2.new(1, -62, 1, 0), Position = UDim2.fromOffset(10, 0), Parent = tile })
 		Theme.label({
 			Text = Theme.money(modPrice(mod.id)),
@@ -795,6 +805,10 @@ local function paintGun(view: GunShopView, item: Item)
 			local ring = swatch:FindFirstChildOfClass("UIStroke") :: UIStroke
 			ring.Color, ring.Thickness, ring.Transparency = Color3.new(1, 1, 1), 3, 0
 		end
+		if view.finishes[finish.id] then
+			local edge = swatch:FindFirstChildOfClass("UIStroke") :: UIStroke
+			edge.Color, edge.Thickness = C.Cash, if finish == chosen then 4 else 2.5
+		end
 		-- its stripe and its wood, in a corner each; plain gunmetal has an amber one
 		for k, color in { finish.stripe or Color3.fromRGB(255, 184, 76), finish.wood or Color3.fromRGB(150, 100, 64) } do
 			Theme.new("Frame", { BackgroundColor3 = color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, if k == 1 then -7 else 7, 1, -6), Size = UDim2.fromOffset(12, 6), Parent = swatch }, { Theme.corner(3) })
@@ -938,6 +952,7 @@ paint = function()
 	navCount.Text = if #items > 1 then `{index} of {#items}` else ""
 	tagChip.Text = string.upper(item.tag)
 	tagChip.TextColor3 = if item.owned then C.Cash else C.TextDim
+	Theme.owned(panel, item.owned == true or (item.car ~= nil and item.car.owned))
 	blurbLabel.Text = item.blurb
 	local dirty = mode == "garage" or mode == "guns" or mode == "body"
 	wallet.Text = if dirty then `{Theme.money(view.dirty)} dirty` else `{Theme.money(view.clean)} clean`
@@ -946,9 +961,19 @@ paint = function()
 		arrow.Visible = #items > 1
 	end
 	-- (a car they own shows its looks where the stats go)
-	local dressing = (mode == "dealer" or mode == "body") and item.car ~= nil and item.car.owned
+	local fits = mode == "body" and item.car ~= nil and item.car.class ~= "craft"
+	local parts = mode == "garage" or (fits and upgrading)
+	local dressing = (mode == "dealer" or mode == "body") and item.car ~= nil and item.car.owned and not parts
+	local down = if mode == "body" then SIDES else 0
 	statsPane.Visible = not dressing
-	extras.Position = UDim2.fromOffset(0, if dressing then 106 else 308)
+	statsPane.Position = UDim2.fromOffset(0, 110 + down)
+	extras.Position = UDim2.fromOffset(0, (if dressing then 106 else 308) + down)
+	sides.Visible = mode == "body"
+	for id, button in sideButtons do
+		local on = (id == "parts") == parts
+		button.BackgroundColor3 = if on then C.Accent else C.PanelRaised
+		button.TextColor3 = if on then C.OnAccent elseif id == "parts" and not fits then C.TextDim else C.Text
+	end
 	extras.Size = UDim2.new(1, 0, 0, if dressing then 306 else 118)
 	paintStats(item)
 	clearExtras()
@@ -957,7 +982,7 @@ paint = function()
 		ShowroomStage.dressGun(item.gun.id, tryFinish or item.gun.finish)
 		return
 	end
-	if mode == "garage" then
+	if parts then
 		paintMods(view, item)
 	elseif mode == "craft" then
 		paintCraft(view, item)
@@ -1141,9 +1166,12 @@ function DealerController.open(which: Mode, at: BasePart?)
 	setStatus("")
 	hint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Right stick to turn it" elseif which == "guns" or which == "body" then "Swipe for the next, drag to turn it" else "Drag to turn it"
 	putBack = clearScreen()
-	height = if which == "dealer" or which == "garage" or which == "guns" or which == "body" then TALL else SHORT
+	height = if which == "body" then TALL + SIDES elseif which == "dealer" or which == "garage" or which == "guns" then TALL else SHORT
+	sides.Visible, upgrading = false, false
+	statsPane.Position = UDim2.fromOffset(0, 110)
+	Theme.owned(panel, false)
 	panel.Size = UDim2.fromOffset(WIDTH, height)
-	extras.Visible = height == TALL
+	extras.Visible = height >= TALL
 	layout()
 	gui.Enabled = true
 	local exotics = shop ~= nil and shop ~= Config.Dealership.DefaultShop
@@ -1230,6 +1258,26 @@ local function buildPanel()
 		end
 		local text = Theme.label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(96, 24), Parent = frame })
 		table.insert(statRows, { frame = frame, name = name, text = text, segments = segments })
+	end
+
+	-- the body shop: its looks, or what the garage fits
+	sides = Theme.new("Frame", { Name = "Sides", BackgroundTransparency = 1, Visible = false, Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 106), Parent = panel })
+	for i, side in { { "looks", "Looks" }, { "parts", "Upgrades" } } do
+		local button = Theme.button({ Name = side[1], Text = side[2], TextSize = 15, Size = UDim2.new(0.5, -3, 1, 0), Position = UDim2.new((i - 1) * 0.5, if i == 1 then 0 else 3, 0, 0), Parent = sides })
+		sideButtons[side[1]] = button
+		button.Activated:Connect(function()
+			local item = items[index]
+			if busy or not item then
+				return
+			elseif side[1] == "parts" and item.car and item.car.class == "craft" then
+				setStatus("Upgrades are for cars.")
+				return
+			end
+			upgrading = side[1] == "parts"
+			tryMod, tryLook, tryPaint = nil, nil, nil
+			setStatus("")
+			paint()
+		end)
 	end
 
 	extras = Theme.new("Frame", { Name = "Extras", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 118), Position = UDim2.fromOffset(0, 308), Parent = panel })

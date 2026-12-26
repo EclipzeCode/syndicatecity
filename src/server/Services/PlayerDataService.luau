@@ -199,6 +199,8 @@ export type Data = {
 	-- clean money wired to and from other players on `day` (days since 1970, UTC), for the daily
 	-- caps (BankService)
 	wires: { day: number, sent: number, received: number },
+	-- how many times knocking out each player (by user id) has paid on `day` (PvpService)
+	pvpPaid: { day: number, counts: { [string]: number } },
 	-- feats (Shared/Feats, FeatService): how far along each is, when the finished ones were done
 	-- (os.time()), the title being worn and the one pinned ("" for none)
 	feats: Feats.State,
@@ -255,6 +257,7 @@ local TEMPLATE: Data = {
 	street = { races = {}, stunts = {}, paid = {}, wins = 0 },
 	bests = { routes = {}, recent = {}, payout = 0, streak = 0, escape = 0 },
 	wires = { day = 0, sent = 0, received = 0 },
+	pvpPaid = { day = 0, counts = {} },
 	feats = Feats.new(),
 }
 

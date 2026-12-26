@@ -49,7 +49,7 @@ export type Op = {
 	org: string,
 	kind: string,
 	loads: { Load },
-	-- who may take a load, the driver's share of its value, and whether outsiders get cheated
+	-- who may take a load, the share of its value each member who's on is paid, and whether outsiders get cheated
 	public: boolean,
 	share: number,
 	stiff: boolean,
@@ -863,7 +863,7 @@ local function finishOp(outfit: Outfit, now: number)
 	end
 end
 
--- What a finished load leaves in the treasury, after its driver and the running costs.
+-- What a finished load leaves in the treasury, after one share of it and the running costs.
 function Outfits.income(outfit: Outfit, value: number, cost: number): number
 	local share = Outfits.upkeep(Outfits.count(outfit), (Outfits.tier(outfit)))
 	return math.max(0, math.floor(value * (1 - share)) - cost)

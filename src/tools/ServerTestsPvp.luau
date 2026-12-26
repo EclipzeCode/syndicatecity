@@ -36,11 +36,24 @@ return function(helpers)
 		check("and they're told why", type(why) == "string" and #why > 0)
 		check("the cargo comes first", PvpRules.fair(true, true, true) == "cargo" and PvpRules.fair(false, true, true) == "wanted"
 			and PvpRules.fair(false, false, true) == "attacker" and PvpRules.fair(false, false, false) == nil)
-		check("a knockout pays between equals", PvpRules.pays(3, 3, math.huge) and PvpRules.pays(4, 3, math.huge) and PvpRules.pays(2, 5, math.huge))
-		check("not for picking on small-timers", not PvpRules.pays(4, 2, math.huge))
-		check("nor the same person again and again", not PvpRules.pays(3, 3, 60) and PvpRules.pays(3, 3, CFG.RepeatSeconds))
-		check("it takes a small share of their cash", PvpRules.taken(1000) == math.floor(1000 * CFG.CashShare) and PvpRules.taken(0) == 0)
-		check("and never a fortune", PvpRules.taken(10_000_000) == CFG.CashMax)
+		check("a knockout pays between equals", PvpRules.pays(3, 3, 0) and PvpRules.pays(4, 3, 0) and PvpRules.pays(2, 5, 0))
+		check("not for picking on small-timers", not PvpRules.pays(4, 2, 0))
+		local paid: any = { day = 0, counts = {} }
+		for _ = 1, CFG.PaysPerDay do
+			check("the same person pays a few times a day", PvpRules.pays(3, 3, PvpRules.paidToday(paid, 7, 100)))
+			PvpRules.countPaid(paid, 7, 100)
+		end
+		check("then not again that day", not PvpRules.pays(3, 3, PvpRules.paidToday(paid, 7, 100)))
+		check("but somebody else does, and they do tomorrow", PvpRules.paidToday(paid, 8, 100) == 0 and PvpRules.paidToday(paid, 7, 101) == 0)
+		local taken, extra = PvpRules.knockout("runner", 10_000, 40_000)
+		check("it takes a share of their cash, and some for their Bounty", taken == 10_000 * CFG.CashShare and extra == 40_000 * CFG.BountyShare, `{taken} {extra}`)
+		local most = 0
+		for _, rank in Config.Progression.Ranks do
+			taken, extra = PvpRules.knockout(rank.Id, 10_000_000, 10_000_000)
+			check(`no more than a {rank.Name}'s allowed, which goes up`, taken + extra == CFG.KnockoutMax[rank.Id] and taken + extra > most)
+			most = taken + extra
+		end
+		check("$100,000 at the very most", most == 100_000 and CFG.TotalMax == 100_000)
 		local through, left = PvpRules.armor(18, 45)
 		check("a vest stops a hit", through == 0 and left == 27)
 		through, left = PvpRules.armor(50, 45)

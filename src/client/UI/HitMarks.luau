@@ -1,6 +1,6 @@
 --!strict
 -- What a hit of yours did, right where it landed: four strokes snapping in round the spot (white on
--- somebody, amber on a car, red when that finished it) and the damage popping out of it and
+-- somebody, gold to the head, amber on a car, red when that finished it) and the damage popping out of it and
 -- dropping away. TargetController and PvpController say when.
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local HitMarks = {}
 
 local C = Theme.Colors
 local WHITE = Color3.new(1, 1, 1)
-local COLORS: { [string]: Color3 } = { person = WHITE, car = C.HeatLow, down = C.HeatHigh }
+local COLORS: { [string]: Color3 } = { person = WHITE, car = C.HeatLow, down = C.HeatHigh, head = Color3.fromRGB(255, 214, 64) }
 local MARK_SECONDS, DOWN_SECONDS = 0.26, 0.5
 local NUMBER_SECONDS = 0.85
 -- most numbers up at once
@@ -49,7 +49,7 @@ local function onScreen(at: Vector3): Vector2?
 	return if spot and spot.Z > 0 then Vector2.new(spot.X, spot.Y) else nil
 end
 
--- The strokes, at `at` in the world (nil: at the pointer). `kind`: "person" | "car".
+-- The strokes, at `at` in the world (nil: at the pointer). `kind`: "person" | "head" | "car".
 function HitMarks.mark(at: Vector3?, kind: string, down: boolean)
 	if not gui then
 		build()

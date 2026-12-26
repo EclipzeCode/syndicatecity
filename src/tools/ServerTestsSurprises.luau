@@ -118,7 +118,7 @@ return function(helpers)
 		check("the time to beat never gets shorter", run.target >= target, `{target} to {run.target}`)
 		local extra = math.round(worth * CFG.ReroutePay / 10) * 10
 		local paid = finish(contract)
-		check("and it pays extra on top of the bonuses", paid >= worth + extra and paid <= worth + extra + RunRules.bonusesPay(worth, { "fast", "smooth", "unseen" }), `{paid} for {worth}`)
+		check("and it pays extra on top of the bonuses", paid >= worth + extra and paid <= worth + extra + RunRules.bonusesPay(worth, { "fast", "smooth", "unseen" }) + math.round(worth * services.ProgressionService.payBonus(player) / 10) * 10, `{paid} for {worth}`)
 		start()
 		Jobs.debugForceImpostor(player, nil)
 		teleport(player, points[(Jobs.debugActive(player)).dropoffName])
