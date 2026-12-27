@@ -24,6 +24,7 @@ local Theme = require(script.Parent.Parent.UI.Theme)
 local player = Players.LocalPlayer
 local C = Theme.Colors
 local SCOPE_FOV = Config.Weapons.Marksman.ScopeFov
+local SCOPE_TURN = Config.Weapons.Marksman.ScopeTurn
 local AIM_FOV = Config.Weapons.Aim.Fov
 -- where the camera goes, from the head: over the right shoulder, and back
 local SHOULDER = Vector3.new(2.1, 0.7, 6.5)
@@ -119,8 +120,8 @@ local function set(tool: Tool?, weapon: Weapons.Def?)
 		normal = camera.FieldOfView - Fov.extra
 		scoped = weapon ~= nil and weapon.Scoped
 	end
-	-- (the mouse turns less, to match what's on screen)
-	UserInputService.MouseDeltaSensitivity = if now then (if scoped then SCOPE_FOV else AIM_FOV) / normal else 1
+	-- (the mouse turns less, to match what's on screen, and slower still through a scope)
+	UserInputService.MouseDeltaSensitivity = if now then (if scoped then SCOPE_FOV * SCOPE_TURN else AIM_FOV) / normal else 1
 	if not now then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true

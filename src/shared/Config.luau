@@ -1243,6 +1243,8 @@ local Config = {
 			HipSpread = 6,
 			Heavy = true,
 			ScopeFov = 24,
+			-- how fast the mouse turns the view through it (1: as fast as it looks without a scope)
+			ScopeTurn = 0.6,
 		},
 		-- slow and heavy: hits twice as hard as the pistol, half as often
 		Revolver = { Damage = 30, FireInterval = 0.62, Range = 320, MagazineSize = 6, ReloadSeconds = 2.3, CarHits = 1.5, HeatPerShot = 6 },
