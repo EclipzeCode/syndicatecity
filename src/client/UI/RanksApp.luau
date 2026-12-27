@@ -15,6 +15,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Bests = require(ReplicatedStorage.Shared.Bests)
 local Goals = require(ReplicatedStorage.Shared.Goals)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Theme = require(script.Parent.Theme)
 
@@ -642,7 +643,15 @@ function RanksApp.build(page: Frame, open: (string) -> (), stage: () -> string?)
 		Theme.new("UIStroke", { Color = rank.Color, Thickness = 1.5, Parent = dot })
 		local name = Theme.label({ Text = rank.Name, Font = F.Bold, TextSize = 14, TextColor3 = rank.Color, Size = UDim2.new(1, -92, 0, 18), Position = UDim2.fromOffset(22, 8), Parent = head })
 		local need = Theme.label({ TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(70, 18), Position = UDim2.new(1, -70, 0, 8), Parent = head })
-		text(steps, i * 2 + 1, 12, C.TextDim).Text = Goals.unlocks(rank.Id)
+		local lines = {}
+		for _, line in Unlocks.list(rank.Id) do
+			table.insert(lines, `<font color="#{C.Text:ToHex()}">{line.title}</font>  {line.text}`)
+		end
+		local all = text(steps, i * 2 + 1, 12, C.TextDim)
+		all.RichText = true
+		all.LineHeight = 1.25
+		all.Text = table.concat(lines, "\n")
+		Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 22), PaddingBottom = UDim.new(0, 6), Parent = all })
 		table.insert(ladder, { dot = dot, name = name, need = need })
 	end
 

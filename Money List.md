@@ -1,6 +1,6 @@
 # Money list
 
-Everything you can buy and every way to make money, as of December 25, 2026. Dirty cash is what you carry. Clean money is in the bank.
+Everything you can buy and every way to make money, as of December 26, 2026. Dirty cash is what you carry. Clean money is in the bank.
 
 - [What you can buy](#what-you-can-buy)
 - [Ways to make money](#ways-to-make-money)
@@ -10,16 +10,26 @@ To change something, just say it in chat. "Setting" is where the number lives: u
 
 # What you can buy
 
+Something your rank can't buy yet still shows in the shops, with the rank it needs. Anything you already own stays yours.
+
+| Rank | Vehicles | Guns | Guns you can carry | Property | Tales | Also |
+|---|---|---|---|---|---|---|
+| Courier | Sedan | Pistol | 1 | Motel room, caches | Mags's work, the short tales you come across | |
+| Runner | Motorcycle | Revolver | 1 | Woods cabin, car wash | Marina's | |
+| Hauler | Van, Kestrel | Shotgun, lever-action | 2 | Warehouse | Nadia's | Founding a syndicate, race engine |
+| Captain | Boat, Seraph | Double-barrel, burst rifle | 2 | Office, diner | Boone's | Armor plates, the casino vault |
+| Kingpin | Plane, Voltaic | Compact SMG, marksman rifle | 3 | Compound, arcade | June's | Syndicate stronghold, Kraken wraps |
+
 ## Vehicles (clean)
 
 | Vehicle | Price |
 |---|---|
 | Sedan | Free |
-| Motorcycle | $6,500 |
-| Van | $8,000 |
-| Kestrel | $65,000 |
-| Seraph | $105,000 |
-| Voltaic | $240,000 |
+| Motorcycle (Runner) | $6,500 |
+| Van (Hauler) | $8,000 |
+| Kestrel (Hauler) | $65,000 |
+| Seraph (Captain) | $105,000 |
+| Voltaic (Kingpin) | $240,000 |
 | Boat (Captain) | $45,000, and $4,500 to repair a sunk one |
 | Plane (Kingpin) | $320,000, and $14,000 to repair a crashed one |
 | Gas, most cars | $1 for each 1% |
@@ -44,10 +54,10 @@ At the repair shops in Pinehaven and Joule Junction, or under Upgrades at Midnig
 | Lifted | $12,000 |
 | Torque engine | $13,500 |
 | Light shell | $15,000 |
-| Race engine | $18,000 |
+| Race engine (Hauler) | $18,000 |
 | Aero kit (supercars) | $18,000 |
 | Engine tune (supercars) | $22,500 |
-| Armor plates | $24,000 |
+| Armor plates (Captain) | $24,000 |
 | Long-range tank (twice as far on a tank) | $25,000 |
 
 Settings: Dealership.Boost and Dealership.Parts.
@@ -96,8 +106,8 @@ For cars, and most of it for boats and planes too. Bought once, then free on eve
 | Wrap | Hot rod | $36,000 |
 | Wrap | Ghost flames | $36,000 |
 | Wrap | Riptide | $40,000 |
-| Wrap | Kraken | $50,000 |
-| Wrap | Red kraken | $50,000 |
+| Wrap | Kraken (Kingpin) | $50,000 |
+| Wrap | Red kraken (Kingpin) | $50,000 |
 | Moving underglow | Heartbeat | $36,000 |
 | Moving underglow | Deep water | $36,000 |
 | Moving underglow | Dusk | $36,000 |
@@ -126,18 +136,20 @@ In `src/shared/Looks.luau` (paint: BodyShop.PaintPrice).
 
 ## Slackwater: Dead Reckoning Arms (dirty)
 
-| Gun | Price | Rank | Fire rate | DPS |
-|---|---|---|---|---|
-| Pistol | Free, everyone has one | | 3.3 per sec | 50 |
-| Revolver | $8,000 | Runner | 1.6 per sec | 48 |
-| Shotgun | $13,000 | Hauler | 1.1 per sec | 59 |
-| Double-barrel | $18,000 | Hauler | 2.5 per sec | 113 |
-| Lever-action | $25,000 | Hauler | 1.2 per sec | 40 |
-| Burst rifle | $28,000 | Captain | 4.8 per sec | 53 |
-| Compact SMG | $30,000 | Captain | 7.7 per sec | 69 |
-| Marksman rifle | $60,000 | Kingpin | 0.6 per sec | 31 |
+| Gun | Price | Rank | Damage | Headshot | Fire rate | DPS |
+|---|---|---|---|---|---|---|
+| Pistol | Free, everyone has one | | 15 | 30 | 3.3 per sec | 50 |
+| Revolver | $12,000 | Runner | 30 | 60 | 1.6 per sec | 48 |
+| Shotgun | $15,000 | Hauler | 56 up close | 78 up close | 1.1 per sec | 59 |
+| Lever-action | $45,000 | Hauler | 34 | 68 | 1.2 per sec | 40 |
+| Double-barrel | $38,000 | Captain | 45 up close | 63 up close | 2.5 per sec | 113 |
+| Burst rifle | $48,000 | Captain | 3 x 11 | 3 x 22 | 4.8 per sec | 53 |
+| Compact SMG | $100,000 | Kingpin | 9 | 18 | 7.7 per sec | 69 |
+| Marksman rifle | $120,000 | Kingpin | 60 | 120 | 0.6 per sec | 35 |
 
 DPS is damage times fire rate, up close with every shot landing and reloading left out. The double-barrel's lasts two shots.
+
+Couriers and Runners carry 1 gun at a time, Haulers and Captains 2, Kingpins 3. The rest wait at home: swap them in the phone's Market app or at the shop. Setting: GunShop.Carry.
 
 A finish is bought once and goes on every gun.
 
@@ -184,16 +196,16 @@ Four stalls on the quay, from dusk to dawn, with two things from the list above 
 | Buried cache | $300 | dirty |
 | Locker | $1,000 | dirty |
 | Car trunk stash | $2,500 | dirty |
-| Woods cabin | $25,000 | clean |
+| Woods cabin (Runner) | $25,000 | clean |
 | ...its vault | $10,000 | clean |
 | ...its lookout | $8,000 | clean |
-| Warehouse | $90,000 | clean |
+| Warehouse (Hauler) | $90,000 | clean |
 | ...its vault | $35,000 | clean |
 | ...its lookout | $25,000 | clean |
-| Office | $220,000 | clean |
+| Office (Captain) | $220,000 | clean |
 | ...its vault | $60,000 | clean |
 | ...its lookout | $30,000 | clean |
-| Compound (its own walled lot by Slackwater; holds $1,500,000 and 300 items) | $600,000 | clean |
+| Compound (Kingpin; its own walled lot by Slackwater; holds $1,500,000 and 300 items) | $600,000 | clean |
 | ...its vault | $150,000 | clean |
 | ...its lookout | $90,000 | clean |
 
@@ -203,9 +215,9 @@ Settings: Crew.CrashPads, Hideouts.Kinds and Hideouts.Caches. Hideouts sell back
 
 | What | Price |
 |---|---|
-| Car wash | $80,000 |
-| Diner | $180,000 |
-| Arcade | $340,000 |
+| Car wash (Runner) | $80,000 |
+| Diner (Captain) | $180,000 |
+| Arcade (Kingpin) | $340,000 |
 | Floor safe | 20% of the business's price ($16,000, $36,000 or $68,000) |
 | Doorman | 25% ($20,000, $45,000 or $85,000) |
 | More staff | 30% ($24,000, $54,000 or $102,000) |
@@ -224,11 +236,11 @@ Setting: Fronts. Businesses sell back for 60%.
 
 | What | Price |
 |---|---|
-| Founding one | $100,000 clean |
+| Founding one (Hauler) | $100,000 clean |
 | Cabin headquarters | $60,000 |
 | Warehouse headquarters | $180,000 |
 | Office headquarters | $300,000 |
-| Stronghold (its own walled lot by Slackwater; holds 400) | $750,000 |
+| Stronghold (Kingpin; its own walled lot by Slackwater; holds 400) | $750,000 |
 | Lounge | $25,000 |
 | Trophy room | $40,000 |
 | Lookout | $45,000 |
@@ -273,7 +285,7 @@ Setting: Outfits. All but the founding fee comes out of the treasury.
 | Plane jobs | $8,450 to $75,050 | Kingpin |
 | Skimming | 1.5x the share of the job's pay you keep | |
 | Heists | $46,000 to $75,900 for the crew | |
-| Casino vault | $130,000 to $149,500 for the crew | |
+| Casino vault | $130,000 to $149,500 for the crew | Captain |
 | Freight train | $31,000 | |
 | Convoys | $18,900 to $50,400 | |
 | Robberies | $2,500 to $32,500, 1.3x with the alarm cut | |
@@ -459,10 +471,10 @@ Hester at Last Chance Pawn in Slackwater buys everything you're carrying at once
 | Say It to My Face | $60,000 (and $25,000 dirty for one choice) |
 | Rook Takes Nothing | $125,000 |
 | The Long Look, Barn Find, One Last Lap | $40,000 each |
-| Marina's tale, parts 1 to 7 | $12,500 $15,000 $17,500 $20,000 $15,000 $22,500 $45,000 |
-| Nadia's tale, parts 1 to 7 | $12,500 $15,000 $17,500 $17,500 $15,000 $25,000 $50,000 |
-| Boone's tale, parts 1 to 7 | $12,500 $15,000 $20,000 $20,000 $17,500 $22,500 $50,000 |
-| June's tale, parts 1 to 3 | $30,000 $40,000 $100,000 |
+| Marina's tale (Runner), parts 1 to 7 | $12,500 $15,000 $17,500 $20,000 $15,000 $22,500 $45,000 |
+| Nadia's tale (Hauler), parts 1 to 7 | $12,500 $15,000 $17,500 $17,500 $15,000 $25,000 $50,000 |
+| Boone's tale (Captain), parts 1 to 7 | $12,500 $15,000 $20,000 $20,000 $17,500 $22,500 $50,000 |
+| June's tale (Kingpin), parts 1 to 3 | $30,000 $40,000 $100,000 |
 | Ellis's chair | $30,000 |
 | The last lap at Prairie Speedway | $35,000 |
 | Mr. Pell's honey | $25,000 |

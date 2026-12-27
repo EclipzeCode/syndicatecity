@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local HudController = require(script.Parent.Parent.Controllers.HudController)
 local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
@@ -25,6 +26,8 @@ local P = Theme.Phone
 local getMarket = Remotes.func("GetMarket")
 local buyItem = Remotes.func("BuyItem")
 local useItem = Remotes.func("UseItem")
+local getGuns = Remotes.func("GetGuns")
+local carryGun = Remotes.func("CarryGun")
 local sellGoods = Remotes.func("SellGoods")
 
 local MarketApp = {}
@@ -160,8 +163,12 @@ local function paint(card: Card)
 	end
 
 	if item.needsRank and item.owned == 0 then
-		card.owned.Text = `For {item.needsRank}s and up`
-		card.owned.TextColor3 = C.TextDim
+		card.owned.Text = `{item.needsRank} needed`
+		for _, rank in Config.Progression.Ranks do
+			if rank.Name == item.needsRank then
+				card.owned.TextColor3 = rank.Color
+			end
+		end
 	end
 	local canBuy = not maxed and affordable and not busy and not item.needsRank
 	card.buy.Visible = not got
@@ -548,6 +555,66 @@ local function paintGuns(at: Vector3?)
 	gunsRow = row
 end
 
+-- Their guns, each with a button to take it along or put it away, up to as many as their rank carries.
+local mineCard: Frame? = nil
+local swapping = false
+local function paintMine(view: any)
+	if mineCard then
+		mineCard:Destroy()
+		mineCard = nil
+	end
+	if typeof(view) ~= "table" then
+		return
+	end
+	local card = Theme.new("Frame", { Name = "Mine", LayoutOrder = -1, BackgroundColor3 = P.Card, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = list }, { Theme.corner(14), Theme.padding(12, 10) })
+	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), Parent = card })
+	local full = view.carrying >= view.limit
+	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), Parent = card })
+	Theme.label({ Text = "Your guns", Font = F.Bold, TextSize = 14, Size = UDim2.new(1, -100, 0, 18), Parent = head })
+	Theme.label({ Name = "Count", Text = `Carrying {view.carrying} of {view.limit}`, Font = F.Bold, TextSize = 12, TextColor3 = if full then C.HeatLow else C.Cash, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(110, 18), Parent = head })
+	local more, count = Unlocks.moreGuns(player:GetAttribute("Rank"))
+	Theme.label({ Text = if more then `{more}s carry {count}` else "The most anyone carries", TextSize = 12, TextColor3 = C.TextDim, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 19), Parent = head })
+	for i, gun in view.guns do
+		if not gun.owned then
+			continue
+		end
+		local able = gun.carried or not full
+		local row = Theme.new("Frame", { Name = gun.id, LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), Parent = card })
+		Theme.label({ Text = gun.name, TextSize = 13, TextColor3 = if gun.carried then C.Text else C.TextDim, Size = UDim2.new(1, -90, 1, 0), Parent = row })
+		local swap = Theme.button({
+			Name = "Swap",
+			Text = if gun.carried then "Put away" elseif full then "Full" else "Carry",
+			TextSize = 13,
+			AutoButtonColor = able,
+			BackgroundColor3 = if gun.carried then P.Raised elseif able then P.Accent else P.Hairline,
+			TextColor3 = if gun.carried then C.Text elseif able then P.OnAccent else C.TextDim,
+			Position = UDim2.new(1, -80, 0, 1),
+			Size = UDim2.fromOffset(78, 26),
+			Parent = row,
+		})
+		swap.Activated:Connect(function()
+			if swapping then
+				return
+			elseif not able then
+				setStatus("Put one away first", C.HeatLow)
+				return
+			end
+			swapping = true
+			local ok, result, err = pcall(function()
+				return carryGun:InvokeServer(gun.id, not gun.carried)
+			end)
+			swapping = false
+			if ok and result then
+				setStatus(if gun.carried then `{gun.name} put away` else `{gun.name} is on you`, C.Cash)
+			else
+				setStatus(if ok then (err or "Didn't go through") else "No signal. Try again.", C.Danger)
+			end
+			refresh()
+		end)
+	end
+	mineCard = card
+end
+
 local refreshing = false
 
 refresh = function()
@@ -575,6 +642,10 @@ refresh = function()
 		end
 		paint(card)
 	end
+	local gotGuns, guns = pcall(function()
+		return getGuns:InvokeServer()
+	end)
+	paintMine(if gotGuns then guns else nil)
 	paintGuns((view :: any).guns)
 	paintOrders(((view :: any).orders or {}) :: { OrderView })
 	paintVendors(((view :: any).vendors or {}) :: { VendorView })

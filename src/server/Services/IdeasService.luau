@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Ideas = require(ReplicatedStorage.Shared.Ideas)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local CasinoService = require(script.Parent.CasinoService)
 local ConvoyService = require(script.Parent.ConvoyService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -40,9 +41,10 @@ function IdeasService.state(player: Player): Ideas.State?
 			turf = row.name
 		end
 	end
+	local rank = ProgressionService.rank(player).Id
 	local car = nil
 	for _, entry: any in Config.Dealership.Cars do
-		if entry.Price > 0 and not data.cars[entry.Type] and not car then
+		if entry.Price > 0 and not data.cars[entry.Type] and not car and Unlocks.allows(rank, entry.Rank) then
 			car = { name = string.lower(entry.Type), price = entry.Price, shop = entry.Shop or Config.Dealership.DefaultShop }
 			car.name = if entry.Shop then entry.Type else car.name
 		end
@@ -50,12 +52,12 @@ function IdeasService.state(player: Player): Ideas.State?
 	local hideout = nil
 	for _, id in Config.Hideouts.Order do
 		local kind = (Config.Hideouts.Kinds :: any)[id]
-		if not data.hideouts.owned[id] and not hideout then
+		if not data.hideouts.owned[id] and not hideout and Unlocks.allows(rank, kind.Rank) then
 			hideout = { name = kind.Name, price = kind.Price }
 		end
 	end
 	return {
-		rank = ProgressionService.rank(player).Id,
+		rank = rank,
 		streetRep = ProgressionService.streetRep(player),
 		contracts = data.contractsDone,
 		dirtyCash = EconomyService.balance(player, "dirty"),
@@ -69,7 +71,7 @@ function IdeasService.state(player: Player): Ideas.State?
 		crackdown = EventService.crackdownAt(),
 		car = car,
 		hideout = hideout,
-		front = if Config.Fronts.Enabled and data.front.kind == "" then { name = Config.Fronts.Kinds.wash.Name, price = Config.Fronts.Kinds.wash.Price } else nil,
+		front = if Config.Fronts.Enabled and data.front.kind == "" and Unlocks.allows(rank, Config.Fronts.Kinds.wash.Rank) then { name = Config.Fronts.Kinds.wash.Name, price = Config.Fronts.Kinds.wash.Price } else nil,
 		story = StoryService.idea(player),
 		casino = CasinoService.idea(player),
 		train = TrainService.isRunning() and TrainService.qualifies(player),

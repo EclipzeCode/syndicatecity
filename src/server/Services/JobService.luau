@@ -53,6 +53,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RunRules = require(ReplicatedStorage.Shared.RunRules)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local RoadGraph = require(script.Parent.Parent.Navigation.RoadGraph)
 local Avatars = require(script.Parent.Parent.Jobs.Avatars)
 local CargoMoves = require(script.Parent.Parent.Jobs.CargoMoves)
@@ -2013,14 +2014,7 @@ local function deliver(who: Player, part: BasePart, handed: number, forceNoticed
 			streetRep, promoted = ProgressionService.add(player, JobKinds.streetRep(JobKinds.of(contract.kind), contract.tier))
 		end
 		if promoted and player.Parent == Players then
-			local unlocked = {}
-			for _, kind in Config.Jobs.Kinds do
-				if kind.Rank == promoted.Id then
-					table.insert(unlocked, string.lower(kind.Name))
-				end
-			end
-			local what = if #unlocked > 0 then ` {table.concat(unlocked, " and ")} jobs are open to you.` else ""
-			notice:FireClient(player, "promoted", `You're a {promoted.Name} now.{what}`)
+			notice:FireClient(player, "promoted", `You're a {promoted.Name} now. {Unlocks.news(promoted.Id)}`)
 			Analytics.event(player, "promoted", 1, { promoted.Id })
 		end
 		-- the syndicate's grudge climbs, and its rivals hear about it (RetaliationService)

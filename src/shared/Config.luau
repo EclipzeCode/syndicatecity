@@ -811,12 +811,12 @@ local Config = {
 				RideHeight = 1.2,
 				SpringTravel = 0.9,
 				WheelRadius = 1.45,
-				MaxSpeed = 124,
+				MaxSpeed = 117,
 				ReverseSpeed = 38,
-				Acceleration = 60,
-				Brake = 130,
-				TurnRate = 2.35,
-				Grip = 12,
+				Acceleration = 54,
+				Brake = 120,
+				TurnRate = 2.2,
+				Grip = 11,
 			},
 			Seraph = {
 				Class = "supercar",
@@ -1141,8 +1141,9 @@ local Config = {
 				{ Id = "Docks", Name = "The Docks", Districts = { "Industrial" }, Spot = "Container Yard", Map = true },
 				{ Id = "Pinehaven", Name = "Pinehaven", Districts = { "Pinehaven" }, Spot = "Pinehaven Gas", Map = true },
 				{ Id = "Joule", Name = "Joule Junction", Districts = { "Joule Junction" }, Spot = "Southwest Dunes", Map = true },
-				-- (on the quay: Main Street is neutral)
-				{ Id = "Slackwater", Name = "Slackwater", Districts = { "Slackwater" }, Spot = "Slackwater Quay", Map = true },
+				-- (up the quay: Main Street is neutral, and Slackwater Quay's own point is by a car kiosk,
+				-- where nobody can fight)
+				{ Id = "Slackwater", Name = "Slackwater", Districts = { "Slackwater" }, Spot = "Slackwater Fish Shed", Map = true },
 				{ Id = "Country", Name = "The Countryside", Districts = { "Outskirts", "Highway" }, Spot = "Farm Stand", Map = false },
 			},
 		},
@@ -1232,7 +1233,7 @@ local Config = {
 		-- everyone can see the glint of; otherwise it goes off by up to HipSpread degrees. Nobody runs
 		-- with one (Heavy)
 		Marksman = {
-			Damage = 52,
+			Damage = 60,
 			FireInterval = 1.7,
 			Range = 650,
 			MagazineSize = 4,
@@ -1319,6 +1320,10 @@ local Config = {
 		-- a target takes this much before it goes down, and is back up after DownSeconds
 		TargetHealth = 100,
 		DownSeconds = 2.2,
+		-- how many guns each rank carries at once; the rest are put away (Shared/GunCarry). They can't be
+		-- swapped for FightSeconds after the player shot at somebody or was hurt
+		Carry = { courier = 1, runner = 1, hauler = 2, captain = 2, kingpin = 3 },
+		FightSeconds = 10,
 	},
 
 	-- The rivals' yards in Slackwater (server: RivalYardService). Guards tell whoever walks in to leave,
@@ -1496,6 +1501,8 @@ local Config = {
 		StoreName = "Outfits_v1",
 		-- founding one costs this, clean
 		Fee = 100000,
+		-- to found one; anybody can join
+		Rank = "hauler",
 		NameLength = { 3, 24 },
 		-- how often a player may send in a name (it goes through text filtering)
 		NameSeconds = 60,
@@ -1612,7 +1619,7 @@ local Config = {
 			warehouse = { Price = 180000, Slots = 200 },
 			office = { Price = 300000, Slots = 80 },
 			-- (on one of the lots south of Slackwater: Compounds)
-			stronghold = { Name = "Stronghold", Price = 750000, Slots = 400 },
+			stronghold = { Name = "Stronghold", Price = 750000, Rank = "kingpin", Slots = 400 },
 			SellShare = 0.5,
 			RaidWarning = 15 * 60,
 			RaidShare = 0.6,
@@ -1713,16 +1720,17 @@ local Config = {
 	},
 
 	-- The dealership (server: DealershipService): legal cars and paint, bought with clean money
-	-- from the phone's Bank app. Price 0 means everyone has it.
+	-- from the phone's Bank app. Price 0 means everyone has it. Rank: what it takes to buy one (one
+	-- they already own stays theirs).
 	Dealership = {
 		Cars = {
 			{ Type = "Sedan", Price = 0, Blurb = "Four doors, no questions. Does a bit of everything." },
-			{ Type = "Van", Price = 8000, Blurb = "Slow, but it hauls: van contracts need one, and they pay more." },
-			{ Type = "Motorcycle", Price = 6500, Blurb = "Quick, and thin enough for any alley. Small loads only, and hold on tight." },
+			{ Type = "Van", Price = 8000, Rank = "hauler", Blurb = "Slow, but it hauls: van contracts need one, and they pay more." },
+			{ Type = "Motorcycle", Price = 6500, Rank = "runner", Blurb = "Quick, and thin enough for any alley. Small loads only, and hold on tight." },
 			-- v0.10 supercars: sold only at Joule Exotics (its counter's Shop attribute)
-			{ Type = "Kestrel", Price = 65000, Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
-			{ Type = "Seraph", Price = 105000, Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
-			{ Type = "Voltaic", Price = 240000, Shop = "Joule Exotics", Blurb = "The fastest thing on four wheels." },
+			{ Type = "Kestrel", Price = 65000, Rank = "hauler", Shop = "Joule Exotics", Blurb = "Mid-engine wedge. Quick and planted." },
+			{ Type = "Seraph", Price = 105000, Rank = "captain", Shop = "Joule Exotics", Blurb = "Long-hood grand tourer. Fast on the highway." },
+			{ Type = "Voltaic", Price = 240000, Rank = "kingpin", Shop = "Joule Exotics", Blurb = "The fastest thing on four wheels." },
 		},
 		-- where a car without a Shop is sold
 		DefaultShop = "Pinehaven Motors",
@@ -1770,12 +1778,12 @@ local Config = {
 			-- it burns, Ride how much higher it sits (studs), OffroadScale what's left of its speed
 			-- on grass and sand, CarHealth how many shots it takes. NotBike: not for motorcycles.
 			-- What's taken off is kept, and goes back on for nothing.
-			race = { Name = "Race engine", Price = 18000, MaxSpeed = 1.07, Acceleration = 1.12, Fuel = 1.4 },
+			race = { Name = "Race engine", Price = 18000, Rank = "hauler", MaxSpeed = 1.07, Acceleration = 1.12, Fuel = 1.4 },
 			torque = { Name = "Torque engine", Price = 13500, Acceleration = 1.3, MaxSpeed = 0.94 },
 			runflat = { Name = "Run-flat tires", Price = 12000, Grip = 0.9, MaxSpeed = 0.97, SpikeProof = true },
 			low = { Name = "Lowered", Price = 12000, Grip = 1.2, TurnRate = 1.08, Ride = -0.4, OffroadScale = 0.6, NotBike = true },
 			high = { Name = "Lifted", Price = 12000, Grip = 0.88, Ride = 0.8, OffroadScale = 1.35, NotBike = true },
-			plates = { Name = "Armor plates", Price = 24000, CarHealth = 1.7, Acceleration = 0.86, MaxSpeed = 0.95, NotBike = true },
+			plates = { Name = "Armor plates", Price = 24000, Rank = "captain", CarHealth = 1.7, Acceleration = 0.86, MaxSpeed = 0.95, NotBike = true },
 			light = { Name = "Light shell", Price = 15000, CarHealth = 0.6, Acceleration = 1.1, TurnRate = 1.06, NotBike = true },
 			-- (burns half as much for the same ground: twice the range)
 			tank = { Name = "Long-range tank", Price = 25000, Fuel = 0.5 },
@@ -1873,13 +1881,13 @@ local Config = {
 			-- gear for fighting other players (Shared/Weapons, PvpService), each from a rank up
 			baton = { Price = 2400, MaxOwned = 1, Rank = "runner" },
 			smoke = { Price = 500, MaxOwned = 4, Rank = "runner" },
-			shotgun = { Price = 13000, MaxOwned = 1, Rank = "hauler" },
-			rifle = { Price = 28000, MaxOwned = 1, Rank = "captain" },
-			marksman = { Price = 60000, MaxOwned = 1, Rank = "kingpin" },
-			revolver = { Price = 8000, MaxOwned = 1, Rank = "runner" },
-			double = { Price = 18000, MaxOwned = 1, Rank = "hauler" },
-			smg = { Price = 30000, MaxOwned = 1, Rank = "captain" },
-			lever = { Price = 25000, MaxOwned = 1, Rank = "hauler" },
+			shotgun = { Price = 15000, MaxOwned = 1, Rank = "hauler" },
+			rifle = { Price = 48000, MaxOwned = 1, Rank = "captain" },
+			marksman = { Price = 120000, MaxOwned = 1, Rank = "kingpin" },
+			revolver = { Price = 12000, MaxOwned = 1, Rank = "runner" },
+			double = { Price = 38000, MaxOwned = 1, Rank = "captain" },
+			smg = { Price = 100000, MaxOwned = 1, Rank = "kingpin" },
+			lever = { Price = 45000, MaxOwned = 1, Rank = "hauler" },
 			-- let go from the wheel (GadgetService, Pvp.Gadgets)
 			spikes = { Price = 1000, MaxOwned = 4, Rank = "captain" },
 			emp = { Price = 3000, MaxOwned = 2, Rank = "kingpin" },
@@ -1973,17 +1981,17 @@ local Config = {
 		-- leave, clean, a minute. Names: what the sign can say
 		Kinds = {
 			wash = {
-				Name = "Car wash", Price = 80_000, Till = 160_000, PerMinute = 1800, Takings = 400,
+				Name = "Car wash", Price = 80_000, Rank = "runner", Till = 160_000, PerMinute = 1800, Takings = 400,
 				Text = "Cheap to buy, and nobody asks why it's always busy.",
 				Names = { "Suds & Sons", "The Clean Getaway", "Bubble Trouble", "Spotless", "Wash Your Hands" },
 			},
 			diner = {
-				Name = "Diner", Price = 180_000, Till = 360_000, PerMinute = 3400, Takings = 800,
+				Name = "Diner", Price = 180_000, Rank = "captain", Till = 360_000, PerMinute = 3400, Takings = 800,
 				Text = "Pie, coffee, and a very generous tip jar.",
 				Names = { "The Greasy Spoon", "Second Helpings", "Mama's Books", "The Late Plate", "Cook the Books" },
 			},
 			arcade = {
-				Name = "Arcade", Price = 340_000, Till = 720_000, PerMinute = 6000, Takings = 1500,
+				Name = "Arcade", Price = 340_000, Rank = "kingpin", Till = 720_000, PerMinute = 6000, Takings = 1500,
 				Text = "All those quarters. Who's counting?",
 				Names = { "Lucky Tokens", "Insert Coin", "Extra Life", "High Score", "Game Over Easy" },
 			},
@@ -2447,23 +2455,23 @@ local Config = {
 		-- StumbleShare of it.
 		Kinds = {
 			cabin = {
-				Name = "Woods cabin", Price = 25_000, StashCash = 75_000, StashSlots = 20,
+				Name = "Woods cabin", Price = 25_000, Rank = "runner", StashCash = 75_000, StashSlots = 20,
 				Suspicion = 0.4, Floor = 0, StumblePerHour = 0.03, StumbleShare = 0.25,
 				Upgrades = { vault = 10_000, lookout = 8_000 },
 			},
 			warehouse = {
-				Name = "Warehouse", Price = 90_000, StashCash = 500_000, StashSlots = 120,
+				Name = "Warehouse", Price = 90_000, Rank = "hauler", StashCash = 500_000, StashSlots = 120,
 				Suspicion = 1.25, Floor = 50, StumblePerHour = 0, StumbleShare = 0,
 				Upgrades = { vault = 35_000, lookout = 25_000 },
 			},
 			office = {
-				Name = "Office", Price = 220_000, StashCash = 200_000, StashSlots = 40,
+				Name = "Office", Price = 220_000, Rank = "captain", StashCash = 200_000, StashSlots = 40,
 				Suspicion = 0.7, Floor = 20, StumblePerHour = 0, StumbleShare = 0,
 				Upgrades = { vault = 60_000, lookout = 30_000 }, Front = true,
 			},
 			-- walled, on a lot of its own south of Slackwater (Compounds)
 			compound = {
-				Name = "Compound", Price = 600_000, StashCash = 1_500_000, StashSlots = 300,
+				Name = "Compound", Price = 600_000, Rank = "kingpin", StashCash = 1_500_000, StashSlots = 300,
 				Suspicion = 0.5, Floor = 10, StumblePerHour = 0, StumbleShare = 0,
 				Upgrades = { vault = 150_000, lookout = 90_000 },
 			},

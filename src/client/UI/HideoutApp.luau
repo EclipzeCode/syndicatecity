@@ -60,9 +60,11 @@ local function paintPlace(order: number, place: any)
 	if not place.owned then
 		app.text(card, ABOUT[place.id], 12, C.TextDim)
 		app.text(card, `Holds {Theme.money(place.cash)} and {place.slots} things`, 12)
-		app.button(card, `Buy · {Theme.money(place.price)} from the bank`, clean >= place.price, function()
-			act("Signing the papers…", "buy", place.id)
-		end)
+		if not app.locked(card, place.rank) then
+			app.button(card, `Buy · {Theme.money(place.price)} from the bank`, clean >= place.price, function()
+				act("Signing the papers…", "buy", place.id)
+			end)
+		end
 		return
 	end
 	Theme.owned(card)

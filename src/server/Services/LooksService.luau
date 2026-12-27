@@ -16,11 +16,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Feats = require(ReplicatedStorage.Shared.Feats)
 local Looks = require(ReplicatedStorage.Shared.Looks)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Analytics = require(script.Parent.Parent.Analytics)
 local DealershipService = require(script.Parent.DealershipService)
 local EconomyService = require(script.Parent.EconomyService)
 local FeatService = require(script.Parent.FeatService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
 local VehicleService = require(script.Parent.VehicleService)
 
 local LooksService = {}
@@ -162,6 +164,8 @@ function LooksService.set(player: Player, carType: unknown, id: unknown, price: 
 			return false, if look.shop then `Only {Config.BodyShop.Name} does those` else "Car showrooms sell that one"
 		elseif price ~= cost then
 			return false, "Check the price first"
+		elseif not Unlocks.allows(ProgressionService.rank(player).Id, look.rank) then
+			return false, Unlocks.why(ProgressionService.rank(player).Id, look.rank)
 		elseif shop == "body" then
 			if not EconomyService.spend(player, "dirty", cost, "bodyShop") then
 				return false, "Not enough dirty cash"

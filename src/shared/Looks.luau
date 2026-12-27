@@ -21,6 +21,8 @@ export type Look = {
 	name: string,
 	-- clean money; nil for one that's free or comes from a feat
 	price: number?,
+	-- what it takes to buy it (nil: nothing)
+	rank: string?,
 	color: Color3?,
 	-- which of the modeled designs it is (Livery<kind>, Wheel<kind>)
 	kind: string?,
@@ -91,8 +93,8 @@ Looks.List = {
 	{ id = "livery.Hotrod", slot = "livery", name = "Hot rod", price = 36000, shop = "body", wrap = true, kind = "Flames", color = rgb(236, 92, 38), second = rgb(255, 204, 72) },
 	{ id = "livery.Ghost", slot = "livery", name = "Ghost flames", price = 36000, shop = "body", wrap = true, kind = "Flames", color = rgb(72, 186, 236), second = rgb(232, 248, 255) },
 	{ id = "livery.Riptide", slot = "livery", name = "Riptide", price = 40000, shop = "body", wrap = true, kind = "Riptide", color = rgb(24, 116, 138), second = rgb(216, 244, 240) },
-	{ id = "livery.Kraken", slot = "livery", name = "Kraken", price = 50000, shop = "body", wrap = true, kind = "Kraken", color = rgb(24, 92, 92) },
-	{ id = "livery.RedKraken", slot = "livery", name = "Red kraken", price = 50000, shop = "body", wrap = true, kind = "Kraken", color = rgb(170, 40, 48) },
+	{ id = "livery.Kraken", slot = "livery", name = "Kraken", price = 50000, rank = "kingpin", shop = "body", wrap = true, kind = "Kraken", color = rgb(24, 92, 92) },
+	{ id = "livery.RedKraken", slot = "livery", name = "Red kraken", price = 50000, rank = "kingpin", shop = "body", wrap = true, kind = "Kraken", color = rgb(170, 40, 48) },
 
 	{ id = "wheels.stock", slot = "wheels", name = "Stock" },
 	{ id = "wheels.blade", slot = "wheels", name = "Blade", price = 5000, kind = "Blade" },

@@ -282,6 +282,30 @@ function Theme.check(holder: GuiObject, color: Color3, thickness: number?): { Fr
 	return { short, long }
 end
 
+-- A padlock filling `holder` (about square), in `color`: whatever needs a higher rank has one.
+function Theme.lock(holder: GuiObject, color: Color3): { GuiObject }
+	local shackle = Theme.new("Frame", {
+		Name = "Shackle",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.08),
+		Size = UDim2.fromScale(0.44, 0.7),
+		ZIndex = holder.ZIndex,
+		Parent = holder,
+	}, { Theme.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Theme.new("UIStroke", { Color = color, Thickness = 2 }) })
+	local body = Theme.new("Frame", {
+		Name = "Body",
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 1),
+		Size = UDim2.fromScale(0.84, 0.56),
+		ZIndex = holder.ZIndex,
+		Parent = holder,
+	}, { Theme.corner(3) })
+	return { shackle, body }
+end
+
 -- A round close button with a drawn cross.
 function Theme.closeButton(props: Props?): TextButton
 	local p: Props = { Text = "", Size = UDim2.fromOffset(30, 30) }

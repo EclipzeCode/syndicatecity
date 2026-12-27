@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local VehicleStats = require(ReplicatedStorage.Shared.VehicleStats)
 local Analytics = require(script.Parent.Parent.Analytics)
 local EconomyService = require(script.Parent.EconomyService)
@@ -295,11 +296,9 @@ function DealershipService.buyCar(player: Player, carType: unknown): (boolean, s
 	if DealershipService.owns(player, carType) then
 		return false, "You already own one"
 	end
-	if DealershipService.isCraft(carType) then
-		local rankName, rankOk = craftRank(player, carType)
-		if not rankOk then
-			return false, `Only sold to a {rankName}`
-		end
+	local locked = Unlocks.why(ProgressionService.rank(player).Id, Unlocks.car(carType))
+	if locked then
+		return false, locked
 	end
 	local err = ready(player)
 	if err then
@@ -433,6 +432,11 @@ function DealershipService.buyMod(player: Player, carType: unknown, mod: unknown
 		return false, "Not on a motorcycle"
 	end
 	local data = PlayerDataService.get(player)
+	-- (one that's theirs already goes on and off whatever their rank)
+	local locked = Unlocks.why(ProgressionService.rank(player).Id, Unlocks.part(mod))
+	if locked and data and (data.mods[carType] or {})[mod] == nil then
+		return false, locked
+	end
 	local err = ready(player)
 	if err or not data then
 		return false, err

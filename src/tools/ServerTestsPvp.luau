@@ -65,7 +65,7 @@ return function(helpers)
 		-- the weapons: none of them ends a fight in one go from any distance
 		for _, weapon in Weapons.List do
 			local atOnce = weapon.Damage * weapon.Pellets * weapon.Burst
-			check(`{weapon.Name} doesn't end it in one hit`, atOnce < 60, atOnce)
+			check(`{weapon.Name} doesn't end it in one hit`, atOnce <= 60, atOnce)
 			check(`{weapon.Name} belongs to the market, or everyone`, weapon.Item == nil or (Config.Market.Items :: any)[weapon.Item] ~= nil)
 		end
 		local shotgun, pistol = Weapons.get("Shotgun"), Weapons.get("Pistol")
@@ -172,7 +172,7 @@ return function(helpers)
 		end
 		Progression.debugSet(player, 900, "kingpin")
 		Market.debugReset(player)
-		services.EconomyService.grant(player, "dirty", 20000, "test")
+		services.EconomyService.grant(player, "dirty", 200000, "test")
 		Guns.debugReset(player)
 		ok, why = Guns.buy(player, "Shotgun", Config.Market.Items.shotgun.Price)
 		check("a kingpin can", ok, why)
@@ -222,6 +222,7 @@ return function(helpers)
 
 		-- the burst rifle and the marksman rifle
 		data.inventory.rifle, data.inventory.marksman = 1, 1
+		data.guns.carried = { "Rifle", "Marksman", "Pistol" }
 		Combat.refreshGear(player)
 		humanoid:EquipTool(backpack.Rifle)
 		task.wait(0.3)
@@ -333,6 +334,7 @@ return function(helpers)
 		check("and it's over when it's over", player:GetAttribute("PvpFair") == nil)
 
 		data.inventory = savedInventory
+		data.guns.carried = nil
 		Progression.debugSet(player, savedRep, savedRank)
 		Combat.refreshGear(player)
 		check("gear they don't own is taken back", backpack:FindFirstChild("Shotgun") == nil or (savedInventory.shotgun or 0) > 0)

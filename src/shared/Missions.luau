@@ -571,7 +571,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoCase", side = true, name = "Look It Over", about = "See how the Golden Volt changes its guards.",
-		who = "mags", rank = "hauler", pay = 5000, rep = 3, intro = {},
+		who = "mags", rank = "captain", pay = 5000, rep = 3, intro = {},
 		steps = {
 			{ kind = "watch", text = "Watch the Golden Volt from a distance", at = "casino", seconds = 30, near = 26, far = 120, call = { "mags", "Find a bench. Look bored. Count how many go in with keys." } },
 		},
@@ -579,7 +579,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoUniforms", side = true, name = "Dry Cleaning", about = "The Golden Volt sends its uniforms out to be cleaned.",
-		who = "mags", rank = "hauler", pay = 7500, rep = 3, intro = {},
+		who = "mags", rank = "captain", pay = 7500, rep = 3, intro = {},
 		steps = {
 			{ kind = "drive", text = "Bring the laundry van to the back-lot garage", at = "rest", to = "garage", car = "Van", call = { "mags", "The laundry van stops at the highway rest stop. Every day. The driver likes the pie." } },
 		},
@@ -587,7 +587,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoKeycard", side = true, name = "Pit Boss", about = "The floor manager never goes anywhere without his keycard.",
-		who = "mags", rank = "hauler", pay = 10000, rep = 4, intro = {},
+		who = "mags", rank = "captain", pay = 10000, rep = 4, intro = {},
 		steps = {
 			{ kind = "stop", text = "Shoot the manager's car until it stops, or box it in", at = "casino", to = "motel", car = "Sedan", call = { "mags", "He's leaving now, and he drives like he owns the road. Have a word." } },
 			{ kind = "lose", text = "Lose the police", heat = 55 },
@@ -596,7 +596,7 @@ Missions.Side = {
 	},
 	{
 		id = "casinoDrill", side = true, name = "Heavy Machinery", about = "The Rooks have a drill that goes through anything.",
-		who = "mags", rank = "hauler", pay = 10000, rep = 4, intro = {},
+		who = "mags", rank = "captain", pay = 10000, rep = 4, intro = {},
 		steps = {
 			{ kind = "fetch", text = "Take the drill off The Rooks", item = "drill", spots = { "container" }, guards = 4, call = { "mags", "It's at the Container Yard. They're not using it for anything clever. We will." } },
 		},

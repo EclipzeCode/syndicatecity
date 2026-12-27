@@ -9,7 +9,7 @@ local Casino = {}
 export type State = { prep: { [string]: boolean }, doneAt: number }
 export type Way = "quiet" | "loud"
 
-Casino.Rank = "hauler"
+Casino.Rank = "captain"
 Casino.MinCrew, Casino.MaxCrew = 2, 4
 -- the lift, behind the cashiers
 Casino.Door = CFrame.lookAlong(Vector3.new(-3465, 1.5, 1632.6), Vector3.new(0, 0, -1))

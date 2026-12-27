@@ -12,6 +12,7 @@ local Goals = require(ReplicatedStorage.Shared.Goals)
 local Missions = require(ReplicatedStorage.Shared.Missions)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Tales = require(ReplicatedStorage.Shared.Tales)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local FeatService = require(script.Parent.FeatService)
 local GuideService = require(script.Parent.GuideService)
 local JobService = require(script.Parent.JobService)
@@ -77,15 +78,26 @@ function TaleBook.progress(player: Player, id: string): Tales.Progress?
 	return if state and story and tale then refresh(player, tale, state, story) else nil
 end
 
+-- The rank a tale's waiting for them to reach, if it is. One they've begun stays open to them.
+local function lockedBy(player: Player, tale: Tales.Tale, p: Tales.Progress, story: Missions.State): string?
+	local first = Tales.mission(tale.id, 1)
+	if not first or p.done > 0 or story.holds[first.id] or story.mission == first.id then
+		return nil
+	end
+	local rank = ProgressionService.rank(player).Id
+	return if Unlocks.allows(rank, first.rank) then nil else first.rank
+end
+
 -- The chapters they could start now.
 function TaleBook.open(player: Player): { Missions.Mission }
 	local list = {}
 	local state, story = stateOf(player)
 	if state and story then
 		for _, tale in Tales.List do
-			local n, ready = Tales.following(tale, refresh(player, tale, state, story))
+			local p = refresh(player, tale, state, story)
+			local n, ready = Tales.following(tale, p)
 			local mission = n and Tales.mission(tale.id, n)
-			if mission and ready then
+			if mission and ready and not lockedBy(player, tale, p, story) then
 				table.insert(list, mission)
 			end
 		end
@@ -238,6 +250,8 @@ function TaleBook.view(player: Player, running: string?, doing: string?): any
 		end
 		local n, open = Tales.following(tale, p)
 		local mission = n and Tales.mission(tale.id, n)
+		local rank = lockedBy(player, tale, p, story)
+		open = open and not rank
 		local now = if mission then status(story, mission.id, running, open) else "done"
 		local clues = {}
 		for id in p.clues do
@@ -246,7 +260,7 @@ function TaleBook.view(player: Player, running: string?, doing: string?): any
 		table.insert(entries, {
 			id = tale.id, name = tale.name, about = tale.about, lead = (Missions.People :: any)[tale.lead].name,
 			color = tale.color, glyph = tale.glyph, done = p.done, chapters = chapters,
-			next = if mission and n then nextOf(mission, tale.chapters[n].name, tale.chapters[n].line, if open then nil else `Opens at {Tales.Needs[n]} reputation with {tale.crew}. You have {ReputationService.get(player, tale.syndicate)}.`) else nil,
+			next = if mission and n then nextOf(mission, tale.chapters[n].name, tale.chapters[n].line, if open then nil elseif rank then `Opens when you're a {Unlocks.name(rank)}. You're a {ProgressionService.rank(player).Name}.` else `Opens at {Tales.Needs[n]} reputation with {tale.crew}. You have {ReputationService.get(player, tale.syndicate)}.`) else nil,
 			state = now, doing = if now == "on" then doing else nil, clues = clues,
 			map = if tale.legend and begun and first then first.map else nil,
 			ending = if now == "done" then tale.endings[p.choice] else nil,
@@ -291,7 +305,7 @@ function TaleBook.ring(player: Player, busy: boolean): string?
 		if p then
 			local n, open = Tales.following(tale, p)
 			local mission = n and Tales.mission(tale.id, n)
-			if n and mission and open and p.called < n then
+			if n and mission and open and p.called < n and not lockedBy(player, tale, p, story) then
 				p.called = n
 				call(tale.id, if tale.syndicate == "" then "June" else (Missions.People :: any)[tale.lead].name, tale.color, if n == 1 then tale.call else tale.again, mission)
 				return tale.id

@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Compounds = require(script.Parent.Parent.Jobs.Compounds)
 local Hideouts = require(script.Parent.Parent.Jobs.Hideouts)
 local Analytics = require(script.Parent.Parent.Analytics)
@@ -30,6 +31,7 @@ local EvidenceService = require(script.Parent.EvidenceService)
 local HeatService = require(script.Parent.HeatService)
 local JailService = require(script.Parent.JailService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
 local PoliceService = require(script.Parent.PoliceService)
 local StashMoves = require(script.Parent.StashMoves)
 
@@ -265,6 +267,10 @@ function HideoutService.buy(player: Player, kindId: unknown): (boolean, string?)
 	end
 	if not lotOf(player, id) then
 		return false, "Nothing like that is for sale here"
+	end
+	local locked = Unlocks.why(ProgressionService.rank(player).Id, kind.Rank)
+	if locked then
+		return false, locked
 	end
 	if not EconomyService.spend(player, "clean", kind.Price, "hideout") then
 		return false, `You need {money(kind.Price)} in the bank`
@@ -510,7 +516,7 @@ function HideoutService.view(player: Player): any
 	for _, id in CFG.Order do
 		local kind = Hideouts.kind(id)
 		local place = H.owned[id]
-		local entry: any = { id = id, name = kind.Name, price = kind.Price, cash = kind.StashCash, slots = kind.StashSlots, owned = place ~= nil }
+		local entry: any = { id = id, name = kind.Name, price = kind.Price, rank = kind.Rank, cash = kind.StashCash, slots = kind.StashSlots, owned = place ~= nil }
 		if place then
 			local door = lotOf(player, id)
 			entry.cash, entry.slots = Hideouts.room(id, place)

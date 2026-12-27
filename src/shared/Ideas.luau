@@ -205,7 +205,7 @@ function Ideas.list(state: State): { Idea }
 				weight = 35,
 			})
 		end
-		if not state.outfit and state.cleanCash >= Config.Outfits.Fee then
+		if not state.outfit and Goals.index(state.rank) >= Goals.index(Config.Outfits.Rank) and state.cleanCash >= Config.Outfits.Fee then
 			add({
 				id = "outfit",
 				title = "Start a syndicate",

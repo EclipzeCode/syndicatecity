@@ -70,11 +70,11 @@ return function(helpers)
 
 		for _, id in guns do
 			local stats = GunStats.of(id)
-			local fine = #stats == 7
+			local fine = #stats == 8
 			for _, stat in stats do
 				fine = fine and stat.bars >= 1 and stat.bars <= 5 and stat.bars % 1 == 0 and stat.text ~= ""
 			end
-			check(`{id} has seven stats, each out of five`, fine)
+			check(`{id} has eight stats, each out of five`, fine)
 		end
 		local function bars(id: string, stat: string): number
 			for _, s in GunStats.of(id) do
@@ -111,6 +111,30 @@ return function(helpers)
 			end
 			check(`a finish goes on {id}, and comes off without a trace`, changed >= 2 and back, changed)
 			tool:Destroy()
+		end
+		-- what each rank carries, and what's locked behind them (Unlocks, GunCarry)
+		local Unlocks, GunCarry = require(ReplicatedStorage.Shared.Unlocks), require(ReplicatedStorage.Shared.GunCarry)
+		check("one gun, then two, then three", Unlocks.guns("courier") == 1 and Unlocks.guns("runner") == 1 and Unlocks.guns("hauler") == 2 and Unlocks.guns("captain") == 2 and Unlocks.guns("kingpin") == 3)
+		check("and it says who carries more", Unlocks.moreGuns("courier") == "Hauler" and Unlocks.moreGuns("captain") == "Kingpin" and Unlocks.moreGuns("kingpin") == nil)
+		local all = GunCarry.owned({ smg = 1, lever = 1, baton = 1 })
+		check("a baton's not a gun", all.Pistol and all.Smg and all.Lever and not all.Baton and not all.Shotgun)
+		check("the best of them until they pick", table.concat(GunCarry.of(nil, all, 2), " ") == "Smg Lever")
+		check("then what they picked, as far as it goes", table.concat(GunCarry.of({ "Rifle", "Pistol", "Pistol", "Lever", "Smg" }, all, 2), " ") == "Pistol Lever")
+		check("even nothing", #GunCarry.of({}, all, 3) == 0)
+		for _, pair in { { "Van", "hauler" }, { "Motorcycle", "runner" }, { "Kestrel", "hauler" }, { "Seraph", "captain" }, { "Voltaic", "kingpin" }, { "Boat", "captain" }, { "Plane", "kingpin" } } do
+			check(`{pair[1]}s take a {pair[2]}`, Unlocks.car(pair[1]) == pair[2], Unlocks.car(pair[1]))
+		end
+		check("a sedan doesn't take anything", Unlocks.car("Sedan") == nil and Unlocks.allows("courier", nil))
+		for _, pair in { { "saltline", "runner" }, { "marlow", "hauler" }, { "ridgeback", "captain" }, { "cards", "kingpin" } } do
+			check(`{pair[1]} takes a {pair[2]}`, Unlocks.tale(pair[1]) == pair[2], Unlocks.tale(pair[1]))
+		end
+		check("why not", Unlocks.why("runner", "captain") ~= nil and Unlocks.why("captain", "runner") == nil and Unlocks.gap("runner", 20, "runner") == "You're a Runner")
+		for _, rank in Config.Progression.Ranks do
+			local titles = {}
+			for _, line in Unlocks.list(rank.Id) do
+				titles[line.title] = line.text ~= ""
+			end
+			check(`{rank.Name}s get something to drive, shoot and own`, titles.Vehicles and titles.Guns and titles.Jobs and (rank.Id == "courier" or titles.Property))
 		end
 		check("every finish but the first costs something", GunFinishes.List[1].price == 0 and GunFinishes.get("gold").price > 0 and GunFinishes.get("nope") == nil and GunFinishes.get(4) == nil)
 	end
@@ -159,6 +183,80 @@ return function(helpers)
 		ok, why = Guns.buy(player, "Lever", PRICES.lever.Price)
 		check("nor without the money", not ok and data.inventory.lever == nil and data.dirtyCash == 10, why)
 		Economy.grant(player, "dirty", 50000, "test")
+
+		-- only so many at once
+		Progression.debugSet(player, 15, "runner")
+		data.guns.carried = { "Pistol" }
+		Combat.refreshGear(player)
+		check("one that's put away isn't on them", backpack:FindFirstChild("Revolver") == nil and backpack:FindFirstChild("Pistol") ~= nil)
+		Guns.debugReset(player)
+		ok, why = Guns.carry(player, "Revolver", true)
+		check("a runner carries one", not ok and string.find(tostring(why), "Runner") ~= nil, why)
+		check("so the pistol goes away first", Guns.carry(player, "Pistol", false) and backpack:FindFirstChild("Pistol") == nil)
+		task.wait(0.2)
+		ok, why = Guns.carry(player, "Revolver", true)
+		check("and the revolver comes along", ok and backpack:FindFirstChild("Revolver") ~= nil, why)
+		check("not one they don't own", not Guns.carry(player, "Smg", true) and not Guns.carry(player, 5, true))
+		local counts = Guns.view(player)
+		check("the shop says so", counts.carrying == 1 and counts.limit == 1 and counts.guns[2].carried and not counts.guns[1].carried)
+		Combat.debugFire(player, character:GetPivot().Position + Vector3.new(0, 80, 1))
+		Progression.debugSet(player, 900, "kingpin")
+		Guns.debugReset(player)
+		ok, why = Guns.carry(player, "Pistol", true)
+		check("a kingpin carries both", ok and backpack:FindFirstChild("Pistol") ~= nil and backpack:FindFirstChild("Revolver") ~= nil, why)
+		humanoid:EquipTool(backpack.Pistol)
+		task.wait(0.3)
+		Combat.debugFire(player, character:GetPivot().Position + Vector3.new(0, 80, 1))
+		ok, why = Guns.carry(player, "Revolver", false)
+		check("no swapping right after a shot", not ok and string.find(tostring(why), "fight") ~= nil, why)
+		humanoid:UnequipTools()
+		services.HeatService.clear(player)
+		Guns.debugReset(player)
+		-- a new one takes the pistol's place when they're full, or it's put away
+		Progression.debugSet(player, 200, "hauler")
+		data.guns.carried = { "Pistol", "Revolver" }
+		ok, why = Guns.buy(player, "Shotgun", PRICES.shotgun.Price)
+		check("a new gun takes the pistol's place", ok and table.concat(Guns.carriedBy(player), " ") == "Shotgun Revolver", why)
+		Guns.debugReset(player)
+		data.dirtyCash = 50000
+		ok, why = Guns.buy(player, "Lever", PRICES.lever.Price)
+		check("the next is put away", ok and data.inventory.lever == 1 and backpack:FindFirstChild("Lever") == nil and #Guns.carriedBy(player) == 2, why)
+		Guns.debugReset(player)
+		ok, why = Guns.buy(player, "DoubleBarrel", PRICES.double.Price)
+		check("a hauler can't buy the double-barrel", not ok and string.find(tostring(why), "Captain") ~= nil, why)
+
+		-- and everything else that's locked
+		local Dealer = services.DealershipService
+		local savedCars, savedMods, savedClean = data.cars, data.mods, Economy.balance(player, "clean")
+		data.cars, data.mods = { Sedan = true }, {}
+		Economy.grant(player, "clean", 2000000, "test")
+		Progression.debugSet(player, 0, "courier")
+		for _, id in { "Van", "Motorcycle", "Kestrel", "Seraph", "Voltaic" } do
+			Dealer.debugReset(player)
+			ok, why = Dealer.buyCar(player, id)
+			check(`a courier can't buy a {id}`, not ok and string.find(tostring(why), "Courier") ~= nil, why)
+		end
+		Dealer.debugReset(player)
+		data.dirtyCash = 90000
+		ok, why = Dealer.buyMod(player, "Sedan", "race")
+		check("nor a race engine", not ok and string.find(tostring(why), "Hauler") ~= nil, why)
+		data.mods = { Sedan = { race = false } }
+		Dealer.debugReset(player)
+		check("but one that's theirs goes back on", (Dealer.buyMod(player, "Sedan", "race")))
+		Progression.debugSet(player, 200, "hauler")
+		Dealer.debugReset(player)
+		ok, why = Dealer.buyCar(player, "Kestrel")
+		check("a hauler can buy a Kestrel", ok, why)
+		Dealer.debugReset(player)
+		check("not a Seraph", not Dealer.buyCar(player, "Seraph"))
+		data.cars, data.mods = savedCars, savedMods
+		Economy.spend(player, "clean", math.max(0, Economy.balance(player, "clean") - savedClean), "test")
+
+		Progression.debugSet(player, 900, "kingpin")
+		data.inventory = { revolver = 1 }
+		data.guns.carried = nil
+		data.dirtyCash = 50010
+		Combat.refreshGear(player)
 
 		-- finishes
 		Guns.debugReset(player)
@@ -275,6 +373,7 @@ return function(helpers)
 		end
 		Progression.debugSet(player, savedRep, savedRank)
 		Combat.refreshGear(player)
+		Combat.refill(player)
 	end
 
 	return { ruleTests = ruleTests, liveTests = liveTests }

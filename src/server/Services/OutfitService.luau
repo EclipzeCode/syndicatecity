@@ -22,6 +22,7 @@ local UserService = game:GetService("UserService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Analytics = require(script.Parent.Parent.Analytics)
 local ContactLines = require(script.Parent.Parent.Jobs.ContactLines)
 local Compounds = require(script.Parent.Parent.Jobs.Compounds)
@@ -36,6 +37,7 @@ local JobService = require(script.Parent.JobService)
 local OutfitStore = require(script.Parent.OutfitStore)
 local PartnerService = require(script.Parent.PartnerService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local ProgressionService = require(script.Parent.ProgressionService)
 local PoliceService = require(script.Parent.PoliceService)
 
 type Outfit = Outfits.Outfit
@@ -556,6 +558,8 @@ local function found(player: Player, text: unknown, color: unknown): (boolean, s
 		return false, "Still loading your save"
 	elseif data.outfit.id ~= "" then
 		return false, "You're already in one"
+	elseif not Unlocks.allows(ProgressionService.rank(player).Id, CFG.Rank) then
+		return false, Unlocks.why(ProgressionService.rank(player).Id, CFG.Rank)
 	elseif EconomyService.balance(player, "clean") < CFG.Fee then
 		return false, `It takes {money(CFG.Fee)} in the bank`
 	end
@@ -919,6 +923,13 @@ function OutfitService.act(player: Player, action: unknown, a: any, b: any): (bo
 	local run = if typeof(action) == "string" then simple[action] else nil
 	if not run then
 		return false, "Bad request"
+	end
+	if action == "buyHq" then
+		local place = if typeof(target) == "string" then (CFG.HQ :: any)[target] else nil
+		local locked = Unlocks.why(ProgressionService.rank(player).Id, if typeof(place) == "table" then place.Rank else nil)
+		if locked then
+			return false, locked
+		end
 	end
 	local ok, why = change(id, run)
 	if ok and (action == "kick" or action == "sellHq") and known[id] and #known[id].pending > 0 then

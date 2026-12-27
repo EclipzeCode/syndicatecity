@@ -120,8 +120,9 @@ export type Data = {
 	-- what each one's plate says, as typed (vehicle type -> words): only ever shown through the filter
 	plates: { [string]: string },
 	-- gun finishes bought (Shared/GunFinishes id -> true), and which each gun has on (Shared/Weapons id
-	-- -> finish id): GunShopService
-	guns: { finishes: { [string]: boolean }, worn: { [string]: string } },
+	-- -> finish id): GunShopService. `carried`: the guns they've picked to have on them (Shared/GunCarry;
+	-- nil until they pick)
+	guns: { finishes: { [string]: boolean }, worn: { [string]: string }, carried: { string }? },
 	-- the investigation file (EvidenceService): its pieces, and os.time() when it was last faded
 	-- (what it fades by while the player is away is worked out from that when they come back)
 	evidence: { Evidence.Piece },

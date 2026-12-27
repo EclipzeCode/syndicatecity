@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Casino = require(ReplicatedStorage.Shared.Casino)
 local Street = require(ReplicatedStorage.Shared.Street)
 local AppKit = require(script.Parent.AppKit)
 local GpsApp = require(script.Parent.GpsApp)
@@ -44,7 +45,8 @@ local sideAction = Remotes.func("SideAction")
 local function paintCasino(order: number, view: any)
 	local card = app.card(order, "The Golden Volt")
 	if view.locked then
-		app.text(card, "There's a vault under the casino. Come back as a hauler.", 12, C.TextDim)
+		app.text(card, "There's a vault under the casino.", 12, C.TextDim)
+		app.locked(card, Casino.Rank)
 		return
 	end
 	if view.rest > 0 then

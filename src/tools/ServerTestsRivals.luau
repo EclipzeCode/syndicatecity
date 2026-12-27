@@ -282,7 +282,7 @@ return function(helpers)
 			check(`{def.Name} is on the map if it should be`, (district.center ~= nil) == def.Map)
 		end
 		local view = Rivals.view(player)
-		check("the app shows five districts and two sizes of match", #view.turf == 5 and #view.arena.modes == 2)
+		check("the app shows every district and two sizes of match", #view.turf == #TURF.Districts and #view.arena.modes == 2)
 		check("no convoys without a syndicate", not view.convoy.can and view.convoy.why ~= nil, view.convoy.why)
 		local ok, why = Rivals.act(player, "nonsense")
 		check("nonsense does nothing", not ok and why ~= nil)

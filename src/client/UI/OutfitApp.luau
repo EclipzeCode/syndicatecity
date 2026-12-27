@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local AppKit = require(script.Parent.AppKit)
 local GpsApp = require(script.Parent.GpsApp)
 local Theme = require(script.Parent.Theme)
@@ -112,6 +113,10 @@ local function paintNone(view: any)
 	local clean = (player:GetAttribute("CleanCash") :: number?) or 0
 	local card = app.card(50, "Start your own")
 	app.text(card, "Take on big jobs, split the loads between your people, people for hire and anyone who wants the work, and keep what's left.", 12, C.TextDim)
+	if app.locked(card, CFG.Rank) then
+		app.text(card, "Anyone can join one that's already going.", 12, C.TextDim)
+		return
+	end
 	app.input(card, "name", "Name it", CFG.NameLength[2])
 	choices(card, 26, #CFG.Colors, function(i, b)
 		b.BackgroundColor3 = CFG.Colors[i]
@@ -332,7 +337,13 @@ local function paintMoney(o: any)
 		if o.leader then
 			for _, kind in { "cabin", "warehouse", "office", "stronghold" } do
 				local place = (CFG.HQ :: any)[kind]
-				app.button(base, `{place.Name or (Config.Hideouts.Kinds :: any)[kind].Name} · {Theme.money(place.Price)} · holds {place.Slots}`, o.treasury >= place.Price, function()
+				local what = `{place.Name or (Config.Hideouts.Kinds :: any)[kind].Name} · {Theme.money(place.Price)} · holds {place.Slots}`
+				if place.Rank and not Unlocks.allows(player:GetAttribute("Rank"), place.Rank) then
+					app.text(base, what, 13, C.TextDim)
+					app.locked(base, place.Rank)
+					continue
+				end
+				app.button(base, what, o.treasury >= place.Price, function()
 					act("Signing the papers…", "buyHq", kind)
 				end)
 			end

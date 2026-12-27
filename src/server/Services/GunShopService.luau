@@ -7,14 +7,19 @@
 -- Behind the shop is a range (Tags.RangeArea, RangeLane, RangeTarget) where any gun can be tried on loan,
 -- whatever the player's rank. Nobody outside hears what's fired in there, nobody in it can be hurt, and a
 -- loan's gone the moment they step off it.
+--
+-- A rank only carries so many guns at once (Config.GunShop.Carry, Shared/GunCarry). The rest are put
+-- away, and swapped here or from the phone's Market, though not in the middle of a fight.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GunCarry = require(ReplicatedStorage.Shared.GunCarry)
 local GunFinishes = require(ReplicatedStorage.Shared.GunFinishes)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Analytics = require(script.Parent.Parent.Analytics)
 local GearTools = require(script.Parent.Parent.Combat.GearTools)
@@ -31,20 +36,32 @@ local TAGS = Config.Tags
 
 local GunShopService = {}
 
-export type GunView = { id: string, name: string, blurb: string, price: number, owned: boolean, needsRank: string?, finish: string }
+export type GunView = { id: string, name: string, blurb: string, price: number, owned: boolean, needsRank: string?, rank: string?, carried: boolean, finish: string }
 export type GunShopView = {
 	guns: { GunView },
 	finishes: { [string]: boolean },
 	dirty: number,
+	-- how many guns they have on them, and how many their rank carries
+	carrying: number,
+	limit: number,
 	-- whether there's a range to try them on
 	range: boolean,
 }
 
 local last: { [Player]: number } = {}
--- the market item each player has on loan
+-- the gun each player has on loan, or theirs that was put away (its id)
 local loans: { [Player]: string } = {}
+-- when each player last shot at something or was hurt
+local foughtAt: { [Player]: number } = {}
 type Target = { taken: number, down: boolean, home: CFrame }
 local targets: { [Model]: Target } = setmetatable({}, { __mode = "k" }) :: any
+
+local gunOfItem: { [string]: string } = {}
+for _, weapon in Weapons.List do
+	if weapon.Kind == "gun" and weapon.Item then
+		gunOfItem[weapon.Item] = weapon.Id
+	end
+end
 
 local PISTOL_BLURB = "Everybody starts with one. It does the job."
 
@@ -79,8 +96,17 @@ local function gunNamed(id: unknown): Weapons.Def?
 	return if weapon and weapon.Kind == "gun" then weapon else nil
 end
 
+-- The guns the player has on them.
+function GunShopService.carriedBy(player: Player): { string }
+	local data = PlayerDataService.get(player)
+	if not data then
+		return { "Pistol" }
+	end
+	return GunCarry.of(data.guns.carried, GunCarry.owned(data.inventory), Unlocks.guns(ProgressionService.rank(player).Id))
+end
+
 -- What stops them doing business, if anything does.
-local function refused(player: Player): string?
+local function refused(player: Player, wait: number?): string?
 	if player:GetAttribute("Jailed") then
 		return "Not from a jail cell"
 	elseif not PlayerDataService.get(player) then
@@ -91,7 +117,7 @@ local function refused(player: Player): string?
 		return "Not with the police on you"
 	end
 	local now = os.clock()
-	if now - (last[player] or -math.huge) < CFG.Cooldown then
+	if now - (last[player] or -math.huge) < (wait or CFG.Cooldown) then
 		return "Slow down"
 	end
 	last[player] = now
@@ -106,6 +132,7 @@ end
 function GunShopService.view(player: Player): GunShopView
 	local data = PlayerDataService.get(player)
 	local guns: { GunView } = {}
+	local carried = GunShopService.carriedBy(player)
 	for _, weapon in Weapons.List do
 		local item = Items.get(weapon.Item)
 		if weapon.Kind == "gun" then
@@ -116,6 +143,8 @@ function GunShopService.view(player: Player): GunShopView
 				price = if item then item.price else 0,
 				owned = owns(player, weapon),
 				needsRank = if item and item.rank and not ProgressionService.hasRank(player, item.rank) then rankName(item.rank) else nil,
+				rank = item and item.rank,
+				carried = table.find(carried, weapon.Id) ~= nil,
 				finish = GunShopService.finishOf(player, weapon.Id) or "stock",
 			})
 		end
@@ -128,7 +157,7 @@ function GunShopService.view(player: Player): GunShopView
 	for id in if data then data.guns.finishes else {} do
 		finishes[id] = true
 	end
-	return { guns = guns, finishes = finishes, dirty = EconomyService.balance(player, "dirty"), range = #CollectionService:GetTagged(TAGS.RangeLane) > 0 }
+	return { guns = guns, finishes = finishes, dirty = EconomyService.balance(player, "dirty"), carrying = #carried, limit = Unlocks.guns(ProgressionService.rank(player).Id), range = #CollectionService:GetTagged(TAGS.RangeLane) > 0 }
 end
 
 -- Buys a gun. `price` is what the player was shown.
@@ -161,9 +190,57 @@ function GunShopService.buy(player: Player, id: unknown, price: unknown): (boole
 	if not EconomyService.spend(player, "dirty", item.price, "guns") then
 		return false, "Not enough dirty cash"
 	end
-	(data :: PlayerDataService.Data).inventory[item.id] = 1
+	-- (it goes on them if there's room, or in place of the pistol everybody has. If not it's put away, and
+	-- what they carry stays as it was)
+	local mine = data :: PlayerDataService.Data
+	local carried = GunShopService.carriedBy(player)
+	mine.inventory[item.id] = 1
+	if #carried < Unlocks.guns(ProgressionService.rank(player).Id) then
+		table.insert(carried, weapon.Id)
+	elseif table.find(carried, "Pistol") then
+		carried[table.find(carried, "Pistol") :: number] = weapon.Id
+	end
+	mine.guns.carried = carried
 	CombatService.refreshGear(player)
 	Analytics.event(player, "GunBought", item.price, { weapon.Id })
+	return true, nil
+end
+
+-- Takes one of their guns along, or puts it away.
+function GunShopService.carry(player: Player, id: unknown, on: unknown): (boolean, string?)
+	local weapon = gunNamed(id)
+	local data = PlayerDataService.get(player)
+	if not weapon or not data then
+		return false, "Bad request"
+	elseif not owns(player, weapon) then
+		return false, "Buy the gun first"
+	elseif player:GetAttribute("Arena") then
+		return false, "Not in the arena"
+	elseif os.clock() - (foughtAt[player] or -math.huge) < CFG.FightSeconds then
+		return false, "Not in the middle of a fight"
+	end
+	local carried = GunShopService.carriedBy(player)
+	local at = table.find(carried, weapon.Id)
+	if (at ~= nil) == (on == true) then
+		return true, nil
+	end
+	local rank = ProgressionService.rank(player)
+	local limit = Unlocks.guns(rank.Id)
+	if not at and #carried >= limit then
+		return false, `A {rank.Name} carries {limit} {if limit == 1 then "gun" else "guns"}. Put one away first.`
+	end
+	-- (one put away and another taken along is one quick thing)
+	local why = refused(player, 0.1)
+	if why then
+		return false, why
+	end
+	if at then
+		table.remove(carried, at)
+	else
+		table.insert(carried, weapon.Id)
+	end
+	data.guns.carried = carried
+	CombatService.refreshGear(player)
 	return true, nil
 end
 
@@ -272,7 +349,7 @@ function GunShopService.try(player: Player, id: unknown): (boolean, string?)
 	end
 	character:PivotTo(lane.CFrame * CFrame.new(0, 3.2, 0))
 	player:SetAttribute("Range", true)
-	loans[player] = if weapon.Item and not owns(player, weapon) then weapon.Item else nil
+	loans[player] = if table.find(GunShopService.carriedBy(player), weapon.Id) then nil else weapon.Id
 	humanoid:UnequipTools()
 	CombatService.refreshGear(player)
 	local tool = backpack:FindFirstChild(weapon.Id)
@@ -380,20 +457,58 @@ function GunShopService.init()
 	Remotes.func("GetGuns").OnServerInvoke = GunShopService.view
 	Remotes.func("BuyGun").OnServerInvoke = atCounter(GunShopService.buy :: any)
 	Remotes.func("SetFinish").OnServerInvoke = atCounter(GunShopService.setFinish :: any)
+	Remotes.func("CarryGun").OnServerInvoke = GunShopService.carry
 	Remotes.func("TryGun").OnServerInvoke = atCounter(GunShopService.try :: any)
 
 	CombatService.setFinishOf(GunShopService.finishOf)
+	CombatService.setCarried(function(player, weaponId)
+		return player:GetAttribute("Arena") ~= nil or loans[player] == weaponId or table.find(GunShopService.carriedBy(player), weaponId) ~= nil
+	end)
+	CombatService.onShot(function(player)
+		if not player:GetAttribute("Range") then
+			foughtAt[player] = os.clock()
+		end
+	end)
+	local function onPlayer(player: Player)
+		local function onCharacter(character: Model)
+			local humanoid = character:WaitForChild("Humanoid", 20) :: Humanoid?
+			local health = if humanoid then humanoid.Health else 0
+			if humanoid then
+				humanoid.HealthChanged:Connect(function(now)
+					if now < health - 0.5 then
+						foughtAt[player] = os.clock()
+					end
+					health = now
+				end)
+			end
+		end
+		player.CharacterAdded:Connect(onCharacter)
+		if player.Character then
+			task.spawn(onCharacter, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
 	CombatService.setRange(hitTarget)
 	PvpService.addGround({
 		allow = function(attacker, victim)
 			return if attacker:GetAttribute("Range") or victim:GetAttribute("Range") then false else nil
 		end,
 		count = function(player, item)
-			return if loans[player] == item then 1 else nil
+			-- (the arena hands out its own, and those aren't up to them)
+			local weapon = gunOfItem[item]
+			if not weapon or player:GetAttribute("Arena") then
+				return nil
+			elseif loans[player] == weapon then
+				return 1
+			end
+			return if table.find(GunShopService.carriedBy(player), weapon) then nil else 0
 		end,
 	})
 	PlayerDataService.onLeft(function(player)
-		last[player], loans[player] = nil, nil
+		last[player], loans[player], foughtAt[player] = nil, nil, nil
 	end)
 	task.spawn(function()
 		while true do
@@ -406,7 +521,7 @@ function GunShopService.init()
 end
 
 function GunShopService.debugReset(player: Player)
-	last[player] = nil
+	last[player], foughtAt[player] = nil, nil
 end
 
 function GunShopService.debugIsAt(player: Player): boolean

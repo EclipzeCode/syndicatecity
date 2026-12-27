@@ -48,8 +48,12 @@ local function hintsFor(driver: boolean, boost: boolean, shooter: boolean, boat:
 		table.insert(list, { key = "L", pad = "D-pad ↑", text = "Lights" })
 		table.insert(list, { key = "H", pad = "LS", text = "Horn" })
 	elseif shooter then
-		table.insert(list, { key = "1", text = "Pistol" })
-		table.insert(list, { key = "R", text = "Reload" })
+		-- (only the pistol's any use from a seat, and it may have been put away)
+		local character, backpack = player.Character, player:FindFirstChildOfClass("Backpack")
+		if (character and character:FindFirstChild("Pistol")) or (backpack and backpack:FindFirstChild("Pistol")) then
+			table.insert(list, { key = "1", text = "Pistol" })
+			table.insert(list, { key = "R", text = "Reload" })
+		end
 	end
 	table.insert(list, { key = "X", pad = "D-pad ↓", text = "Radio" })
 	table.insert(list, { key = "F", pad = "Y", text = "Get out" })

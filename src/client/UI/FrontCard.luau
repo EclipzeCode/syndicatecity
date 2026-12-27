@@ -66,9 +66,11 @@ function FrontCard.paint(app: any, view: any, order: number)
 			local kind = (CFG.Kinds :: any)[id]
 			app.text(card, `<b>{kind.Name}</b> · {kind.Text}`, 12)
 			app.text(card, `{Theme.money(kind.PerMinute)} a minute through a {Theme.money(kind.Till)} till`, 12, C.TextDim)
-			app.button(card, `Buy · {Theme.money(kind.Price)} from the bank`, clean >= kind.Price, function()
-				act("Signing the papers…", "buy", id)
-			end)
+			if not app.locked(card, kind.Rank) then
+				app.button(card, `Buy · {Theme.money(kind.Price)} from the bank`, clean >= kind.Price, function()
+					act("Signing the papers…", "buy", id)
+				end)
+			end
 		end
 		return
 	end

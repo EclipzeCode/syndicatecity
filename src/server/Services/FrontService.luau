@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Analytics = require(script.Parent.Parent.Analytics)
 local Fighters = require(script.Parent.Parent.Combat.Fighters)
 local PvpRules = require(script.Parent.Parent.Combat.PvpRules)
@@ -419,6 +420,8 @@ function ACTIONS.buy(player, id)
 		return false, "Bad request"
 	elseif data.front.kind ~= "" then
 		return false, "Sell the one you have first"
+	elseif not Unlocks.allows(ProgressionService.rank(player).Id, kind.Rank) then
+		return false, Unlocks.why(ProgressionService.rank(player).Id, kind.Rank)
 	elseif not EconomyService.spend(player, "clean", kind.Price, "frontBuy") then
 		return false, `You need {money(kind.Price)} in the bank`
 	end

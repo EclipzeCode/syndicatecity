@@ -15,6 +15,7 @@ local FEET_PER_STUD = Config.Vehicles.MphPerStud * 5280 / 3600
 -- the figure that rates 1, and the one that rates 5
 local SCALE: { [string]: { number } } = {
 	damage = { 5, 55 },
+	head = { 10, 100 },
 	dps = { 28, 75 },
 	rate = { 30, 420 },
 	range = { 40, 480 },
@@ -55,7 +56,10 @@ function GunStats.of(id: string): { VehicleStats.Stat }
 		table.insert(stats, { id = key, name = name, bars = rate(key, value), value = value, text = text })
 	end
 	local once = weapon.Damage * weapon.Pellets * weapon.Burst
-	add("damage", "Damage", once, if weapon.Pellets > 1 then `{once} up close` elseif weapon.Burst > 1 then `{weapon.Burst} x {weapon.Damage}` else `{once} a shot`)
+	add("damage", "Damage", once, if weapon.Pellets > 1 then `{once} up close` elseif weapon.Burst > 1 then `{weapon.Burst} x {weapon.Damage}` else `{once} per shot`)
+	-- (to the head: the same shot, every pellet or round of it)
+	local head = math.floor(once * weapon.Head + 0.5)
+	add("head", "Headshot", head, if weapon.Burst > 1 then `{weapon.Burst} x {math.floor(weapon.Damage * weapon.Head + 0.5)}` elseif weapon.Pellets > 1 then `{head} up close` else `{head} per shot`)
 	add("rate", "Fire rate", GunStats.perMinute(weapon), perSecond(weapon))
 	add("dps", "DPS", GunStats.dps(weapon), tostring(GunStats.dps(weapon)))
 	-- (one that loses its bite on the way counts from halfway through losing it)

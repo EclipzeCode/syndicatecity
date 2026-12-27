@@ -45,6 +45,7 @@ local FUNCTIONS = {
 	"GetGuns", -- () -> GunShopView
 	"BuyGun", -- (gun: string, price: number) -> (ok: boolean, err: string?)
 	"SetFinish", -- (gun: string, finish: string, price: number?) -> (ok: boolean, err: string?)  buys it first if it isn't theirs
+	"CarryGun", -- (gun: string, on: boolean) -> (ok: boolean, err: string?)  takes one of theirs along, or puts it away (anywhere)
 	"TryGun", -- (gun: string) -> (ok: boolean, err: string?)  onto the range behind the shop with one on loan
 	"RepairCraft", -- (vehicleType: string) -> (ok: boolean, err: string?)  at a boat or plane office (v0.6)
 	"TakeOutCraft", -- (vehicleType: string) -> (ok: boolean, err: string?)  from the office you stand at (v0.6)

@@ -3,7 +3,13 @@
 -- cards that's painted afresh from whatever the server says. The Hideouts and Syndicate apps use
 -- it; each gives it how to fetch its view and how to paint it.
 
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Theme = require(script.Parent.Theme)
+
+local player = Players.LocalPlayer
 
 local C = Theme.Colors
 local F = Theme.Fonts
@@ -127,6 +133,22 @@ function AppKit.new(spec: Spec)
 			end
 		end)
 		return b
+	end
+
+	-- If `need` (a rank's id) is above the player's: a padlock with the rank it takes and how far off
+	-- they are, in place of the button that'd buy it. Returns whether it is.
+	function app.locked(parent: Instance, need: string?): boolean
+		local rank = player:GetAttribute("Rank")
+		if not need or Unlocks.allows(rank, need) then
+			return false
+		end
+		local color = Unlocks.color(need)
+		local box = Theme.new("Frame", { Name = "Locked", BackgroundColor3 = P.Raised, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 42), LayoutOrder = nextOrder(parent), Parent = parent }, { Theme.corner(10) })
+		local holder = Theme.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Size = UDim2.fromOffset(18, 18), Parent = box })
+		Theme.lock(holder, color)
+		Theme.label({ Text = `{Unlocks.name(need)} needed`, Font = F.Bold, TextSize = 14, TextColor3 = color, Size = UDim2.new(1, -50, 0, 16), Position = UDim2.fromOffset(42, 5), Parent = box })
+		Theme.label({ Text = Unlocks.gap(rank, player:GetAttribute("StreetRep"), need, true), TextSize = 11, TextColor3 = C.TextDim, Size = UDim2.new(1, -50, 0, 14), Position = UDim2.fromOffset(42, 22), Parent = box })
+		return true
 	end
 
 	-- A button for something that can't be undone: the first press only asks.

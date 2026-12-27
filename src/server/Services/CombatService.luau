@@ -578,11 +578,18 @@ function CombatService.setFinishOf(of: (player: Player, weaponId: string) -> str
 	finishOf = of
 end
 
+-- Whether the player has this gun on them, for the one that everybody owns (GunShopService; the rest
+-- come through the pvp hook's count).
+local carriedOf: ((player: Player, weaponId: string) -> boolean)? = nil
+function CombatService.setCarried(of: (player: Player, weaponId: string) -> boolean)
+	carriedOf = of
+end
+
 function CombatService.setRange(hit: (player: Player, instance: BasePart, damage: number, at: Vector3, headTimes: number) -> (Model?, boolean, boolean))
 	rangeHit = hit
 end
 
--- Gives the player the tools for the gear they own, in order, and takes back what they've run out of.
+-- Gives the player the tools for the gear they have on them, in order, and takes back what they've run out of.
 function CombatService.refreshGear(player: Player)
 	local character, backpack = player.Character, player:FindFirstChildOfClass("Backpack")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -590,7 +597,7 @@ function CombatService.refreshGear(player: Player)
 		return
 	end
 	for _, weapon in Weapons.List do
-		local count = if weapon.Item then (if pvp then pvp.count(player, weapon.Item) else 0) else 1
+		local count = if weapon.Item then (if pvp then pvp.count(player, weapon.Item) else 0) elseif carriedOf and not carriedOf(player, weapon.Id) then 0 else 1
 		local tool = toolNamed(player, weapon.Id)
 		if count > 0 and not tool then
 			tool = GearTools.build(weapon, finishOf and finishOf(player, weapon.Id))

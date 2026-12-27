@@ -15,6 +15,7 @@ local Goals = require(ReplicatedStorage.Shared.Goals)
 local Missions = require(ReplicatedStorage.Shared.Missions)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Analytics = require(script.Parent.Parent.Analytics)
 local Fighters = require(script.Parent.Parent.Combat.Fighters)
 local SiteKit = require(script.Parent.Parent.Heists.SiteKit)
@@ -603,7 +604,7 @@ function CasinoService.start(player: Player, way: Casino.Way): (boolean, string?
 	if why then
 		return false, why
 	elseif Goals.index(ProgressionService.rank(player).Id) < Goals.index(Casino.Rank) then
-		return false, "That's for haulers and up"
+		return false, Unlocks.why(ProgressionService.rank(player).Id, Casino.Rank)
 	end
 	local rest = Casino.rest(state, os.time())
 	if rest > 0 then
@@ -661,7 +662,7 @@ function CasinoService.prep(player: Player, id: unknown): (boolean, string?)
 	if not state then
 		return false, "Bad request"
 	elseif Goals.index(ProgressionService.rank(player).Id) < Goals.index(Casino.Rank) then
-		return false, "That's for haulers and up"
+		return false, Unlocks.why(ProgressionService.rank(player).Id, Casino.Rank)
 	end
 	for _, prep in Casino.Prep do
 		if prep.id == id then
@@ -721,7 +722,7 @@ local function stepAway(player: Player, it: Away)
 		EconomyService.grant(player, "dirty", it.share, "casino")
 		local _, promoted = ProgressionService.add(player, 12)
 		if promoted then
-			notice:FireClient(player, "promoted", `You're a {promoted.Name} now. {Goals.unlocks(promoted.Id)}.`)
+			notice:FireClient(player, "promoted", `You're a {promoted.Name} now. {Unlocks.news(promoted.Id)}`)
 		end
 		FeatService.count(player, "vault")
 		if it.quiet then

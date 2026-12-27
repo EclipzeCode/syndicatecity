@@ -17,8 +17,7 @@
 --           on the cars, boats and planes the player owns (BodyShopService), and on its other side
 --           (Upgrades) everything the garage fits
 -- What's theirs already has a green outline: the vehicle or gun (the panel's), and each part, look and
--- finish.
-
+-- finish. What takes a higher rank has a padlock, the rank, and how much Street Rep that's off.
 --   kiosk   a parking lot's car kiosk (Tags.CarKiosk): bring out any car you own
 -- The server decides everything (DealershipService and VehicleService check the player is standing
 -- there); this only shows what they say.
@@ -40,6 +39,7 @@ local GunFinishes = require(ReplicatedStorage.Shared.GunFinishes)
 local GunStats = require(ReplicatedStorage.Shared.GunStats)
 local Feats = require(ReplicatedStorage.Shared.Feats)
 local Looks = require(ReplicatedStorage.Shared.Looks)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local HornController = require(script.Parent.HornController)
 local HudController = require(script.Parent.HudController)
 local ShowroomStage = require(script.Parent.Parent.UI.ShowroomStage)
@@ -61,6 +61,7 @@ local kioskTakeOut = Remotes.func("KioskTakeOut")
 local getGuns = Remotes.func("GetGuns")
 local buyGun = Remotes.func("BuyGun")
 local setFinish = Remotes.func("SetFinish")
+local carryGun = Remotes.func("CarryGun")
 local tryGun = Remotes.func("TryGun")
 local bodyLook = Remotes.func("BodyLook")
 local bodyPaint = Remotes.func("BodyPaint")
@@ -102,11 +103,11 @@ type DealerView = {
 	clean: number,
 	dirty: number,
 }
-type GunView = { id: string, name: string, blurb: string, price: number, owned: boolean, needsRank: string?, finish: string }
-type GunShopView = { guns: { GunView }, finishes: { [string]: boolean }, dirty: number, range: boolean }
+type GunView = { id: string, name: string, blurb: string, price: number, owned: boolean, needsRank: string?, rank: string?, carried: boolean, finish: string }
+type GunShopView = { guns: { GunView }, finishes: { [string]: boolean }, dirty: number, carrying: number, limit: number, range: boolean }
 -- a vehicle on show, or a gun (`type` is its name)
--- (`owned`: its tag is what it cost, in green)
-type Item = { type: string, tag: string, owned: boolean?, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView?, gun: GunView? }
+-- (`owned`: its tag is what it cost, in green. `need`: the rank it takes, if that's above theirs)
+type Item = { type: string, tag: string, owned: boolean?, need: string?, blurb: string, mods: { [string]: boolean }, car: CarView?, craft: CraftView?, gun: GunView? }
 type Mode = "dealer" | "garage" | "craft" | "kiosk" | "guns" | "body"
 
 local CRAFT_BLURB: { [string]: string } = {
@@ -174,6 +175,7 @@ local statsPane: Frame
 local sides: Frame
 local sideButtons: { [string]: TextButton } = {}
 local action: TextButton
+local actionLock: Frame
 local statusLabel: TextLabel
 local nav: Frame
 local navScale: UIScale
@@ -263,6 +265,35 @@ local function setAction(text: string, ready: boolean, run: (() -> ())?)
 	action.TextColor3 = if ready then C.OnAccent else C.TextDim
 	action.AutoButtonColor = ready
 	onAction = if ready then run else nil
+	actionLock.Visible = false
+end
+
+-- The button with a padlock on it, in `color`, and why underneath the rest.
+local function setLocked(text: string, color: Color3, why: string)
+	setAction(text, false)
+	action.TextColor3 = color
+	for _, piece in actionLock:GetChildren() do
+		piece:Destroy()
+	end
+	Theme.lock(actionLock, color)
+	-- (just left of the words, which are centered; they're measured as big as the panel's drawn)
+	actionLock.Position = UDim2.new(0.5, -(action.TextBounds.X / panelScale.Scale / 2) - 10, 0.5, -1)
+	actionLock.Visible = true
+	setStatus(why, C.Text)
+end
+
+-- What takes a higher rank than theirs: says so and returns true, or false if it doesn't.
+local function needsRank(need: string?): boolean
+	local rank = player:GetAttribute("Rank")
+	if not need or Unlocks.allows(rank, need) then
+		return false
+	end
+	setLocked(`{Unlocks.name(need)} needed`, Unlocks.color(need), Unlocks.gap(rank, player:GetAttribute("StreetRep"), need))
+	return true
+end
+-- The same for a list's tag: the rank's id, if it's above theirs.
+local function lockOf(need: string?): string?
+	return if need and not Unlocks.allows(player:GetAttribute("Rank"), need) then need else nil
 end
 
 local function paintStats(item: Item)
@@ -552,7 +583,7 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 		Theme.label({ Text = look.name, TextSize = 14, TextColor3 = if picked then C.OnAccent else C.Text, Size = UDim2.new(1, -left - 6, 0, 18), Position = UDim2.fromOffset(left, 4), Parent = tile })
 		Theme.label({
 			-- (one that's theirs keeps its price, or its feat, and turns green)
-			Text = (if look.price or not feat then priced(look.price)
+			Text = (if not mine and lockOf(look.rank) then `{Theme.money(look.price or 0)} · {Unlocks.name(look.rank)}` elseif look.price or not feat then priced(look.price)
 				elseif mine then `{feat.goal}/{feat.goal} · {feat.name}`
 				else `{l.progress[look.id] or 0}/{feat.goal} · {feat.name}`) .. (if look == on then " · on" else ""),
 			TextSize = 11,
@@ -575,6 +606,8 @@ local function paintLooks(view: DealerView, item: Item, car: CarView)
 	note.Text = if not mine and feat then `{feat.text} to earn it. It's never sold.` elseif lookTab == "flame" then (if chosen.color then "Shows on a boost, and when you lift off the gas at speed." else "What it comes with. Shows on a boost.") elseif lookTab == "smoke" then (if car.class == "craft" then "Trails off the wingtips whenever you bank." else "Off the back tires whenever they slide.") elseif body then "Just for looks. Once it's yours, it goes on everything you own that takes it." else "Just for looks. Once it's yours, it goes on every car you own."
 	if chosen == on then
 		setAction("It's on", false)
+	elseif not mine and needsRank(chosen.rank) then
+		return
 	elseif not mine and not chosen.price then
 		setAction("Not yours yet", false)
 	elseif not mine and (if body then view.dirty else view.clean) < chosen.price :: number then
@@ -647,6 +680,7 @@ local function paintMods(view: DealerView, item: Item)
 		end
 		local has, kept = item.mods[mod.id] == true, item.mods[mod.id] == false
 		local chosen = tryMod == mod.id
+		local lock = if has or kept then nil else lockOf(Unlocks.part(mod.id))
 		pick = if chosen then mod else pick
 		local tile = Theme.button({
 			Name = `Mod_{mod.id}`,
@@ -661,9 +695,9 @@ local function paintMods(view: DealerView, item: Item)
 		Theme.owned(tile, has or kept)
 		Theme.label({ Text = mod.name, TextSize = 13, TextColor3 = if chosen then C.OnAccent else C.Text, Size = UDim2.new(1, -62, 1, 0), Position = UDim2.fromOffset(10, 0), Parent = tile })
 		Theme.label({
-			Text = Theme.money(modPrice(mod.id)),
+			Text = if lock then Unlocks.name(lock) else Theme.money(modPrice(mod.id)),
 			TextSize = 12,
-			TextColor3 = if chosen then (if has or kept then OWNED else C.OnAccent) elseif has or kept then C.Cash else C.TextDim,
+			TextColor3 = if lock then (if chosen then C.OnAccent else Unlocks.color(lock)) elseif chosen then (if has or kept then OWNED else C.OnAccent) elseif has or kept then C.Cash else C.TextDim,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			Size = UDim2.fromOffset(56, 36),
 			Position = UDim2.new(1, -64, 0, 0),
@@ -684,6 +718,9 @@ local function paintMods(view: DealerView, item: Item)
 	local on, kept = item.mods[id] == true, item.mods[id] == false
 	blurbLabel.Text = pick.blurb
 	local price = modPrice(id)
+	if not on and not kept and needsRank(Unlocks.part(id)) then
+		return
+	end
 	if not on and not kept and view.dirty < price then
 		setAction(`Costs {Theme.money(price)} dirty`, false)
 		return
@@ -709,7 +746,9 @@ local function paintBuying(view: DealerView, item: Item)
 	end
 	paintColors(view, car, 0)
 	Theme.label({ Text = "Once it's yours you can paint it and change its looks here.", TextSize = 13, TextColor3 = C.TextDim, TextWrapped = true, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 60), Parent = extras })
-	if view.clean < car.price then
+	if needsRank(Unlocks.car(car.type)) then
+		return
+	elseif view.clean < car.price then
 		setAction(`{Theme.money(car.price)} · {Theme.money(car.price - view.clean)} short`, false)
 	else
 		setAction(`Buy · {Theme.money(car.price)}`, true, function()
@@ -726,8 +765,8 @@ end
 local function paintCraft(view: DealerView, item: Item)
 	local c = item.craft :: CraftView
 	local what = string.lower(c.type)
-	if not c.rankOk then
-		setAction(`{c.rankName}s only`, false)
+	if not c.owned and needsRank(Unlocks.car(c.type)) then
+		return
 	elseif not c.owned and view.clean < c.price then
 		setAction(`{Theme.money(c.price)} · {Theme.money(c.price - view.clean)} short`, false)
 	elseif not c.owned then
@@ -797,8 +836,8 @@ local function paintGun(view: GunShopView, item: Item)
 			Text = "",
 			BackgroundColor3 = finish.body or C.PanelRaised,
 			BorderSizePixel = 0,
-			Size = UDim2.fromOffset(wide, 32),
-			Position = UDim2.fromOffset((i - 1) * (wide + 6), 21),
+			Size = UDim2.fromOffset(wide, 30),
+			Position = UDim2.fromOffset((i - 1) * (wide + 6), 19),
 			Parent = extras,
 		}, { Theme.corner(9), Theme.ink(if finish == chosen then 0 else 2) })
 		if finish == chosen then
@@ -820,7 +859,7 @@ local function paintGun(view: GunShopView, item: Item)
 		end)
 	end
 	if view.range then
-		local range = Theme.button({ Name = "Try", Text = "Try it on the range", TextSize = 16, BackgroundColor3 = C.PanelRaised, TextColor3 = C.Text, Position = UDim2.fromOffset(0, 66), Size = UDim2.new(1, 0, 0, 38), Parent = extras })
+		local range = Theme.button({ Name = "Try", Text = "Try it on the range", TextSize = 16, BackgroundColor3 = C.PanelRaised, TextColor3 = C.Text, Position = UDim2.fromOffset(0, 57), Size = UDim2.new(1, 0, 0, 32), Parent = extras })
 		range.Activated:Connect(function()
 			attempt(function()
 				return tryGun:InvokeServer(gun.id)
@@ -838,23 +877,56 @@ local function paintGun(view: GunShopView, item: Item)
 		end)
 	end
 
+	-- how many they've got on them, and when that goes up
+	local more, count = Unlocks.moreGuns(player:GetAttribute("Rank"))
+	Theme.label({
+		Name = "Carrying",
+		Text = `Carrying {view.carrying} of {view.limit}{if more then ` · {more}s carry {count}` else ""}`,
+		TextSize = 13,
+		TextColor3 = C.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, 94),
+		Size = UDim2.new(1, 0, 0, 16),
+		Parent = extras,
+	})
+
 	if not gun.owned then
-		if gun.needsRank then
-			setAction(`{gun.needsRank}s and up`, false)
+		if needsRank(gun.rank) then
+			return
 		elseif view.dirty < gun.price then
 			setAction(`{Theme.money(gun.price)} · {Theme.money(gun.price - view.dirty)} short`, false)
 		else
 			setAction(`Buy · {Theme.money(gun.price)}`, true, function()
+				-- (as the server does it: with no room it takes the pistol's place, or it's put away)
+				local fits = view.carrying < view.limit
+				for _, other in view.guns do
+					fits = fits or (other.id == "Pistol" and other.carried)
+				end
+				local where = if fits then "It's in your backpack" else "It's put away, since you can't carry any more"
 				attempt(function()
 					return buyGun:InvokeServer(gun.id, gun.price)
 				end, function()
-					HudController.notify("cash", `Bought: {gun.name}`, `-{Theme.money(gun.price)} dirty. It's in your backpack.`, 6)
-					return "It's yours, and in your backpack"
+					HudController.notify("cash", `Bought: {gun.name}`, `-{Theme.money(gun.price)} dirty. {where}.`, 6)
+					return if fits then "It's yours, and in your backpack" else "It's yours. Put one away to carry it."
 				end)
 			end)
 		end
 	elseif chosen.id == gun.finish then
-		setAction("It's on", false)
+		-- the finish that's on it: the button takes the gun along, or puts it away
+		if not gun.carried and view.carrying >= view.limit then
+			setLocked(`Carrying {view.carrying} of {view.limit}`, C.HeatLow, `Put one away first{if more then `. {more}s carry {count}.` else "."}`)
+			return
+		end
+		setAction(if gun.carried then "Put it away" else "Carry it", true, function()
+			attempt(function()
+				return carryGun:InvokeServer(gun.id, not gun.carried)
+			end, function()
+				return if gun.carried then "Put away. It's still yours." else "It's in your backpack"
+			end)
+		end)
+		if gun.carried then
+			action.BackgroundColor3, action.TextColor3 = C.PanelRaised, C.Text
+		end
 	elseif not mine and view.dirty < chosen.price then
 		setAction(`{Theme.money(chosen.price)} · {Theme.money(chosen.price - view.dirty)} short`, false)
 	else
@@ -872,8 +944,8 @@ end
 local function listGuns(view: GunShopView): { Item }
 	local list: { Item } = {}
 	for _, gun in view.guns do
-		local tag = if gun.owned then priced(gun.price) elseif gun.needsRank then `{gun.needsRank}s` else "For sale"
-		table.insert(list, { type = gun.name, tag = tag, owned = gun.owned, blurb = gun.blurb, mods = {}, gun = gun })
+		local tag = if gun.owned then priced(gun.price) elseif gun.needsRank then gun.needsRank else "For sale"
+		table.insert(list, { type = gun.name, tag = tag, owned = gun.owned, need = if gun.owned then nil else lockOf(gun.rank), blurb = gun.blurb, mods = {}, gun = gun })
 	end
 	return list
 end
@@ -895,7 +967,7 @@ local function listItems(view: DealerView): { Item }
 		local vehicleType = place and place:GetAttribute("VehicleType")
 		for _, c in view.craft or {} do
 			if c.type == vehicleType then
-				table.insert(list, { type = c.type, tag = if c.owned then priced(c.price) else `{c.rankName}s only`, owned = c.owned, blurb = CRAFT_BLURB[c.type] or "", mods = {}, craft = c })
+				table.insert(list, { type = c.type, tag = if c.owned then priced(c.price) elseif c.rankOk then "For sale" else c.rankName, owned = c.owned, need = if c.owned then nil else lockOf(Unlocks.car(c.type)), blurb = CRAFT_BLURB[c.type] or "", mods = {}, craft = c })
 			end
 		end
 		return list
@@ -918,6 +990,7 @@ local function listItems(view: DealerView): { Item }
 				mods.boost = true
 			end
 			local fitted = fittedLine(mods)
+			local need = if car.owned then nil else lockOf(Unlocks.car(car.type))
 			-- (cars before craft)
 			local at = #list + 1
 			while mode == "body" and at > 1 and (list[at - 1].car :: CarView).class == "craft" do
@@ -926,7 +999,8 @@ local function listItems(view: DealerView): { Item }
 			table.insert(list, at, {
 				type = car.type,
 				owned = car.owned and (mode == "dealer" or mode == "body"),
-				tag = if car.owned and (mode == "dealer" or mode == "body") then priced(car.price) elseif car.class == "supercar" then "Supercar" elseif car.class == "bike" then "Two wheels" elseif car.type == "Van" then "Hauler" else "Everyday",
+				need = need,
+				tag = if car.owned and (mode == "dealer" or mode == "body") then priced(car.price) elseif need then Unlocks.name(need) elseif car.class == "supercar" then "Supercar" elseif car.class == "bike" then "Two wheels" elseif car.type == "Van" then "Hauler" else "Everyday",
 				blurb = if mode == "body" then "Looks you won't find at a showroom. Dirty cash only." elseif mode ~= "dealer" and fitted ~= "" then fitted else (car.blurb or ""),
 				-- a new one comes stock
 				mods = if mode == "dealer" then {} else mods,
@@ -951,7 +1025,7 @@ paint = function()
 	navName.Text = item.type
 	navCount.Text = if #items > 1 then `{index} of {#items}` else ""
 	tagChip.Text = string.upper(item.tag)
-	tagChip.TextColor3 = if item.owned then C.Cash else C.TextDim
+	tagChip.TextColor3 = if item.owned then C.Cash elseif item.need then Unlocks.color(item.need) else C.TextDim
 	Theme.owned(panel, item.owned == true or (item.car ~= nil and item.car.owned))
 	blurbLabel.Text = item.blurb
 	local dirty = mode == "garage" or mode == "guns" or mode == "body"
@@ -967,7 +1041,13 @@ paint = function()
 	local down = if mode == "body" then SIDES else 0
 	statsPane.Visible = not dressing
 	statsPane.Position = UDim2.fromOffset(0, 110 + down)
-	extras.Position = UDim2.fromOffset(0, (if dressing then 106 else 308) + down)
+	-- (a gun has one more stat than anything on wheels)
+	local gun = item.gun ~= nil
+	statsPane.Size = UDim2.new(1, 0, 0, if gun then 192 else 186)
+	for _, row in statRows do
+		row.frame.Size = UDim2.new(1, 0, 0, if gun then 21 else 24)
+	end
+	extras.Position = UDim2.fromOffset(0, (if dressing then 106 elseif gun then 311 else 308) + down)
 	sides.Visible = mode == "body"
 	for id, button in sideButtons do
 		local on = (id == "parts") == parts
@@ -1249,14 +1329,14 @@ local function buildPanel()
 	local stats: Frame = Theme.new("Frame", { Name = "Stats", BackgroundColor3 = C.Ink, BackgroundTransparency = 0.55, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 186), Position = UDim2.fromOffset(0, 110), Parent = panel }, { Theme.corner(12), Theme.padding(12, 9) })
 	statsPane = stats
 	Theme.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, VerticalFlex = Enum.UIFlexAlignment.SpaceBetween, Parent = stats })
-	for i = 1, 7 do
+	for i = 1, 8 do
 		local frame = Theme.new("Frame", { Name = `Stat{i}`, LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = stats })
-		local name = Theme.label({ TextSize = 15, Size = UDim2.fromOffset(104, 24), Parent = frame })
+		local name = Theme.label({ TextSize = 15, Size = UDim2.new(0, 104, 1, 0), Parent = frame })
 		local segments = {}
 		for k = 1, 5 do
-			table.insert(segments, Theme.new("Frame", { Name = `Bar{k}`, BorderSizePixel = 0, BackgroundColor3 = C.Track, Size = UDim2.fromOffset(18, 13), Position = UDim2.fromOffset(106 + (k - 1) * 21, 6), Parent = frame }, { Theme.corner(4) }))
+			table.insert(segments, Theme.new("Frame", { Name = `Bar{k}`, BorderSizePixel = 0, BackgroundColor3 = C.Track, Size = UDim2.fromOffset(18, 13), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 106 + (k - 1) * 21, 0.5, 0), Parent = frame }, { Theme.corner(4) }))
 		end
-		local text = Theme.label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(96, 24), Parent = frame })
+		local text = Theme.label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 96, 1, 0), Parent = frame })
 		table.insert(statRows, { frame = frame, name = name, text = text, segments = segments })
 	end
 
@@ -1283,6 +1363,7 @@ local function buildPanel()
 	extras = Theme.new("Frame", { Name = "Extras", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 118), Position = UDim2.fromOffset(0, 308), Parent = panel })
 	statusLabel = Theme.label({ TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -56), Size = UDim2.new(1, 0, 0, 16), Parent = panel })
 	action = Theme.button({ Name = "Action", TextSize = 21, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 50), Parent = panel })
+	actionLock = Theme.new("Frame", { Name = "Lock", BackgroundTransparency = 1, Visible = false, AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(22, 22), Parent = action })
 	action.Activated:Connect(function()
 		if onAction and not busy then
 			onAction()

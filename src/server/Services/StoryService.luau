@@ -17,6 +17,7 @@ local Goals = require(ReplicatedStorage.Shared.Goals)
 local Missions = require(ReplicatedStorage.Shared.Missions)
 local Tales = require(ReplicatedStorage.Shared.Tales)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Unlocks = require(ReplicatedStorage.Shared.Unlocks)
 local Analytics = require(script.Parent.Parent.Analytics)
 local Fighters = require(script.Parent.Parent.Combat.Fighters)
 local Avatars = require(script.Parent.Parent.Jobs.Avatars)
@@ -413,7 +414,7 @@ local function finish(player: Player, run: Run)
 		notice:FireClient(player, "mission", `{mission.name}: ${mission.pay} in the bank.`)
 	end
 	if promoted then
-		notice:FireClient(player, "promoted", `You're a {promoted.Name} now. {Goals.unlocks(promoted.Id)}.`)
+		notice:FireClient(player, "promoted", `You're a {promoted.Name} now. {Unlocks.news(promoted.Id)}`)
 	end
 	if mission.joins then
 		HandService.hire(player, mission.joins)
