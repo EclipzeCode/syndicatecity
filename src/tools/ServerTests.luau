@@ -4049,6 +4049,8 @@ local MORE: { [string]: any } = {
 	-- (the bar, pawn shop and night market there)
 	slack = require(script.Parent.ServerTestsSlack)({ check = check, teleport = teleport, waitFor = waitFor }),
 	market = { ruleTests = marketRuleTests, liveTests = marketTests },
+	-- (Joule Junction and Joule Heights, and robbing them)
+	joule = { ruleTests = function() end, liveTests = jouleTests },
 	weather = require(script.Parent.ServerTestsWeather)({ check = check, teleport = teleport, waitFor = waitFor }),
 	street = require(script.Parent.ServerTestsStreet)({ check = check, teleport = teleport, waitFor = waitFor }),
 	rook = { ruleTests = RivalTests.ideaTests, liveTests = RivalTests.rookTests },

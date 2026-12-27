@@ -10,6 +10,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -270,9 +271,11 @@ local function updateNightWindows(clock: number)
 	end
 end
 
--- v0.10 Gates that open for cars (Joule Heights'): each leaf tagged AutoGate slides by its Open
--- attribute while a vehicle is within GATE_REACH of it, and back once none is.
+-- v0.10 Gates that open for whoever comes up (Joule Heights'): each leaf tagged AutoGate slides by its
+-- Open attribute while a vehicle is within GATE_REACH of it, or somebody on foot within WALK_REACH, and
+-- back once nobody is.
 local GATE_REACH = 45
+local WALK_REACH = 30
 local GATE_SECONDS = 1.6
 local gates: { [BasePart]: { closed: CFrame, open: boolean } } = {}
 
@@ -295,6 +298,13 @@ local function updateGates()
 			table.insert(spots, car:GetPivot().Position)
 		end
 	end
+	local walkers = {}
+	for _, player in Players:GetPlayers() do
+		local root = player.Character and player.Character.PrimaryPart
+		if root then
+			table.insert(walkers, root.Position)
+		end
+	end
 	for leaf, gate in gates do
 		if not leaf.Parent then
 			gates[leaf] = nil
@@ -303,6 +313,9 @@ local function updateGates()
 		local near = false
 		for _, at in spots do
 			near = near or (at - gate.closed.Position).Magnitude < GATE_REACH
+		end
+		for _, at in walkers do
+			near = near or (at - gate.closed.Position).Magnitude < WALK_REACH
 		end
 		if near ~= gate.open then
 			gate.open = near

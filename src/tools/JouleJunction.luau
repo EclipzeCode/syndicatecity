@@ -843,12 +843,16 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?, townOnly
 		end
 	end
 
+	-- Which way round each shell was modeled: -1 has its drive and garage on the other side. (The rooms
+	-- go in the shell, so they take its way round: the wrong one leaves its front standing on nothing.)
+	local SHELL_SIDE = { VillaModern = 1, VillaTuscanEast = 1, VillaTuscan = -1, VillaDeco = -1 }
+
 	-- A walled villa: lawn, hedges, a garage and drive, a two-story house you can walk into from
-	-- the front, and a pool behind. `look` varies them; `mirror` puts the drive on the other side.
+	-- the front, and a pool behind. `look` varies them.
 	local function villa(xi: number, zi: number, look)
 		local venue = look.venue
 		local frame = plot(xi, zi)
-		local m = if look.mirror then -1 else 1
+		local m = SHELL_SIDE[look.shell]
 		local lawn = box(town, frame, "Lawn", Vector3.zero, Vector3.new(86, 0.2, 86), Palette.Grass, { CastShadow = false })
 		lawn:SetAttribute("Surface", "grass")
 		-- walls and hedges, open at the drive and the path
@@ -989,7 +993,7 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?, townOnly
 	end
 
 	-- (v0.10) The wall round Joule Heights, its gate (two leaves tagged AutoGate that slide apart for a
-	-- car: WorldService), the gatehouse, a walk-through beside the gate, and the beach paths.
+	-- car or a walker: WorldService), the gatehouse, and the beach paths.
 	local function perimeter()
 		local stone = rgb(224, 206, 178)
 		local function wall(a: Vector3, b: Vector3)
@@ -1014,36 +1018,77 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?, townOnly
 			path:SetAttribute("Surface", "paved")
 		end
 		wall(Vector3.new(from, 0, WALL_S), se)
-		-- the gate's leaves run along a track inside the wall, clear of the arch's legs (4 deep), the
-		-- lamp posts and the wall, so they slide past them all; on foot you can walk round their ends
-		local GATE_Z = WALL_N + 5.4
-		box(town, CFrame.new(GATE_X, 0, GATE_Z), "GateTrack", Vector3.new(0, 0, 0), Vector3.new(64, 0.55, 0.5), rgb(70, 74, 82), { CanCollide = false, CastShadow = false })
-		local iron = rgb(40, 42, 48)
-		for _, side in { -1, 1 } do
-			local leaf = box(town, CFrame.new(GATE_X + side * 8, 0, GATE_Z), "GateLeaf", Vector3.new(0, 0.6, 0), Vector3.new(16, 7, 0.6), iron, { Material = Enum.Material.DiamondPlate })
-			leaf:SetAttribute("Open", Vector3.new(side * 15.5, 0, 0))
-			CollectionService:AddTag(leaf, Config.Tags.AutoGate or "AutoGate")
-			local rail = box(town, CFrame.new(GATE_X + side * 8, 0, GATE_Z), "GateRail", Vector3.new(0, 7.6, 0), Vector3.new(16, 0.5, 0.8), GOLD, DECOR)
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0, weld.Part1 = leaf, rail
-			weld.Parent = leaf
-			rail.Anchored = false
-			for k = -3, 3 do
-				local bar = box(town, CFrame.new(GATE_X + side * 8 + k * 2.2, 0, GATE_Z - 0.4), "GateBar", Vector3.new(0, 0.6, 0), Vector3.new(0.3, 7, 0.3), GOLD, DECOR)
-				local w = Instance.new("WeldConstraint")
-				w.Part0, w.Part1 = leaf, bar
-				w.Parent = leaf
-				bar.Anchored = false
-			end
+		-- The gate: two tall iron leaves that fill the whole opening, rising to the middle, their outer
+		-- ends behind the arch's legs so no edge shows. They run along a track inside the wall, behind
+		-- the legs and the wall, and open for anyone who comes up, driving or on foot (WorldService).
+		local GATE_Z, HALF, OVERLAP = WALL_N + 5.4, 21, 1.8
+		local LEAF = HALF + OVERLAP
+		local iron, ironLight = rgb(38, 42, 54), rgb(58, 64, 80)
+		box(town, CFrame.new(GATE_X, 0, GATE_Z), "GateTrack", Vector3.zero, Vector3.new(LEAF * 4 - 1, 0.5, 0.36), rgb(70, 74, 82), DECOR)
+		-- how tall the gate is `x` from the middle
+		local function crest(x: number): number
+			return 10.4 + 4.6 * (1 - (x / LEAF) ^ 2)
 		end
-		-- the gatehouse just inside, east of the gate and clear of its open leaf
-		local house = CFrame.new(GATE_X + 42, 0, WALL_N + 11)
+		for _, side in { -1, 1 } do
+			-- (what stops you is one plain pane; everything seen is fixed to it)
+			local leaf = box(town, CFrame.new(GATE_X + side * LEAF / 2, 0, GATE_Z), "GateLeaf", Vector3.new(0, 0.6, 0), Vector3.new(LEAF - 0.1, 10.4, 0.6), iron, { Transparency = 1, CastShadow = false })
+			leaf:SetAttribute("Open", Vector3.new(side * (LEAF - 0.6), 0, 0))
+			CollectionService:AddTag(leaf, Config.Tags.AutoGate or "AutoGate")
+			local function fix(p: BasePart): BasePart
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0, weld.Part1 = leaf, p
+				weld.Parent = p
+				p.Anchored = false
+				p.Massless = true
+				return p
+			end
+			-- `x` from the middle of the opening, always outward
+			local function piece(name: string, x: number, y: number, size: Vector3, color: Color3, props)
+				return fix(box(town, CFrame.new(GATE_X + side * x, 0, GATE_Z), name, Vector3.new(0, y, 0), size, color, props or DECOR))
+			end
+			local middle = LEAF / 2
+			piece("GateRail", middle, 0.6, Vector3.new(LEAF - 0.3, 0.7, 0.8), iron)
+			piece("GatePanel", middle, 1.3, Vector3.new(LEAF - 1.4, 2.7, 0.3), NAVY)
+			piece("GateRail", middle, 4, Vector3.new(LEAF - 0.3, 0.4, 0.9), GOLD)
+			piece("GateRail", middle, 8.4, Vector3.new(LEAF - 0.3, 0.4, 0.7), iron)
+			for k = 0, 3 do -- raised panels along the foot
+				piece("GatePanel", 3.6 + k * 5.2, 1.65, Vector3.new(4.2, 2, 0.5), ironLight)
+			end
+			piece("GateStile", 0.45, 0.6, Vector3.new(0.7, crest(0) - 0.6, 0.9), iron)
+			piece("GateStile", LEAF - 0.45, 0.6, Vector3.new(0.7, crest(LEAF) - 0.6, 0.9), iron)
+			for k = 1, 12 do -- the bars, each with a gold point standing over the top rail
+				local x = 0.45 + k * (LEAF - 0.9) / 13
+				local top = crest(x)
+				piece("GateBar", x, 4.4, Vector3.new(0.3, top - 4.4, 0.3), iron)
+				local point = piece("GatePoint", x, top + 0.45, Vector3.new(0.55, 0.55, 0.55), GOLD)
+				point.CFrame *= CFrame.Angles(0, 0, math.rad(45))
+			end
+			for k = 0, 6 do -- the top rail, in seven straight lengths
+				local x0, x1 = k * LEAF / 7, (k + 1) * LEAF / 7
+				local a = Vector3.new(GATE_X + side * x0, crest(x0), GATE_Z)
+				local b = Vector3.new(GATE_X + side * x1, crest(x1), GATE_Z)
+				fix(part(town, { Name = "GateCrest", Size = Vector3.new(0.7, 0.5, (b - a).Magnitude + 0.1), CFrame = CFrame.lookAt((a + b) / 2, b), Color = GOLD, CanCollide = false, CastShadow = false }))
+			end
+			-- a round crest on each leaf, the arch's jewel in the middle of it
+			for i, ring in { { 5.4, 0.7, GOLD }, { 4.6, 0.9, NAVY } } do
+				fix(part(town, { Name = "GateMedal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(ring[2], ring[1], ring[1]), CFrame = CFrame.new(GATE_X + side * middle, 8.6, GATE_Z) * CFrame.Angles(0, math.rad(90), 0), Color = ring[3], CanCollide = false, CastShadow = i == 1 }))
+			end
+			local jewel = piece("GateJewel", middle, 7.6, Vector3.new(2, 2, 1.1), rgb(120, 222, 236))
+			jewel.CFrame *= CFrame.Angles(0, 0, math.rad(45))
+		end
+		-- the gatehouse just inside, east of the gate and clear of its open leaf: a window on the road
+		-- and one to the front, under a wide flat roof
+		local house = CFrame.new(GATE_X + 53, 0, WALL_N + 12)
 		box(town, house, "Gatehouse", Vector3.new(0, 0.2, 0), Vector3.new(10, 9, 10), MARBLE)
+		box(town, house, "GatehouseFoot", Vector3.new(0, 0.2, 0), Vector3.new(10.6, 1.2, 10.6), stone)
+		box(town, house, "GatehouseTrim", Vector3.new(0, 8.6, 0), Vector3.new(10.7, 0.5, 10.7), GOLD, DECOR)
 		box(town, house, "GatehouseRoof", Vector3.new(0, 9.2, 0), Vector3.new(13, 0.8, 13), NAVY)
-		box(town, house, "GatehouseGlass", Vector3.new(-5.1, 3.5, 0), Vector3.new(0.3, 3.6, 7), GLASS, PANE)
-		box(town, house, "GatehouseGlass", Vector3.new(0, 3.5, -5.1), Vector3.new(7, 3.6, 0.3), GLASS, PANE)
-		Meshes.place(town, "GatePost", CFrame.new(GATE_X - 19.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
-		Meshes.place(town, "GatePost", CFrame.new(GATE_X + 19.5, 0, WALL_N), { light = { 16, 1, rgb(255, 220, 170) } })
+		for _, turn in { 0, 90 } do
+			local face = house * CFrame.Angles(0, math.rad(turn), 0)
+			box(town, face, "GatehouseFrame", Vector3.new(0, 3.1, -5.05), Vector3.new(7.8, 4.4, 0.3), NAVY, DECOR)
+			box(town, face, "GatehouseGlass", Vector3.new(0, 3.5, -5.15), Vector3.new(7, 3.6, 0.3), rgb(120, 168, 190), { Reflectance = 0.15, CanCollide = false, CastShadow = false })
+			box(town, face, "GatehouseFrame", Vector3.new(0, 3.5, -5.25), Vector3.new(0.3, 3.6, 0.3), NAVY, DECOR)
+		end
 		-- palms inside the wall, all round
 		for x = WALL_W + 30, WALL_E - 30, 60 do
 			palm(town, Vector3.new(x, 0, WALL_S - 12), 18 + (x % 3))
@@ -1098,22 +1143,22 @@ function JouleJunction.build(map: Instance, kit, heightsOnly: boolean?, townOnly
 		task.wait()
 		villa(2, 1, { venue = "Villa Ampere", shell = "VillaModern", wall = MARBLE, house = rgb(242, 238, 230), roof = slate, rug = rgb(52, 110, 140), car = rgb(24, 26, 32) })
 		villa(4, 1, { venue = "Villa Faraday", shell = "VillaTuscanEast", wall = MARBLE, house = rgb(226, 232, 236), roof = teal, rug = rgb(40, 120, 120) })
-		villa(1, 2, { venue = "Villa Volta", shell = "VillaTuscan", wall = stone, house = rgb(234, 214, 182), roof = sand, rug = rgb(170, 70, 60), mirror = true, car = GOLD })
-		villa(2, 2, { venue = "Villa Tesla", shell = "VillaDeco", wall = rgb(214, 206, 214), house = rgb(240, 228, 232), roof = plum, rug = rgb(130, 70, 120), mirror = true, car = rgb(196, 30, 44) })
+		villa(1, 2, { venue = "Villa Volta", shell = "VillaTuscan", wall = stone, house = rgb(234, 214, 182), roof = sand, rug = rgb(170, 70, 60), car = GOLD })
+		villa(2, 2, { venue = "Villa Tesla", shell = "VillaDeco", wall = rgb(214, 206, 214), house = rgb(240, 228, 232), roof = plum, rug = rgb(130, 70, 120), car = rgb(196, 30, 44) })
 		task.wait()
 		-- (its drive is the Joule Heights dropoff, so no car on it)
 		villa(4, 2, { venue = "Villa Curie", shell = "VillaModern", wall = MARBLE, house = rgb(244, 242, 236), roof = rgb(40, 44, 54), rug = rgb(190, 150, 70) })
-		villa(2, 3, { venue = "Villa Franklin", shell = "VillaTuscan", wall = stone, house = rgb(240, 222, 196), roof = sand, rug = rgb(80, 110, 70), mirror = true, car = rgb(52, 96, 106) })
+		villa(2, 3, { venue = "Villa Franklin", shell = "VillaTuscan", wall = stone, house = rgb(240, 222, 196), roof = sand, rug = rgb(80, 110, 70), car = rgb(52, 96, 106) })
 		villa(4, 3, { venue = "Villa Edison", shell = "VillaModern", wall = MARBLE, house = rgb(232, 234, 238), roof = slate, rug = rgb(150, 90, 60), car = rgb(236, 236, 240) })
 		task.wait()
 		-- the neighbors: lived in, nothing worth taking
-		villa(3, 1, { shell = "VillaTuscan", wall = stone, house = rgb(246, 226, 200), roof = rgb(170, 84, 60), rug = rgb(120, 90, 60), car = rgb(90, 120, 190) })
-		villa(3, 2, { shell = "VillaDeco", wall = rgb(206, 220, 214), house = rgb(226, 240, 234), roof = teal, rug = rgb(60, 130, 120), mirror = true })
-		villa(5, 2, { shell = "VillaModern", wall = MARBLE, house = rgb(236, 230, 220), roof = rgb(96, 70, 52), rug = rgb(170, 120, 60), mirror = true, car = rgb(240, 240, 236) })
+		villa(3, 1, { shell = "VillaTuscanEast", wall = stone, house = rgb(246, 226, 200), roof = rgb(170, 84, 60), rug = rgb(120, 90, 60), car = rgb(90, 120, 190) })
+		villa(3, 2, { shell = "VillaDeco", wall = rgb(206, 220, 214), house = rgb(226, 240, 234), roof = teal, rug = rgb(60, 130, 120) })
+		villa(5, 2, { shell = "VillaModern", wall = MARBLE, house = rgb(236, 230, 220), roof = rgb(96, 70, 52), rug = rgb(170, 120, 60), car = rgb(240, 240, 236) })
 		task.wait()
 		villa(1, 3, { shell = "VillaTuscanEast", wall = stone, house = rgb(238, 218, 206), roof = rgb(150, 70, 70), rug = rgb(150, 60, 70), corner = -1, car = rgb(60, 140, 90) })
 		villa(3, 3, { shell = "VillaModern", wall = MARBLE, house = rgb(220, 232, 240), roof = rgb(50, 90, 130), rug = rgb(40, 90, 150) })
-		villa(5, 3, { shell = "VillaDeco", wall = rgb(230, 214, 222), house = rgb(246, 232, 238), roof = plum, rug = rgb(150, 80, 120), corner = 1, mirror = true, car = rgb(30, 30, 34) })
+		villa(5, 3, { shell = "VillaDeco", wall = rgb(230, 214, 222), house = rgb(246, 232, 238), roof = plum, rug = rgb(150, 80, 120), corner = 1, car = rgb(30, 30, 34) })
 		culDeSacs()
 		-- lamps on two corners of every block
 		for xi = 1, #VX - 1 do

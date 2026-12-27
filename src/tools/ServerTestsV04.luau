@@ -1003,12 +1003,24 @@ return function(helpers)
 
 		-- v0.10 Joule Heights: a gated community down by the shore
 		local heights = workspace.Map:FindFirstChild("JouleHeights")
-		local shells, circles = 0, 0
+		local shells, circles, fits = 0, 0, 0
 		for _, d in (if heights then heights:GetDescendants() else {}) do
-			shells += if d.Name == "VillaShell" then 1 else 0
+			if d.Name == "VillaShell" then
+				shells += 1
+				-- (its rooms are on the side the shell has its windows on)
+				local glass, rooms = d:FindFirstChild("WindowsLitA"), false
+				local side = if glass then math.sign(d:GetPivot():PointToObjectSpace(glass.Position).X) else 0
+				for _, hall in heights:GetDescendants() do
+					if hall.Name == "Villa" and hall:IsA("Model") and (hall:GetPivot().Position - (d:GetPivot() * CFrame.new(11 * side, 0, 10)).Position).Magnitude < 14 then
+						rooms = true
+					end
+				end
+				fits += if rooms then 1 else 0
+			end
 			circles += if d.Name == "TurningCircle" then 1 else 0
 		end
 		check("Joule Heights has thirteen homes and two cul-de-sacs", shells >= 13 and circles == 2, `{shells} {circles}`)
+		check("and every home's rooms are inside its walls", fits == shells, `{fits} of {shells}`)
 		local leaves = CollectionService:GetTagged(Config.Tags.AutoGate)
 		check("and one gate, in its wall by the shore", #leaves == 2 and leaves[1].Position.Z > 1700, #leaves)
 		if #leaves == 2 then
@@ -1044,7 +1056,7 @@ return function(helpers)
 		task.wait(0.2)
 		local ok = Robbery.debugRob(player, case)
 		check("a display case gives hot goods", ok and GoodsService.hotCount(player) == 1
-			and (GoodsService.count(player, Goods.key("watch", "hot")) + GoodsService.count(player, Goods.key("jewellery", "hot"))) == 1)
+			and (GoodsService.count(player, Goods.key("watch_tray", "hot")) + GoodsService.count(player, Goods.key("jewel_box", "hot"))) == 1)
 		check("and heat", Heat.getHeat(player) >= ROB.Kinds.display.Heat * 0.8, Heat.getHeat(player))
 		check("and sets the alarm off", Robbery.debugAlarm(case:GetAttribute("Venue")))
 		local hidden = true

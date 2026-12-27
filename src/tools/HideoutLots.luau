@@ -321,7 +321,7 @@ local BUILD: { [string]: (Model, CFrame) -> BasePart } = {
 	trunk = function(model, cf)
 		local car = ParkedCars.make("Sedan", cf * CFrame.Angles(0, math.pi, 0), Color3.new())
 		if car then
-			ParkedCars.age(car)
+			ParkedCars.age(car, ParkedCars.seedAt(cf))
 			car.Parent = model
 		end
 		return part(model, { Name = "Trunk", Size = Vector3.new(6, 2.4, 0.4), CFrame = cf * CFrame.new(0, 3.2, -8.6), Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false })

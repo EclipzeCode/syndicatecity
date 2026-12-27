@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JobSites = require(script.Parent.JobSites)
 local Meshes = require(script.Parent.Meshes)
+local ParkedCars = require(script.Parent.ParkedCars)
 local Mood = require(ReplicatedStorage.Shared.Mood)
 
 local Moorland = {}
@@ -325,9 +326,9 @@ local SMALL = {
 
 -- By hand, on the way in: { asset, x, z, degrees, scale, colors }
 local LEFT = {
-	{ "SlackWreck", 2640, 1533, 62, 1 }, { "Tires", 2654, 1540, 20, 1 },
-	{ "SlackJunk", 2905, 1466, 170, 1 }, { "SlackWreck", 3386, 640, 205, 1 },
-	{ "SlackJunk", 3372, 652, 40, 1 }, { "SlackWreck", 3060, 1538, 250, 1 },
+	{ "RustyCar", 2640, 1533, 62, 1 }, { "Tires", 2654, 1540, 20, 1 },
+	{ "SlackJunk", 2905, 1466, 170, 1 }, { "RustyCar", 3386, 640, 205, 1 },
+	{ "SlackJunk", 3372, 652, 40, 1 }, { "RustyCar", 3060, 1538, 250, 1 },
 	{ "RockStack", 2600, 1462, 40, 0.8, STONE }, { "RockStack", 3346, 740, 100, 0.7, STONE },
 }
 -- the ways in, for the old fences and the poles beside them: { x0, z0, x1, z1 }
@@ -497,7 +498,12 @@ function Moorland.build(map: Instance, kit): string
 	for _, l in LEFT do
 		if isOpen(kit, l[2], l[3], 6) then
 			local y = surface(l[2], l[3]) or 0
-			put(l[1], CFrame.new(l[2], y - 0.15, l[3]) * CFrame.Angles(0, math.rad(l[4]), 0), l[5], l[6])
+			local at = CFrame.new(l[2], y - 0.15, l[3]) * CFrame.Angles(0, math.rad(l[4]), 0)
+			if l[1] == "RustyCar" then
+				ParkedCars.wreck(folder, at, ParkedCars.seedAt(at))
+			else
+				put(l[1], at, l[5], l[6])
+			end
 			claim(l[2], l[3], 9)
 		end
 	end

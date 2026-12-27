@@ -101,7 +101,7 @@ function ParkedCars.refresh(root: Instance?, choose: ((string, Model) -> string?
 		kind = choose and choose(kind, was) or kind
 		local car = ParkedCars.make(kind, was:GetPivot() * CFrame.new(0, -foot(was), 0), was.Body.Color)
 		if was.Name == "OldCar" then
-			ParkedCars.age(car)
+			ParkedCars.age(car, ParkedCars.seedAt(car:GetPivot()))
 		end
 		local blocker = was:FindFirstChild("Blocker")
 		car.Parent = was.Parent
@@ -122,21 +122,156 @@ function ParkedCars.refresh(root: Instance?, choose: ((string, Model) -> string?
 	return `Parked cars: {table.concat(text, ", ")}{if odd > 0 then `; {odd} not recognized` else ""}`
 end
 
--- A car nobody has driven in years: rusted trim and lamps gone dead.
-function ParkedCars.age(car: Model)
+local rgb = Color3.fromRGB
+local RUST = { rgb(142, 78, 44), rgb(124, 68, 42), rgb(156, 90, 50), rgb(112, 62, 44) }
+-- what's left of the paint
+local FADED = { rgb(120, 136, 138), rgb(150, 138, 108), rgb(104, 122, 104), rgb(96, 122, 142), rgb(112, 118, 134), rgb(158, 152, 138) }
+local BLOCK = rgb(136, 132, 126)
+
+-- A car nobody has driven in years, `seed` for which one: what paint is left has faded, rust has
+-- eaten through it in patches (the body shop's camo wrap, cut for that car, in rust), the trim and the
+-- rims have gone, the glass is grimy and the lamps are dead.
+function ParkedCars.age(car: Model, seed: number?)
+	local rng = Random.new(seed or 1)
+	local kind = car:GetAttribute("Car")
+	local rust, deep = RUST[rng:NextInteger(1, #RUST)], RUST[rng:NextInteger(1, #RUST)]:Lerp(Color3.new(), 0.3)
 	car.Name = "OldCar"
 	for _, piece in car:GetDescendants() do
+		local name = piece.Name
 		if not piece:IsA("BasePart") then
 			continue
-		elseif piece.Name == "Body" then
-			piece.Color = Color3.fromRGB(150, 128, 104)
-		elseif string.find(piece.Name, "Chrome") or string.find(piece.Name, "Hub") then
-			piece.Color = Color3.fromRGB(140, 112, 92)
-		elseif string.find(piece.Name, "light") then
+		elseif name == "Body" then
+			piece.Color = FADED[rng:NextInteger(1, #FADED)]
+			piece.Reflectance = 0
+		elseif name == "Windows" then
+			piece.Material, piece.Transparency, piece.Reflectance = Enum.Material.SmoothPlastic, 0, 0
+			piece.Color = rgb(74, 78, 74)
+		elseif string.find(name, "Chrome") or string.find(name, "Hub") or name == "Rim" then
+			piece.Material, piece.Reflectance = Enum.Material.CorrodedMetal, 0
+			piece.Color = deep:Lerp(rgb(150, 120, 100), 0.35)
+		elseif string.find(name, "light") or name == "Amber" then
 			piece.Material = Enum.Material.SmoothPlastic
-			piece.Color = if string.find(piece.Name, "Tail") then Color3.fromRGB(110, 40, 38) else Color3.fromRGB(170, 164, 150)
+			piece.Color = if string.find(name, "Tail") then rgb(96, 38, 36) else rgb(150, 144, 128)
+			for _, light in piece:GetDescendants() do
+				if light:IsA("Light") then
+					light:Destroy()
+				end
+			end
+		elseif name == "Plate" then
+			piece.Color = rgb(150, 140, 116)
 		end
 	end
+	local body, wraps = car:FindFirstChild("Body"), ServerStorage.Assets.Vehicles:FindFirstChild("Wraps")
+	-- (every vehicle's parts, its wraps' too, are kept laid out round the same middle)
+	local template = ServerStorage.Assets.Vehicles:FindFirstChild(kind)
+	local center = body and template and template.Body.CFrame:Inverse()
+	for suffix, color in { [""] = rust, B = deep } do
+		local source = center and wraps and wraps:FindFirstChild(`{kind}Camo{suffix}`)
+		if source then
+			local patch = source:Clone()
+			patch.Name = "RustPatch"
+			patch.Material, patch.Color, patch.Reflectance, patch.Transparency = Enum.Material.CorrodedMetal, color, 0, 0
+			patch.Anchored, patch.CanCollide, patch.CanTouch, patch.CanQuery, patch.CastShadow = true, false, false, false, false
+			patch.CFrame = body.CFrame * center * source.CFrame
+			patch.Parent = car
+		end
+	end
+end
+
+-- A stripped wreck on `floor` (its front to -Z): one of the cars people drive, rusted out, sitting low
+-- with a wheel or two gone and that corner up on blocks. `seed` picks which car and what's gone.
+local HULKS = { "Sedan", "Van", "Sedan", "Kestrel" }
+function ParkedCars.wreck(parent: Instance, floor: CFrame, seed: number): Model?
+	local rng = Random.new(seed)
+	local kind = HULKS[seed % #HULKS + 1]
+	local car = ParkedCars.make(kind, floor, Color3.new())
+	if not car then
+		return nil
+	end
+	ParkedCars.age(car, seed)
+	car.Name = "RustyCar"
+	-- the tires are flat
+	local drop, corners = 0.35, { "FL", "FR", "RL", "RR" }
+	local gone = { [corners[rng:NextInteger(1, 4)]] = true }
+	if rng:NextNumber() < 0.5 then
+		gone[corners[rng:NextInteger(1, 4)]] = true
+	end
+	car:PivotTo(CFrame.new(0, -drop, 0) * car:GetPivot())
+	for _, corner in corners do
+		local tire = car:FindFirstChild("Wheel" .. corner)
+		if not tire then
+			continue
+		end
+		if gone[corner] then
+			local at = floor:PointToObjectSpace(tire.Position)
+			local top = at.Y - tire.Size.Y * 0.12
+			for _, name in { "Wheel", "Hubcap", "HubcapNut" } do
+				local piece = car:FindFirstChild(name .. corner)
+				if piece then
+					piece:Destroy()
+				end
+			end
+			for k = 0, 1 do -- two cinder blocks, one across the other
+				local block = Instance.new("Part")
+				block.Name = "Block"
+				block.Anchored, block.CastShadow, block.CanTouch = true, false, false
+				block.TopSurface, block.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+				block.Material = Enum.Material.Concrete
+				block.Color = BLOCK
+				block.Size = if k == 0 then Vector3.new(1.1, top / 2, 2) else Vector3.new(1.7, top / 2, 1.1)
+				block.CFrame = floor * CFrame.new(at.X * 0.9, top * (0.25 + k / 2), at.Z)
+				block.Parent = car
+			end
+		else
+			-- (the body's down on its springs, not the wheels in the ground)
+			local up = floor.Y + 0.03 - (tire.Position.Y - tire.Size.Y / 2)
+			for _, name in { "Wheel", "Hubcap", "HubcapNut" } do
+				local piece = car:FindFirstChild(name .. corner)
+				if piece then
+					piece.CFrame += Vector3.new(0, up, 0)
+				end
+			end
+		end
+	end
+	car.Parent = parent
+	return car
+end
+
+-- Puts a real wreck where each of the old made-up ones (and each stash's old car) stands on the map.
+function ParkedCars.rust(root: Instance?): string
+	local wrecks, old = {}, {}
+	for i, d in (root or workspace.Map):GetDescendants() do
+		if d:IsA("Model") and (d.Name == "SlackWreck" or d.Name == "RustyCar") then
+			table.insert(wrecks, d)
+		elseif d:IsA("Model") and d.Name == "OldCar" then
+			table.insert(old, d)
+		end
+		if i % 20000 == 0 then
+			task.wait()
+		end
+	end
+	for _, was in wrecks do
+		local at = was:GetAttribute("Floor") or was:GetPivot()
+		local car = ParkedCars.wreck(was.Parent, at, ParkedCars.seedAt(at))
+		if car then
+			car:SetAttribute("Floor", at)
+			was:Destroy()
+		end
+	end
+	for _, was in old do
+		local floor = was:GetPivot() * CFrame.new(0, -foot(was), 0)
+		local car = ParkedCars.make(ParkedCars.kindOf(was) or "Sedan", floor, Color3.new())
+		if car then
+			ParkedCars.age(car, ParkedCars.seedAt(floor))
+			car.Parent = was.Parent
+			was:Destroy()
+		end
+	end
+	return `{#wrecks} wrecks, {#old} old cars`
+end
+
+function ParkedCars.seedAt(at: CFrame): number
+	return math.floor(math.abs(at.X) * 7 + math.abs(at.Z) * 5)
 end
 
 return ParkedCars

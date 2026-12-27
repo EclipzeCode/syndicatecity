@@ -2404,6 +2404,7 @@ local function dropCargo(player: Player, job: ActiveJob, position: Vector3)
 	crate.Anchored = true
 	crate:SetAttribute("OwnerUserId", player.UserId)
 	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TakeCargo"
 	prompt.ActionText = "Pick up cargo"
 	prompt.ObjectText = job.contract.cargo or "Crate"
 	prompt.HoldDuration = 0.8

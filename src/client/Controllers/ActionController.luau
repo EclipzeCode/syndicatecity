@@ -22,6 +22,7 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Rig = require(script.Parent.Rig)
 local EmoteController = require(script.Parent.EmoteController)
+local LootController = require(script.Parent.LootController)
 local ShootingAnimation = require(script.Parent.ShootingAnimation)
 
 local player = Players.LocalPlayer
@@ -186,7 +187,7 @@ local function updateLocal(dt: number)
 	if not character or not humanoid or not root then
 		return
 	end
-	local target = ShootingAnimation.facing(character) or faceTarget
+	local target = ShootingAnimation.facing(character) or faceTarget or LootController.facing(character)
 	local turning = target ~= nil and humanoid.SeatPart == nil
 	humanoid.AutoRotate = not turning
 	if turning and target then
@@ -804,6 +805,8 @@ local function onAction(character: Model?, action: string, info: any)
 		arrest(character, info)
 	elseif action == "Knockdown" then
 		knockdown(character, info)
+	elseif action == "LootStart" or action == "LootStop" or action == "Looted" then
+		LootController.onAction(character, action, info)
 	end
 end
 
@@ -812,6 +815,7 @@ function ActionController.init()
 	folder.Name = "ActionProps"
 	folder.Parent = workspace
 
+	LootController.init()
 	Remotes.event("CharacterAction").OnClientEvent:Connect(onAction)
 
 	-- after the Animator has written this frame's pose, before the character is drawn
@@ -819,12 +823,15 @@ function ActionController.init()
 		updateLocal(dt)
 		updateTurns()
 		EmoteController.update(function(character)
-			return clips[character] ~= nil
+			return clips[character] ~= nil or LootController.busy(character)
 		end)
 		updateClips()
+		LootController.update(dt, function(character)
+			return clips[character] ~= nil
+		end)
 		-- (the pistol goes on top of the tool hold pose)
 		ShootingAnimation.update(dt, function(character)
-			return clips[character] ~= nil
+			return clips[character] ~= nil or LootController.busy(character)
 		end)
 	end)
 	RunService.RenderStepped:Connect(updateCrates)

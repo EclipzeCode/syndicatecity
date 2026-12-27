@@ -35,6 +35,8 @@ local WitnessService = require(script.Parent.WitnessService)
 local ROBBERY = Config.Robbery
 local QUIET = ROBBERY.Quiet
 local DOOR_OPEN = math.rad(105)
+-- how long what's behind a door is seen once it's open, before it's gone
+local LOOT_SECONDS = 0.7
 local ALARM_DIM = Color3.fromRGB(110, 30, 30)
 local ALARM_LIT = Color3.fromRGB(255, 50, 50)
 
@@ -111,8 +113,19 @@ local function swing(spot: Spot, open: boolean)
 end
 
 local function setEmpty(spot: Spot, empty: boolean)
-	for piece, transparency in spot.loot do
-		piece.Transparency = if empty then 1 else transparency
+	local function show()
+		for piece, transparency in spot.loot do
+			piece.Transparency = if empty then 1 else transparency
+		end
+	end
+	if empty and spot.door then
+		task.delay(LOOT_SECONDS, function()
+			if spot.part:GetAttribute("Empty") then
+				show()
+			end
+		end)
+	else
+		show()
 	end
 	swing(spot, empty)
 	spot.prompt.Enabled = not empty

@@ -22,6 +22,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Palette = require(game:GetService("ReplicatedStorage").Shared.Palette)
 
 local Meshes = require(script.Parent.Meshes)
+local ParkedCars = require(script.Parent.ParkedCars)
 local SlackForts = require(script.Parent.SlackForts)
 
 local Slackwater = {}
@@ -156,19 +157,19 @@ local PROPS = {
 	{ "SlackDumpster", 3356, 1192, 90 },
 	{ "SlackDumpster", 3357, 1232, 90 },
 	{ "SlackJunk", 3356, 1250, 60 },
-	{ "SlackWreck", 3324, 1291, 84 },
+	{ "RustyCar", 3324, 1291, 84 },
 	{ "SlackJunk", 3307, 1299, -30 },
 	{ "SlackDumpster", 3350, 1284, 90 },
 	-- behind the body shop, and the yard beside the bar
-	{ "SlackWreck", 3508, 1186, 4 },
-	{ "SlackWreck", 3524, 1212, 172 },
+	{ "RustyCar", 3508, 1186, 4 },
+	{ "RustyCar", 3524, 1212, 172 },
 	{ "SlackJunk", 3503, 1222, 100 },
 	{ "SlackDumpster", 3488, 1258, -90 },
 	{ "SlackJunk", 3456, 1297, 0 },
 	{ "SlackDumpster", 3478, 1301, 0 },
 	-- the back yards at either end
 	{ "SlackJunk", 3514, 1022, 25 },
-	{ "SlackWreck", 3516, 1082, 95 },
+	{ "RustyCar", 3516, 1082, 95 },
 	{ "SlackDumpster", 3489, 1405, -90 },
 	{ "SlackJunk", 3520, 1452, -70 },
 	-- the quay
@@ -176,7 +177,7 @@ local PROPS = {
 	{ "SlackJunk", 3727, 1036, 70 },
 	{ "SlackDumpster", 3650, 1040, -90 },
 	{ "SlackJunk", 3728, 1128, 100 },
-	{ "SlackWreck", 3642, 972, 88 },
+	{ "RustyCar", 3642, 972, 88 },
 }
 
 -- Runs of board fence: { from x, from z, to x, to z }
@@ -361,7 +362,12 @@ function Slackwater.build(map: Instance, kit): Instance
 	end
 	kit.flush(town, map)
 	for _, p in PROPS do
-		place(town, p[1], CFrame.new(p[2], TOP, p[3]) * CFrame.Angles(0, math.rad(p[4]), 0))
+		local at = CFrame.new(p[2], TOP, p[3]) * CFrame.Angles(0, math.rad(p[4]), 0)
+		if p[1] == "RustyCar" then
+			ParkedCars.wreck(town, at, ParkedCars.seedAt(at))
+		else
+			place(town, p[1], at)
+		end
 	end
 	if kit.buildingTemplate("SlackFence") then
 		for _, f in FENCES do
