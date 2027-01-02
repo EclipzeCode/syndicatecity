@@ -91,11 +91,11 @@ end
 
 -- Every invisible block in the map that collides (the road under its tiles, the box inside a
 -- building's mesh) stops the camera too. Run when the map's finished. The world's edge doesn't
--- count: the sea goes on past it.
+-- count: the sea goes on past it. Nor do the motel's railings, which are seen through.
 function Meshes.stopCamera(map: Instance): number
 	local count = 0
 	for _, p in map:GetDescendants() do
-		if p:IsA("Part") and p.CanCollide and p.Transparency > 0.95 and p.Name ~= "Boundary" and not p:FindFirstChildWhichIsA("DataModelMesh") then
+		if p:IsA("Part") and p.CanCollide and p.Transparency > 0.95 and p.Name ~= "Boundary" and p.Name ~= "MotelRail" and not p:FindFirstChildWhichIsA("DataModelMesh") then
 			Meshes.unseen(p)
 			count += 1
 		end

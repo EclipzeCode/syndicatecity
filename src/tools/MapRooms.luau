@@ -110,7 +110,7 @@ end
 -- its Config.Crew.CrashPads key) and faces out: the player spawns in front of it, and its
 -- prompts work the stash.
 local CRASH_PADS = {
-	-- the motel mesh leaves this ground-floor doorway open (art/blender/buildings.py MOTEL_PAD_ROOM):
+	-- the motel mesh leaves this ground-floor doorway open (art/blender/motel.py PAD):
 	-- the door fills it, flush with the wall (the motel stands on its lot, ROAD_TOP)
 	{ id = "motel", name = "Sunset Motel room", sign = "ROOM 7", position = Vector3.new(60, ROAD_TOP + 0.6, 286.7), facing = Vector3.new(0, 0, -1), color = Color3.fromRGB(196, 92, 70), signLift = 0.9 },
 	{ id = "apartment", name = "Downtown apartment", sign = "APARTMENTS", position = Vector3.new(-108, SIDEWALK_TOP, -26.1), facing = Vector3.new(0, 0, 1), color = Color3.fromRGB(70, 92, 150) },

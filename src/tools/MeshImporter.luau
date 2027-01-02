@@ -76,7 +76,7 @@ MeshImporter.Buildings = {
 -- art/export/bundles/<set>.fbx and .json); adopt them with adoptBundle. Templates land in Buildings.
 -- The last three are remakes (finekit.py) of models already on the map: Tools.Refresh adopts them and
 -- changes the copies over.
-MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps", "Desert", "GasStations", "CityBlocks", "CityWorks", "Greenery" }
+MeshImporter.Bundles = { "Docks", "JouleShells", "JouleProps", "JouleShells2", "JouleProps2", "TimberBuildings", "TimberProps", "FarmBuildings", "FarmProps", "FarmEdges", "PinehavenBuildings", "PinehavenProps", "Desert", "GasStations", "CityBlocks", "CityWorks", "Greenery", "Motel" }
 MeshImporter.Nature = { "TreeRound", "TreePine", "TreeTall", "Bush", "RockA", "RockB", "RockC", "GrassTuft" }
 MeshImporter.Environment = {
 	"RoadStreet",
@@ -291,8 +291,14 @@ local function fetch(baseUrl: string, name: string): { name: string, parts: { Pa
 	return HttpService:JSONDecode(HttpService:GetAsync(`{baseUrl}/{name}.json`))
 end
 
+-- Only looked at: what's bumped into is plain blocks that come with it (Tools.MotelSolids).
+local CLEAR = { CityMotel = true }
+
 -- How a part collides, or nil if it doesn't.
 local function fidelityOf(asset: string, partName: string, category: string): Enum.CollisionFidelity?
+	if CLEAR[asset] then
+		return nil
+	end
 	if FIRM[asset] then
 		return if partName == "Grass" then nil else Enum.CollisionFidelity.PreciseConvexDecomposition
 	elseif category ~= "Buildings" then

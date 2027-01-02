@@ -77,8 +77,8 @@ return function(helpers)
 		check("the train has a clear run past the places", sleepers > 50 and next(across) == nil, { sleepers, next(across) })
 		local count = #TalePlaces.folder():GetDescendants()
 		check("the places aren't too much for a phone", count < 9000, count)
-		-- every prop and piece of clothing, the boat, Rosa's desk and a hive
-		local props = 3
+		-- every prop and piece of clothing, the boat, Rosa's desk, a hive and the kettle
+		local props = 4
 		for _, list in { "TalesParts", "CastParts" } do
 			for _ in (require :: any)(ServerScriptService.Server.Tales:FindFirstChild(list)) do
 				props += 1

@@ -2696,16 +2696,50 @@ local function motelBays(south: Instance)
 	end
 end
 
-local function buildSouthStrip(map: Instance)
-	local south = Instance.new("Folder")
-	south.Name = "SouthStrip"
+-- What's walked on and bumped into at the motel: plain blocks, with a smooth ramp for each flight of
+-- stairs. Its meshes don't collide.
+local function motelSolids(south: Instance, origin: CFrame)
+	local folder = Instance.new("Folder")
+	folder.Name = "MotelSolids"
+	for _, s in require(script.Parent.MotelSolids) :: { any } do
+		local kind, size = s[1], Vector3.new(s[5], s[6], s[7])
+		local at = origin * CFrame.new(s[2], s[3], s[4]) * CFrame.Angles(math.rad(s[8] or 0), 0, 0)
+		local block = part(folder, {
+			Name = if kind == "rail" then "MotelRail" else "MotelSolid",
+			Size = size,
+			CFrame = at,
+			Material = Enum.Material.Concrete,
+			CastShadow = false,
+		})
+		block.CanTouch = false
+		if kind == "round" then
+			block.Shape = Enum.PartType.Cylinder
+			block.Size = Vector3.new(size.Y, size.X, size.Z)
+			block.CFrame = at * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		if kind == "rail" then
+			-- (seen and shot through)
+			block.Transparency = 1
+			block.CanQuery = false
+		else
+			Meshes.unseen(block)
+		end
+	end
+	folder.Parent = south
+end
 
+local function buildMotel(south: Instance): Model
 	-- Sunset Motel (solo players' crash pad)
-	local motelTemplate = buildingTemplate("Motel")
+	-- (CityMotel is art/blender/motel.py's; Motel is the one it replaced)
+	local cityMotel = buildingTemplate("CityMotel")
+	local motelTemplate = cityMotel or buildingTemplate("Motel")
 	local motel: Model
 	if motelTemplate then
 		-- on the lot (its top is ROAD_TOP), so the stone base and doors sit on the asphalt
 		motel = placeTemplate(south, motelTemplate, Vector3.new(40, ROAD_TOP, 300), Vector3.new(0, 0, -1), nil, "SunsetMotel")
+		if cityMotel then
+			motelSolids(south, motel:GetPivot())
+		end
 	else
 		motel = Instance.new("Model")
 		motel.Name = "SunsetMotel"
@@ -2768,6 +2802,14 @@ local function buildSouthStrip(map: Instance)
 		letterSign(sign, Enum.NormalId.Front, Vector2.new(520, 180), "SUNSET MOTEL", Enum.Font.FredokaOne, Color3.fromRGB(255, 244, 220), 0)
 	end
 	motel.Parent = south
+	return motel
+end
+
+local function buildSouthStrip(map: Instance)
+	local south = Instance.new("Folder")
+	south.Name = "SouthStrip"
+
+	buildMotel(south)
 
 	-- the lot is the whole block, street to street (Landscape.forecourts dresses it)
 	local motelLot = part(south, {
@@ -4904,6 +4946,26 @@ function MapBuilder.rebuildRestStopWays(): number
 	end
 	restStopWays(south, lot.CFrame)
 	return gone
+end
+
+-- Puts the motel up again on a map that's built (once Tools.MeshImporter has adopted its meshes).
+function MapBuilder.rebuildMotel(): string
+	local south = workspace.Map.SouthStrip
+	for _, d in south:GetDescendants() do
+		if d.Name == "SunsetMotel" or d.Name == "MotelSolids" then
+			d:Destroy()
+		end
+	end
+	local motel = buildMotel(south)
+	local count = 0
+	for _, d in motel:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanTouch = false
+			Optimize.trim(d)
+			count += 1
+		end
+	end
+	return `Motel: {count} parts, {if south:FindFirstChild("MotelSolids") then #south.MotelSolids:GetChildren() else 0} solids`
 end
 
 -- The motel's bays in the finished map, in place of the old ones and their signs.
