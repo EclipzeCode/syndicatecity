@@ -19,7 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Avatars = require(script.Parent.Avatars)
-local ContactLines = require(script.Parent.ContactLines)
+local StreetNames = require(script.Parent.StreetNames)
 local Handoff = require(script.Parent.Handoff)
 
 -- how far back from the middle of the dropoff the collector stands, so the crate is set down in
@@ -37,7 +37,6 @@ type Collector = {
 
 local Collectors = {}
 
-local rng = Random.new()
 local dropoffs: { [string]: BasePart } = {}
 local collectors: { [string]: Collector } = {}
 local headedTo: { [Player]: string } = {}
@@ -129,16 +128,11 @@ function Collectors.nameFor(dropoffName: string): string
 	return names[dropoffName] or "Collector"
 end
 
--- A name for an impostor at `dropoffName`: anyone but the real collector.
-function Collectors.impostorName(dropoffName: string): string
-	local real = Collectors.nameFor(dropoffName)
-	for _ = 1, 20 do
-		local name = ContactLines.Names[rng:NextInteger(1, #ContactLines.Names)]
-		if name ~= real then
-			return name
-		end
-	end
-	return "Joey"
+-- A name for an impostor: anyone but a real collector, who all have names of their own.
+function Collectors.impostorName(): string
+	local name = StreetNames.take()
+	StreetNames.give(name)
+	return name
 end
 
 local function dropImpostor(player: Player)
@@ -266,7 +260,7 @@ function Collectors.init(dropoffParts: { BasePart }, deliver: (Player, BasePart,
 	onDeliver = deliver
 	for _, part in dropoffParts do
 		dropoffs[part.Name] = part
-		names[part.Name] = ContactLines.Names[rng:NextInteger(1, #ContactLines.Names)]
+		names[part.Name] = StreetNames.take()
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Collectors"

@@ -969,11 +969,28 @@ function Outfits.candidates(outfit: Outfit, now: number): { Hire }
 	end
 	local rng = Random.new(seed)
 	local out = {}
+	-- (nobody's got the same name as somebody else looking, or already working for them)
+	local used: { [string]: boolean } = {}
+	for id, hired in outfit.hired do
+		if string.match(id, "^%d+") ~= tostring(hour) then
+			used[hired.name] = true
+		end
+	end
+	local function named(at: number): string
+		for i = 0, #HIRES.Names - 1 do
+			local name = HIRES.Names[(at + i - 1) % #HIRES.Names + 1]
+			if not used[name] then
+				used[name] = true
+				return name
+			end
+		end
+		return HIRES.Names[at]
+	end
 	for i = 1, HIRES.Candidates do
 		local skill = rng:NextInteger(1, 5)
 		local hire: Hire = {
 			id = `{hour}:{i}`,
-			name = HIRES.Names[rng:NextInteger(1, #HIRES.Names)],
+			name = named(rng:NextInteger(1, #HIRES.Names)),
 			skill = skill,
 			wage = math.round((HIRES.WageBase + HIRES.WagePerSkill * skill) * rng:NextNumber(0.85, 1.2) / 10) * 10,
 			loyalty = rng:NextInteger(1, 4),

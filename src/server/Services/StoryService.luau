@@ -178,6 +178,7 @@ local function someone(who: string, at: CFrame, parent: Instance, forPlayer: Pla
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local prompt = PropKit.prompt(root, "StoryPrompt", "Talk", info.name, { hold = 0, reach = 10 })
 	if forPlayer then
+		Avatars.belongs(model, who, forPlayer)
 		prompt:SetAttribute("ForUserId", forPlayer.UserId)
 	end
 	CollectionService:AddTag(prompt, "StoryPrompt")
@@ -826,6 +827,9 @@ function tick.watch(player, run, step, root, dt)
 			local feet = StreetProps.ground(at + Vector3.new(side * 2.4, 0, 0))
 			local model = Avatars.make(who, CFrame.lookAlong(feet, Vector3.new(-side, 0, 0)), home)
 			CollectionService:RemoveTag(model, "Witness")
+			if person(who) then
+				Avatars.belongs(model, who, player)
+			end
 			keep(run, model)
 		end
 	end

@@ -207,6 +207,20 @@ return function(helpers)
 		local cast = ReplicatedStorage:WaitForChild("TaleCast")
 		local marina = cast:FindFirstChild("marina")
 		check("dressed", marina ~= nil and marina:FindFirstChild("Raincoat") ~= nil and marina:FindFirstChild("MarinaHair") ~= nil)
+		-- (hair and hats sit where they were drawn to, however tall whoever's wearing them is)
+		local slipped = {}
+		for _, model in cast:GetChildren() do
+			local head = model:FindFirstChild("Head")
+			for _, piece in model:GetChildren() do
+				local weld = piece:GetAttribute("TaleWear") and piece.PrimaryPart and piece.PrimaryPart:FindFirstChild("Worn")
+				if piece:GetAttribute("TaleWear") and not (weld and weld.Part0 and (weld.C0.Position - Vector3.yAxis * (Avatars.Lift[piece.Name] or 0)).Magnitude < 0.02) then
+					table.insert(slipped, `{model.Name} {piece.Name}`)
+				elseif weld and weld.Part0 == head and weld.Part1 ~= piece.PrimaryPart then
+					table.insert(slipped, `{model.Name} {piece.Name} (loose)`)
+				end
+			end
+		end
+		check("hair and hats are on straight", #slipped == 0, table.concat(slipped, "; "))
 		check("gloves on both hands", #cast:WaitForChild("cutter"):QueryDescendants("Model") >= 4)
 
 		-- everybody in every scene has their feet on the floor, and nothing solid where they are

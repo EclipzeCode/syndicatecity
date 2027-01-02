@@ -1100,7 +1100,7 @@ local function sendTo(player: Player, job: ActiveJob, dropoffName: string)
 	contract.dropoffName = dropoffName
 	job.rerouted = true
 	if job.impostor then
-		job.impostor = Collectors.impostorName(dropoffName)
+		job.impostor = Collectors.impostorName()
 	end
 	job.talkingTo = nil
 	Collectors.expect(player, dropoffName, job.impostor)
@@ -1632,7 +1632,7 @@ local function loadCargo(player: Player, contractId: string, who: Player?): bool
 	impostorOverride[player] = nil
 	-- (nobody can check a code word from the air: plane drops never have one)
 	local impostor = if override ~= nil then override else not impostorsPaused and not job.secret.sting and not job.contract.starter and kind.Id ~= "plane" and rng:NextNumber() < Config.CodeWords.ImpostorChance
-	job.impostor = if impostor then Collectors.impostorName(job.contract.dropoffName) else nil
+	job.impostor = if impostor then Collectors.impostorName() else nil
 	Collectors.expect(player, job.contract.dropoffName, job.impostor)
 	-- the car the cargo goes into is now part of the job, and so is this run
 	local pickupAt = pointNamed(pickups, job.contract.pickupName) or (player.Character and player.Character:GetPivot().Position) or Vector3.zero

@@ -105,13 +105,17 @@ local function onPrompt(prompt: Instance)
 	end
 end
 
--- Whoever's off with this player somewhere (the StoryAway attribute) isn't at their usual place too: on
--- this screen only.
+-- There's one of everybody. Whoever's off with this player or their partner somewhere (the StoryAway attribute,
+-- and the people marked as theirs: Avatars.belongs) isn't at their usual place too, and the ones off with
+-- somebody else aren't seen at all: on this screen only.
 local gone: { [Model]: boolean } = {}
 local function veil(model: Model, on: boolean)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.LocalTransparencyModifier = if on then 1 else 0
+			if d.Name == "HumanoidRootPart" and (on or model:GetAttribute("ForUserId") == nil) then
+				d.CanCollide = not on
+			end
 		elseif d:IsA("ProximityPrompt") then
 			d.Enabled = not on
 		elseif d:IsA("Decal") then
@@ -130,17 +134,25 @@ local function whoIsAway()
 		end
 	end
 	local story = workspace:FindFirstChild("Story")
-	for _, model in if story then story:GetChildren() else {} do
-		local who = model:GetAttribute("Story")
-		if model:IsA("Model") and typeof(who) == "string" then
-			-- (only at their own place: a step can bring them somewhere else)
-			local place = (Missions.People :: any)[who]
-			local spot = place and place.place and (Missions.Places :: any)[place.place]
-			local home = spot and ((model:GetPivot().Position - spot.at) * Vector3.new(1, 0, 1)).Magnitude < 8
-			local on = home and table.find(away, who) ~= nil
+	local all = if story then story:GetChildren() else {}
+	local function ours(model: Instance): boolean
+		local whose = model:GetAttribute("ForUserId")
+		return whose == player.UserId or whose == player:GetAttribute("PartnerId")
+	end
+	for _, model in all do
+		local who = model:GetAttribute("Who")
+		if who and ours(model) then
+			table.insert(away, who)
+		end
+	end
+	for _, model in all do
+		local who, whose = model:GetAttribute("Story"), model:GetAttribute("ForUserId")
+		if model:IsA("Model") and (whose ~= nil or typeof(who) == "string") then
+			local on = if whose ~= nil then not ours(model) else table.find(away, who) ~= nil
 			if on or gone[model] then
 				veil(model, on)
 				gone[model] = if on then true else nil
+				model:SetAttribute("Veiled", if on then true else nil)
 			end
 		end
 	end
@@ -171,12 +183,18 @@ function StoryController.init()
 	Remotes.event("StoryTalk").OnClientEvent:Connect(talk)
 	player:GetAttributeChangedSignal("StoryAway"):Connect(whoIsAway)
 	player:GetAttributeChangedSignal("Tale_desk"):Connect(whoIsAway)
+	player:GetAttributeChangedSignal("PartnerId"):Connect(whoIsAway)
 	task.spawn(function()
+		local story = workspace:WaitForChild("Story")
+		story.ChildAdded:Connect(function()
+			task.defer(whoIsAway)
+		end)
+		story.ChildRemoved:Connect(function()
+			task.defer(whoIsAway)
+		end)
 		while true do
 			task.wait(2)
-			if player:GetAttribute("StoryAway") or player:GetAttribute("Tale_desk") or next(gone) then
-				whoIsAway()
-			end
+			whoIsAway()
 		end
 	end)
 	CollectionService:GetInstanceAddedSignal("StoryPrompt"):Connect(onPrompt)

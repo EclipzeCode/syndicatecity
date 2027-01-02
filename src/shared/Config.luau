@@ -2932,7 +2932,7 @@ local Config = {
 		NightBonus = 0.25,
 		NightHeat = 55,
 		Racers = {
-			Names = { "Dice", "Mako", "Juno", "Slim", "Vega", "Tuck", "Piper", "Bishop" },
+			Names = { "Dice", "Mako", "Juno", "Slick", "Vega", "Tuck", "Piper", "Bishop" },
 			Cars = { "Sedan", "Sedan", "Kestrel" },
 			-- how fast each likes to go (studs/s), through corners, and how much they ease off when
 			-- they're ahead or push when they're behind

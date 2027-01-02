@@ -11,12 +11,41 @@ local Ideas = require(ReplicatedStorage.Shared.Ideas)
 local Looks = require(ReplicatedStorage.Shared.Looks)
 local Missions = require(ReplicatedStorage.Shared.Missions)
 local RoadGraph = require(ServerScriptService.Server.Navigation.RoadGraph)
+local StreetNames = require(ServerScriptService.Server.Jobs.StreetNames)
+local Syndicates = require(ServerScriptService.Server.Jobs.Syndicates)
 
 return function(helpers)
 	local check, teleport, waitFor = helpers.check, helpers.teleport, helpers.waitFor
 
 	local function ruleTests()
 		check("twelve missions, and one each for the hands", #Missions.Main == 12 and #Missions.List == 15)
+		-- nobody's got anybody else's name (the first word of it)
+		local named, twice = {}, {}
+		local function name(full, from)
+			local first = string.match(full, "^Mr%. (%a+)") or string.match(full, "^Old (%a+)") or string.match(full, "^%a+")
+			if named[first] and named[first] ~= from then
+				table.insert(twice, `{first} ({named[first]}, {from})`)
+			end
+			named[first] = from
+		end
+		for who, info in Missions.People do
+			if string.match(info.name, "^%u") and not string.match(info.name, "^A") and not string.match(info.name, "^The ") and who ~= "marinaYoung" and who ~= "nadiaYoung" then
+				name(info.name, who)
+			end
+		end
+		for _, syndicate in Syndicates.List do
+			for _, one in syndicate.contactNames do
+				name(one, syndicate.id)
+			end
+			check(`{syndicate.name} can have somebody at every pickup`, #syndicate.contactNames >= #syndicate.pickups)
+		end
+		for i, one in StreetNames.List do
+			name(one, `street {i}`)
+		end
+		for i, one in Config.Races.Racers.Names do
+			name(one, `racer {i}`)
+		end
+		check("one of everybody, and one Mags", #twice == 0, table.concat(twice, "; "))
 		local NEEDS = { talk = { "who", "lines" }, go = { "at" }, fetch = { "item", "spots" }, fight = { "at", "count" }, drive = { "at", "to", "car" }, tail = { "at", "to", "car" }, stop = { "at", "to", "car" }, watch = { "at", "seconds", "near", "far" }, lose = { "heat" }, scene = { "scene" } }
 		local bad = {}
 		local before = 0

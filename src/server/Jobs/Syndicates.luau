@@ -46,7 +46,7 @@ local LIST: { Syndicate } = {
 		vengefulness = 0.2,
 		policePriority = 0.85,
 		rivals = { "ridgeback" },
-		contactNames = { "Gus", "Marina", "Old Pete", "Shelly" },
+		contactNames = { "Gus", "Shelly", "Nell", "Murphy", "Coral", "Barnaby" },
 		jacket = Color3.fromRGB(40, 78, 96),
 		voice = {
 			correct = {
@@ -72,7 +72,7 @@ local LIST: { Syndicate } = {
 		vengefulness = 0.9,
 		policePriority = 1,
 		rivals = { "ridgeback" },
-		contactNames = { "Vincent", "Nadia", "Sal", "Teresa" },
+		contactNames = { "Teresa", "Julian", "Bianca", "Sterling", "Celeste", "Hugo" },
 		jacket = Color3.fromRGB(70, 30, 38),
 		voice = {
 			correct = {
@@ -98,7 +98,7 @@ local LIST: { Syndicate } = {
 		vengefulness = 0.5,
 		policePriority = 1.3,
 		rivals = { "marlow", "saltline" },
-		contactNames = { "Dusty", "Jolene", "Cutter", "Boone" },
+		contactNames = { "Earl", "Wade", "Loretta", "Hank", "Darla", "Clem" },
 		jacket = Color3.fromRGB(86, 74, 44),
 		voice = {
 			correct = {
@@ -134,29 +134,6 @@ end
 -- Who runs jobs out of a pickup point; nil for points no syndicate claims.
 function Syndicates.forPickup(pickupName: string): Syndicate?
 	return byPickup[pickupName]
-end
-
--- The ones who are somebody (the tales': Jobs/Avatars), by the name they give.
-Syndicates.Faces = {
-	Marina = "marina", ["Old Pete"] = "pete", Vincent = "vincent", Nadia = "nadia", Sal = "sal",
-	Jolene = "jolene", Cutter = "cutter", Boone = "boone",
-} :: { [string]: string }
-
--- Who a syndicate could send to meet `player`: not Cutter till Boone's done looking for him (or ever, if
--- he's been sent away), nor Vincent once he's been caught.
-function Syndicates.contactsFor(player: Player, syndicate: Syndicate): { string }
-	local list = {}
-	for _, name in syndicate.contactNames do
-		if name == "Cutter" and player:GetAttribute("Ending_ridgeback") ~= "tell" then
-			continue
-		elseif name == "Jolene" and player:GetAttribute("Ending_ridgeback") == "keep" then
-			continue
-		elseif name == "Vincent" and player:GetAttribute("Ending_marlow") ~= nil then
-			continue
-		end
-		table.insert(list, name)
-	end
-	return list
 end
 
 return Syndicates

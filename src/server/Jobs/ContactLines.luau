@@ -39,9 +39,6 @@ return {
 	-- the pool passcodes are drawn from
 	Codes = CODES,
 
-	-- shown over the contact's head
-	Names = { "Vinnie", "Marlo", "Dee", "Sal", "Kit", "Rook", "Nico", "June", "Benny", "Lou", "Mags", "Tino" },
-
 	Questions = {
 		{
 			id = "code",

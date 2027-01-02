@@ -35,6 +35,11 @@ function TaleService.init()
 			Pieces.prop(name, props)
 		end
 	end
+	-- (Danny's fringe was drawn down over his eyes: most of it goes up under the cap)
+	local fringe = props:FindFirstChild("DannyCap") and (props:FindFirstChild("DannyCap") :: Instance):FindFirstChild("Hair")
+	if fringe and fringe:IsA("BasePart") then
+		fringe.CFrame += Vector3.new(0, 0.13, 0)
+	end
 	-- (a boat, to scrape the paint off)
 	Pieces.prop("Marigold", props)
 	-- (and Rosa's desk, for a hideout)

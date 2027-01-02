@@ -75,14 +75,14 @@ end
 local function markHeads()
 	local story = workspace:FindFirstChild("Story")
 	for npc, board in heads do
-		if not npc:IsDescendantOf(workspace) then
+		if not npc:IsDescendantOf(workspace) or npc:GetAttribute("Veiled") then
 			board:Destroy()
 			heads[npc] = nil
 		end
 	end
 	for _, npc in if story then story:GetChildren() else {} do
 		local who = npc:GetAttribute("Story")
-		if npc:IsA("Model") and typeof(who) == "string" then
+		if npc:IsA("Model") and typeof(who) == "string" and not npc:GetAttribute("Veiled") then
 			emblem(npc, who)
 		end
 	end

@@ -26,13 +26,12 @@ local IDLE_ANIMATION = "rbxassetid://507766388"
 local VARIANTS = 3
 local COLLECTOR_VARIANTS = 6
 
--- Free, Roblox-made catalog items.
+-- Free, Roblox-made catalog items. (Not the long red hair: that's Mags', and there's only one of her.)
 local HAIR = {
 	"376524487", -- Blonde Spiked Hair
 	"376548738", -- Brown Charmer Hair
 	"1103003368", -- Orange Beanie with Black Hair
 	"7193454569", -- Braided Hair - Black
-	"2956239660", -- Belle Of Belfast Long Red Hair
 	"62234425", -- Brown Hair
 	"9244148336", -- Braided Hair - Blonde
 	"376526888", -- Straight Blonde Hair
@@ -77,8 +76,9 @@ local SKIN = {
 }
 
 -- People who always look the same (the story's: Shared/Missions), by kind.
+-- `dye`: one plain color for the hair, rather than its own.
 -- `wear`: the tales' own clothes and hair on top (Server/Tales/CastParts).
-type Outfit = { hair: string, shirt: number, pants: number, skin: Color3, tall: number?, wear: { string }? }
+type Outfit = { hair: string, shirt: number, pants: number, skin: Color3, tall: number?, dye: Color3?, wear: { string }? }
 local CAST: { [string]: Outfit } = {
 	mags = { hair = "2956239660", shirt = 398634295, pants = 382537569, skin = SKIN[2], tall = 0.98 },
 	june = { hair = "7193454569", shirt = 382537702, pants = 398635338, skin = SKIN[5], tall = 1 },
@@ -93,7 +93,7 @@ local CAST: { [string]: Outfit } = {
 	danny = { hair = "", shirt = 382537702, pants = 398635338, skin = SKIN[2], tall = 1.04, wear = { "DannyCap" } },
 	marinaYoung = { hair = "", shirt = 382537702, pants = 398635338, skin = SKIN[2], tall = 0.92, wear = { "RainHood", "Raincoat" } },
 	nadia = { hair = "", shirt = 4047884046, pants = 382537569, skin = SKIN[3], tall = 1, wear = { "NadiaHair", "NadiaSuit" } },
-	vincent = { hair = "", shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1.04, wear = { "VincentHair", "VincentSuit" } },
+	vincent = { hair = "376548738", dye = Color3.fromRGB(206, 208, 214), shirt = 4047884046, pants = 382537569, skin = SKIN[1], tall = 1.04, wear = { "VincentSuit" } },
 	marlowOld = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[1], tall = 0.94, wear = { "MarlowHead", "Cardigan" } },
 	rosa = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[3], tall = 0.95, wear = { "RosaHead" } },
 	rosaYoung = { hair = "", shirt = 398634295, pants = 382537569, skin = SKIN[3], tall = 0.97, wear = { "RosaYoung" } },
@@ -127,8 +127,10 @@ local CHEST = { Raincoat = true, VossCoat = true, NadiaSuit = true, VincentSuit 
 
 -- Hair's worn a touch bigger than it's drawn: a head's squarer than the one it was drawn round, and its
 -- corners showed through.
-local HAIR_ROOM = 1.05
-local WORN_HAIR = { MarinaHair = true, NadiaHair = true, ChildHair = true, JoleneHair = true, RosaHead = true, RosaYoung = true }
+local HAIR_ROOM = 1.06
+local WORN_HAIR = { MarinaHair = true, NadiaHair = true, ChildHair = true, JoleneHair = true, RosaHead = true, RosaYoung = true, DannyCap = true, AdaScarf = true }
+-- and some a touch higher, clear of the eyes
+Avatars.Lift = { AdaScarf = 0.11, DannyCap = 0.05 } :: { [string]: number }
 
 -- Puts the tales' clothes on somebody (ReplicatedStorage.TaleProps has them once TaleService has
 -- started). A second glove goes on the other hand.
@@ -147,7 +149,7 @@ function Avatars.wear(model: Model, names: { string })
 		local piece = source:Clone()
 		-- (as big as whoever's wearing it: they're drawn for a head 1.2 across, a chest 2 and a hand 1)
 		piece:ScaleTo(if on.Name == "Head" then math.max(on.Size.X, on.Size.Y) / 1.2 * (if WORN_HAIR[name] then HAIR_ROOM else 1) elseif CHEST[name] then on.Size.X / 2 else on.Size.X)
-		piece:PivotTo(on.CFrame)
+		piece:PivotTo(on.CFrame * CFrame.new(0, Avatars.Lift[name] or 0, 0))
 		piece:SetAttribute("TaleWear", true)
 		for _, p in piece:GetDescendants() do
 			if p:IsA("BasePart") then
@@ -155,8 +157,12 @@ function Avatars.wear(model: Model, names: { string })
 				p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
 			end
 		end
-		local weld = Instance.new("WeldConstraint")
+		-- (not a WeldConstraint: that keeps whatever gap there is when a part's moved, and the body's still
+		-- being made its proper height about now, which left hair and hats beside the head they were put on)
+		local weld = Instance.new("Weld")
+		weld.Name = "Worn"
 		weld.Part0, weld.Part1 = on, piece.PrimaryPart
+		weld.C0 = on.CFrame:ToObjectSpace((piece.PrimaryPart :: BasePart).CFrame)
 		weld.Parent = piece.PrimaryPart
 		piece.Parent = model
 	end
@@ -224,6 +230,21 @@ local function build(kind: string): Model?
 	end
 	model.Name = kind
 	local own = CAST[kind]
+	if own and own.dye then
+		for _, d in model:GetDescendants() do
+			if d.Parent and d:FindFirstAncestorWhichIsA("Accessory") then
+				if d:IsA("SurfaceAppearance") then
+					d:Destroy()
+				elseif d:IsA("MeshPart") then
+					d.TextureID, d.Color = "", own.dye
+				elseif d:IsA("SpecialMesh") then
+					d.TextureId, d.VertexColor = "", Vector3.one
+				elseif d:IsA("BasePart") then
+					d.Color = own.dye
+				end
+			end
+		end
+	end
 	if own and own.wear then
 		Avatars.wear(model, own.wear)
 	end
@@ -297,6 +318,13 @@ function Avatars.make(kind: string, ground: CFrame, parent: Instance, jacket: Co
 		end
 	end
 	return model
+end
+
+-- Marks a story person who's out with one player (`who`, in Shared/Missions' People): only they and whoever's
+-- with them see this one, and the one at their usual place isn't there meanwhile (client: StoryController).
+function Avatars.belongs(model: Model, who: string, player: Player)
+	model:SetAttribute("Who", who)
+	model:SetAttribute("ForUserId", player.UserId)
 end
 
 -- Whether there's somebody by that name.

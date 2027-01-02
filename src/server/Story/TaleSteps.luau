@@ -192,13 +192,14 @@ local function place(run: any, spot: any): CFrame
 end
 
 -- Whoever's standing about in a step, for as long as it lasts.
-local function cast(run: any, step: Missions.Step)
+local function cast(player: Player, run: any, step: Missions.Step)
 	for _, one in step.people or {} do
 		local model = Avatars.make(one[1], place(run, one[2]), kit.home())
 		CollectionService:RemoveTag(model, "Witness")
 		local who = kit.person(one[1])
 		if who then
 			model.Name = who.name
+			Avatars.belongs(model, one[1], player)
 		end
 		table.insert(run.things, model)
 	end
@@ -527,6 +528,9 @@ function tick.shadow(player, run, step, root, dt)
 		if near(run, step, root, 170) then
 			own.leg, own.pause = 1, 0
 			own.walker = TaleSteps.walker(step.who :: string, place(run, (step.path :: any)[1].at), kit.home(), step.pace)
+			if kit.person(step.who :: string) then
+				Avatars.belongs(own.walker.model, step.who :: string, player)
+			end
 			own.walker.model.Name = kit.person(step.who :: string).name
 			table.insert(run.things, own.walker.model)
 		end
@@ -742,13 +746,14 @@ function frame.ride(_, run)
 	end
 end
 
-function begin.ride(_, run, step)
+function begin.ride(player, run, step)
 	run.own.rider = nil
 	sweeps(run, step)
 	if step.rider then
 		local model = Avatars.make(step.rider, place(run, step.at :: string), kit.home())
 		CollectionService:RemoveTag(model, "Witness")
 		model.Name = kit.person(step.rider).name
+		Avatars.belongs(model, step.rider, player)
 		run.own.rider = model
 		table.insert(run.things, model)
 	end
@@ -846,6 +851,7 @@ function tick.protect(player, run, step, root, dt)
 				run.hint = `Get out of your car. You're taking {string.lower(step.name or "The truck")}`
 			elseif step.rider then
 				local model = Avatars.make(step.rider, at * CFrame.new(6, 0, 0), kit.home())
+				Avatars.belongs(model, step.rider, player)
 				CollectionService:RemoveTag(model, "Witness")
 				table.insert(run.things, model)
 				Passenger.board(model, run.loan)
@@ -979,6 +985,9 @@ function tick.chase(player, run, step, root, dt)
 			table.insert(run.things, made)
 			if step.who then
 				local model = Avatars.make(step.who, from, kit.home())
+				if kit.person(step.who) then
+					Avatars.belongs(model, step.who, player)
+				end
 				CollectionService:RemoveTag(model, "Witness")
 				table.insert(run.things, model)
 				Passenger.board(model, made, true)
@@ -1167,11 +1176,18 @@ function TaleSteps.ready(player: Player, run: any, step: Missions.Step)
 	if step.burning then
 		TaleSets.burn(player)
 	end
-	cast(run, step)
+	cast(player, run, step)
 	-- (nobody's in two places: StoryController)
-	local away = { [step.away or ""] = true, [step.rider or ""] = true, [if step.kind == "shadow" or step.kind == "chase" then step.who or "" else ""] = true }
+	local away = { [step.away or ""] = true, [step.rider or ""] = true, [if step.kind == "shadow" or step.kind == "chase" or (step.kind == "talk" and step.at) then step.who or "" else ""] = true }
 	for _, one in step.people or {} do
 		away[one[1]] = true
+	end
+	for _, who in step.cast or {} do
+		away[who] = true
+	end
+	-- (and whoever's stayed since an earlier step)
+	for _, thing in run.kept do
+		away[thing:GetAttribute("Who") or ""] = true
 	end
 	away[""] = nil
 	local names = {}

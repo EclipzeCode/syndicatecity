@@ -23,6 +23,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Avatars = require(script.Parent.Avatars)
 local ContactLines = require(script.Parent.ContactLines)
+local StreetNames = require(script.Parent.StreetNames)
 local Syndicates = require(script.Parent.Syndicates)
 
 local CONTACT = Config.Jobs.Contact
@@ -143,7 +144,7 @@ local function buildContact(pickup: BasePart, name: string, syndicateId: string?
 	local ground = pickup.Position.Y - pickup.Size.Y / 2
 	local position = Vector3.new(pickup.Position.X, ground, pickup.Position.Z)
 	local base = CFrame.lookAt(position, position + Handoff.facingRoad(position))
-	local model = Avatars.make(Syndicates.Faces[name] or syndicateId or "collector", base, contactsFolder, jacketColor)
+	local model = Avatars.make(syndicateId or "collector", base, contactsFolder, jacketColor)
 	model.Name = `Contact ({pickup.Name})`
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local head = model:FindFirstChild("Head") :: BasePart
@@ -235,6 +236,21 @@ local function onTalk(player: Player, pickupName: string)
 	})
 end
 
+-- One of the syndicate's people who isn't at another of its pickups already, or somebody off the street.
+local function nameFor(syndicate: Syndicates.Syndicate?): string
+	if not syndicate then
+		return StreetNames.take()
+	end
+	local free = table.clone(syndicate.contactNames)
+	for _, contact in contacts do
+		local i = table.find(free, contact.name)
+		if i and #free > 1 then
+			table.remove(free, i)
+		end
+	end
+	return pickLine(free)
+end
+
 local function addUser(pickupName: string, player: Player)
 	local contact = contacts[pickupName]
 	if not contact then
@@ -246,7 +262,7 @@ local function addUser(pickupName: string, player: Player)
 		local syndicate = Syndicates.forPickup(pickupName)
 		contact = buildContact(
 			pickup,
-			pickLine(if syndicate then Syndicates.contactsFor(player, syndicate) else ContactLines.Names),
+			nameFor(syndicate),
 			syndicate and syndicate.id,
 			syndicate and syndicate.jacket
 		)
@@ -269,6 +285,7 @@ local function removeUser(pickupName: string, player: Player, delaySeconds: numb
 	task.delay(delaySeconds, function()
 		if contacts[pickupName] == contact and next(contact.users) == nil then
 			contacts[pickupName] = nil
+			StreetNames.give(contact.name)
 			contact.model:Destroy()
 		end
 	end)
