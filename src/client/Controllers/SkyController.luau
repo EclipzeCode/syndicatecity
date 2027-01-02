@@ -196,6 +196,8 @@ local function daylight(): (number, number)
 end
 
 local tintTimer = math.huge
+-- clouds drift too slowly to need moving every frame: a third of them go each time
+local turn = 0
 
 local function update(dt: number)
 	local camera = workspace.CurrentCamera
@@ -213,8 +215,12 @@ local function update(dt: number)
 	sunRays.Rotation = (sunRays.Rotation + dt * 4) % 360
 
 	-- clouds drift with the wind and wrap around the camera so the sky never runs out
-	for _, cloud in clouds do
+	turn = (turn + 1) % 3
+	for i, cloud in clouds do
 		cloud.offset += WIND * dt
+		if i % 3 ~= turn then
+			continue
+		end
 		local rel = Vector3.new(cloud.offset.X - eye.X, 0, cloud.offset.Z - eye.Z)
 		local x, z = cloud.offset.X, cloud.offset.Z
 		if rel.X > CLOUD_RADIUS then

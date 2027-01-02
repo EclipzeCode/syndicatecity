@@ -1157,6 +1157,21 @@ end
 
 local healthTimer = 0
 
+-- What each car nobody's driving drives with, worked out again every so often: reading all its parts off
+-- it every step adds up over every car in town.
+local FITTED_SECONDS = 0.25
+local fittedFor: { [Model]: { tuning: any, base: any, till: number } } = setmetatable({}, { __mode = "k" }) :: any
+local function fitted(car: Model, base: any, now: number): any
+	local have = fittedFor[car]
+	if not have or have.base ~= base or now >= have.till then
+		have = { tuning = VehiclePhysics.withParts(car, base), base = base, till = now + FITTED_SECONDS }
+		fittedFor[car] = have
+	end
+	return have.tuning
+end
+
+local PARKED = { throttle = 0, steer = 0, parked = true }
+
 local function simulate(dt: number)
 	healthTimer += dt
 	local checkHealth = healthTimer > 0.5
@@ -1174,16 +1189,15 @@ local function simulate(dt: number)
 		if not tuning then
 			continue
 		end
-		tuning = VehiclePhysics.withParts(car, tuning)
 		local flooded = sinking[car]
 		if flooded then
 			updateSinking(car, chassis, flooded, now, dt)
 			continue
 		end
 		-- player-driven cars are simulated by their driver's client
-		if VehicleService.getDriver(car) == nil then
-			local input = aiInputs[car] or { throttle = 0, steer = 0, parked = true }
-			VehiclePhysics.stepAny(car, chassis, tuning, input, dt)
+		local driver = VehicleService.getDriver(car)
+		if driver == nil then
+			VehiclePhysics.stepAny(car, chassis, fitted(car, tuning, now), aiInputs[car] or PARKED, dt)
 		end
 		-- a plane that suddenly loses a lot of forward speed has hit something (v0.6: not counting
 		-- the sink it stops as its wheels touch down)
@@ -1202,7 +1216,6 @@ local function simulate(dt: number)
 		local ownerId = car:GetAttribute("OwnerUserId")
 		local owner = if typeof(ownerId) == "number" then Players:GetPlayerByUserId(ownerId) else nil
 		if owner then
-			local driver = VehicleService.getDriver(car)
 			checkKnocks(if driver and borrowed[driver] == car then driver else owner, car, chassis, dt)
 			burnFuel(car, chassis)
 		end

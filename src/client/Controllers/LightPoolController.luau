@@ -22,7 +22,7 @@ local NEAR_SEE_THROUGH, FAR_SEE_THROUGH = 0.86, 0.5
 -- how far down to look for the ground, and up for a roof
 local DROP, ROOF = 40, 80
 
-type Pool = { lamp: BasePart, light: Light, part: Part, image: ImageLabel }
+type Pool = { lamp: BasePart, light: Light, part: Part, gui: SurfaceGui, image: ImageLabel }
 
 local pools: { [BasePart]: Pool } = {}
 local folder: Folder
@@ -106,6 +106,8 @@ local function add(lamp: Instance)
 	gui.MaxDistance = 0
 	gui.ResetOnSpawn = false
 	gui.Adornee = part
+	-- (off by day: an unlit one costs as much to draw as any other)
+	gui.Enabled = false
 	local image = Instance.new("ImageLabel")
 	image.BackgroundTransparency = 1
 	image.Size = UDim2.fromScale(1, 1)
@@ -116,7 +118,7 @@ local function add(lamp: Instance)
 	gui.Parent = part
 	part.Parent = folder
 
-	pools[lamp] = { lamp = lamp, light = light, part = part, image = image }
+	pools[lamp] = { lamp = lamp, light = light, part = part, gui = gui, image = image }
 end
 
 local function remove(lamp: Instance)
@@ -138,6 +140,9 @@ local function update()
 		if pool.light.Enabled then
 			local t = math.clamp(((pool.part.Position - eye).Magnitude - NEAR) / (FAR - NEAR), 0, 1)
 			see = NEAR_SEE_THROUGH + (FAR_SEE_THROUGH - NEAR_SEE_THROUGH) * t
+		end
+		if pool.gui.Enabled ~= pool.light.Enabled then
+			pool.gui.Enabled = pool.light.Enabled
 		end
 		if math.abs(pool.image.ImageTransparency - see) > 0.01 then
 			pool.image.ImageTransparency = see

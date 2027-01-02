@@ -25,6 +25,8 @@ local CarSoundController = {}
 local RANGE = 260
 local SIREN_RANGE = 600
 local SURFACE_INTERVAL = 0.2
+-- a car well out of earshot is only looked at this often, to see whether it still is
+local FAR_SECONDS = 0.25
 -- which tire loop plays on each surface
 local ROLL_SOUNDS: { [string]: string } = {
 	asphalt = "RollPaved",
@@ -495,6 +497,8 @@ local function updateCar(fx: CarSound, dt: number, now: number, eye: Vector3)
 	end
 end
 
+local farUntil: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+
 local function update(dt: number)
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -513,7 +517,7 @@ local function update(dt: number)
 			drop(car)
 			fx = nil
 		end
-		if not chassis then
+		if not chassis or (farUntil[car] or 0) > now then
 			continue
 		end
 		if not fx then
@@ -521,6 +525,9 @@ local function update(dt: number)
 			cars[car] = fx
 		end
 		updateCar(fx :: CarSound, dt, now, eye)
+		if (chassis.Position - eye).Magnitude > RANGE * 1.5 then
+			farUntil[car] = now + FAR_SECONDS
+		end
 	end
 end
 

@@ -41,6 +41,12 @@ for _, name in {
 } do
 	NO_SHADOW[name] = true
 end
+-- ...and the same in just these models: a building's trim lies on the walls that cast its shadow, and a
+-- parked car's body covers everything else on it.
+local function covered(d: BasePart): boolean
+	local model = d.Parent and d.Parent.Name or ""
+	return (model == "Building" and d.Name == "Trim") or (model == "DisplayCar" and d.Name ~= "Body")
+end
 -- anything smaller than this each way
 local SMALL = 6.5
 
@@ -80,7 +86,7 @@ local function shadowless(d: BasePart): boolean
 	-- (leaves are two shells, one inside the other's shadow; and what stands on a floor
 	-- inside a building is in the building's)
 	local doubled = d.Name == "LeavesShade" and d.Parent:FindFirstChild("Leaves") ~= nil
-	return NO_SHADOW[d.Name] or doubled or math.max(d.Size.X, d.Size.Y, d.Size.Z) < SMALL
+	return NO_SHADOW[d.Name] or doubled or covered(d) or d.Transparency >= 1 or math.max(d.Size.X, d.Size.Y, d.Size.Z) < SMALL
 end
 
 -- The same for one part put on the map later (Tools.Refresh). `shadowSet`: its shadow's been seen to.
@@ -101,12 +107,21 @@ end
 -- up close it draws each group in one go, and past where the parts have streamed out the stand-in is
 -- still there, so the distance isn't empty. The stand-ins are made by Roblox when the place is
 -- published, and need Team Create on; without them everything looks as it did.
+-- Each stand-in is drawn on its own, several draws apiece however little is in it: hundreds of small
+-- squares cost far more than they saved (2,000 draws looking over the city from Joule Heights). So the
+-- squares are big, and hold only what can be made out from past where parts stream out.
 local SCENERY = {
 	"Beach", "Downtown", "Industrial", "SouthStrip", "Outskirts", "Pinehaven", "CityBlocks", "TimberCove", "DocksDetail",
 	"Mountains", "Riverbanks", "HarborShore", "Forecourts", "Greenery", "JouleHeights", "Farmstead", "Drylands", "Moorland",
 	"PinehavenDetail", "JouleJunction",
 }
-local SQUARE = 420
+local SQUARE = 1260
+-- how tall something has to be to be seen from that far, or how wide if it's flat (a lot, from a plane)
+local SEEN_TALL = 14
+local SEEN_WIDE = 60
+-- A sign's writing stops being drawn this many times its own height away, when it's a few pixels tall.
+local SIGN_REACH = 90
+local SIGN_NEAR, SIGN_FAR = 250, 2000
 local CollectionService = game:GetService("CollectionService")
 
 -- A colliding part drawn with an empty mesh (Tools.Meshes.unseen). Roblox makes a stand-in of one as a
@@ -158,6 +173,28 @@ local function still(root: Instance): boolean
 	return true
 end
 
+-- Whether something can be made out from past the streaming distance.
+local function seenFar(child: PVInstance): boolean
+	local size = if child:IsA("Model") then select(2, child:GetBoundingBox()) else (child :: BasePart).ExtentsSize
+	return size.Y >= SEEN_TALL or math.max(size.X, size.Z) >= SEEN_WIDE
+end
+
+-- Every sign's writing is a draw of its own, at any distance unless it's told otherwise.
+local function signs(map: Instance): number
+	local count = 0
+	for _, d in map:GetDescendants() do
+		local board = d:IsA("SurfaceGui") and (d.Adornee or d.Parent)
+		if board and board:IsA("BasePart") and d.MaxDistance == 0 then
+			local sides = { board.Size.X, board.Size.Y, board.Size.Z }
+			table.sort(sides)
+			-- (the thinnest side is its thickness)
+			d.MaxDistance = math.clamp(sides[2] * SIGN_REACH, SIGN_NEAR, SIGN_FAR)
+			count += 1
+		end
+	end
+	return count
+end
+
 -- Undoes `group`, so it can be run again.
 function Optimize.ungroup(map: Instance)
 	for _, area in map:GetChildren() do
@@ -192,6 +229,7 @@ function Optimize.group(map: Instance): string
 			if fits and child:IsA("Model") then
 				fits = child:FindFirstChildWhichIsA("BasePart", true) ~= nil and child.ModelStreamingMode ~= Enum.ModelStreamingMode.Persistent
 			end
+			fits = fits and seenFar(child :: PVInstance)
 			if fits then
 				local at = (child :: PVInstance):GetPivot().Position
 				if child:IsA("Model") then
@@ -267,7 +305,8 @@ function Optimize.run(map: Instance): string
 		end
 	end
 	local grouped = Optimize.group(map)
-	return `Optimize: {shadows} shadows dropped, {tall} tall buildings always loaded, {grouped}`
+	local lettered = signs(map)
+	return `Optimize: {shadows} shadows dropped, {tall} tall buildings always loaded, {grouped}, {lettered} signs`
 end
 
 return Optimize

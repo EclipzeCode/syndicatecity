@@ -111,6 +111,14 @@ function VehiclePhysics.isOffroad(surface: string): boolean
 	return surface == "grass" or surface == "sand" or surface == "water"
 end
 
+-- Where a parked car's wheels last met the ground. While it sits still that's looked up again only
+-- now and then, so a street of parked cars costs next to nothing; the springs still hold it up and
+-- it's still pushed when something hits it.
+type Rest = { at: CFrame, till: number, hits: { RaycastResult | false } }
+local REST_SECONDS = 0.5
+local REST_MOVE = 0.05
+local resting: { [Model]: Rest } = setmetatable({}, { __mode = "k" }) :: any
+
 -- Returns how many wheels touched the ground.
 function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, input: Input, dt: number): number
 	dt = math.min(dt, 1 / 20)
@@ -125,7 +133,22 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 	local stiffness = mass * gravity / (4 * tuning.SpringTravel)
 	local damping = 2 * 0.55 * math.sqrt(stiffness * mass / 4)
 	local params = raycastParams(car)
+	local rest = resting[car]
+	local still = false
+	if input.parked then
+		local now = os.clock()
+		still = rest ~= nil and now < rest.till and (rest.at.Position - cf.Position).Magnitude < REST_MOVE
+			and rest.at.UpVector:Dot(up) > 0.9999 and rest.at.LookVector:Dot(cf.LookVector) > 0.9999
+		if not still then
+			rest = { at = cf, till = now + REST_SECONDS, hits = {} }
+			resting[car] = rest
+		end
+	elseif rest then
+		resting[car] = nil
+		rest = nil
+	end
 
+	local wheel = 0
 	local grounded = 0
 	local offroad = 0
 	local isBike = tuning.Class == "bike"
@@ -134,9 +157,13 @@ function VehiclePhysics.step(car: Model, chassis: BasePart, tuning: Tuning, inpu
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
 			local corner = cf:PointToWorldSpace(Vector3.new(sx * cornerX, -size.Y / 2 + 0.3, sz * cornerZ))
-			local result = workspace:Raycast(corner, -up * (restLength + 0.3), params)
+			wheel += 1
+			local result = if still then rest.hits[wheel] or nil else workspace:Raycast(corner, -up * (restLength + 0.3), params)
+			if rest and not still then
+				rest.hits[wheel] = result or false
+			end
 			if result then
-				local distance = (result.Position - corner).Magnitude - 0.3
+				local distance = (corner - result.Position):Dot(up) - 0.3
 				local compression = restLength - distance
 				if compression > 0 then
 					local pointVelocity = chassis:GetVelocityAtPosition(corner)

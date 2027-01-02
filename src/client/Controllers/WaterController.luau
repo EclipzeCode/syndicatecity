@@ -167,18 +167,34 @@ local function spawnWave(wave: Wave, eye: Vector3, now: number)
 	end
 end
 
+-- Far from any water, looking for some goes on only now and then.
+local DRY_LOOKS = 90
+local DRY_EVERY = 0.25
+local dryLooks = 0
+local nextLook = 0
+
 local function updateWaves(eye: Vector3, now: number, swellClock: number, color: Color3)
 	-- only a few new waves per frame keeps the raycasts cheap
 	local spawned = 0
+	local most = 3
+	if dryLooks >= DRY_LOOKS then
+		if now < nextLook then
+			return
+		end
+		nextLook = now + DRY_EVERY
+	end
 	for _, wave in waves do
 		local age = now - wave.born
 		if not wave.alive or age > wave.life then
-			if spawned < 3 then
+			if spawned < most then
 				spawned += 1
 				spawnWave(wave, eye, now)
+				dryLooks = if wave.alive then 0 else dryLooks + 1
 			end
 			if not wave.alive then
-				wave.gui.Enabled = false
+				if wave.gui.Enabled then
+					wave.gui.Enabled = false
+				end
 				continue
 			end
 			age = 0
